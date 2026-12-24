@@ -13,7 +13,7 @@ Four apps in `apps/`, run together by `docker/docker-compose.yml`:
 | `apps/web` | React 19 + Vite + TypeScript + Tailwind + Konva UI | `frontend` | `anu-frontend-dev` | 18712 → 5173 |
 | `apps/model-server` | Runs uploaded `.pt` models for BYOM inference | `model-server` | `anu-model-server-dev` | not published (8002 on the compose network) |
 
-Also running: `anu-api-core-worker-dev` (Celery), `anu-postgres-dev` (5432), `anu-redis-dev` (internal only).
+Also running: `anu-api-core-worker-dev` (Celery), `anu-postgres-dev` (5432, published on 127.0.0.1 only because its password is public), `anu-redis-dev` (internal only).
 
 Things you cannot infer from the code:
 

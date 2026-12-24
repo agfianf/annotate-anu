@@ -181,10 +181,10 @@ async def create_label(
 async def update_label(
     label_id: UUID,
     payload: LabelUpdate,
-    project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
+    project: Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))],
     connection: TransactionConn,
 ):
-    """Update a label. Requires maintainer role."""
+    """Update a label, which every job uses. Requires maintainer role on the whole project."""
     label = await ProjectService.require_label(connection, project["id"], label_id)
 
     update_data = payload.model_dump(exclude_unset=True)

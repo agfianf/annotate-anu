@@ -163,10 +163,10 @@ async def update_tag(
 @router.delete("/{project_id}/tags/{tag_id}", response_model=JsonResponse[None, None])
 async def delete_tag(
     tag_id: UUID,
-    project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
+    project: Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))],
     connection: TransactionConn,
 ):
-    """Delete a tag from a project."""
+    """Delete a tag from a project and all its images. Requires maintainer role on the whole project."""
     project_id = project["id"]
 
     tag = await TagRepository.get_by_id(connection, tag_id, project_id)

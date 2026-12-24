@@ -159,10 +159,10 @@ async def update_attribute_schema(
 )
 async def delete_attribute_schema(
     schema_id: UUID,
-    project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
+    project: Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))],
     connection: TransactionConn,
 ):
-    """Delete an attribute schema (and all associated image attributes)."""
+    """Delete an attribute schema (and all associated image attributes). Requires maintainer role on the whole project."""
     project_id = project["id"]
 
     schema = await AttributeSchemaRepository.get_by_id(connection, schema_id, project_id)

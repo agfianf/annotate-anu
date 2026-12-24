@@ -166,11 +166,11 @@ async def update_tag_category(
 )
 async def delete_tag_category(
     category_id: UUID,
-    project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
+    project: Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))],
     connection: TransactionConn,
     delete_tags: bool = False,
 ):
-    """Delete a tag category from a project.
+    """Delete a tag category from a project. Requires maintainer role on the whole project.
 
     By default, move tags to Uncategorized. delete_tags removes children atomically.
     """

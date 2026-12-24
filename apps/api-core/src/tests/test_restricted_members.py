@@ -95,12 +95,19 @@ async def test_a_project_wide_read_is_refused_to_a_restricted_member(client, wor
         ("POST", "/images/bulk-tag"),
         ("POST", "/images/bulk-attributes"),
         ("DELETE", f"/labels/{uuid.uuid4()}"),
+        ("PATCH", f"/labels/{uuid.uuid4()}"),
+        ("DELETE", f"/tags/{uuid.uuid4()}"),
+        ("DELETE", f"/tag-categories/{uuid.uuid4()}"),
+        ("DELETE", f"/attributes/schemas/{uuid.uuid4()}"),
     ],
 )
 async def test_a_project_wide_write_is_refused_to_a_restricted_member(client, world, method, path):
     url = PREFIX.format(project_id=world.project_id) + path
-    response = await client.request(method, url, json={}, headers=world.by_task["headers"])
-    assert response.json() == error(403, LIMITED_ACCESS)
+    for member in (world.by_task, world.by_job):
+        response = await client.request(method, url, json={}, headers=member["headers"])
+        assert response.json() == error(403, LIMITED_ACCESS)
+    response = await client.request(method, url, json={}, headers=world.free["headers"])
+    assert response.status_code != 403
 
 
 async def test_the_job_list_holds_only_the_jobs_the_member_may_open(client, world):

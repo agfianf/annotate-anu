@@ -7,6 +7,7 @@ import ConfirmationModal from '@/components/ConfirmationModal'
 import { Button } from '@/components/ui/button'
 import { CheckCircle2, Loader2, Trash2, Upload } from '@/components/ui/icons'
 import { ErrorState } from '@/components/ui/PageState'
+import { useAuth } from '@/contexts/AuthContext'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { byomClient } from '@/lib/byom-client'
 import { modelEndpointUrl, modelServerClient, type ServerModel } from '@/lib/model-server-client'
@@ -79,6 +80,8 @@ interface ModelFilesProps {
 }
 
 export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
+  // The files are shared by all projects
+  const isAdmin = useAuth().user?.role === 'admin'
   const files = useQuery({ queryKey: ['model-files'], queryFn: () => modelServerClient.listModels(), retry: false })
   const [percent, setPercent] = useState<number | null>(null)
   const [adding, setAdding] = useState<string | null>(null)
@@ -138,7 +141,8 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
     <section aria-labelledby="model-files" className="surface p-5">
       <h2 id="model-files" className="font-semibold text-gray-900">Your YOLO files</h2>
       <p className="mb-4 mt-0.5 text-sm text-gray-600">
-        This app runs Ultralytics <code>.pt</code> files itself. Files with custom code inside are refused, but still only upload files you trust.
+        This app runs Ultralytics <code>.pt</code> files itself.{' '}
+        {isAdmin ? 'Files with custom code inside are refused, but still only upload files you trust.' : 'Only an admin can add or delete them.'}
       </p>
 
       {files.error ? (
@@ -150,29 +154,31 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
         />
       ) : (
         <>
-          <label
-            className={cn(
-              'flex flex-col items-center gap-1 rounded-xl border-2 border-dashed border-gray-300 p-6 text-center transition-colors focus-within:border-emerald-600',
-              percent === null ? 'cursor-pointer hover:border-emerald-600 hover:bg-emerald-50' : 'bg-gray-50'
-            )}
-          >
-            {percent === null ? <Upload className="h-6 w-6 text-gray-500" /> : <Loader2 className="h-6 w-6 animate-spin text-emerald-700" />}
-            <span className="text-sm font-medium text-gray-900" aria-live="polite">
-              {percent === null ? 'Upload a .pt file' : percent < 100 ? `Uploading, ${percent}%` : 'Reading the model'}
-            </span>
-            <span className="text-xs text-gray-600">For example yolo11n-seg.pt, or weights you trained</span>
-            <input
-              type="file"
-              accept=".pt"
-              className="sr-only"
-              disabled={percent !== null}
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
-                if (file) void upload(file)
-              }}
-            />
-          </label>
+          {isAdmin && (
+            <label
+              className={cn(
+                'flex flex-col items-center gap-1 rounded-xl border-2 border-dashed border-gray-300 p-6 text-center transition-colors focus-within:border-emerald-600',
+                percent === null ? 'cursor-pointer hover:border-emerald-600 hover:bg-emerald-50' : 'bg-gray-50'
+              )}
+            >
+              {percent === null ? <Upload className="h-6 w-6 text-gray-500" /> : <Loader2 className="h-6 w-6 animate-spin text-emerald-700" />}
+              <span className="text-sm font-medium text-gray-900" aria-live="polite">
+                {percent === null ? 'Upload a .pt file' : percent < 100 ? `Uploading, ${percent}%` : 'Reading the model'}
+              </span>
+              <span className="text-xs text-gray-600">For example yolo11n-seg.pt, or weights you trained</span>
+              <input
+                type="file"
+                accept=".pt"
+                className="sr-only"
+                disabled={percent !== null}
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (file) void upload(file)
+                }}
+              />
+            </label>
+          )}
 
           {files.isPending ? (
             <div role="status" aria-label="Loading the files" className="skeleton mt-4 h-16" />
@@ -201,9 +207,11 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
                         Use for annotating
                       </Button>
                     )}
-                    <Button variant="ghost" size="icon" onClick={() => setToDelete(file.name)} aria-label={`Delete the file ${file.name}`} title={`Delete the file ${file.name}`}>
-                      <Trash2 />
-                    </Button>
+                    {isAdmin && (
+                      <Button variant="ghost" size="icon" onClick={() => setToDelete(file.name)} aria-label={`Delete the file ${file.name}`} title={`Delete the file ${file.name}`}>
+                        <Trash2 />
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>
