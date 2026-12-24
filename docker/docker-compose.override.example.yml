@@ -129,4 +129,4 @@ services:
   # may change; the container port is what the other services dial.
   # postgres:
   #   ports:
-  #     - "15432:5432"
+  #     - "127.0.0.1:15432:5432"

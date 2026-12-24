@@ -122,7 +122,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      # Only this machine: the password above is public in this repository. From elsewhere, use an SSH tunnel.
+      - "127.0.0.1:5432:5432"
     networks:
       - anu-network
     restart: unless-stopped

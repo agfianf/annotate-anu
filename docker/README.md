@@ -16,8 +16,8 @@
 | `api-core` | 18711 | API reference at `/docs` |
 | `backend` | 18710 | SAM3; API reference at `/docs` |
 | `api-core-worker` | none | Exports and image-quality jobs |
-| `model-server` | none, on purpose | Runs uploaded `.pt` files, which can execute code. Only api-core may reach it |
-| `postgres` | 5432 | |
+| `model-server` | none, on purpose | Runs uploaded `.pt` files, which can execute code. Only api-core may reach it, and only admins may upload or delete files |
+| `postgres` | 5432, only from this machine | Its password is in the compose file and so public. From another machine, use an SSH tunnel |
 | `redis` | none | |
 
 The services run from built images, so a code change needs `make docker-rebuild-service service=<name>`. For hot reload, copy the override example below and keep its source mounts.
