@@ -42,10 +42,8 @@ async def test_a_connection_just_used_is_not_tested(engine, monkeypatch):
     assert len(pings) == 1
 
 
-@pytest.mark.parametrize("driver", ["postgresql+asyncpg", "postgresql"])
-async def test_an_address_with_or_without_a_driver_connects_without_jit(
-    db_engine, monkeypatch, driver
-):
+@pytest.mark.parametrize("driver", ["postgresql+asyncpg", "postgresql", "postgresql+psycopg"])
+async def test_every_driver_connects_without_jit(db_engine, monkeypatch, driver):
     url = db_engine.url.set(drivername=driver)
     monkeypatch.setattr(settings, "DATABASE_URL", url.render_as_string(hide_password=False))
     engine = database.get_async_engine()

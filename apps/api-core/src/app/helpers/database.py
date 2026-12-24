@@ -56,17 +56,17 @@ def get_async_engine() -> AsyncEngine:
     AsyncEngine
         Configured async database engine using asyncpg
     """
-    url = make_url(settings.DATABASE_URL)
-    if url.drivername == "postgresql":
-        # Without a driver in the address SQLAlchemy would pick psycopg, which does not know the settings below
-        url = url.set(drivername="postgresql+asyncpg")
+    # Compiling a statement to machine code takes Postgres longer than running the ones here: up to 2 of 5 seconds for the counts beside the gallery. An address without a driver gets psycopg, which takes settings in another form.
+    uses_asyncpg = make_url(settings.DATABASE_URL).drivername == "postgresql+asyncpg"
+    connect_args = (
+        {"server_settings": {"jit": "off"}} if uses_asyncpg else {"options": "-c jit=off"}
+    )
     engine = create_async_engine(
-        url,
+        settings.DATABASE_URL,
         echo=settings.API_CORE_DEBUG,
         hide_parameters=True,
         json_deserializer=from_json,
-        # Compiling a statement to machine code takes Postgres longer than running the ones here: up to 2 of 5 seconds for the counts beside the gallery
-        connect_args={"server_settings": {"jit": "off"}},
+        connect_args=connect_args,
         pool_size=20,
         max_overflow=30,
         pool_timeout=10,
