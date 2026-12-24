@@ -14,7 +14,7 @@ import { plural } from '@/lib/format'
 import { labelsOverviewQuery, type LabelOverview } from '@/lib/project-config'
 import { membersQuery, projectQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
-import { deletionText, inProjectOrder, isLimited, isUnused, KEYS, NEW, shownLabels, type LabelSort } from './config-logic'
+import { deletionText, inProjectOrder, isLimited, isUnused, KEYS, NEW, shownLabels, type LabelSort, unusedText } from './config-logic'
 import { RowsSkeleton } from './ConfigSkeleton'
 import { LabelCrop } from './LabelCrop'
 import { LabelPanel } from './LabelPanel'
@@ -46,7 +46,7 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
   const [sort, setSort] = useState<LabelSort>(() => (localStorage.getItem(SORT_KEY) === 'project' ? 'project' : 'used'))
   const [toDelete, setToDelete] = useState<Label | null>(null)
   const overviewQuery = useQuery(labelsOverviewQuery(project.id))
-  const { data: members, isError: hasNoMembers } = useQuery({ ...membersQuery(project.id), enabled: project.user_role === 'maintainer' })
+  const { data: members, isError: hasNoMembers } = useQuery({ ...membersQuery(project.id), enabled: project.user_role !== 'owner' })
 
   const labels = useMemo(() => inProjectOrder(project.labels), [project.labels])
   const isCounting = overviewQuery.isPending
@@ -115,6 +115,8 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
     // The list of projects shows the labels, and the pictures everywhere have their colours.
     void queryClient.invalidateQueries({ queryKey: ['projects'] })
     void queryClient.invalidateQueries({ queryKey: ['previews'] })
+    // Explore and its charts
+    for (const key of ['project-explore-infinite', 'sidebar-aggregations', 'annotation-analysis', 'enhanced-dataset-stats']) void queryClient.invalidateQueries({ queryKey: [key, String(project.id)] })
   }
 
   return (
@@ -203,6 +205,7 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
                     layout={layout}
                     overview={overview?.get(label.id)}
                     isCounting={isCounting || overviewQuery.isFetching}
+                    unused={unusedText(isLimited(own))}
                     isChosen={label.id === chosen?.id}
                     onChoose={onChoose}
                     onExplore={seeInExplore}
@@ -223,6 +226,7 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
           overview={chosen && overview?.get(chosen.id)}
           isCounting={isCounting}
           canChange={isAdding || canChange}
+          isLimited={isLimited(own)}
           note={canAdd && !canChange && (hasNoMembers || members) ? 'You can open only some tasks of this project, so you cannot change its labels.' : undefined}
           onDraft={onDraft}
           onSaved={reload}
@@ -250,13 +254,15 @@ interface LabelRowProps {
   layout: keyof typeof COLUMNS
   overview: LabelOverview | undefined
   isCounting: boolean
+  /** What to say when it has no examples because nothing uses it. */
+  unused: string
   isChosen: boolean
   onChoose: (id: string) => void
   onExplore: (label: Label) => void
   onDelete?: (label: Label) => void
 }
 
-const LabelRow = memo(function LabelRow({ label, digit, layout, overview, isCounting, isChosen, onChoose, onExplore, onDelete }: LabelRowProps) {
+const LabelRow = memo(function LabelRow({ label, digit, layout, overview, isCounting, unused, isChosen, onChoose, onExplore, onDelete }: LabelRowProps) {
   const row = useRef<HTMLLIElement>(null)
   const isNear = useIsNear(row)
   const attributes = label.attributes_schema ?? []
@@ -304,7 +310,7 @@ const LabelRow = memo(function LabelRow({ label, digit, layout, overview, isCoun
                 />
               ))
             ) : (
-              isUnused(overview) && <span className="text-xs text-gray-600">Nobody has used it yet</span>
+              isUnused(overview) && <span className="text-xs text-gray-600">{unused}</span>
             )
           ) : (
             isCounting && [0, 1, 2].map((index) => <span key={index} className={cn('skeleton shrink-0 rounded', isDense ? 'size-9' : 'size-[46px]')} />)

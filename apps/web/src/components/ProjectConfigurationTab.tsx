@@ -35,9 +35,12 @@ export default function ProjectConfigurationTab({ project, onUpdate }: ProjectCo
 
   // Another row, part, section or page: all of them are addresses, so this is the only place that has to ask.
   const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => {
+    shouldBlockFn: async ({ current, next }) => {
       const place = ({ pathname, search: { tab, part: at, item } }: { pathname: string; search: Search }) => [pathname, tab, at, item].join();
       if (!draft.current || place(current as never) === place(next as never)) return false;
+      // What is being saved is only asked about when that fails, or when something was typed since.
+      if (await draft.current.running) await new Promise((resolve) => setTimeout(resolve, 50));
+      if (!draft.current) return false;
       setLostChanges(draft.current.count);
       return true;
     },

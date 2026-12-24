@@ -11,12 +11,13 @@ import { describeError } from '@/lib/api-error'
 import { PRESET_COLORS } from '@/lib/colors'
 import type { LabelOverview } from '@/lib/project-config'
 import { projectQuery } from '@/lib/queries'
-import { attributeDetail, cleanAttributes, colorName, isColor, isSameAttributes, isUnused, repeatedName } from './config-logic'
+import { attributeDetail, cleanAttributes, colorName, isColor, isSameAttributes, isUnused, repeatedName, unusedText } from './config-logic'
 import { ConfigPanel } from './ConfigPanel'
 import { LabelCrop } from './LabelCrop'
 import { LabelTag } from './LabelTag'
 import { PANEL_TITLE_ID } from './rows'
 import type { Draft } from './types'
+import { useEdits } from './useEdits'
 
 interface LabelPanelProps {
   project: ProjectDetail
@@ -25,6 +26,8 @@ interface LabelPanelProps {
   overview: LabelOverview | undefined
   isCounting: boolean
   canChange: boolean
+  /** This person can open only some tasks of the project. */
+  isLimited: boolean
   /** Why nothing can be changed, when that is not clear by itself. */
   note?: string
   onDraft: (draft: Draft | null) => void
@@ -36,22 +39,20 @@ interface LabelPanelProps {
 /** The first preset colour that no label has yet. */
 const freeColor = (labels: Label[]) => PRESET_COLORS.find((color) => !labels.some((label) => label.color.toLowerCase() === color)) ?? PRESET_COLORS[labels.length % PRESET_COLORS.length]
 
-export function LabelPanel({ project, label, overview, isCounting, canChange, note, onDraft, onSaved, onDelete, onClose }: LabelPanelProps) {
+export function LabelPanel({ project, label, overview, isCounting, canChange, isLimited, note, onDraft, onSaved, onDelete, onClose }: LabelPanelProps) {
   const queryClient = useQueryClient()
   const formId = useId()
   // Only what was changed here, so that a change by somebody else is not taken for one.
-  const [edits, setEdits] = useState<{ name?: string; color?: string; attributes?: LabelAttributeDefinition[] }>({})
+  const { edits, setEdits, isSaving, running, send } = useEdits<{ name?: string; color?: string; attributes?: LabelAttributeDefinition[] }>()
   const [error, setError] = useState<{ text: string; isName?: boolean } | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
   const [savedCount, setSavedCount] = useState(0)
 
   const saved = { name: label?.name ?? '', color: label?.color ?? freeColor(project.labels), attributes: label?.attributes_schema ?? [] }
   const { name, color, attributes } = { ...saved, ...edits }
-  const changeCount = [name.trim() !== saved.name, color.toLowerCase() !== saved.color.toLowerCase(), !isSameAttributes(attributes, saved.attributes)].filter(Boolean).length
+  const isChanged = { name: name.trim() !== saved.name, color: color.toLowerCase() !== saved.color.toLowerCase(), attributes: !isSameAttributes(attributes, saved.attributes) }
+  const changeCount = Object.values(isChanged).filter(Boolean).length
 
   const edit = (change: typeof edits) => {
-    // The fields are not switched off while saving, since that would take the focus out of them.
-    if (isSaving) return
     setEdits((before) => ({ ...before, ...change }))
     setError(null)
   }
@@ -63,30 +64,35 @@ export function LabelPanel({ project, label, overview, isCounting, canChange, no
   }
 
   const save = async (): Promise<boolean> => {
+    if (running.current) return running.current
     const values = { name: name.trim(), color, attributes_schema: cleanAttributes(attributes) }
     const repeated = repeatedName(attributes)
     if (!values.name) return refuse('Enter a name.', true)
     if (!isColor(color)) return refuse('Enter the colour as # and six digits, such as #3b82f6.')
     if (repeated) return refuse(`There are two attributes called “${repeated}”.`)
-    setIsSaving(true)
     setError(null)
-    try {
-      const stored = label ? await labelsApi.update(project.id, label.id, values) : await labelsApi.create(project.id, values)
+    const store = async () => {
+      // Only what was changed here: somebody else can have changed the rest since this page was loaded.
+      const changed = { ...(isChanged.name && { name: values.name }), ...(isChanged.color && { color }), ...(isChanged.attributes && { attributes_schema: values.attributes_schema }) }
+      const stored = label ? await labelsApi.update(project.id, label.id, changed) : await labelsApi.create(project.id, values)
       // Shown at once, before the project is loaded again.
       queryClient.setQueryData(projectQuery(project.id).queryKey, (old) => old && { ...old, labels: label ? old.labels.map((other) => (other.id === label.id ? { ...other, ...stored } : other)) : [...old.labels, stored] })
-      setEdits({})
       toast.success(label ? 'Label saved' : `${values.name} was added`)
       onSaved()
-      return true
-    } catch (err) {
-      return refuse(describeError(err))
-    } finally {
-      setIsSaving(false)
     }
+    return send(
+      store,
+      (err, sent) => {
+        // Back into the form, unless the next label is being typed already.
+        if (!label) setEdits((now) => (now.name?.trim() ? now : { ...sent, ...now, name: sent.name }))
+        refuse(describeError(err))
+      },
+      !label
+    )
   }
 
   // With every render, so that it always holds what was typed last.
-  useEffect(() => onDraft(canChange && changeCount > 0 ? { count: changeCount, save } : null))
+  useEffect(() => onDraft(canChange && (changeCount > 0 || isSaving) ? { count: Math.max(1, changeCount), save, running: running.current } : null))
   useEffect(() => () => onDraft(null), [onDraft])
 
   const submit = async (event: FormEvent) => {
@@ -133,7 +139,7 @@ export function LabelPanel({ project, label, overview, isCounting, canChange, no
       }
     >
       <div className="px-[18px] pb-[18px] pt-3.5">
-        {label && <Look project={project} label={label} color={isColor(color) ? color : label.color} overview={overview} isCounting={isCounting} />}
+        {label && <Look project={project} label={label} color={isColor(color) ? color : label.color} overview={overview} isCounting={isCounting} isLimited={isLimited} />}
         {note && label && <p className="mt-3 text-xs text-gray-600">{note}</p>}
         {canChange && (
           <form id={formId} onSubmit={submit} noValidate className={label && 'mt-4'}>
@@ -166,9 +172,9 @@ export function LabelPanel({ project, label, overview, isCounting, canChange, no
 }
 
 /** What the label looks like on an image, and the way to all of them. */
-function Look({ project, label, color, overview, isCounting }: { project: ProjectDetail; label: Label; color: string; overview: LabelOverview | undefined; isCounting: boolean }) {
+function Look({ project, label, color, overview, isCounting, isLimited }: { project: ProjectDetail; label: Label; color: string; overview: LabelOverview | undefined; isCounting: boolean; isLimited: boolean }) {
   const example = overview?.examples[0]
-  if (isUnused(overview)) return <p className="text-xs text-gray-600">Nobody has used this label yet.</p>
+  if (isUnused(overview)) return <p className="text-xs text-gray-600">{unusedText(isLimited)}</p>
   return (
     <>
       {(example || isCounting) && <LabelCrop example={example} color={color} width={344} height={196} room={1.35} strokeWidth={2.4} label={`An example of ${label.name}, with its outline`} className="mb-2 aspect-[344/196] w-full rounded-lg" />}

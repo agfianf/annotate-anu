@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Label, LabelAttributeDefinition, ProjectMember } from '../../lib/api-client'
 import type { LabelOverview } from '../../lib/project-config'
-import { attributeDetail, cleanAttributes, colorName, cutRound, deletionText, inProjectOrder, isLimited, isSameAttributes, limitText, openJobsText, partOf, repeatedName, shownLabels, shownMembers, thumbnailFor } from './config-logic.ts'
+import { attributeDetail, cleanAttributes, colorName, cutRound, deletionText, inProjectOrder, isLimited, isSameAttributes, limitText, openJobsText, partOf, repeatedName, shownLabels, shownMembers, thumbnailFor, unusedText, withoutSent } from './config-logic.ts'
 
 const label = (name: string, second: number): Label => ({ id: name, name, color: '#000000', project_id: 1, created_at: `2026-12-20T10:00:${String(second).padStart(2, '0')}Z` })
 const numbers = (entries: Record<string, [number, number]>) => new Map(Object.entries(entries).map(([label_id, [image_count, annotation_count]]): [string, LabelOverview] => [label_id, { label_id, image_count, annotation_count, examples: [] }]))
@@ -139,4 +139,15 @@ test('an empty list of tasks is no limit, as on the server', () => {
 test('open jobs in words', () => {
   assert.equal(openJobsText({ open_job_count: 1, annotated_images: 62, total_images: 100 }), '1 job, 62 of 100 images')
   assert.equal(openJobsText({ open_job_count: 3, annotated_images: 1200, total_images: 3000 }), '3 jobs, 1,200 of 3,000 images')
+})
+
+test('what was typed during a save is still to be saved', () => {
+  const models = ['sam3']
+  assert.deepEqual(withoutSent({ name: 'Two', models, description: 'New' }, { name: 'One', models }), { name: 'Two', description: 'New' })
+  assert.deepEqual(withoutSent({ name: 'One' }, { name: 'One' }), {})
+})
+
+test('a member of some tasks is not told that nobody uses a label', () => {
+  assert.equal(unusedText(true), 'Not used in the tasks you can open')
+  assert.equal(unusedText(false), 'No boxes or outlines yet')
 })

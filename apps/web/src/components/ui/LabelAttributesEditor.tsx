@@ -100,7 +100,7 @@ export default function LabelAttributesEditor({ attributes, onChange, describe, 
                       onBlur={(event) => stop(id, event.target.value)}
                       onKeyDown={(event) => onKeyDown(event, attribute)}
                     />
-                    <Button type="button" variant="ghost" size="icon" className="ml-1 size-8 shrink-0" aria-label="Keep the name" title="Keep the name (Enter)" onClick={() => focusRow(id)}>
+                    <Button type="button" variant="ghost" size="icon" className="ml-1 size-8 shrink-0" aria-label="Keep the name" title="Keep the name (Enter)" onMouseDown={(event) => event.preventDefault()} onClick={() => { stop(id, name); focusRow(id); }}>
                       <Check />
                     </Button>
                   </>

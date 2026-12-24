@@ -7,6 +7,7 @@ import { describeError } from '@/lib/api-error'
 import { byomClient } from '@/lib/byom-client'
 import { projectQuery } from '@/lib/queries'
 import type { PartProps } from './types'
+import { useEdits } from './useEdits'
 
 const isSameSet = (a: string[], b: string[]) => a.length === b.length && a.every((item) => b.includes(item))
 const toggled = (list: string[], id: string) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])
@@ -34,9 +35,8 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
   const queryClient = useQueryClient()
   const canEdit = project.user_role === 'owner' || project.user_role === 'maintainer'
   // Only what was changed here, so that a change by somebody else is not taken for one.
-  const [edits, setEdits] = useState<{ name?: string; description?: string; models?: string[] }>({})
+  const { edits, setEdits, isSaving, running, send } = useEdits<{ name?: string; description?: string; models?: string[] }>()
   const [error, setError] = useState<string | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
   const page = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
   const registered = useQuery({
@@ -46,14 +46,13 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
 
   const saved = { name: project.name, description: project.description ?? '', models: project.allowed_model_ids ?? [] }
   const { name, description, models } = { ...saved, ...edits }
-  const changeCount = [name.trim() !== saved.name, description.trim() !== saved.description, !isSameSet(models, saved.models)].filter(Boolean).length
+  const isChanged = { name: name.trim() !== saved.name, description: description.trim() !== saved.description, models: !isSameSet(models, saved.models) }
+  const changeCount = Object.values(isChanged).filter(Boolean).length
   // A model that was switched off stays listed while the project names it, so that it can be unticked. The same goes for one that was removed.
   const listed = registered.data?.filter((model) => model.is_active || models.includes(model.id) || saved.models.includes(model.id))
   const goneIds = registered.data ? saved.models.filter((id) => id !== 'sam3' && !registered.data.some((model) => model.id === id)) : []
 
   const edit = (change: typeof edits) => {
-    // The fields are not switched off while saving, since that would take the focus out of them.
-    if (isSaving) return
     setEdits((before) => ({ ...before, ...change }))
     setError(null)
   }
@@ -64,35 +63,30 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
   const toggle = (id: string) => () => edit({ models: toggled(models, id) })
 
   const save = async (): Promise<boolean> => {
+    if (running.current) return running.current
     if (!name.trim()) {
       setError('A project needs a name.')
       document.getElementById('project-name')?.focus()
       return false
     }
-    setIsSaving(true)
     setError(null)
-    const values = { name: name.trim(), description: description.trim(), allowed_model_ids: models.length > 0 ? models : null }
-    try {
+    // Only what was changed here: somebody else can have changed the rest since this page was loaded.
+    const values = { ...(isChanged.name && { name: name.trim() }), ...(isChanged.description && { description: description.trim() }), ...(isChanged.models && { allowed_model_ids: models.length > 0 ? models : null }) }
+    const store = async () => {
       await projectsApi.update(String(project.id), values)
       queryClient.setQueryData(projectQuery(project.id).queryKey, (old) => old && { ...old, ...values })
-      setEdits({})
       leaveBar()
       toast.success('Settings saved')
       onChanged()
       // The project list and the overview show the name and the description too.
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
       void queryClient.invalidateQueries({ queryKey: ['my-work'] })
-      return true
-    } catch (err) {
-      setError(describeError(err))
-      return false
-    } finally {
-      setIsSaving(false)
     }
+    return send(store, (err) => setError(describeError(err)))
   }
 
   // With every render, so that it always holds what was typed last.
-  useEffect(() => onDraft(canEdit && changeCount > 0 ? { count: changeCount, save } : null))
+  useEffect(() => onDraft(canEdit && (changeCount > 0 || isSaving) ? { count: Math.max(1, changeCount), save, running: running.current } : null))
   useEffect(() => () => onDraft(null), [onDraft])
 
   const submit = (event: FormEvent) => {

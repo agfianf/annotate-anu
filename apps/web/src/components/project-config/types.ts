@@ -6,6 +6,8 @@ export interface Draft {
   count: number
   /** Says whether it worked. What went wrong stands in the form then. */
   save: () => Promise<boolean>
+  /** Set while it is being saved. */
+  running: Promise<boolean> | null
 }
 
 export interface PartProps {

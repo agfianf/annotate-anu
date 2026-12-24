@@ -40,7 +40,13 @@ export function shownLabels(labels: readonly Label[], { text, sort, isUnusedOnly
   return shown.sort((a, b) => images(b) - images(a) || annotations(b) - annotations(a))
 }
 
+/** What is left to save after `sent` was stored: only what was typed since. */
+export const withoutSent = <Edits extends object>(now: Edits, sent: Edits): Edits => Object.fromEntries(Object.entries(now).filter(([key, value]) => value !== sent[key as keyof Edits])) as Edits
+
 export const isUnused = (overview: LabelOverview | undefined) => overview !== undefined && overview.image_count === 0 && overview.annotation_count === 0
+
+/** The server counts only the jobs that this person may open, and no image tags. */
+export const unusedText = (isLimitedMember: boolean) => (isLimitedMember ? 'Not used in the tasks you can open' : 'No boxes or outlines yet')
 
 /** What goes when a label is deleted. `undefined` stands for a number that could not be loaded. The server counts boxes and outlines. Image tags with the label go as well, so `0` does not mean that nothing is lost. */
 export function deletionText(overview: LabelOverview | undefined): string {

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -32,6 +32,31 @@ export function MemberPanel({ member, isSelf, isOwner, canManage, overview, isCo
   const name = memberName(member)
   const limit = limitText(member)
   const mayChange = canManage && !isOwner
+  const [passing, setPassing] = useState<string | null>(null)
+  const waiting = useRef<{ timer: number; save: () => void } | null>(null)
+  const saveNow = () => {
+    if (!waiting.current) return
+    clearTimeout(waiting.current.timer)
+    waiting.current.save()
+  }
+  /** The arrow keys go through the roles one by one. Only the one where they stop counts. */
+  const chooseRole = (role: string, isByKey: boolean) => {
+    clearTimeout(waiting.current?.timer)
+    const save = () => {
+      waiting.current = null
+      setPassing(null)
+      onRoleChange(role)
+    }
+    if (!isByKey) return save()
+    setPassing(role)
+    waiting.current = { timer: window.setTimeout(save, 800), save }
+  }
+  const leave = useRef(saveNow)
+  useEffect(() => {
+    leave.current = saveNow
+  })
+  useEffect(() => () => leave.current(), [])
+
   const heading = isSelf ? 'What you may do here' : `What ${firstName(name)} may do here`
 
   return (
@@ -55,7 +80,7 @@ export function MemberPanel({ member, isSelf, isOwner, canManage, overview, isCo
       }
     >
       {mayChange ? (
-        <RoleChoice legend={heading} value={member.role} onChange={onRoleChange} />
+        <RoleChoice legend={heading} value={passing ?? member.role} onChange={chooseRole} />
       ) : (
         <div className="px-[18px] py-3.5">
           <h3 className="text-[13px] font-semibold leading-5 text-gray-900">{heading}</h3>
