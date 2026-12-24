@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/crystal/crystal.css" layer(components);
 
 /* Theme tokens for utilities such as bg-primary and text-destructive-foreground.
    Tailwind 4 reads them from CSS; it does not load a tailwind.config.js. */

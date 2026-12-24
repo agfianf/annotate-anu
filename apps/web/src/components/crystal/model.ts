@@ -1,0 +1,75 @@
+/** The crystal in front of its camera. The live version and the still pictures share it, so that one can take the place of the other. */
+import { Color, DataTexture, LinearFilter, Matrix3, Matrix4, Quaternion, RGBAFormat, Vector2, Vector3, Vector4 } from 'three'
+import { GLASS } from './shader'
+import { symbolField } from './symbols'
+
+export type Ground = 'white' | 'black'
+
+/** The camera looks down on a corner from this angle. */
+const HIGH = 0.61, AWAY = 14
+const AT = new Vector3(0, Math.sin(HIGH), Math.cos(HIGH))
+export const RIGHT = new Vector3(1, 0, 0), UP = new Vector3(0, Math.cos(HIGH), -Math.sin(HIGH))
+const Y = new Vector3(0, 1, 0)
+/** Half of what the camera sees, with room for the crystal to turn. */
+const LENS = 1.582 / (AWAY - 0.35)
+
+const PAGE = { white: new Color('#ffffff'), black: new Color('#0e0e10') }
+const INK = { white: [new Color('#ffffff'), new Color('#dfe8ff')], black: [new Color('#ffffff'), new Color('#cfdcff')] }
+
+/** How strongly the eye sees places in the spectrum, from 0 (red) to 1 (violet), as red, green and blue. */
+export function spectrum(places: number[]): Vector4[] {
+  const bell = (x: number, middle: number, width: number) => Math.exp(-(((x - middle) / width) ** 2))
+  const seen = places.map(x => [bell(x, 0.16, 0.2) + 0.12 * bell(x, 1, 0.1), bell(x, 0.48, 0.19), bell(x, 0.84, 0.19)])
+  const sum = [0, 1, 2].map(c => seen.reduce((total, s) => total + s[c], 0))
+  return seen.map((s, i) => new Vector4(s[0] / sum[0], s[1] / sum[1], s[2] / sum[2], places[i] * 2 - 1))
+}
+
+export function symbolTexture(size: number, heavier: number, small = false) {
+  const texture = new DataTexture(symbolField(size, heavier, small), size, size, RGBAFormat)
+  texture.minFilter = texture.magFilter = LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+/** What the shader needs to know, for a crystal at rest. */
+export function setup(symbols: DataTexture, places: number[]) {
+  return {
+    size: { value: new Vector2(1, 1) },
+    jitter: { value: new Vector2() },
+    turn: { value: new Matrix3() },
+    eye: { value: AT.clone().multiplyScalar(AWAY).addScaledVector(UP, -0.03) },
+    ahead: { value: AT.clone().negate() },
+    right: { value: RIGHT },
+    up: { value: UP },
+    lens: { value: LENS },
+    night: { value: 0 },
+    spread: { value: GLASS.spread },
+    inkA: { value: new Color() },
+    inkB: { value: new Color() },
+    page: { value: new Color() },
+    gelA: { value: new Color('#6f97ff') },
+    gelB: { value: new Color('#7fc4ff') },
+    beamColour: { value: new Color('#5f86ff') },
+    beam: { value: new Vector4(0, 1, 0, 0) },
+    beamOn: { value: 0 },
+    spectrum: { value: spectrum(places) },
+    symbols: { value: symbols },
+  }
+}
+export type Setup = ReturnType<typeof setup>
+
+/** Turns the crystal. Without angles it stands on its corner line, with one symbol on each side. */
+export function pose(to: Setup, yaw = 0, pitch = 0, size = 1): Quaternion {
+  const turn = new Quaternion().setFromAxisAngle(RIGHT, pitch).multiply(new Quaternion().setFromAxisAngle(Y, -Math.PI / 4 + yaw))
+  to.turn.value.setFromMatrix4(new Matrix4().makeRotationFromQuaternion(turn))
+  to.lens.value = LENS / size
+  return turn
+}
+
+/** From a white page (0) to a black one (1). */
+export function light(to: Setup, night: number) {
+  to.night.value = night
+  to.page.value.lerpColors(PAGE.white, PAGE.black, night)
+  to.inkA.value.lerpColors(INK.white[0], INK.black[0], night)
+  to.inkB.value.lerpColors(INK.white[1], INK.black[1], night)
+}

@@ -70,7 +70,7 @@
 .lp-nav[data-solid='true'] { background: rgb(255 255 255 / 0.9); backdrop-filter: blur(14px); border-color: var(--line); }
 .lp-nav .lp-wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: var(--bar); }
 .lp-brand { display: flex; align-items: center; gap: 0.6em; font-weight: 650; font-size: 1.12em; letter-spacing: -0.03em; }
-.lp-brand img { width: 2em; height: 2em; }
+.lp-brand .crystal { width: 2em; }
 .lp-links { display: flex; align-items: center; gap: 0.35em; }
 .lp-links a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.95em; border-radius: 99em; white-space: nowrap; color: var(--ink-soft); transition: color 160ms ease-out, border-color 160ms ease-out; }
 .lp-links a:hover { color: var(--ink); }

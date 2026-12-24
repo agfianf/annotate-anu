@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
+import { CrystalLogo } from '@/components/crystal/CrystalLogo'
 import { Button } from '@/components/ui/button'
 import { ArrowLeft, BookOpen, Check, Download, RotateCcw, Tags, Trash2, Upload } from '@/components/ui/icons'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -50,15 +51,13 @@ const Action = ({ icon, name, title, blocked, isPrimary, onClick }: { icon: Reac
   </Button>
 )
 
-const Logo = ({ className = '' }: { className?: string }) => <img src="/logo.png" alt="" className={`h-10 w-10 shrink-0 ${className}`} />
-
 const JobTitle = ({ id, taskName, status, readme, onBack, isFromReview }: JobInfo) => (
   <>
     {/* On a phone the status is above the number, where the name of the task would be */}
     <div className="min-w-0 flex items-center gap-1 max-sm:flex-col-reverse max-sm:items-start max-sm:gap-0">
       <button onClick={onBack} title={isFromReview ? 'Back to the review' : 'Back to the job list'} aria-label={isFromReview ? 'Back to the review' : `Back to the jobs of ${taskName ?? 'the task'}`} className="group min-w-0 flex items-center gap-2 rounded-lg py-0.5 pr-2 text-left hover:bg-gray-900/5 transition-colors">
         <ArrowLeft className="w-5 h-5 ml-1 shrink-0 text-gray-600 group-hover:text-gray-900" />
-        <Logo className="max-sm:hidden" />
+        <CrystalLogo size={40} className="max-sm:hidden" />
         <span className="min-w-0 leading-tight">
           <span className="block truncate text-xs text-gray-600 max-sm:hidden">{taskName ?? '\u00a0'}</span>
           <span className="block truncate font-semibold text-gray-900">Job #{id}</span>
@@ -84,7 +83,7 @@ export function PageHeader({ job, imageNumber, imageCount, annotationCount, chil
       <div className="flex-1 min-w-0 flex items-center gap-1">
         {job ? <JobTitle {...job} /> : (
           <Link to="/" className="flex items-center gap-2 hover:opacity-90 transition-opacity" title="Return to home" aria-label="AnnotateANU - Return to home">
-            <Logo />
+            <CrystalLogo size={40} />
             <span className="text-xl font-bold text-emerald-700 max-lg:hidden">AnnotateANU</span>
           </Link>
         )}

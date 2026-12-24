@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useAuth } from '../../contexts/AuthContext'
+import { CrystalLogo } from '../crystal/CrystalLogo'
 import { REPOSITORY } from './links'
 
 interface NavigationProps {
@@ -13,7 +14,7 @@ function Navigation({ solid }: NavigationProps) {
     <header className="lp-nav" data-solid={solid}>
       <div className="lp-wrap">
         <Link to="/" className="lp-brand" aria-label="AnnotateANU home">
-          <img src="/landing/logo.webp" alt="" width={40} height={40} />
+          <CrystalLogo size={40} />
           AnnotateANU
         </Link>
         <nav className="lp-links" aria-label="Main">

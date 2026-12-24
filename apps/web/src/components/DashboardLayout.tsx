@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useAuth } from '../contexts/AuthContext';
+import { CrystalLogo } from './crystal/CrystalLogo';
 import { useExploreView } from '../contexts/ExploreViewContext';
 
 interface NavItem {
@@ -94,7 +95,7 @@ export default function DashboardLayout() {
       <header className="lg:hidden sticky top-0 z-40 glass-strong border-b border-gray-200">
         <div className="flex items-center justify-between px-4 py-3">
           <Link to="/" className="flex items-center gap-2">
-            <img src="/logo.png" alt="Logo" className="h-10 w-10" />
+            <CrystalLogo size={40} />
             <span className="font-bold text-emerald-600 text-xl">AnnotateANU</span>
           </Link>
           <button
@@ -150,11 +151,7 @@ export default function DashboardLayout() {
             >
               {!effectiveCollapsed && (
                 <>
-                  <img
-                    src="/logo.png"
-                    alt="Logo"
-                    className="h-7 w-7 transition-all flex-shrink-0 group-hover:opacity-0"
-                  />
+                  <CrystalLogo size={28} className="transition-opacity group-hover:opacity-0" />
                   <span className="font-bold text-emerald-600 text-xl transition-opacity">AnnotateANU</span>
                   <ChevronLeft
                     className="absolute left-0 w-7 h-7 text-emerald-600 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
@@ -163,11 +160,7 @@ export default function DashboardLayout() {
               )}
               {effectiveCollapsed && (
                 <>
-                  <img
-                    src="/logo.png"
-                    alt="Logo"
-                    className="h-7 w-7 transition-all flex-shrink-0 group-hover:opacity-0"
-                  />
+                  <CrystalLogo size={28} className="transition-opacity group-hover:opacity-0" />
                   <ChevronRight
                     className="absolute left-1/2 -translate-x-1/2 w-7 h-7 text-emerald-600 opacity-0 group-hover:opacity-100 transition-opacity"
                   />
