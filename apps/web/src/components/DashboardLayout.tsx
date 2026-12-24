@@ -23,6 +23,7 @@ import toast from 'react-hot-toast';
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useAuth } from '../contexts/AuthContext';
 import { CrystalLogo } from './crystal/CrystalLogo';
+import { VersionBadge } from './ui/VersionBadge';
 import { useExploreView } from '../contexts/ExploreViewContext';
 
 interface NavItem {
@@ -133,6 +134,7 @@ export default function DashboardLayout() {
               <LogOut className="w-4 h-4" />
               Sign out
             </button>
+            <VersionBadge className="ml-4 mt-3" />
           </nav>
         )}
       </header>
@@ -240,6 +242,9 @@ export default function DashboardLayout() {
               <LogOut className="w-4 h-4 flex-shrink-0" />
               {!effectiveCollapsed && <span>Sign out</span>}
             </button>
+            <div className={`mt-2 flex ${effectiveCollapsed ? 'justify-center' : 'px-4'}`}>
+              <VersionBadge />
+            </div>
           </div>
         </aside>
 

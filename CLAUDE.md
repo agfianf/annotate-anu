@@ -96,8 +96,25 @@ Three rules that are easy to undo by accident:
 
 Path-scoped detail lives in `.claude/rules/` and loads automatically when you open matching files: `frontend.md` for `apps/web/**`, `backend.md` for the two API apps. `AGENTS.md` is only a pointer to this file for other agent harnesses; keep project guidance here.
 
+## Versions and changelog
+
+All four apps share one semantic version. The web app reads it from `apps/web/package.json` through `define` in `vite.config.ts`, and `VersionBadge` shows it. It has to live inside `apps/web`, because the container and the Docker build see nothing outside that folder.
+
+Every change that a user or an operator would notice gets a line under `[Unreleased]` in `CHANGELOG.md`, in the same PR. Write what is different for them, not how the code changed. Leave out refactors, tests and docs.
+
+To release:
+
+1. Pick the number. While below 1.0.0, breaking changes and new features raise the minor number, fixes raise the patch number.
+2. In `CHANGELOG.md`, move the `[Unreleased]` lines under `## [X.Y.Z] - YYYY-MM-DD` and update the links at the bottom. List migrations, renamed settings and other manual steps under "Upgrading".
+3. Set the number in all of these:
+   - `apps/web`: `npm version X.Y.Z --no-git-tag-version` changes `package.json` and `package-lock.json`.
+   - `apps/api-core`, `apps/api-inference`, `apps/model-server`: `version` in `pyproject.toml`, then `uv lock` in each.
+   - `API_CORE_VERSION` in `apps/api-core/src/app/config.py`, `APP_VERSION` in `apps/api-inference/src/app/config.py`, and `version=` in `apps/model-server/src/app/main.py`.
+4. After the merge, tag `main` as `vX.Y.Z`, then rebuild the images. A dev frontend whose source is mounted by the override only needs `make docker-restart service=frontend`.
+
 ## Docs
 
+- `CHANGELOG.md` — what changed in each version
 - `docs/README.md` — documentation index
 - `docs/development/getting-started.md`, `docs/development/byom-integration.md`, `docs/development/api-specs.md`
 - `docs/architecture/` — system overview, database schema, canvas and sync design

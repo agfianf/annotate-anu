@@ -11,11 +11,12 @@
   AnnotateANU pairs a React/Konva canvas with a FastAPI core for projects, tasks, and exports.
   The supported setup is the Docker dev stack (web + API Core + SAM3 + worker + Postgres + Redis).
 
+  [![Version](https://img.shields.io/github/package-json/v/agfianf/annotate-anu?filename=apps%2Fweb%2Fpackage.json&label=Version&color=2563eb)](CHANGELOG.md)
   [![Open Source](https://img.shields.io/badge/Open%20Source-100%25-brightgreen)](https://github.com/agfianf/annotate-anu.git)
   [![Privacy](https://img.shields.io/badge/Privacy-Self%20Hosted-blue)](https://github.com/agfianf/annotate-anu.git)
   [![Powered by SAM3](https://img.shields.io/badge/Powered%20by-Meta%20SAM3-0467DF)](https://huggingface.co/facebook/sam3)
 
-  [Get Started](#quick-start) · [Docs](docs/README.md) · [API Docs](#api-docs) · [Report Bug](https://github.com/agfianf/annotate-anu/issues)
+  [Get Started](#quick-start) · [Docs](docs/README.md) · [Changelog](CHANGELOG.md) · [API Docs](#api-docs) · [Report Bug](https://github.com/agfianf/annotate-anu/issues)
 </div>
 
 ---

@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs"
 import path from "path"
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+
+// The version the app shows. package.json is read when Vite starts, so a running dev server needs a restart after a bump.
+const { version } = JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8')) as { version: string }
 
 // Libraries that change rarely get their own files, so shipping an app change does not make every
 // browser download React, the canvas engine or the icon set again. Each group is only fetched by
@@ -18,6 +22,7 @@ const vendorGroups = [
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
