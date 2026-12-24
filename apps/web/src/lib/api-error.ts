@@ -19,10 +19,11 @@ export function describeError(error: unknown): string {
 
 type Failure = { response?: { status: number; data?: { message?: unknown; detail?: unknown } }; isAxiosError?: boolean; cause?: unknown };
 
-/** Whether a model takes no more requests for now, so that asking on would only fail again. */
-export function isRateLimited(error: unknown): boolean {
+/** Whether a model takes no more requests, because of a rate limit (429) or because no credit is left (402), so that asking on would only fail again. */
+export function takesNoMoreRequests(error: unknown): boolean {
   const { response, cause } = (error ?? {}) as Failure;
-  return (response ?? (cause as Failure | undefined)?.response)?.status === 429;
+  const status = (response ?? (cause as Failure | undefined)?.response)?.status;
+  return status === 429 || status === 402;
 }
 
 /** What went wrong at a service such as a model, with its name and its reason if it gave one. Without a name it is the app's own server. Never the wording of the HTTP client. */

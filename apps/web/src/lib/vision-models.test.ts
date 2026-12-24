@@ -38,6 +38,8 @@ test('the way to give positions follows from the name of a known model', () => {
     ['gemini-3.8-flash', 'yxyx_1000'], ['models/gemini-3.8-flash', 'yxyx_1000'],
     ['claude-opus-5-6', 'xyxy_pixels'], ['qwen2.5vl:7b', 'xyxy_pixels'], ['Qwen/Qwen2.5-VL-7B-Instruct', 'xyxy_pixels'],
     ['Qwen/Qwen3-VL-8B-Instruct', 'xyxy_1000'], ['qwen3-vl:8b', 'xyxy_1000'], ['gpt-5.4-mini', 'xyxy_1000'],
+    // As OpenRouter calls them
+    ['google/gemini-4-carbon', 'yxyx_1000'], ['anthropic/claude-opus-5.6', 'xyxy_pixels'], ['openai/gpt-6.2-sol', 'xyxy_1000'], ['qwen/qwen2.5-vl-72b-instruct', 'xyxy_pixels'],
     ['llava', undefined], ['', undefined],
   ] as const) assert.equal(coordinatesOf(name), format, name)
   assert.ok(COORDINATE_FORMATS.some(({ value }) => value === PRESETS.visionLlm.endpoint_config.coordinate_format))

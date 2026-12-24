@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { describeServiceError, isRateLimited } from './api-error.ts'
+import { describeServiceError, takesNoMoreRequests } from './api-error.ts'
 
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true })
 const answered = (status: number, data?: unknown) => Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status, data } })
@@ -35,7 +35,8 @@ test('sees through the client that asks a model by way of the server', () => {
 })
 
 test('knows a model that takes no more requests, asked directly or by way of the server', () => {
-  assert.equal(isRateLimited(answered(429)), true)
-  assert.equal(isRateLimited(new Error('Try again in 7 seconds', { cause: answered(429) })), true)
-  for (const other of [answered(502), new Error('no', { cause: answered(504) }), new Error('no'), undefined]) assert.equal(isRateLimited(other), false)
+  assert.equal(takesNoMoreRequests(answered(429)), true)
+  assert.equal(takesNoMoreRequests(new Error('Try again in 7 seconds', { cause: answered(429) })), true)
+  assert.equal(takesNoMoreRequests(new Error('no credit or quota left', { cause: answered(402) })), true)
+  for (const other of [answered(502), new Error('no', { cause: answered(504) }), new Error('no'), undefined]) assert.equal(takesNoMoreRequests(other), false)
 })

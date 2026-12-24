@@ -9,7 +9,7 @@ import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/Modal';
 import { readTags, toTags } from '@/lib/ai-tags';
-import { describeError, getApiErrorMessage, isRateLimited } from '@/lib/api-error';
+import { describeError, getApiErrorMessage, takesNoMoreRequests } from '@/lib/api-error';
 import { byomClient } from '@/lib/byom-client';
 import { getAbsoluteThumbnailUrl, projectImagesApi, sharedImagesApi, tagsApi } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
@@ -92,7 +92,7 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
         current.failed += 1;
         current.reason = describeError(error);
         // The server has waited already as long as it makes sense to
-        if (isRateLimited(error)) isStopped.current = true;
+        if (takesNoMoreRequests(error)) isStopped.current = true;
       }
       current.done += 1;
       setRun({ ...current });

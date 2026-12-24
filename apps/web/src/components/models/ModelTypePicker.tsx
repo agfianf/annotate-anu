@@ -7,7 +7,7 @@ const TYPES: { id: PresetId; name: string; description: string }[] = [
   { id: 'yolov11', name: 'YOLOv11', description: 'Boxes and polygons' },
   { id: 'ultralytics', name: 'Ultralytics', description: 'Boxes, polygons, masks' },
   { id: 'sam3', name: 'SAM3', description: 'Text and box prompts' },
-  { id: 'visionLlm', name: 'Vision LLM', description: 'GPT, Gemini, Claude, Qwen and others' },
+  { id: 'visionLlm', name: 'Vision LLM', description: 'GPT, Gemini, Claude, Qwen, OpenRouter' },
   { id: 'moondream', name: 'Moondream', description: 'Small vision language model' },
   { id: 'mockClassifier', name: 'Classifier', description: 'One class per image' },
   { id: 'mockDetector', name: 'Detector', description: 'Boxes' },

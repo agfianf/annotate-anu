@@ -146,7 +146,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
                     .
                   </>
                 ) : isVisionLlm ? (
-                  'The base URL for the OpenAI format, from the documentation of the provider. Most end in /v1. The server of this app must be able to reach it.'
+                  'The base URL for the OpenAI format, from the documentation of the provider. Most end in /v1. For OpenRouter it is https://openrouter.ai/api/v1. The server of this app must be able to reach it.'
                 ) : (
                   'Without the path of the endpoint. The server of this app must be able to reach it.'
                 )
@@ -166,7 +166,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
                     })
                   }
                   placeholder="qwen3-vl:8b"
-                  hint="As the provider calls it. It must be able to take images."
+                  hint="As the provider calls it, for OpenRouter with the maker in front: google/gemini-4-carbon. It must be able to take images."
                 />
                 <div>
                   <label htmlFor="coordinate-format" className="mb-1.5 block text-sm font-medium text-gray-800">
