@@ -2,18 +2,22 @@
 
 import type { AvailableModel, CoordinateFormat, ModelProvider, RegisteredModel } from '../types/byom'
 
-/** Moondream has an API of its own, which the browser asks directly. Every other vision language model is asked by the server. */
+/** What Moondream can do, each of which a model can lack. */
+const MOONDREAM_ABILITIES = ['supports_query', 'supports_detect', 'supports_segment', 'supports_ocr', 'supports_caption', 'supports_point'] as const
+
+const hasMoondreamAbility = (can: RegisteredModel['capabilities']) => !!can && MOONDREAM_ABILITIES.some(ability => can[ability])
+
+/** Moondream has an API of its own, with tools of its own on the canvas. API Core, which asks all models, goes by the same signs (`speaks_moondream`). */
 export function detectProvider(model: Pick<RegisteredModel, 'endpoint_url' | 'capabilities' | 'api_format'>): ModelProvider {
   // First, because a server of any kind can have the word moondream in its address
   if (model.api_format === 'openai_chat') return 'vision-llm'
   if (model.endpoint_url.includes('moondream')) return 'moondream'
-  const can = model.capabilities
-  const isMoondream = can && (can.supports_query || can.supports_detect || can.supports_segment || can.supports_ocr || can.supports_caption || can.supports_point)
-  return isMoondream ? 'moondream' : 'byom'
+  return hasMoondreamAbility(model.capabilities) ? 'moondream' : 'byom'
 }
 
-/** Whether it can say what is in an image, which tagging needs. */
-export const answersQuestions = ({ provider, capabilities }: Pick<AvailableModel, 'provider' | 'capabilities'>) => provider === 'moondream' || !!capabilities.supports_query
+/** Whether it can say what is in an image, which tagging needs. Moondream models that were registered before their abilities were stored name none, and can. */
+export const answersQuestions = ({ provider, capabilities }: Pick<AvailableModel, 'provider' | 'capabilities'>) =>
+  !!capabilities.supports_query || (provider === 'moondream' && !hasMoondreamAbility(capabilities))
 
 /** Whether asking it for outlines would give nothing. */
 export const givesOnlyBoxes = ({ capabilities }: Pick<AvailableModel, 'capabilities'>) => !capabilities.output_types.some(type => type !== 'bbox')

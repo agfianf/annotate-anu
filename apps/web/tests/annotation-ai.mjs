@@ -27,7 +27,7 @@ const FOUND = { num_objects: 1, boxes: [[100, 120, 300, 260]], scores: [0.9], ma
 /** Answers the requests whose address ends with a key of `answers`: a value, or a function of the request that may take its time and may give a status. */
 async function fake(p, answers) {
   const sent = []
-  const headers = { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': '*, Authorization, Content-Type, X-Moondream-Auth', 'Access-Control-Allow-Methods': '*' }
+  const headers = { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': '*, Authorization, Content-Type', 'Access-Control-Allow-Methods': '*' }
   await p.page.setRequestInterception(true)
   p.page.on('request', async request => {
     const path = new URL(request.url()).pathname
@@ -269,10 +269,12 @@ const tests = {
     await until(() => p.text(), t => !t.includes('75.0% confidence'), 'no prediction for the next picture')
   },
   async 'moondream: boxes and masks have the right place, text is kept as attribute'(p) {
-    await withPictures(p, {
-      '/moondream/detect': { json: { objects: [{ x_min: 0.25, y_min: 0.5, x_max: 0.75, y_max: 0.75 }] } },
-      '/moondream/segment': { json: { path: 'M 0 0 L 1 0 L 1 1 L 0 1 Z', bbox: { x_min: 0.1, y_min: 0.1, x_max: 0.3, y_max: 0.3 } } },
-      '/moondream/query': { json: { answer: 'STOP' } },
+    const direct = []
+    p.page.on('request', request => { if (request.url().startsWith(MODEL.endpoint_url)) direct.push(request.url()) })
+    const requests = await withPictures(p, {
+      '/api/v1/moondream/detect': { objects: [{ x_min: 0.25, y_min: 0.5, x_max: 0.75, y_max: 0.75 }] },
+      '/api/v1/moondream/segment': { path: 'M 0 0 L 1 0 L 1 1 L 0 1 Z', bbox: { x_min: 0.1, y_min: 0.1, x_max: 0.3, y_max: 0.3 } },
+      '/api/v1/moondream/ocr': { answer: 'STOP' },
     })
     await p.clickButton('Moondream Detect')
     await typeInto(p, 'section[aria-label="Moondream Detect"] input[type=text]', 'thing')
@@ -299,6 +301,9 @@ const tests = {
     await p.page.evaluate(() => [...document.querySelectorAll('section[aria-label="Moondream OCR"] button')].findLast(b => /^(add|create)/i.test(b.innerText.trim()))?.click())
     const list = await until(() => kept(p), list => list.length === 3, 'the text annotation')
     assert.ok(list.some(a => Object.values(a.attributes ?? {}).includes('STOP')), JSON.stringify(list.map(a => a.attributes)))
+    const [detect] = requests.to('/api/v1/moondream/detect'), [read] = requests.to('/api/v1/moondream/ocr')
+    assert.deepEqual([detect.field('model_id'), detect.field('object_name'), detect.hasImage, read.field('mode')], [MODEL.id, 'thing', true, 'all'])
+    assert.deepEqual(direct, [], 'the server asks the model, which has the key')
   },
 }
 

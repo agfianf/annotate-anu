@@ -230,7 +230,7 @@ export const PRESETS = {
       classes: undefined,
     },
     endpoint_config: {
-      inference_path: '/v1',  // Moondream uses /v1/detect, /v1/segment, etc.
+      inference_path: '/v1',  // Moondream uses /v1/detect, /v1/segment, etc. An address that ends with it does not get it twice
       response_mapping: {
         boxes_field: 'objects',
         scores_field: '',  // Moondream doesn't return confidence scores

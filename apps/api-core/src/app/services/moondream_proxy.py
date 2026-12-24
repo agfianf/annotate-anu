@@ -1,526 +1,203 @@
-"""Service for proxying requests to Moondream API."""
+"""Questions to registered Moondream models, in the cloud or on a server of one's own.
 
-import base64
+Moondream has an API of its own: one address for each thing it can do, a key in a header of its own, and positions as shares of the image. API Core asks it with the stored key, so that neither the key nor the address has to be known to the browser.
+"""
+
+import asyncio
+import re
 import time
+from collections.abc import Callable
 from typing import Literal
 
 import httpx
+from pydantic import BaseModel, ValidationError
 
 from app.helpers.errors import unexpected_message
 from app.helpers.logger import logger
+from app.schemas.inference.moondream import (
+    CaptionData,
+    ConnectionTestData,
+    DetectData,
+    PointData,
+    QueryData,
+    SegmentData,
+)
+from app.schemas.inference.response import QueryResponse
+from app.schemas.models.base import ModelBase
+from app.schemas.models.payload import EndpointConfig
+from app.services.vision_llm import (
+    VisionLlmError,
+    post_patiently,
+    prepare,
+    read_list,
+    refusal,
+    speaks_chat,
+    time_limit,
+    unreadable,
+)
 
-MOONDREAM_CLOUD_URL = "https://api.moondream.ai/v1"
-DEFAULT_TIMEOUT = 120.0  # 2 minutes
+#: What a model can do for the people who use it, and how to say that it cannot
+ABILITIES = {
+    "query": "does not answer questions",
+    "detect": "does not find objects by name",
+    "segment": "does not outline objects",
+    "ocr": "does not read text",
+    "caption": "does not describe images",
+    "point": "does not point at objects",
+}
+
+LIST_ALL = "List all visible objects, features, and characteristics of this image. Return the result as a JSON array of strings."
+
+OcrMode = Literal["all", "reading", "table"]
+READ: dict[OcrMode, str] = {
+    "all": "Transcribe all text visible in this image.",
+    "reading": "Transcribe the text in natural reading order.",
+    "table": "Transcribe the table content, preserving structure.",
+}
+
+#: The cloud and Moondream Station both have it
+VERSION = "/v1"
+
+#: One transparent pixel
+TINY_IMAGE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
 
-class MoondreamDetectResult:
-    """Detection result from Moondream."""
-
-    def __init__(self, objects: list[dict]):
-        self.objects = objects
-
-    def to_dict(self) -> dict:
-        return {"objects": self.objects}
+def _abilities(model: ModelBase) -> set[str]:
+    can = model.capabilities
+    return {name for name in ABILITIES if can and getattr(can, f"supports_{name}")}
 
 
-class MoondreamSegmentResult:
-    """Segmentation result from Moondream."""
-
-    def __init__(self, path: str, bbox: dict):
-        self.path = path
-        self.bbox = bbox
-
-    def to_dict(self) -> dict:
-        return {"path": self.path, "bbox": self.bbox}
+def speaks_moondream(model: ModelBase) -> bool:
+    """Whether the model has the API of Moondream. `detectProvider` in the web app goes by the same signs."""
+    if speaks_chat(model):
+        return False
+    return "moondream" in model.endpoint_url or bool(_abilities(model))
 
 
-class MoondreamPointResult:
-    """Point detection result from Moondream."""
-
-    def __init__(self, points: list[dict]):
-        self.points = points
-
-    def to_dict(self) -> dict:
-        return {"points": self.points}
-
-
-class MoondreamQueryResult:
-    """Query result from Moondream."""
-
-    def __init__(self, answer: str):
-        self.answer = answer
-
-    def to_dict(self) -> dict:
-        return {"answer": self.answer}
-
-
-class MoondreamCaptionResult:
-    """Caption result from Moondream."""
-
-    def __init__(self, caption: str):
-        self.caption = caption
-
-    def to_dict(self) -> dict:
-        return {"caption": self.caption}
+def address(model: ModelBase, skill: str) -> str:
+    """Where a skill is asked for, whether or not the address of the model names the version of the API."""
+    base = model.endpoint_url.rstrip("/")
+    path = _config(model).inference_path.rstrip("/")
+    if path == EndpointConfig.model_fields["inference_path"].default:
+        path = VERSION  # Nobody said anything about it
+    return f"{base}{'' if base.endswith(path) else path}/{skill}"
 
 
 class MoondreamProxyService:
-    """Proxy requests to Moondream Cloud or self-hosted instances.
+    """Ask a registered Moondream model about an image."""
 
-    This service handles all Moondream API calls including:
-    - detect: Zero-shot object detection
-    - segment: Object segmentation (SVG path)
-    - query: Visual question answering
-    - caption: Image captioning
-    - point: Object center point detection
-    """
+    def __init__(self, get_client: Callable[[], httpx.AsyncClient]):
+        self._get_client = get_client
 
-    def __init__(self, timeout: float = DEFAULT_TIMEOUT):
-        """Initialize with timeout.
+    async def detect(self, model: ModelBase, image_bytes: bytes, object_name: str) -> DetectData:
+        """A box around every object that fits the name."""
+        _require(model, "detect")
+        return await self._ask(model, "detect", DetectData, image_bytes, object=object_name)
 
-        Parameters
-        ----------
-        timeout : float
-            Request timeout in seconds
-        """
-        self.timeout = timeout
-        self._client: httpx.AsyncClient | None = None
+    async def segment(self, model: ModelBase, image_bytes: bytes, object_name: str) -> SegmentData:
+        """The outline of one object that fits the name."""
+        _require(model, "segment")
+        found = await self._ask(model, "segment", SegmentData, image_bytes, object=object_name)
+        if found.path and not found.bbox:
+            raise unreadable(model, found)  # The outline is measured in shares of the box
+        return found
 
-    def _get_client(self) -> httpx.AsyncClient:
-        """Return the shared HTTP client, creating it on first use.
-
-        One long-lived client keeps a connection pool across requests instead of paying
-        a TCP (and TLS) handshake on every call.
-        """
-        if self._client is None:
-            self._client = httpx.AsyncClient(
-                timeout=httpx.Timeout(self.timeout, connect=5.0),
-                limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
-            )
-        return self._client
-
-    async def aclose(self) -> None:
-        """Close the shared HTTP client and its pooled connections."""
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
-
-    async def _request(
-        self,
-        endpoint: str,
-        base_url: str,
-        api_key: str | None,
-        body: dict,
-    ) -> dict:
-        """Make a request to Moondream API.
-
-        Parameters
-        ----------
-        endpoint : str
-            API endpoint (e.g., '/detect')
-        base_url : str
-            Base URL for the API
-        api_key : str | None
-            API key for authentication
-        body : dict
-            Request body
-
-        Returns
-        -------
-        dict
-            API response data
-        """
-        url = f"{base_url.rstrip('/')}{endpoint}"
-
-        headers = {"Content-Type": "application/json"}
-        if api_key:
-            headers["X-Moondream-Auth"] = api_key
-
-        logger.info(f"Proxying request to Moondream: {url}")
-        start_time = time.time()
-
-        client = self._get_client()
-        response = await client.post(url, json=body, headers=headers)
-        response.raise_for_status()
-
-        elapsed_ms = (time.time() - start_time) * 1000
-        logger.info(f"Moondream request completed in {elapsed_ms:.0f}ms")
-
-        return response.json()
-
-    def _image_to_data_uri(self, image_bytes: bytes, content_type: str = "image/jpeg") -> str:
-        """Convert image bytes to base64 data URI.
-
-        Parameters
-        ----------
-        image_bytes : bytes
-            Raw image bytes
-        content_type : str
-            MIME type of the image
-
-        Returns
-        -------
-        str
-            Base64 data URI
-        """
-        b64 = base64.b64encode(image_bytes).decode("utf-8")
-        return f"data:{content_type};base64,{b64}"
-
-    async def detect(
-        self,
-        image_bytes: bytes,
-        image_content_type: str,
-        object_name: str,
-        base_url: str = MOONDREAM_CLOUD_URL,
-        api_key: str | None = None,
-    ) -> MoondreamDetectResult:
-        """Detect objects in an image.
-
-        Parameters
-        ----------
-        image_bytes : bytes
-            Image file bytes
-        image_content_type : str
-            MIME type of the image
-        object_name : str
-            Name of the object to detect (e.g., 'person', 'car')
-        base_url : str
-            Moondream API base URL
-        api_key : str | None
-            API key for authentication
-
-        Returns
-        -------
-        MoondreamDetectResult
-            Detection result with bounding boxes
-        """
-        image_data_uri = self._image_to_data_uri(image_bytes, image_content_type)
-
-        result = await self._request(
-            "/detect",
-            base_url,
-            api_key,
-            {"image_url": image_data_uri, "object": object_name},
-        )
-
-        return MoondreamDetectResult(objects=result.get("objects", []))
-
-    async def segment(
-        self,
-        image_bytes: bytes,
-        image_content_type: str,
-        object_name: str,
-        base_url: str = MOONDREAM_CLOUD_URL,
-        api_key: str | None = None,
-    ) -> MoondreamSegmentResult:
-        """Segment an object in an image.
-
-        Parameters
-        ----------
-        image_bytes : bytes
-            Image file bytes
-        image_content_type : str
-            MIME type of the image
-        object_name : str
-            Name of the object to segment
-        base_url : str
-            Moondream API base URL
-        api_key : str | None
-            API key for authentication
-
-        Returns
-        -------
-        MoondreamSegmentResult
-            Segmentation result with SVG path
-        """
-        image_data_uri = self._image_to_data_uri(image_bytes, image_content_type)
-
-        result = await self._request(
-            "/segment",
-            base_url,
-            api_key,
-            {"image_url": image_data_uri, "object": object_name},
-        )
-
-        return MoondreamSegmentResult(
-            path=result.get("path", ""),
-            bbox=result.get("bbox", {}),
-        )
-
-    async def query(
-        self,
-        image_bytes: bytes,
-        image_content_type: str,
-        question: str,
-        base_url: str = MOONDREAM_CLOUD_URL,
-        api_key: str | None = None,
-    ) -> MoondreamQueryResult:
-        """Query the image with a question (VQA).
-
-        Parameters
-        ----------
-        image_bytes : bytes
-            Image file bytes
-        image_content_type : str
-            MIME type of the image
-        question : str
-            Question to ask about the image
-        base_url : str
-            Moondream API base URL
-        api_key : str | None
-            API key for authentication
-
-        Returns
-        -------
-        MoondreamQueryResult
-            Query result with answer
-        """
-        image_data_uri = self._image_to_data_uri(image_bytes, image_content_type)
-
-        result = await self._request(
-            "/query",
-            base_url,
-            api_key,
-            {"image_url": image_data_uri, "question": question},
-        )
-
-        return MoondreamQueryResult(answer=result.get("answer", ""))
+    async def point(self, model: ModelBase, image_bytes: bytes, object_name: str) -> PointData:
+        """The centre of every object that fits the name."""
+        _require(model, "point")
+        return await self._ask(model, "point", PointData, image_bytes, object=object_name)
 
     async def caption(
-        self,
-        image_bytes: bytes,
-        image_content_type: str,
-        length: Literal["short", "long"] = "short",
-        base_url: str = MOONDREAM_CLOUD_URL,
-        api_key: str | None = None,
-    ) -> MoondreamCaptionResult:
-        """Generate a caption for the image.
+        self, model: ModelBase, image_bytes: bytes, length: Literal["short", "long"]
+    ) -> CaptionData:
+        """A description of the image."""
+        _require(model, "caption")
+        return await self._ask(model, "caption", CaptionData, image_bytes, length=length)
 
-        Parameters
-        ----------
-        image_bytes : bytes
-            Image file bytes
-        image_content_type : str
-            MIME type of the image
-        length : str
-            Caption length ('short' or 'long')
-        base_url : str
-            Moondream API base URL
-        api_key : str | None
-            API key for authentication
-
-        Returns
-        -------
-        MoondreamCaptionResult
-            Caption result
-        """
-        image_data_uri = self._image_to_data_uri(image_bytes, image_content_type)
-
-        result = await self._request(
-            "/caption",
-            base_url,
-            api_key,
-            {"image_url": image_data_uri, "length": length},
-        )
-
-        return MoondreamCaptionResult(caption=result.get("caption", ""))
-
-    async def point(
-        self,
-        image_bytes: bytes,
-        image_content_type: str,
-        object_name: str,
-        base_url: str = MOONDREAM_CLOUD_URL,
-        api_key: str | None = None,
-    ) -> MoondreamPointResult:
-        """Get center points for objects in an image.
-
-        Parameters
-        ----------
-        image_bytes : bytes
-            Image file bytes
-        image_content_type : str
-            MIME type of the image
-        object_name : str
-            Name of the object to locate
-        base_url : str
-            Moondream API base URL
-        api_key : str | None
-            API key for authentication
-
-        Returns
-        -------
-        MoondreamPointResult
-            Point result with coordinates
-        """
-        image_data_uri = self._image_to_data_uri(image_bytes, image_content_type)
-
-        result = await self._request(
-            "/point",
-            base_url,
-            api_key,
-            {"image_url": image_data_uri, "object": object_name},
-        )
-
-        return MoondreamPointResult(points=result.get("points", []))
-
-    async def auto_tag(
-        self,
-        image_bytes: bytes,
-        image_content_type: str,
-        base_url: str = MOONDREAM_CLOUD_URL,
-        api_key: str | None = None,
-    ) -> list[str]:
-        """Auto-tag an image by extracting objects and features.
-
-        Parameters
-        ----------
-        image_bytes : bytes
-            Image file bytes
-        image_content_type : str
-            MIME type of the image
-        base_url : str
-            Moondream API base URL
-        api_key : str | None
-            API key for authentication
-
-        Returns
-        -------
-        list[str]
-            List of tags
-        """
-        result = await self.query(
-            image_bytes,
-            image_content_type,
-            "List all visible objects, features, and characteristics of this image. "
-            "Return the result as a JSON array of strings.",
-            base_url,
-            api_key,
-        )
-
-        import json
-
-        try:
-            parsed = json.loads(result.answer)
-            if isinstance(parsed, list):
-                return [str(item) for item in parsed]
-            return result.answer.split(",")
-        except json.JSONDecodeError:
-            # Fallback: split by common delimiters
-            cleaned = (
-                result.answer.replace("[", "").replace("]", "").replace('"', "").replace("'", "")
-            )
-            return [s.strip() for s in cleaned.split(",") if s.strip()]
+    async def query(self, model: ModelBase, image_bytes: bytes, question: str) -> QueryData:
+        """The answer to a question, word for word."""
+        _require(model, "query")
+        return await self._ask(model, "query", QueryData, image_bytes, question=question)
 
     async def ocr(
-        self,
-        image_bytes: bytes,
-        image_content_type: str,
-        mode: Literal["all", "reading", "table"] = "all",
-        base_url: str = MOONDREAM_CLOUD_URL,
-        api_key: str | None = None,
-    ) -> str:
-        """Extract text from an image (OCR).
+        self, model: ModelBase, image_bytes: bytes, mode: OcrMode, question: str = ""
+    ) -> QueryData:
+        """The text in the image, word for word. A question about the text takes the place of the mode."""
+        _require(model, "ocr")
+        question = question.strip() or READ[mode]
+        return await self._ask(model, "query", QueryData, image_bytes, question=question)
 
-        Parameters
-        ----------
-        image_bytes : bytes
-            Image file bytes
-        image_content_type : str
-            MIME type of the image
-        mode : str
-            OCR mode: 'all', 'reading' (natural reading order), 'table'
-        base_url : str
-            Moondream API base URL
-        api_key : str | None
-            API key for authentication
-
-        Returns
-        -------
-        str
-            Extracted text
-        """
-        prompts = {
-            "all": "Transcribe all text visible in this image.",
-            "reading": "Transcribe the text in natural reading order.",
-            "table": "Transcribe the table content, preserving structure.",
-        }
-
-        result = await self.query(
-            image_bytes,
-            image_content_type,
-            prompts[mode],
-            base_url,
-            api_key,
+    async def tags(self, model: ModelBase, image_bytes: bytes, question: str) -> QueryResponse:
+        """Short answers to a question about the image; without one, what can be seen in it."""
+        started = time.monotonic()
+        answer = (await self.query(model, image_bytes, question.strip() or LIST_ALL)).answer
+        names = read_list(answer, "tags", str)
+        if names is None:
+            # Asked for a list, it sometimes writes one in words
+            names = [name.strip(" \t\r\"'[]*-.") for name in re.split(r"[,\n]", answer)]
+        return QueryResponse(
+            answers=[name.strip() for name in names if name.strip()],
+            processing_time_ms=(time.monotonic() - started) * 1000,
+            model_id=model.id,
         )
 
-        return result.answer
-
-    async def test_connection(
-        self,
-        base_url: str = MOONDREAM_CLOUD_URL,
-        api_key: str | None = None,
-    ) -> dict:
-        """Test connection to Moondream API.
-
-        Parameters
-        ----------
-        base_url : str
-            Moondream API base URL
-        api_key : str | None
-            API key for authentication
-
-        Returns
-        -------
-        dict
-            Connection status with success, message, and latency
-        """
-        start_time = time.time()
-
-        # Create a tiny test image (1x1 transparent PNG)
-        test_image_base64 = (
-            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA"
-            "DUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-        )
-
+    async def test_connection(self, model: ModelBase) -> ConnectionTestData:
+        """Whether the model answers a question, which includes its key being right."""
+        started = time.monotonic()
         try:
-            url = f"{base_url.rstrip('/')}/query"
-            headers = {"Content-Type": "application/json"}
-            if api_key:
-                headers["X-Moondream-Auth"] = api_key
-
-            client = self._get_client()
-            response = await client.post(
-                url,
-                json={"image_url": test_image_base64, "question": "What do you see?"},
-                headers=headers,
+            body = {"image_url": TINY_IMAGE, "question": "What do you see?"}
+            response = await self._get_client().post(
+                address(model, "query"),
+                json=body | _model_name(_config(model)),
+                headers=_key(model),
                 timeout=httpx.Timeout(30.0, connect=5.0),
             )
+            success = response.is_success
+            message = "Connection successful" if success else f"API error ({response.status_code})"
+        except httpx.HTTPError as error:
+            logger.warning(f"Moondream connection test failed: {error}")
+            success, message = False, "Could not reach the API"
+        except Exception as error:
+            success = False
+            message = unexpected_message(error, "testing the Moondream connection")
+        return ConnectionTestData(
+            success=success, message=message, latency_ms=(time.monotonic() - started) * 1000
+        )
 
-            latency_ms = (time.time() - start_time) * 1000
+    async def _ask[Answer: BaseModel](
+        self, model: ModelBase, skill: str, kind: type[Answer], image_bytes: bytes, **fields: str
+    ) -> Answer:
+        config = _config(model)
+        # It takes fewer formats and sizes than people upload, and does not turn photos upright
+        picture = await asyncio.to_thread(prepare, image_bytes, config.max_image_side)
+        body = {"image_url": picture.data_url} | fields | _model_name(config)
+        async with time_limit(model):
+            response = await post_patiently(
+                self._get_client(), address(model, skill), body, _key(model)
+            )
+        if not response.is_success:
+            raise refusal(model, config, response)
+        try:
+            return kind.model_validate_json(response.content)
+        except ValidationError as error:
+            raise unreadable(model, response.text) from error
 
-            if response.status_code == 200:
-                return {
-                    "success": True,
-                    "message": "Connection successful",
-                    "model_info": "moondream-2b",
-                    "latency_ms": latency_ms,
-                }
 
-            return {
-                "success": False,
-                "message": f"API error ({response.status_code})",
-                "latency_ms": latency_ms,
-            }
+def _config(model: ModelBase) -> EndpointConfig:
+    return EndpointConfig(**(model.endpoint_config or {}))
 
-        except Exception as e:
-            if isinstance(e, httpx.HTTPError):
-                message = "Could not reach the API"
-                logger.warning(f"Moondream connection test failed: {e}")
-            else:
-                message = unexpected_message(e, "testing the Moondream connection")
-            return {
-                "success": False,
-                "message": message,
-                "latency_ms": (time.time() - start_time) * 1000,
-            }
+
+def _key(model: ModelBase) -> dict[str, str]:
+    return {"X-Moondream-Auth": model.auth_token} if model.auth_token else {}
+
+
+def _model_name(config: EndpointConfig) -> dict[str, str]:
+    """Which of its models to ask, where an admin named one. The official client leaves it out otherwise, too."""
+    return {"model": config.model_name} if config.model_name else {}
+
+
+def _require(model: ModelBase, ability: str) -> None:
+    """Refuse what an admin switched off. A model that was registered before its abilities were stored names none, and is asked."""
+    abilities = _abilities(model)
+    if abilities and ability not in abilities:
+        raise VisionLlmError(f"Model {model.name} {ABILITIES[ability]}", 400)

@@ -9,7 +9,8 @@ import json
 import math
 import re
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from io import BytesIO
 
@@ -117,7 +118,7 @@ class VisionLlmService:
         answer = await self._ask(model, config, picture, prompt, "objects", _object(entry))
         entries = read_list(answer, "objects", dict)
         if entries is None:
-            raise _unreadable(model, answer)
+            raise unreadable(model, answer)
         boxes, labels = read_boxes(model, entries, convention, picture)
         return InferenceResponse(
             num_objects=len(boxes),
@@ -142,7 +143,7 @@ class VisionLlmService:
         answer = await self._ask(model, config, picture, prompt, "tags", {"type": "string"})
         tags = read_list(answer, "tags", str)
         if tags is None:
-            raise _unreadable(model, answer)
+            raise unreadable(model, answer)
         return QueryResponse(
             answers=[tag.strip() for tag in tags if tag.strip()],
             processing_time_ms=(time.monotonic() - started) * 1000,
@@ -180,40 +181,46 @@ class VisionLlmService:
                 },
             },
         }
-        try:
-            async with asyncio.timeout(TIMEOUT):
-                response = await self._post(model, config, body)
-                if response.status_code in (400, 422):
-                    # Not every server can hold a model to a schema, and the prompt asks for the same
-                    del body["response_format"]
-                    response = await self._post(model, config, body)
-        except httpx.ConnectTimeout:
-            raise  # Not slow but absent, like any other server that cannot be reached
-        except (TimeoutError, httpx.TimeoutException) as error:
-            raise VisionLlmError(
-                f"Model {model.name} took too long to answer. Try again, or use a smaller or faster model.",
-                504,
-            ) from error
-        if not response.is_success:
-            raise _refusal(model, config, response)
-        return _read_answer(model, response)
-
-    async def _post(self, model: ModelBase, config: EndpointConfig, body: dict) -> httpx.Response:
-        """Send a request, again after a pause when the provider asks for one that is short enough."""
         url = f"{model.endpoint_url.rstrip('/')}{config.inference_path}"
         headers = {"Authorization": f"Bearer {model.auth_token}"} if model.auth_token else {}
-        for attempt in range(RETRIES + 1):
-            response = _with_its_error(
-                await self._get_client().post(url, json=body, headers=headers)
-            )
-            pause = _requested_pause(response) or 2.0 ** (attempt + 1)
-            is_temporary = response.status_code in (402, 429, 503) and not _is_out_of_quota(
-                response
-            )
-            if not is_temporary or pause > LONGEST_WAIT or attempt == RETRIES:
-                break
-            await asyncio.sleep(pause)
-        return response
+        async with time_limit(model):
+            response = await post_patiently(self._get_client(), url, body, headers)
+            if response.status_code in (400, 422):
+                # Not every server can hold a model to a schema, and the prompt asks for the same
+                del body["response_format"]
+                response = await post_patiently(self._get_client(), url, body, headers)
+        if not response.is_success:
+            raise refusal(model, config, response)
+        return _read_answer(model, response)
+
+
+@asynccontextmanager
+async def time_limit(model: ModelBase) -> AsyncIterator[None]:
+    """End a question that takes longer than the web app waits for the answer."""
+    try:
+        async with asyncio.timeout(TIMEOUT):
+            yield
+    except httpx.ConnectTimeout:
+        raise  # Not slow but absent, like any other server that cannot be reached
+    except (TimeoutError, httpx.TimeoutException) as error:
+        raise VisionLlmError(
+            f"Model {model.name} took too long to answer. Try again, or use a smaller or faster model.",
+            504,
+        ) from error
+
+
+async def post_patiently(
+    client: httpx.AsyncClient, url: str, body: dict, headers: dict[str, str]
+) -> httpx.Response:
+    """Send a request, again after a pause when the provider asks for one that is short enough."""
+    for attempt in range(RETRIES + 1):
+        response = _with_its_error(await client.post(url, json=body, headers=headers))
+        pause = _requested_pause(response) or 2.0 ** (attempt + 1)
+        is_temporary = response.status_code in (402, 429, 503) and not _is_out_of_quota(response)
+        if not is_temporary or pause > LONGEST_WAIT or attempt == RETRIES:
+            break
+        await asyncio.sleep(pause)
+    return response
 
 
 def prepare(image_bytes: bytes, longest_side: int, most_pixels: int | None = None) -> Picture:
@@ -280,7 +287,7 @@ def read_boxes(
         if (corners := _corners(next((entry[key] for key in BOX_KEYS if key in entry), None)))
     ]
     if entries and not read:
-        raise _unreadable(model, entries)
+        raise unreadable(model, entries)
 
     x_scale = convention.scale or picture.sent_width
     y_scale = convention.scale or picture.sent_height
@@ -347,7 +354,7 @@ def _read_answer(model: ModelBase, response: httpx.Response) -> str:
     return content
 
 
-def _unreadable(model: ModelBase, answer: object) -> VisionLlmError:
+def unreadable(model: ModelBase, answer: object) -> VisionLlmError:
     logger.error(f"Unreadable answer of model {model.name}: {str(answer)[:300]!r}")
     return VisionLlmError(
         f"Model {model.name} gave an answer that could not be read. Try again or ask in other words"
@@ -418,7 +425,7 @@ def _requested_pause(response: httpx.Response) -> float | None:
     return float(value) if value.isdecimal() else None
 
 
-def _refusal(model: ModelBase, config: EndpointConfig, response: httpx.Response) -> VisionLlmError:
+def refusal(model: ModelBase, config: EndpointConfig, response: httpx.Response) -> VisionLlmError:
     """Why the provider did not answer, in our own words: theirs can hold part of the key."""
     status, name = response.status_code, f"Model {model.name}"
     logger.error(f"{name} answered with HTTP {status}")
@@ -433,6 +440,8 @@ def _refusal(model: ModelBase, config: EndpointConfig, response: httpx.Response)
         return VisionLlmError(f"{name} refused its access token. An admin has to check it")
     if status == 404 and "image input" in str(_error_of(response).get("message")):
         return VisionLlmError(f"{name} cannot take images. An admin has to choose another model")
+    if status == 404 and not config.model_name:
+        return VisionLlmError(f"{name}: the address is wrong. An admin has to check it")
     if status == 404:
         return VisionLlmError(
             f'{name}: the provider does not know "{config.model_name}", or the address is wrong. An admin has to check both'

@@ -10,7 +10,7 @@ The web UI uses the registry and sends all prompts through the inference proxy.
 3. The UI lists models and routes prompts to `/api/v1/inference/*`.
 4. API Core proxies the request to your endpoint and normalizes the response.
 
-Hosted and self-hosted vision LLMs that speak the OpenAI chat completions format need no server of yours and no response mapping: see [Vision LLMs](#vision-llms). The next section is about models with an endpoint of their own.
+Hosted and self-hosted vision LLMs that speak the OpenAI chat completions format need no server of yours and no response mapping: see [Vision LLMs](#vision-llms). Neither does Moondream, which has an API of its own: see [Moondream](#moondream). The next section is about models with an endpoint of their own.
 
 ## Required Endpoint Behavior
 
@@ -70,12 +70,14 @@ The UI also exposes health checks in the Model Configuration page.
 
 ## Inference Proxy
 
-The UI never calls your endpoint directly. It calls:
+The UI never calls the endpoint of a registered model directly, and never gets its key. It calls:
 
 - `POST /api/v1/inference/text`
 - `POST /api/v1/inference/bbox`
 - `POST /api/v1/inference/auto`
-- `POST /api/v1/inference/query` (vision LLMs only)
+- `POST /api/v1/inference/classify`
+- `POST /api/v1/inference/query` (vision LLMs and Moondream)
+- `POST /api/v1/moondream/*` (Moondream only)
 
 Use the model ID from registration. The built-in SAM3 model uses `model_id = "sam3"`.
 
@@ -182,7 +184,7 @@ API Core turns the image upright, puts white behind transparent parts, makes it 
 
 It asks for an answer that follows a JSON schema (`response_format`), and asks again without one when the server refuses that. An answer in a code block, after the thoughts of the model or between friendly sentences is read, too.
 
-The key is stored in API Core. It is sent to the address it was entered for and is never part of an answer to the browser, which does not talk to the provider at all. With `API_CORE_DEBUG=true`, which the development compose file sets, API Core logs its SQL statements with their values, so the key of a model shows up in the log when it is registered. Keep that log private, or register real keys on a server without debug mode.
+The key is stored in API Core. It is sent to the address it was entered for and is never part of an answer to the browser, which does not talk to the provider at all. With `API_CORE_DEBUG=true`, which the development compose file sets, API Core logs its SQL statements but not the values that go with them, so the key does not appear in the log.
 
 ### Endpoints
 
@@ -217,6 +219,74 @@ The first returns the same `InferenceResponse` as every other model, with boxes 
 - Boxes only: no masks or polygons, no box prompts, no Auto-Detect, no classification.
 - These models do not say how sure they are. Every box gets the score 1.0, which the canvas shows as 100 %, and thresholds have no effect. Review the boxes.
 - How exact the boxes are depends on the model. For outlines, use SAM3.
+
+## Moondream
+
+Moondream is a small vision language model with an API of its own, in the cloud or on a server of yours. Such a model has these uses:
+
+- **Tag images**: in Explore, with "Tag with AI", as with a vision LLM.
+- **Moondream Detect, Segment and OCR**: tools of their own on the canvas, which appear when such a model is chosen. They draw boxes around the objects you describe, outline one object, and read text.
+
+### Register one
+
+An admin opens Models, presses "Register model", chooses "Moondream" and fills in the address and, for the cloud, a key from [console.moondream.ai](https://console.moondream.ai). The same through the API:
+
+```bash
+curl -X POST http://localhost:18711/api/v1/models \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <admin token>" \
+  -d '{
+    "name": "Moondream",
+    "endpoint_url": "https://api.moondream.ai/v1",
+    "auth_token": "<key>",
+    "capabilities": {
+      "supports_query": true,
+      "supports_detect": true,
+      "supports_segment": true,
+      "supports_ocr": true,
+      "supports_caption": true,
+      "supports_point": true,
+      "output_types": ["bbox", "polygon"]
+    },
+    "endpoint_config": {
+      "inference_path": "/v1"
+    }
+  }'
+```
+
+- **How it is recognised**: by any of the six capabilities above that start with `supports_`, or by the word `moondream` in its address. A model with `api_format` `openai_chat` is always a vision LLM, so Moondream behind vLLM is one.
+- **Capabilities**: each switches one use on. "Tag with AI" needs `supports_query`, and the tools on the canvas need `supports_detect`, `supports_segment` and `supports_ocr`. Captions and points can only be asked for through the API.
+- **Address**: with or without `/v1` at the end. `inference_path` names the version, and is added unless the address ends with it already. An empty `inference_path` adds nothing.
+- **Which Moondream**: `model_name` in `endpoint_config` is sent as `model` when it is set, such as `moondream3-preview`, and nothing is sent without one. It can be set through the API only. Moondream's own Python client treats it as optional, while its API reference lists it as required for some requests, so set it if the cloud refuses a request without one.
+
+Models that were registered before API Core stored these capabilities have lost them and show no tools on the canvas. They can still tag if their address contains `moondream` or `supports_query` was kept; others are not recognised as Moondream any more. Send the `capabilities` above with `PATCH /api/v1/models/<model_id>`, or register the model again.
+
+### What is sent
+
+API Core prepares the image as it does [for vision LLMs](#what-is-sent): upright, as a JPEG, and with its longest side at most `max_image_side` pixels, 1536 unless set. It sends the key in the header `X-Moondream-Auth`, only to the address it was entered for. Neither the key nor a request to that address ever goes through the browser. What that section says about the log in debug mode, about your data leaving your servers and about who pays holds here, too.
+
+### Endpoints
+
+All of them take the form fields `model_id` and `image`. The address and the key come from the registry and cannot be given in a request.
+
+| Endpoint | Other fields | `data` of the answer |
+| --- | --- | --- |
+| `POST /api/v1/moondream/detect` | `object_name` | `objects`: boxes with `x_min`, `y_min`, `x_max` and `y_max` |
+| `POST /api/v1/moondream/segment` | `object_name` | `path`: an SVG path in shares of `bbox`, empty if nothing was found; `bbox`: a box, or null |
+| `POST /api/v1/moondream/point` | `object_name` | `points`: centres with `x` and `y` |
+| `POST /api/v1/moondream/query` | `question` | `answer`, word for word |
+| `POST /api/v1/moondream/ocr` | `mode` (`all`, `reading` or `table`), or a `question` about the text instead | `answer`, word for word |
+| `POST /api/v1/moondream/caption` | `length` (`short` or `long`) | `caption` |
+| `POST /api/v1/moondream/test-connection` | no `image` either | `success`, `message` and `latency_ms` |
+
+Boxes and points are in shares of the upright image, from 0 to 1. For tags, use `POST /api/v1/inference/query`, which returns a list of short `answers`.
+
+Errors are told as [for vision LLMs](#when-something-goes-wrong), and a rate limit is waited for in the same way.
+
+### Limits
+
+- Moondream does not say how sure it is. Every result gets the score 1.0.
+- The health check asks for `health_path`, `/health` unless set. The API of Moondream describes no such address, so a model can be shown as not answering although it works. `POST /api/v1/moondream/test-connection` asks a real question instead, which the cloud may charge for.
 
 ## Response Mapping
 

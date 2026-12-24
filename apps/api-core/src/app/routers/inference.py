@@ -29,6 +29,7 @@ from app.services.batch_classification import BatchClassificationService
 from app.services.inference_proxy import InferenceProxyService, UnsupportedByModelError
 from app.services.mock_classifier import IMAGENET_SUBSET, mock_classifier
 from app.services.mock_detector import COCO_SUBSET
+from app.services.moondream_proxy import speaks_moondream
 from app.services.vision_llm import VisionLlmError
 
 router = APIRouter(
@@ -253,7 +254,7 @@ async def get_model_by_id(
 MODEL_FAILURES = (httpx.HTTPError, UnsupportedByModelError, VisionLlmError)
 
 
-def _model_failure(model: ModelBase, error: Exception) -> HTTPException:
+def model_failure(model: ModelBase, error: Exception) -> HTTPException:
     """What to answer when a model fails: which model and how, not where it runs."""
     if isinstance(error, UnsupportedByModelError):
         return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
@@ -352,7 +353,7 @@ async def inference_text(
             status_code=status.HTTP_200_OK,
         )
     except MODEL_FAILURES as e:
-        raise _model_failure(model, e) from e
+        raise model_failure(model, e) from e
 
 
 @router.post("/bbox", response_model=JsonResponse[InferenceResponse, None])
@@ -445,7 +446,7 @@ async def inference_bbox(
             status_code=status.HTTP_200_OK,
         )
     except MODEL_FAILURES as e:
-        raise _model_failure(model, e) from e
+        raise model_failure(model, e) from e
 
 
 @router.post("/auto", response_model=JsonResponse[InferenceResponse, None])
@@ -532,7 +533,7 @@ async def inference_auto(
             status_code=status.HTTP_200_OK,
         )
     except MODEL_FAILURES as e:
-        raise _model_failure(model, e) from e
+        raise model_failure(model, e) from e
 
 
 @router.post("/classify", response_model=JsonResponse[ClassificationResponse, None])
@@ -604,20 +605,20 @@ async def inference_classify(
             status_code=status.HTTP_200_OK,
         )
     except MODEL_FAILURES as e:
-        raise _model_failure(model, e) from e
+        raise model_failure(model, e) from e
 
 
 @router.post("/query", response_model=JsonResponse[QueryResponse, None])
 async def inference_query(
     request: Request,
     image: UploadFile = File(..., description="Image file to ask about"),
-    model_id: str = Form(..., description="Model ID (UUID of a vision LLM)"),
+    model_id: str = Form(..., description="Model ID (UUID of a vision LLM or a Moondream model)"),
     question: str = Form(
         "", max_length=2000, description="Question to answer. Without one, what can be seen"
     ),
     connection: Annotated[AsyncConnection | None, Depends(get_async_conn)] = None,
 ):
-    """Ask a vision LLM about an image and get short answers that can serve as tags.
+    """Ask a vision LLM or Moondream about an image and get short answers that can serve as tags.
 
     Parameters
     ----------
@@ -626,7 +627,7 @@ async def inference_query(
     image : UploadFile
         Image file to ask about
     model_id : str
-        Model ID (UUID of a vision LLM)
+        Model ID (UUID of a vision LLM or a Moondream model)
     question : str
         Question to answer
     connection : AsyncConnection
@@ -639,7 +640,9 @@ async def inference_query(
     """
     model = await get_model_by_id(model_id, request, connection)
 
-    if model.capabilities and not model.capabilities.supports_query:
+    # Moondream is checked where it is asked, because rows from before its abilities were stored name none
+    can_answer = speaks_moondream(model) or model.capabilities is None
+    if not can_answer and not model.capabilities.supports_query:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Model {model.name} does not answer questions",
@@ -666,7 +669,7 @@ async def inference_query(
             status_code=status.HTTP_200_OK,
         )
     except MODEL_FAILURES as e:
-        raise _model_failure(model, e) from e
+        raise model_failure(model, e) from e
 
 
 @router.post("/batch-classify/start")
