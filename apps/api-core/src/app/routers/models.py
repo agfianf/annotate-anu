@@ -1,11 +1,14 @@
-"""Router for model registry endpoints."""
+"""Router for model registry endpoints.
+
+All projects share the registered models, and images are sent to the address of the chosen one. So everybody who is signed in may list, use and check them, and only admins add, change or delete them.
+"""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import get_admin_user, get_current_active_user
 from app.dependencies.database import TransactionConn, get_async_conn
 from app.helpers.response_api import JsonResponse
 from app.schemas.models import ModelCreatePayload, ModelUpdatePayload
@@ -54,13 +57,17 @@ async def list_models(
     )
 
 
-@router.post("", response_model=JsonResponse[ModelResponse, None])
+@router.post(
+    "",
+    response_model=JsonResponse[ModelResponse, None],
+    dependencies=[Depends(get_admin_user)],
+)
 async def create_model(
     request: Request,
     payload: ModelCreatePayload,
     connection: TransactionConn = None,
 ):
-    """Register a new model.
+    """Register a new model. Admins only.
 
     Parameters
     ----------
@@ -120,14 +127,18 @@ async def get_model(
     )
 
 
-@router.patch("/{model_id}", response_model=JsonResponse[ModelResponse, None])
+@router.patch(
+    "/{model_id}",
+    response_model=JsonResponse[ModelResponse, None],
+    dependencies=[Depends(get_admin_user)],
+)
 async def update_model(
     request: Request,
     model_id: str,
     payload: ModelUpdatePayload,
     connection: TransactionConn = None,
 ):
-    """Update existing model.
+    """Update existing model. Admins only.
 
     Parameters
     ----------
@@ -159,13 +170,17 @@ async def update_model(
     )
 
 
-@router.delete("/{model_id}", response_model=JsonResponse[dict, None])
+@router.delete(
+    "/{model_id}",
+    response_model=JsonResponse[dict, None],
+    dependencies=[Depends(get_admin_user)],
+)
 async def delete_model(
     request: Request,
     model_id: str,
     connection: TransactionConn = None,
 ):
-    """Delete model.
+    """Delete model. Admins only.
 
     Parameters
     ----------

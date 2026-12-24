@@ -41,7 +41,7 @@ async def client(db_engine):
 
 async def test_new_classes_reach_the_list_that_was_cached(client, db_engine):
     world = World(db_engine)
-    user = world.user()
+    user = world.user("admin")
     old = {"supports_auto_detect": True, "output_types": ["bbox"], "classes": ["car"]}
     model = world.insert(
         registered_models,

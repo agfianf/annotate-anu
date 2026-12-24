@@ -20,7 +20,8 @@ interface ModelRowProps {
   /** What the last check in this visit said when it failed. */
   problem?: string
   onCheck: () => void
-  onDelete: () => void
+  /** Missing for people who may not delete it. */
+  onDelete?: () => void
 }
 
 export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: ModelRowProps) {
@@ -63,9 +64,11 @@ export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: Mode
           <RefreshCw className={isChecking ? 'animate-spin' : ''} />
           Check
         </Button>
-        <Button variant="ghost" size="icon" onClick={onDelete} aria-label={`Delete ${model.name}`} title={`Delete ${model.name}`} className="text-red-700 hover:bg-red-50 hover:text-red-800">
-          <Trash2 />
-        </Button>
+        {onDelete && (
+          <Button variant="ghost" size="icon" onClick={onDelete} aria-label={`Delete ${model.name}`} title={`Delete ${model.name}`} className="text-red-700 hover:bg-red-50 hover:text-red-800">
+            <Trash2 />
+          </Button>
+        )}
       </div>
     </li>
   )

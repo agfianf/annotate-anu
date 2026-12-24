@@ -56,7 +56,7 @@ async def test_a_new_address_does_not_get_the_stored_token(
     client, db_engine, seen, change, authorization, says_so
 ):
     world = World(db_engine)
-    user = world.user()
+    user = world.user("admin")
     model = world.insert(
         registered_models,
         name=f"model {change}"[:90],
