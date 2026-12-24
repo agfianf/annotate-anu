@@ -182,8 +182,8 @@ function AnnotationApp() {
       const existing = await refreshLabels().catch(() => null)
       if (!existing) return void toast.error('Export failed: the labels could not be loaded. Try again.')
       if (annotations.some(({ labelId }) => !existing.includes(labelId))) {
-        // Who can edit is asked by the dialog about deleted labels what becomes of these
-        if (isReadOnly) toast.error('Export failed: some annotations have a label that was deleted. Reload the page and try again.')
+        // Who can edit is asked by the dialog about deleted labels what becomes of these, unless no label is left to give them
+        if (isReadOnly || existing.length === 0) toast.error('Export failed: some annotations have a label that was deleted. Reload the page and try again.')
         return
       }
     }

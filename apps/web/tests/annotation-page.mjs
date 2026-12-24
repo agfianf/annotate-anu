@@ -519,6 +519,18 @@ test('without an answer about the labels nothing is called deleted, and with one
   })
 })
 
+test('export says why it stops when no label is left', async ({ p, image }) => {
+  await p.page.setRequestInterception(true)
+  p.page.on('request', async r => {
+    if (r.method() !== 'GET' || !new RegExp(`/jobs/${image.job_id}$`).test(r.url())) return r.continue()
+    // The job as it is once its project has no labels, without deleting those the other tests need
+    const answer = await api.call(`/jobs/${image.job_id}`)
+    await r.respond({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }, body: JSON.stringify({ data: { ...answer, labels: [] }, message: '', status_code: 200, meta: null }) })
+  })
+  await p.clickButton('Export')
+  await until(() => p.text(), text => text.includes('some annotations have a label that was deleted'), 'the reason', 60000)
+})
+
 test('labels typed for a new project keep their order', async ({ p }) => {
   await p.page.goto(`${base}/dashboard/projects`, { waitUntil: 'networkidle2' })
   await p.clickButton('New project')

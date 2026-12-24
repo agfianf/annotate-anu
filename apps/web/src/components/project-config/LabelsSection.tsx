@@ -131,7 +131,7 @@ export function LabelsSection({ project, canEdit, onChanged }: LabelsSectionProp
         onClose={() => setToDelete(null)}
         onConfirm={() => (toDelete ? remove(toDelete) : undefined)}
         title={`Delete the label ${toDelete?.name}?`}
-        message="Annotations that use it lose their label. This cannot be undone."
+        message="Every annotation with this label is deleted too, in all jobs of the project. This cannot be undone."
         confirmText="Delete label"
         isDangerous
       />
