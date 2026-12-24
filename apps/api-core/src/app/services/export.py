@@ -5,14 +5,18 @@ import io
 import json
 import logging
 import zipfile
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from fastapi import HTTPException, status
+from pydantic_core import to_json
+from sqlalchemy import CompoundSelect, Select, Table, func, select, union
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config import settings
+from app.helpers.images import upright_file
 from app.models.annotation import detections, image_tags, segmentations
 from app.models.data_management import (
     tag_categories,
@@ -27,6 +31,7 @@ from app.repositories.activity import ProjectActivityRepository
 from app.repositories.annotation_write import TABLES as ANNOTATION_TABLES
 from app.repositories.export import ExportRepository
 from app.repositories.project_image import IMAGE_ORDER_BY, ProjectImageRepository
+from app.repositories.project_scope import in_project
 from app.schemas.export import (
     ClassificationMappingConfig,
     ExportCreate,
@@ -35,6 +40,7 @@ from app.schemas.export import (
     FilterSnapshot,
     ModeOptions,
 )
+from app.services.task_queue import commit_and_queue
 
 logger = logging.getLogger(__name__)
 
@@ -104,34 +110,45 @@ ANNOTATION_KIND_BY_EXPORT_MODE = {
 assert set(ANNOTATION_KIND_BY_EXPORT_MODE.values()) <= set(ANNOTATION_TABLES)
 
 
-def annotated_shared_image_ids(export_mode: str) -> Select:
-    """Shared images carrying at least one annotation of this export's kind.
+def annotated_shared_image_ids(
+    project_id: int, export_mode: str, *, with_converted: bool = False
+) -> CompoundSelect:
+    """Shared images carrying at least one annotation of this export's kind, made in the project.
 
-    Annotations hang off job images (`images.id`), so an image is annotated when any of its job rows has a row in the mode's annotation table. Projected as `shared_image_id` so callers can join it to the exported set.
+    Annotations hang off job images (`images.id`), so an image is annotated when any of its job rows in the project has a row in the mode's annotation table. Projected as `shared_image_id` so callers can join it to the exported set. `with_converted` also counts outlines for a box export, and boxes for an outline export, when the export turns those into its own kind.
     """
-    kind = ANNOTATION_KIND_BY_EXPORT_MODE.get(export_mode, "tags")
-    annotation_table = ANNOTATION_TABLES[kind]
-    return (
-        select(images.c.shared_image_id)
-        .select_from(
-            images.join(annotation_table, annotation_table.c.image_id == images.c.id),
+    kinds = [ANNOTATION_KIND_BY_EXPORT_MODE.get(export_mode, "tags")]
+    if with_converted:
+        kinds.append("segmentations" if export_mode == "detection" else "detections")
+    return union(
+        *(
+            select(images.c.shared_image_id)
+            .select_from(images.join(table, table.c.image_id == images.c.id))
+            .where(images.c.shared_image_id.isnot(None))
+            .where(in_project(project_id))
+            for table in (ANNOTATION_TABLES[kind] for kind in kinds)
         )
-        .where(images.c.shared_image_id.isnot(None))
-        .distinct()
     )
 
 
+def counted(count: int, noun: str) -> str:
+    """ "1 box", "2 boxes", "1,000 images"."""
+    plural = "" if count == 1 else "es" if noun.endswith("x") else "s"
+    return f"{count:,} {noun}{plural}"
+
+
 def exported_job_image_ids(project_id: int, filter_snapshot: FilterSnapshot | dict) -> Select:
-    """The `images.id` rows belonging to the exported shared images, as a subquery.
+    """The project's `images.id` rows belonging to the exported shared images, as a subquery.
 
     Annotation tables key on job images, so every per-annotation aggregate has to cross this bridge. Building it from `filtered_image_ids_subquery` keeps the aggregate anchored to the canonical filtered set instead of to a list of ids fetched into Python first.
     """
     return select(images.c.id).where(
+        in_project(project_id),
         images.c.shared_image_id.in_(
             ProjectImageRepository.filtered_image_ids_subquery(
                 project_id, as_filter_snapshot(filter_snapshot)
             )
-        )
+        ),
     )
 
 
@@ -183,10 +200,9 @@ async def resolve_export_metadata(
         },
     }
 
-    # 1. Resolve included tags (with category info)
-    tag_ids = filter_snapshot.get("tag_ids", [])
-    if tag_ids:
-        tag_query = (
+    # Names are looked up within the project only: the ids come from the request, and those of another project are none of the caller's business
+    async def named_tags(ids: list) -> list[dict]:
+        query = (
             select(
                 tags.c.id,
                 tags.c.name,
@@ -196,58 +212,27 @@ async def resolve_export_metadata(
                 tag_categories.c.color.label("category_color"),
             )
             .select_from(tags.join(tag_categories, tags.c.category_id == tag_categories.c.id))
-            .where(tags.c.id.in_(tag_ids))
+            .where(tags.c.id.in_(ids), tags.c.project_id == project_id)
         )
-        result = await connection.execute(tag_query)
-        for row in result.mappings():
-            resolved["tags"].append(
-                {
-                    "id": str(row["id"]),
-                    "name": row["name"],
-                    "color": row["color"],
-                    "category_id": str(row["category_id"]),
-                    "category_name": row["category_name"],
-                    "category_color": row["category_color"],
-                }
-            )
-        resolved["filter_summary"]["tag_count"] = len(resolved["tags"])
+        return [
+            {**row, "id": str(row["id"]), "category_id": str(row["category_id"])}
+            for row in (await connection.execute(query)).mappings()
+        ]
 
-    # 2. Resolve excluded tags (with category info)
-    excluded_tag_ids = filter_snapshot.get("excluded_tag_ids", [])
-    if excluded_tag_ids:
-        tag_query = (
-            select(
-                tags.c.id,
-                tags.c.name,
-                tags.c.color,
-                tags.c.category_id,
-                tag_categories.c.name.label("category_name"),
-                tag_categories.c.color.label("category_color"),
-            )
-            .select_from(tags.join(tag_categories, tags.c.category_id == tag_categories.c.id))
-            .where(tags.c.id.in_(excluded_tag_ids))
-        )
-        result = await connection.execute(tag_query)
-        for row in result.mappings():
-            resolved["excluded_tags"].append(
-                {
-                    "id": str(row["id"]),
-                    "name": row["name"],
-                    "color": row["color"],
-                    "category_id": str(row["category_id"]),
-                    "category_name": row["category_name"],
-                    "category_color": row["category_color"],
-                }
-            )
-        resolved["filter_summary"]["excluded_tag_count"] = len(resolved["excluded_tags"])
+    for field, count, ids in (
+        ("tags", "tag_count", filter_snapshot.get("tag_ids")),
+        ("excluded_tags", "excluded_tag_count", filter_snapshot.get("excluded_tag_ids")),
+    ):
+        if ids:
+            resolved[field] = await named_tags(ids)
+            resolved["filter_summary"][count] = len(resolved[field])
 
-    # 3. Resolve labels from mode_options.label_filter
     label_ids = []
     if mode_options and mode_options.get("label_filter"):
         label_ids = mode_options["label_filter"]
     if label_ids:
         label_query = select(labels.c.id, labels.c.name, labels.c.color).where(
-            labels.c.id.in_(label_ids)
+            labels.c.id.in_(label_ids), labels.c.project_id == project_id
         )
         result = await connection.execute(label_query)
         for row in result.mappings():
@@ -260,7 +245,6 @@ async def resolve_export_metadata(
             )
         resolved["filter_summary"]["label_count"] = len(resolved["labels"])
 
-    # 4. Resolve user info
     if user_id:
         user_query = select(users.c.id, users.c.email, users.c.full_name).where(
             users.c.id == user_id
@@ -274,7 +258,6 @@ async def resolve_export_metadata(
                 "full_name": user_row["full_name"],
             }
 
-    # 5. Resolve project info
     project_query = select(projects.c.id, projects.c.name).where(projects.c.id == project_id)
     result = await connection.execute(project_query)
     project_row = result.mappings().first()
@@ -308,6 +291,7 @@ class ExportService:
         class_counts = {}
         split_counts = {"train": 0, "val": 0, "test": 0, "none": 0}
         warnings = []
+        with_converted = False
 
         if export_config.export_mode == "classification":
             # Count image_tags
@@ -317,47 +301,28 @@ class ExportService:
                 connection, project_id, filters, export_config.classification_config
             )
 
-        elif export_config.export_mode == "detection":
-            # Count detections
-            det_count, det_class_counts = await self._count_detections(
-                connection,
-                project_id,
-                filters,
-                export_config.mode_options,
+        else:
+            options = export_config.mode_options or ModeOptions()
+            boxes = await self._count_by_label(connection, project_id, filters, detections, options)
+            outlines = await self._count_by_label(
+                connection, project_id, filters, segmentations, options
             )
-            annotation_counts["detection"] = det_count
-            class_counts = det_class_counts
+            if export_config.export_mode == "detection":
+                own, other, other_name = boxes, outlines, "outline"
+                with_converted = options.include_bbox_from_segmentation
+                converted_as = "detection_from_segmentation"
+            else:
+                own, other, other_name = outlines, boxes, "box"
+                with_converted = options.convert_bbox_to_segmentation
+                converted_as = "segmentation_from_detection"
 
-            # Check if include_bbox_from_segmentation
-            if (
-                export_config.mode_options
-                and export_config.mode_options.include_bbox_from_segmentation
-            ):
-                seg_bbox_count = await self._count_segmentation_bboxes(
-                    connection, project_id, filters, export_config.mode_options
-                )
-                annotation_counts["detection_from_segmentation"] = seg_bbox_count
-
-        elif export_config.export_mode == "segmentation":
-            # Count segmentations
-            seg_count, seg_class_counts = await self._count_segmentations(
-                connection,
-                project_id,
-                filters,
-                export_config.mode_options,
-            )
-            annotation_counts["segmentation"] = seg_count
-            class_counts = seg_class_counts
-
-            # Check if convert_bbox_to_segmentation
-            if (
-                export_config.mode_options
-                and export_config.mode_options.convert_bbox_to_segmentation
-            ):
-                bbox_seg_count = await self._count_detection_as_segmentation(
-                    connection, project_id, filters, export_config.mode_options
-                )
-                annotation_counts["segmentation_from_detection"] = bbox_seg_count
+            annotation_counts[export_config.export_mode.value] = own.total()
+            if with_converted:
+                annotation_counts[converted_as] = other.total()
+                own = own + other
+            elif other:
+                warnings.append(f"{counted(other.total(), other_name)} left out")
+            class_counts = dict(own)
 
         # Get split counts
         split_counts = await self._get_split_counts(connection, project_id, filters)
@@ -369,10 +334,10 @@ class ExportService:
             warnings.append("No annotations found for the selected images")
 
         images_without_annotations = await self._count_images_without_annotations(
-            connection, project_id, filters, export_config.export_mode
+            connection, project_id, filters, export_config.export_mode, with_converted
         )
         if images_without_annotations > 0:
-            warnings.append(f"{images_without_annotations} images have no annotations")
+            warnings.append(f"{counted(images_without_annotations, 'image')} without annotations")
 
         active_filters = describe_filter_scope(export_config.filter_snapshot)
 
@@ -450,37 +415,108 @@ class ExportService:
             user_id=user_id,
         )
 
-        # Log activity for export creation
+        # Log activity for export creation. In a savepoint: a statement that fails outside one aborts the transaction, and committing that throws the export away without an error.
         try:
-            await ProjectActivityRepository.create(
-                connection,
-                project_id=project_id,
-                actor_id=user_id,
-                actor_name=None,  # Will be populated by router
-                data={
-                    "entity_type": "export",
-                    "entity_id": export_data["id"],
-                    "entity_name": name,
-                    "action": "created",
-                    "new_data": {
-                        "mode": export_config.export_mode.value,
-                        "format": export_config.output_format.value,
-                        "version": version_number,
+            async with connection.begin_nested():
+                await ProjectActivityRepository.create(
+                    connection,
+                    project_id=project_id,
+                    actor_id=user_id,
+                    actor_name=None,  # Will be populated by router
+                    data={
+                        "entity_type": "export",
+                        "entity_id": export_data["id"],
+                        "entity_name": name,
+                        "action": "created",
+                        "new_data": {
+                            "mode": export_config.export_mode.value,
+                            "format": export_config.output_format.value,
+                            "version": version_number,
+                        },
                     },
-                },
-            )
+                )
         except Exception as e:
             logger.warning(f"Failed to log export activity: {e}")
 
-        # Queue Celery task (import here to avoid circular imports)
-        try:
-            from app.tasks.export import generate_export_task
+        # Imported here to avoid a circular import
+        from app.tasks.export import generate_export_task
 
-            generate_export_task.delay(str(export_data["id"]))
-        except ImportError:
-            logger.warning("Celery task not available, export will remain pending")
+        queued = await commit_and_queue(
+            connection, generate_export_task, export_id=str(export_data["id"])
+        )
+        if not queued:
+            export_data = await ExportRepository.update_status(
+                connection,
+                export_data["id"],
+                "failed",
+                error_message="The export could not be started because the job queue is unavailable. Try again later.",
+            )
 
         return export_data
+
+    async def classification_options(self, connection: AsyncConnection, project_id: int) -> dict:
+        """Tag categories with their tags, and labels, for the export wizard, ids as text."""
+
+        def as_text(row: dict) -> dict:
+            return {key: str(v) if isinstance(v, UUID) else v for key, v in row.items()}
+
+        categories, tags_by_category, labels = await ExportRepository.classification_options(
+            connection, project_id
+        )
+        return {
+            "categories": [
+                {
+                    **as_text(category),
+                    "tags": [as_text(tag) for tag in tags_by_category.get(category["id"], [])],
+                }
+                for category in categories
+            ],
+            "labels": [as_text(label) for label in labels],
+        }
+
+    async def get_export(
+        self, connection: AsyncConnection, project_id: int, export_id: UUID
+    ) -> dict:
+        export_data = await ExportRepository.get_by_id(connection, export_id)
+        if not export_data or export_data["project_id"] != project_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Export not found")
+        return export_data
+
+    async def artifact_file(
+        self, connection: AsyncConnection, project_id: int, export_id: UUID
+    ) -> Path:
+        """The finished archive on disk."""
+        export_data = await self.get_export(connection, project_id, export_id)
+        if export_data["status"] != "completed":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Export is not completed (status: {export_data['status']})",
+            )
+        if not export_data.get("artifact_path"):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Export artifact not found"
+            )
+        path = settings.EXPORT_ROOT / export_data["artifact_path"]
+        if not path.exists():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Export artifact file not found on disk",
+            )
+        return path
+
+    async def delete_export(
+        self, connection: AsyncConnection, project_id: int, export_id: UUID
+    ) -> None:
+        """Delete an export with its archive, and the archive's folder once that is empty."""
+        export_data = await self.get_export(connection, project_id, export_id)
+        if export_data.get("artifact_path"):
+            path = settings.EXPORT_ROOT / export_data["artifact_path"]
+            path.unlink(missing_ok=True)
+            try:
+                path.parent.rmdir()
+            except OSError:
+                pass  # Other archives are still in it
+        await ExportRepository.delete(connection, export_id)
 
     async def _count_image_tags(
         self,
@@ -496,109 +532,24 @@ class ExportService:
         result = await connection.execute(stmt)
         return result.scalar() or 0
 
-    async def _count_detections(
+    async def _count_by_label(
         self,
         connection: AsyncConnection,
         project_id: int,
         filters: FilterSnapshot,
-        mode_options: ModeOptions | None,
-    ) -> tuple[int, dict[str, int]]:
-        """Count detections and get per-label counts."""
-        subquery = exported_job_image_ids(project_id, filters)
-
-        # Base query
+        table: Table,
+        options: ModeOptions,
+    ) -> Counter[str]:
+        """How many boxes or outlines the exported images have, per label name."""
         query = (
-            select(
-                labels.c.name,
-                func.count().label("count"),
-            )
-            .select_from(detections.join(labels, detections.c.label_id == labels.c.id))
-            .where(detections.c.image_id.in_(subquery))
+            select(labels.c.name, func.count().label("count"))
+            .select_from(table.join(labels, table.c.label_id == labels.c.id))
+            .where(table.c.image_id.in_(exported_job_image_ids(project_id, filters)))
+            .group_by(labels.c.name)
         )
-
-        # Apply label filter if specified
-        if mode_options and mode_options.label_filter:
-            query = query.where(detections.c.label_id.in_(mode_options.label_filter))
-
-        query = query.group_by(labels.c.name)
-
-        result = await connection.execute(query)
-        class_counts = {row.name: row.count for row in result.fetchall()}
-        total = sum(class_counts.values())
-
-        return total, class_counts
-
-    async def _count_segmentations(
-        self,
-        connection: AsyncConnection,
-        project_id: int,
-        filters: FilterSnapshot,
-        mode_options: ModeOptions | None,
-    ) -> tuple[int, dict[str, int]]:
-        """Count segmentations and get per-label counts."""
-        subquery = exported_job_image_ids(project_id, filters)
-
-        # Base query
-        query = (
-            select(
-                labels.c.name,
-                func.count().label("count"),
-            )
-            .select_from(segmentations.join(labels, segmentations.c.label_id == labels.c.id))
-            .where(segmentations.c.image_id.in_(subquery))
-        )
-
-        # Apply label filter if specified
-        if mode_options and mode_options.label_filter:
-            query = query.where(segmentations.c.label_id.in_(mode_options.label_filter))
-
-        query = query.group_by(labels.c.name)
-
-        result = await connection.execute(query)
-        class_counts = {row.name: row.count for row in result.fetchall()}
-        total = sum(class_counts.values())
-
-        return total, class_counts
-
-    async def _count_segmentation_bboxes(
-        self,
-        connection: AsyncConnection,
-        project_id: int,
-        filters: FilterSnapshot,
-        mode_options: ModeOptions | None,
-    ) -> int:
-        """Count segmentation bboxes (for detection mode with conversion)."""
-        subquery = exported_job_image_ids(project_id, filters)
-        query = (
-            select(func.count())
-            .select_from(segmentations)
-            .where(segmentations.c.image_id.in_(subquery))
-        )
-
-        if mode_options and mode_options.label_filter:
-            query = query.where(segmentations.c.label_id.in_(mode_options.label_filter))
-
-        result = await connection.execute(query)
-        return result.scalar() or 0
-
-    async def _count_detection_as_segmentation(
-        self,
-        connection: AsyncConnection,
-        project_id: int,
-        filters: FilterSnapshot,
-        mode_options: ModeOptions | None,
-    ) -> int:
-        """Count detections that can be converted to segmentation."""
-        subquery = exported_job_image_ids(project_id, filters)
-        query = (
-            select(func.count()).select_from(detections).where(detections.c.image_id.in_(subquery))
-        )
-
-        if mode_options and mode_options.label_filter:
-            query = query.where(detections.c.label_id.in_(mode_options.label_filter))
-
-        result = await connection.execute(query)
-        return result.scalar() or 0
+        if options.label_filter:
+            query = query.where(table.c.label_id.in_(options.label_filter))
+        return Counter({row.name: row.count for row in await connection.execute(query)})
 
     async def _get_class_counts_for_classification(
         self,
@@ -644,6 +595,7 @@ class ExportService:
                 )
             )
             .where(images.c.shared_image_id.in_(exported_ids))
+            .where(in_project(project_id))
             .group_by(tasks.c.split)
         )
 
@@ -661,30 +613,24 @@ class ExportService:
         project_id: int,
         filters: FilterSnapshot,
         export_mode: str,
+        with_converted: bool,
     ) -> int:
         """How many of the exported images carry no annotation of this export's kind.
 
         Counted over `shared_images.id` from the canonical filtered set, not over `images` rows. Counting job images answered a different question twice over: a pool image with no `images` row was invisible to the warning even though the export writes it, and an image reached by two jobs was counted twice. The fixture makes the gap concrete — six images are exported, one is annotated, and the job-image version reported one unannotated image instead of five.
 
-        The exported set and the annotated set are each materialised once and joined, so neither can be re-derived into a second, independently aliased copy of itself — which is how this query previously cross-joined the export with itself. The outer join also keeps a NULL `shared_image_id` from swallowing the result, as `NOT IN` over a nullable column would.
+        Counts the exported images that do carry one and subtracts. Asking for the missing ones with an outer join made Postgres expect a single row there and pick a nested loop: 24 million comparisons for 4,000 annotated images.
         """
-        exported_images = ProjectImageRepository.filtered_image_ids_subquery(
+        exported = ProjectImageRepository.filtered_image_ids_subquery(
             project_id, as_filter_snapshot(filters)
         ).subquery()
-        annotated = annotated_shared_image_ids(export_mode).subquery()
-
-        count_query = (
-            select(func.count())
-            .select_from(
-                exported_images.outerjoin(
-                    annotated, annotated.c.shared_image_id == exported_images.c.id
-                )
-            )
-            .where(annotated.c.shared_image_id.is_(None))
-        )
-
-        result = await connection.execute(count_query)
-        return result.scalar() or 0
+        annotated = annotated_shared_image_ids(
+            project_id, export_mode, with_converted=with_converted
+        ).subquery()
+        has_annotation = exported.c.id.in_(select(annotated.c.shared_image_id))
+        stmt = select(func.count(), func.count().filter(has_annotation)).select_from(exported)
+        total, with_annotation = (await connection.execute(stmt)).one()
+        return total - with_annotation
 
 
 # Builder functions for export generation (called by Celery task)
@@ -777,13 +723,11 @@ def build_coco_json(
             polygon = ann.get("polygon", [])
             if polygon:
                 # Convert normalized polygon to pixel coordinates
-                segmentation = []
-                for point in polygon:
-                    segmentation.extend([point[0] * width, point[1] * height])
+                xs = [point[0] * width for point in polygon]
+                ys = [point[1] * height for point in polygon]
+                segmentation = [value for point in zip(xs, ys) for value in point]
 
                 # Calculate bbox from polygon
-                xs = [p[0] * width for p in polygon]
-                ys = [p[1] * height for p in polygon]
                 x_min, x_max = min(xs), max(xs)
                 y_min, y_max = min(ys), max(ys)
                 bbox = [x_min, y_min, x_max - x_min, y_max - y_min]
@@ -792,9 +736,10 @@ def build_coco_json(
                 area = (
                     abs(
                         sum(
-                            polygon[i][0] * polygon[(i + 1) % len(polygon)][1]
-                            - polygon[(i + 1) % len(polygon)][0] * polygon[i][1]
-                            for i in range(len(polygon))
+                            [
+                                point[0] * following[1] - following[0] * point[1]
+                                for point, following in zip(polygon, polygon[1:] + polygon[:1])
+                            ]
                         )
                         / 2
                     )
@@ -892,12 +837,12 @@ def build_yolo_from_coco(coco: dict, task: str, split_assignments: dict | None =
     task : str
         'detect' for boxes, 'segment' for polygons
     split_assignments : dict | None
-        image id (as str) -> train/val/test; anything unassigned goes to train
+        file path -> train/val/test; anything unassigned goes to train
 
     Returns
     -------
     dict
-        label_files keyed by "<split>/<stem>.txt", plus class names and counts
+        label_files keyed by "<split>/<stem>.txt", image_names giving each file path its matching "<split>/<stem>.<ext>", plus class names and counts
     """
     categories = sorted(coco.get("categories", []), key=lambda c: c["id"])
     class_index = {c["id"]: i for i, c in enumerate(categories)}
@@ -923,11 +868,13 @@ def build_yolo_from_coco(coco: dict, task: str, split_assignments: dict | None =
             polygon = ann["segmentation"][0] if ann["segmentation"] else []
             if len(polygon) < 6:
                 continue
-            coords = []
-            for i in range(0, len(polygon) - 1, 2):
-                coords.append(f"{min(max(polygon[i] / width, 0.0), 1.0):.6f}")
-                coords.append(f"{min(max(polygon[i + 1] / height, 0.0), 1.0):.6f}")
-            lines_by_image[img["id"]].append(f"{cls} " + " ".join(coords))
+            coords = [
+                0.0 if value < 0.0 else 1.0 if value > 1.0 else value
+                for x, y in zip(polygon[::2], polygon[1::2])
+                for value in (x / width, y / height)
+            ]
+            # One format call for the whole outline is three times faster than one per number
+            lines_by_image[img["id"]].append(f"{cls}" + " %.6f" * len(coords) % tuple(coords))
         elif ann.get("bbox"):
             x, y, w, h = ann["bbox"]
             if w <= 0 or h <= 0:
@@ -938,28 +885,48 @@ def build_yolo_from_coco(coco: dict, task: str, split_assignments: dict | None =
             nh = min(max(h / height, 0.0), 1.0)
             lines_by_image[img["id"]].append(f"{cls} {xc:.6f} {yc:.6f} {nw:.6f} {nh:.6f}")
 
-    splits = split_assignments or {}
-    label_files: dict[str, str] = {}
-    image_splits: dict[str, str] = {}
     counts = {"train": 0, "val": 0, "test": 0}
-
+    split_of: dict[int, str] = {}
     for img_id, img in images_by_id.items():
-        file_path = img["file_name"]
-        stem = Path(file_path).stem
-        split = splits.get(str(img_id)) or splits.get(file_path) or "train"
-        if split not in counts:
-            split = "train"
-        counts[split] += 1
-        label_files[f"{split}/{stem}.txt"] = "\n".join(lines_by_image.get(img_id, []))
-        image_splits[file_path] = split
+        split = (split_assignments or {}).get(img["file_name"])
+        split_of[img_id] = split if split in counts else "train"
+        counts[split_of[img_id]] += 1
+
+    stems = _yolo_stems({img["file_name"]: split_of[key] for key, img in images_by_id.items()})
+    label_files: dict[str, str] = {}
+    image_names: dict[str, str] = {}
+    for img_id, img in images_by_id.items():
+        name = f"{split_of[img_id]}/{stems[img['file_name']]}"
+        label_files[f"{name}.txt"] = "\n".join(lines_by_image[img_id])
+        image_names[img["file_name"]] = name + Path(img["file_name"]).suffix
 
     return {
         "label_files": label_files,
-        "image_splits": image_splits,
+        "image_names": image_names,
         "names": names,
         "counts": counts,
         "task": task,
     }
+
+
+def _yolo_stems(split_by_path: dict[str, str]) -> dict[str, str]:
+    """A file name without extension for every image, unique within its split.
+
+    YOLO puts all images of a split in one folder and pairs each with the label file of the same stem, so two images named `0001` from different folders would share one label file and overwrite each other. An image whose name is taken more than once gets its folders in front of it; every other image keeps its own name.
+    """
+    wanted = Counter((split, Path(path).stem) for path, split in split_by_path.items())
+    taken = {key for key, count in wanted.items() if count == 1}
+    stems = {}
+    for path, split in split_by_path.items():
+        stem = Path(path).stem
+        if wanted[split, stem] > 1:
+            full = Path(path).with_suffix("").as_posix().strip("/").replace("/", "_")
+            stem, number = full, 2
+            while (split, stem) in taken or wanted[split, stem] > 1:
+                stem, number = f"{full}_{number}", number + 1
+            taken.add((split, stem))
+        stems[path] = stem
+    return stems
 
 
 def build_yolo_data_yaml(names: list[str], counts: dict) -> str:
@@ -976,6 +943,16 @@ def build_yolo_data_yaml(names: list[str], counts: dict) -> str:
     return "\n".join(lines)
 
 
+def _add_image_file(archive: zipfile.ZipFile, source: Path, name: str) -> None:
+    """Copy an image into the archive as it is.
+
+    JPEG, PNG and WebP are compressed already: deflating them again took nearly all of an export's time to make it about a tenth smaller. Only a photo stored on its side is written anew, upright: the annotations refer to what the annotator saw, and many training tools ignore the note how to turn it.
+    """
+    entry = zipfile.ZipInfo.from_file(source, name)
+    entry.compress_type = zipfile.ZIP_STORED
+    archive.writestr(entry, upright_file(source))
+
+
 def create_export_zip(
     export_dir: Path,
     export_id: str,
@@ -990,17 +967,19 @@ def create_export_zip(
     export_dir.mkdir(parents=True, exist_ok=True)
 
     zip_path = export_dir / f"export_{export_id}.zip"
+    image_names: dict[str, str] = {}
 
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as zf:
         if output_format == "coco_json":
             # Write COCO JSON
-            zf.writestr("annotations.json", json.dumps(content, indent=2))
+            zf.writestr("annotations.json", to_json(content, indent=2))
         elif output_format == "manifest_csv":
             # Write CSV manifest
             zf.writestr("manifest.csv", content)
         elif output_format in ("yolo_detect", "yolo_seg"):
             task = "segment" if output_format == "yolo_seg" else "detect"
             yolo = build_yolo_from_coco(content, task, split_assignments)
+            image_names = yolo["image_names"]
             for rel, body in yolo["label_files"].items():
                 zf.writestr(f"labels/{rel}", body)
             zf.writestr("data.yaml", build_yolo_data_yaml(yolo["names"], yolo["counts"]))
@@ -1016,20 +995,12 @@ def create_export_zip(
 
         # Include images if requested
         if include_images and images_data:
-            yolo_splits = (
-                build_yolo_from_coco(content, "detect", split_assignments)["image_splits"]
-                if output_format in ("yolo_detect", "yolo_seg")
-                else {}
-            )
             for img in images_data:
                 src_path = settings.SHARE_ROOT / img["file_path"]
                 if not src_path.exists():
                     continue
-                if yolo_splits:
-                    split = yolo_splits.get(img["file_path"], "train")
-                    zf.write(src_path, f"images/{split}/{Path(img['file_path']).name}")
-                else:
-                    zf.write(src_path, f"images/{img['file_path']}")
+                name = image_names.get(img["file_path"], img["file_path"])
+                _add_image_file(zf, src_path, f"images/{name}")
 
     size = zip_path.stat().st_size
     return zip_path, size

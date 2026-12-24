@@ -9,13 +9,13 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv package manager
-COPY --from=ghcr.io/astral-sh/uv:0.9.11 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.16 /uv /uvx /bin/
 
 # 5. Install dependencies
 # Using --frozen ensures we respect the lockfile
 RUN --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-cache
+    uv sync --frozen --no-dev --no-cache
 
 # Copy application code
 COPY ./src /app/src

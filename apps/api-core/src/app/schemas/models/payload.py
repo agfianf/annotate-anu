@@ -20,6 +20,16 @@ def validate_endpoint_url(v: str) -> str:
 EndpointUrl = Annotated[str, AfterValidator(validate_endpoint_url)]
 
 
+def validate_endpoint_path(v: str) -> str:
+    """Accept only what stays on the model's own host: "@other/x" after "http://host" would reach other."""
+    if v and not v.startswith("/"):
+        raise ValueError("The path must start with /")
+    return v
+
+
+EndpointPath = Annotated[str, AfterValidator(validate_endpoint_path)]
+
+
 class ResponseMapping(BaseModel):
     """Map external API response fields to standard format.
 
@@ -95,11 +105,11 @@ class EndpointConfig(BaseModel):
     and how their responses are parsed.
     """
 
-    inference_path: str = Field(
+    inference_path: EndpointPath = Field(
         default="/inference",
         description="Path to inference endpoint (appended to endpoint_url)",
     )
-    health_path: str = Field(
+    health_path: EndpointPath = Field(
         default="/health",
         description="Path to health check endpoint (appended to endpoint_url)",
     )
@@ -117,31 +127,22 @@ class ModelCreatePayload(BaseModel):
     """Payload for creating a new model."""
 
     name: str = Field(
-        ...,
-        min_length=1,
-        max_length=100,
-        description="Unique display name for the model"
+        ..., min_length=1, max_length=100, description="Unique display name for the model"
     )
     endpoint_url: EndpointUrl = Field(
-        ...,
-        description="Base URL of the external model API (or internal:// for mock models)"
+        ..., description="Base URL of the external model API (or internal:// for mock models)"
     )
     auth_token: str | None = Field(
-        default=None,
-        description="Bearer token for authentication (optional)"
+        default=None, description="Bearer token for authentication (optional)"
     )
     description: str | None = Field(
-        default=None,
-        max_length=500,
-        description="Optional description of the model"
+        default=None, max_length=500, description="Optional description of the model"
     )
     capabilities: ModelCapabilities | None = Field(
-        default=None,
-        description="Model capabilities (auto-detected if not provided)"
+        default=None, description="Model capabilities (auto-detected if not provided)"
     )
     endpoint_config: EndpointConfig | None = Field(
-        default=None,
-        description="Custom endpoint configuration for non-standard APIs"
+        default=None, description="Custom endpoint configuration for non-standard APIs"
     )
 
     def transform(self) -> dict:
@@ -161,37 +162,42 @@ class ModelCreatePayload(BaseModel):
             data["endpoint_config"] = data["endpoint_config"].model_dump()
         return data
 
-    model_config = {"json_schema_extra": {
-        "example": {
-            "name": "YOLOv8 Traffic Detection",
-            "endpoint_url": "https://my-yolo-api.com",
-            "auth_token": "bearer_token_here",
-            "description": "Custom YOLOv8 model trained on traffic scenes",
-            "capabilities": {
-                "supports_text_prompt": False,
-                "supports_bbox_prompt": False,
-                "supports_auto_detect": True,
-                "supports_class_filter": True,
-                "output_types": ["bbox", "polygon"],
-                "classes": ["car", "truck", "person", "bicycle"]
-            },
-            "endpoint_config": {
-                "inference_path": "/v1/detect",
-                "response_mapping": {
-                    "boxes_field": "predictions.boxes",
-                    "scores_field": "predictions.confidence",
-                    "labels_field": "predictions.class_names"
-                }
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "name": "YOLOv8 Traffic Detection",
+                "endpoint_url": "https://my-yolo-api.com",
+                "auth_token": "bearer_token_here",
+                "description": "Custom YOLOv8 model trained on traffic scenes",
+                "capabilities": {
+                    "supports_text_prompt": False,
+                    "supports_bbox_prompt": False,
+                    "supports_auto_detect": True,
+                    "supports_class_filter": True,
+                    "output_types": ["bbox", "polygon"],
+                    "classes": ["car", "truck", "person", "bicycle"],
+                },
+                "endpoint_config": {
+                    "inference_path": "/v1/detect",
+                    "response_mapping": {
+                        "boxes_field": "predictions.boxes",
+                        "scores_field": "predictions.confidence",
+                        "labels_field": "predictions.class_names",
+                    },
+                },
             }
         }
-    }}
+    }
 
 
 class ModelUpdatePayload(BaseModel):
     """Payload for updating an existing model."""
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
-    endpoint_url: EndpointUrl | None = Field(default=None)
+    endpoint_url: EndpointUrl | None = Field(
+        default=None,
+        description="New base URL. The stored token is removed unless this request brings one",
+    )
     auth_token: str | None = Field(default=None)
     description: str | None = Field(default=None, max_length=500)
     capabilities: ModelCapabilities | None = Field(default=None)

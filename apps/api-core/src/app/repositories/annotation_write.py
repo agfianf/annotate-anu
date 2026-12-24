@@ -19,6 +19,28 @@ TABLES = {
 }
 
 
+#: Attribute naming one attempt to create an annotation. A client whose answer got lost sends the same create again with the same key, and gets the row stored the first time instead of a second one. The front-end ID cannot serve for this: older data has several annotations sharing one.
+CREATE_KEY = "createKey"
+
+
+def with_box(kind: str, values: dict) -> dict:
+    """The values to store, with the box around an outline whenever its polygon is written.
+
+    Box exports, the Explore overlay, the position heatmap and QC crops read the box instead of the polygon, so an outline without one is missing from all of them.
+    """
+    if kind != "segmentations" or "polygon" not in values:
+        return values
+    points = [point for point in values["polygon"] or [] if len(point) >= 2]
+    xs, ys = [point[0] for point in points], [point[1] for point in points]
+    return {
+        **values,
+        "bbox_x_min": min(xs, default=None),
+        "bbox_y_min": min(ys, default=None),
+        "bbox_x_max": max(xs, default=None),
+        "bbox_y_max": max(ys, default=None),
+    }
+
+
 class AnnotationWriteRepository:
     @staticmethod
     async def labels_in_project(connection, project_id: int, label_ids: set[UUID]) -> set[UUID]:
@@ -33,6 +55,7 @@ class AnnotationWriteRepository:
     async def create_many(connection, kind: str, image_id: UUID, items: list[dict]) -> list[dict]:
         table = TABLES[kind]
         created = []
+        items = [with_box(kind, item) for item in items]
         # Consecutive groups preserve input order and omitted-column defaults.
         for _, group in groupby(items, key=lambda item: tuple(sorted(item))):
             rows = list(group)
@@ -47,9 +70,21 @@ class AnnotationWriteRepository:
         return created
 
     @staticmethod
+    async def ids_by_create_key(
+        connection, kind: str, image_id: UUID, keys: set[str]
+    ) -> dict[str, UUID]:
+        """The rows of this image that were stored with one of these keys, see :data:`CREATE_KEY`."""
+        table = TABLES[kind]
+        if not keys or "attributes" not in table.c:
+            return {}
+        key = table.c.attributes[CREATE_KEY].astext
+        stmt = select(key, table.c.id).where(table.c.image_id == image_id, key.in_(keys))
+        return {row[0]: row[1] for row in await connection.execute(stmt)}
+
+    @staticmethod
     async def update_one(connection, kind: str, image_id: UUID, item_id: UUID, data: dict):
         table = TABLES[kind]
-        values = dict(data)
+        values = dict(with_box(kind, data))
         if "updated_at" in table.c:
             values["updated_at"] = datetime.now(timezone.utc)
         result = await connection.execute(

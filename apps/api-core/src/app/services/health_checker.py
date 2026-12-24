@@ -5,6 +5,7 @@ import time
 import httpx
 
 from app.config import settings
+from app.helpers.errors import unexpected_message
 from app.helpers.logger import logger
 from app.schemas.models.response import ExternalHealthResponse
 
@@ -98,7 +99,7 @@ class HealthChecker:
         except httpx.NetworkError as e:
             return False, f"Network error: {str(e)}", None
         except Exception as e:
-            return False, f"Error: {str(e)}", None
+            return False, unexpected_message(e, f"checking the health of {health_url}"), None
 
     async def fetch_capabilities(
         self, endpoint_url: str, auth_token: str | None = None

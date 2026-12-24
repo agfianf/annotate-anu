@@ -121,12 +121,6 @@ export interface Project {
   updatedAt: number
 }
 
-// Edit mode state
-export interface EditMode {
-  annotationId: string
-  type: AnnotationType
-}
-
 // COCO Export types
 export interface COCOInfo {
   year: number
@@ -169,14 +163,6 @@ export interface COCODataset {
   categories: COCOCategory[]
 }
 
-// SAM3 API Response Types (inlined from shared-types)
-export interface BoundingBox {
-  x1: number
-  y1: number
-  x2: number
-  y2: number
-}
-
 export interface MaskPolygon {
   polygons: Array<Array<[number, number]>>
   area: number
@@ -191,22 +177,6 @@ export interface InferenceResult {
   visualization_base64?: string
 }
 
-export interface BatchImageResult {
-  image_index: number
-  num_objects: number
-  boxes: Array<[number, number, number, number]>
-  scores: number[]
-  masks: MaskPolygon[]
-  visualization_base64?: string
-}
-
-export interface BatchInferenceResult {
-  total_images: number
-  results: BatchImageResult[]
-  total_processing_time_ms: number
-  average_time_per_image_ms: number
-}
-
 export interface APIResponse<T> {
   data: T
   message: string
@@ -214,29 +184,6 @@ export interface APIResponse<T> {
 }
 
 export type SAM3Response = APIResponse<InferenceResult>
-export type SAM3BatchResponse = APIResponse<BatchInferenceResult>
-export type SAM3Mask = MaskPolygon
-
-// Loading state types
-export type LoadingPhase =
-  | 'initial'
-  | 'loading-critical'
-  | 'ready'
-  | 'background-loading'
-  | 'complete'
-
-export interface LoadingProgress {
-  phase: LoadingPhase
-  current: number
-  total: number
-  percentage: number
-  currentStep: string
-  subProgress?: {
-    message: string
-    current: number
-    total: number
-  }
-}
 
 // Auto-detect label mapping types
 export interface DetectionLabelMapping {

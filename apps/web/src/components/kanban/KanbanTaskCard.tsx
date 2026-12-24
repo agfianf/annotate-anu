@@ -8,42 +8,10 @@ import { useRef, useEffect, memo } from 'react';
 import { motion } from 'framer-motion';
 import { Briefcase, Image, GripVertical, ExternalLink, Calendar, Clock } from '@/components/ui/icons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { formatRelativeTime } from '@/lib/format';
 import type { KanbanTaskCardProps, Split } from './types';
 import { SPLIT_ORDER } from './types';
-
-const getStatusColor = (status: string) => {
-  switch (status) {
-    case 'pending':
-      return 'bg-gray-100 text-gray-600';
-    case 'in_progress':
-      return 'bg-blue-100 text-blue-700';
-    case 'completed':
-      return 'bg-emerald-100 text-emerald-700';
-    case 'review':
-      return 'bg-amber-100 text-amber-700';
-    case 'approved':
-      return 'bg-green-100 text-green-700';
-    default:
-      return 'bg-gray-100 text-gray-600';
-  }
-};
-
-const formatRelativeTime = (dateString: string): string => {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return 'just now';
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
-
-  // For older dates, show formatted date
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-};
 
 interface KanbanTaskCardPropsExtended extends Omit<KanbanTaskCardProps, 'onDragStart' | 'onDragEnd'> {
   columnRefs: React.RefObject<Record<string, HTMLDivElement | null>>;
@@ -172,8 +140,9 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
           onClick();
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute top-2 right-2 p-1.5 rounded-lg text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all opacity-0 group-hover:opacity-100 z-10"
-        title="Open task details"
+        className="absolute top-2 right-2 p-1.5 rounded-lg text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 transition-opacity opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 z-10"
+        aria-label={`Open ${task.name}`}
+        title="Open"
       >
         <ExternalLink className="w-4 h-4" />
       </button>
@@ -203,7 +172,7 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
       <div className="flex items-center gap-3 text-xs text-gray-500">
         <div className="flex items-center gap-1">
           <Briefcase className="w-3 h-3" />
-          <span>{task.job_count} jobs</span>
+          <span>{task.job_count ?? '…'} jobs</span>
         </div>
         <div className="flex items-center gap-1">
           <Image className="w-3 h-3" />
@@ -226,11 +195,7 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
 
       {/* Status Badge */}
       <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100">
-        <span
-          className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${getStatusColor(task.status)}`}
-        >
-          {task.status.replace('_', ' ')}
-        </span>
+        <StatusBadge status={task.status} />
         {task.assignee && (
           <div className="flex items-center gap-1.5">
             <div className="w-5 h-5 rounded-full bg-emerald-100 flex items-center justify-center text-xs font-medium text-emerald-700">

@@ -5,9 +5,19 @@ import io
 import time
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from app.registry import LoadedModel
+
+# Ultralytics changes these defaults between releases (8.4.241 moved iou to 0.5, max_det to 1000 and retina_masks to True), which changes what a registered model returns. Pinned so an upgrade cannot.
+PREDICT_OPTIONS = {"iou": 0.7, "max_det": 300, "retina_masks": False}
+
+
+def _open_upright(image_bytes: bytes) -> Image.Image:
+    """The picture as a browser shows it. Phones store photos on their side with a note how to turn them, and positions have to refer to what the annotator sees."""
+    image = Image.open(io.BytesIO(image_bytes))
+    ImageOps.exif_transpose(image, in_place=True)
+    return image.convert("RGB")
 
 
 def _polygon_area(points: list[list[float]]) -> float:
@@ -15,10 +25,7 @@ def _polygon_area(points: list[list[float]]) -> float:
     n = len(points)
     if n < 3:
         return 0.0
-    total = sum(
-        points[i][0] * points[(i + 1) % n][1] - points[(i + 1) % n][0] * points[i][1]
-        for i in range(n)
-    )
+    total = sum(points[i][0] * points[(i + 1) % n][1] - points[(i + 1) % n][0] * points[i][1] for i in range(n))
     return abs(total) / 2
 
 
@@ -29,7 +36,7 @@ def run(
     class_filter: list[str] | None,
     return_visualization: bool,
 ) -> dict:
-    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    image = _open_upright(image_bytes)
 
     classes = None
     if class_filter:
@@ -37,13 +44,19 @@ def run(
         classes = [i for i, n in enumerate(loaded.class_names) if n.lower() in wanted]
         if not classes:
             return {
-                "num_objects": 0, "boxes": [], "scores": [], "masks": [], "labels": [],
-                "processing_time_ms": 0.0, "visualization_base64": None,
+                "num_objects": 0,
+                "boxes": [],
+                "scores": [],
+                "masks": [],
+                "labels": [],
+                "processing_time_ms": 0.0,
+                "visualization_base64": None,
             }
 
+    # Pass the PIL image, not an array: Ultralytics reads arrays as BGR, so an RGB array reaches the model with red and blue swapped.
     start = time.perf_counter()
     results = loaded.model.predict(
-        source=np.array(image), conf=threshold, classes=classes, verbose=False
+        source=image, conf=threshold, classes=classes, verbose=False, **PREDICT_OPTIONS
     )
     elapsed_ms = (time.perf_counter() - start) * 1000
 
@@ -84,10 +97,10 @@ def run(
 
 
 def classify(loaded: LoadedModel, image_bytes: bytes, top_k: int) -> dict:
-    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    image = _open_upright(image_bytes)
 
     start = time.perf_counter()
-    result = loaded.model.predict(source=np.array(image), verbose=False)[0]
+    result = loaded.model.predict(source=image, verbose=False)[0]
     elapsed_ms = (time.perf_counter() - start) * 1000
 
     if getattr(result, "probs", None) is None:
@@ -95,9 +108,7 @@ def classify(loaded: LoadedModel, image_bytes: bytes, top_k: int) -> dict:
 
     probs = result.probs.data.cpu().numpy()
     top = np.argsort(probs)[::-1][:top_k]
-    predictions = [
-        {"label": loaded.class_names[int(i)], "confidence": float(probs[int(i)])} for i in top
-    ]
+    predictions = [{"label": loaded.class_names[int(i)], "confidence": float(probs[int(i)])} for i in top]
     return {
         "predictions": predictions,
         "processing_time_ms": round(elapsed_ms, 2),

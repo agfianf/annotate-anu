@@ -1,8 +1,10 @@
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
-import { useRef, type ReactNode, type MouseEvent } from 'react';
+import { useRef, type ReactNode, type MouseEvent, type HTMLAttributes } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
-interface TiltCardProps {
+// The rest goes to the element. Motion gives these handler names another meaning, so they are left out.
+interface TiltCardProps
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'> {
   /**
    * Children to render
    */
@@ -30,11 +32,6 @@ interface TiltCardProps {
    * Additional className
    */
   className?: string;
-
-  /**
-   * Additional props
-   */
-  [key: string]: any;
 }
 
 /**

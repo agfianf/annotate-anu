@@ -3,7 +3,7 @@
  * Helpers for filtering, searching, and managing tag selections with categories
  */
 
-import type { Tag, TagCategory } from './data-management-client';
+import type { TagCategory } from './data-management-client';
 
 /**
  * Filter categories by search query
@@ -46,34 +46,4 @@ export function getCategorySelectionState(
     some: selectedCount > 0 && selectedCount < categoryTagIds.length,
     none: selectedCount === 0,
   };
-}
-
-/**
- * Toggle all tags in a category on or off
- * Returns updated array of selected tag IDs
- */
-export function toggleAllTagsInCategory(
-  category: TagCategory,
-  selectedTagIds: string[],
-  shouldSelectAll: boolean
-): string[] {
-  const categoryTagIds = category.tags?.map((t) => t.id) || [];
-
-  if (shouldSelectAll) {
-    // Add all category tags to selection (avoiding duplicates)
-    return [...new Set([...selectedTagIds, ...categoryTagIds])];
-  } else {
-    // Remove all category tags from selection
-    return selectedTagIds.filter((id) => !categoryTagIds.includes(id));
-  }
-}
-
-/**
- * Filter uncategorized tags by search query
- */
-export function filterUncategorizedTags(tags: Tag[], searchQuery: string): Tag[] {
-  if (!searchQuery.trim()) return tags;
-
-  const searchLower = searchQuery.toLowerCase();
-  return tags.filter((t) => t.name.toLowerCase().includes(searchLower));
 }

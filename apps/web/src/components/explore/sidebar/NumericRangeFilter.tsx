@@ -1,461 +1,130 @@
 import type { NumericAggregation } from '@/lib/data-management-client';
-import { ChevronDown, ChevronRight, Eye, EyeOff, SlidersHorizontal } from '@/components/ui/icons';
-import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
+import { ChevronDown, ChevronRight, Eye, EyeOff } from '@/components/ui/icons';
+import { useRef, useState } from 'react';
 import { ColorBorderWrapper } from '@/components/ui/ColorBorderWrapper';
 
 interface NumericRangeFilterProps {
   aggregation: NumericAggregation;
   currentRange: { min: number; max: number } | null;
   onRangeChange: (min: number, max: number) => void;
-  /** Removes the constraint entirely. Without it, Reset can only widen the range to the facet's current bounds, which stays a real filter and keeps narrowing the gallery, exports and saved views. */
   onClear?: () => void;
   unit?: string;
-  // Visibility control props
+  /** Display conversion only. Committed values and histogram edges stay in base units. */
+  displayDivisor?: number;
+  integer?: boolean;
   isVisible?: boolean;
   onToggleVisibility?: () => void;
   displayColor?: string;
   onColorChange?: (color: string) => void;
 }
 
-export function NumericRangeFilter({
-  aggregation,
-  currentRange,
-  onRangeChange,
-  onClear,
-  unit = '',
-  isVisible = true,
-  onToggleVisibility,
-  displayColor = '#10B981',
-  onColorChange,
-}: NumericRangeFilterProps) {
-  const { min_value, max_value, mean, histogram } = aggregation;
+export function NumericRangeFilter(props: NumericRangeFilterProps) {
+  const [expanded, setExpanded] = useState(true);
+  const title = props.aggregation.display_name || props.aggregation.name;
+  // A new committed source cancels an obsolete edit, including a pending pointer gesture.
+  // Counts alone do not replace drafts. Expansion survives resets and facet changes.
+  const source = JSON.stringify([props.currentRange, props.aggregation.min_value, props.aggregation.max_value, props.displayDivisor]);
+  return <ColorBorderWrapper color={props.displayColor ?? '#10B981'} onColorChange={props.onColorChange ?? (() => {})} title={title} className="border-b border-emerald-100">
+    <div className="flex items-center justify-between px-3 py-2">
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex flex-1 items-center gap-2 text-xs text-emerald-900">
+        {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}{title}
+      </button>
+      {props.onToggleVisibility && <button type="button" aria-label={`${props.isVisible === false ? 'Show' : 'Hide'} ${title} on thumbnails`} onClick={props.onToggleVisibility} className="p-2 text-emerald-600">
+        {props.isVisible === false ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+      </button>}
+    </div>
+    {expanded && <RangeEditor key={source} {...props} />}
+  </ColorBorderWrapper>;
+}
 
-  // Local state for dragging and inputs
-  const [localMin, setLocalMin] = useState(currentRange?.min ?? min_value);
-  const [localMax, setLocalMax] = useState(currentRange?.max ?? max_value);
-  const [isDragging, setIsDragging] = useState(false);
-  const [hoveredBarIndex, setHoveredBarIndex] = useState<number | null>(null);
-  const [activeThumb, setActiveThumb] = useState<'min' | 'max' | null>(null);
-  const [hoverThumb, setHoverThumb] = useState<'min' | 'max' | null>(null);
-  const [isExpanded, setIsExpanded] = useState(true);
-
-  // Histogram drag selection state
-  const [histogramDragStart, setHistogramDragStart] = useState<number | null>(null);
-  const [histogramDragCurrent, setHistogramDragCurrent] = useState<number | null>(null);
-  const histogramRef = useRef<HTMLDivElement>(null);
-  const dragTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  // Update local state when props change (unless dragging)
-  // useMemo/useEffect to sync if needed, but simplistic approach first
-
-  // Calculate max count for normalization
-  const maxCount = useMemo(() => {
-    return Math.max(...histogram.map((b) => b.count), 1);
-  }, [histogram]);
-
-  const handleMinChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFloat(e.target.value);
-    if (!isNaN(value)) setLocalMin(Math.min(value, localMax));
-  };
-
-  const handleMaxChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFloat(e.target.value);
-    if (!isNaN(value)) setLocalMax(Math.max(value, localMin));
-  };
-
-  const commitChange = () => {
-    if (localMin !== currentRange?.min || localMax !== currentRange?.max) {
-      onRangeChange(localMin, localMax);
-    }
-  };
-
-  const handleMouseUp = () => {
-    setIsDragging(false);
-    setActiveThumb(null);
-    commitChange();
-  };
-
-  const isFiltered = currentRange !== null && (
-    currentRange.min !== min_value || currentRange.max !== max_value
-  );
+function RangeEditor({ aggregation, currentRange, onRangeChange, onClear, unit = '', displayDivisor = 1, integer = ['width', 'height', 'file_size'].includes(aggregation.name) }: NumericRangeFilterProps) {
+  const { min_value: lower, max_value: upper, histogram, mean } = aggregation;
   const title = aggregation.display_name || aggregation.name;
-
-  // Handle mouse movement to detect which thumb is closer
-  const handleSliderMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (activeThumb) return; // Don't change hover state while dragging
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const percentage = x / rect.width;
-    const mouseValue = min_value + percentage * (max_value - min_value);
-
-    // Calculate distance to each thumb
-    const distToMin = Math.abs(mouseValue - localMin);
-    const distToMax = Math.abs(mouseValue - localMax);
-
-    // Set hover state based on which thumb is closer
-    setHoverThumb(distToMin < distToMax ? 'min' : 'max');
-  };
-
-  const handleSliderMouseLeave = () => {
-    setHoverThumb(null);
-  };
-
-  // Calculate z-index for sliders to prevent overlap issues
-  const getSliderZIndex = (slider: 'min' | 'max') => {
-    // If actively dragging a specific thumb, give it priority
-    if (activeThumb === slider) return 20;
-    if (activeThumb && activeThumb !== slider) return 10;
-
-    // If hovering, prioritize the thumb closest to mouse
-    if (hoverThumb === slider) return 15;
-    if (hoverThumb && hoverThumb !== slider) return 10;
-
-    // Default: both at same level (DOM order makes max on top)
-    return 10;
-  };
-
-  // Debounced filter application
-  const applyHistogramSelection = useCallback(
-    (min: number, max: number) => {
-      if (dragTimeoutRef.current) {
-        clearTimeout(dragTimeoutRef.current);
-      }
-      dragTimeoutRef.current = setTimeout(() => {
-        setLocalMin(min);
-        setLocalMax(max);
-        onRangeChange(min, max);
-      }, 100);
-    },
-    [onRangeChange]
-  );
-
-  // Clean up timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (dragTimeoutRef.current) {
-        clearTimeout(dragTimeoutRef.current);
-      }
-    };
-  }, []);
-
-
-  // Get bin index from mouse position
-  const getBinIndexFromMouse = (e: React.MouseEvent<HTMLDivElement>): number | null => {
-    if (!histogramRef.current) return null;
-    const rect = histogramRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const binIndex = Math.floor((x / rect.width) * histogram.length);
-    return Math.max(0, Math.min(histogram.length - 1, binIndex));
-  };
-
-  // Handle histogram bar click - select single bin
-  const handleBarClick = (index: number) => {
-    const bin = histogram[index];
-    if (!bin) return;
-    applyHistogramSelection(bin.bucket_start, bin.bucket_end);
-  };
-
-  // Handle histogram drag start
-  const handleHistogramMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    const binIndex = getBinIndexFromMouse(e);
-    if (binIndex === null) return;
-    setHistogramDragStart(binIndex);
-    setHistogramDragCurrent(binIndex);
-    setIsDragging(true);
-  };
-
-  // Handle histogram drag move
-  const handleHistogramMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (histogramDragStart === null) return;
-    const binIndex = getBinIndexFromMouse(e);
-    if (binIndex === null) return;
-    setHistogramDragCurrent(binIndex);
-  };
-
-  // Handle histogram drag end
-  const handleHistogramMouseUp = useCallback(() => {
-    if (histogramDragStart === null || histogramDragCurrent === null) {
-      setIsDragging(false);
-      setHistogramDragStart(null);
-      setHistogramDragCurrent(null);
+  const valid = Number.isFinite(lower) && Number.isFinite(upper) && lower <= upper;
+  const span = upper - lower;
+  const initial = currentRange ?? { min: lower, max: upper };
+  // Fields show at most three decimals. A value that was not edited is put back exactly, so rounding never cuts off the image at the edge.
+  const text = (value: number) => String(Number((value / displayDivisor).toFixed(3)));
+  const exact = (shown: string) => [initial.min, initial.max, lower, upper].find(value => text(value) === shown.trim()) ?? Number(shown) * displayDivisor;
+  const [draft, setDraft] = useState({ min: text(initial.min), max: text(initial.max) });
+  const draftRef = useRef(draft);
+  const lastCommit = useRef(currentRange);
+  const [error, setError] = useState('');
+  const drag = useRef<number | null>(null);
+  const maximumCount = Math.max(1, ...histogram.map(bin => bin.count));
+  const format = (value: number) => (value / displayDivisor).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const updateDraft = (next: typeof draft) => { draftRef.current = next; setDraft(next); setError(''); };
+  const commit = (min: number, max: number) => {
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min < 0 || min > max) {
+      setError('Enter numbers from 0 up, the minimum not above the maximum.');
       return;
     }
-
-    const startIndex = Math.min(histogramDragStart, histogramDragCurrent);
-    const endIndex = Math.max(histogramDragStart, histogramDragCurrent);
-    const startBin = histogram[startIndex];
-    const endBin = histogram[endIndex];
-
-    if (startBin && endBin) {
-      applyHistogramSelection(startBin.bucket_start, endBin.bucket_end);
-    }
-
-    setIsDragging(false);
-    setHistogramDragStart(null);
-    setHistogramDragCurrent(null);
-  }, [histogramDragStart, histogramDragCurrent, histogram, applyHistogramSelection]);
-
-  // Calculate selection overlay position
-  const selectionOverlay = useMemo(() => {
-    if (histogramDragStart === null || histogramDragCurrent === null) return null;
-    const startIndex = Math.min(histogramDragStart, histogramDragCurrent);
-    const endIndex = Math.max(histogramDragStart, histogramDragCurrent);
-    const left = (startIndex / histogram.length) * 100;
-    const width = ((endIndex - startIndex + 1) / histogram.length) * 100;
-    return { left, width };
-  }, [histogramDragStart, histogramDragCurrent, histogram.length]);
-
-  // Handle global mouse up (in case mouse leaves component)
-  useEffect(() => {
-    if (!isDragging) return;
-    window.addEventListener('mouseup', handleHistogramMouseUp);
-    return () => window.removeEventListener('mouseup', handleHistogramMouseUp);
-  }, [isDragging, handleHistogramMouseUp]);
-
-  const totalCount = histogram.reduce((sum, b) => sum + b.count, 0);
-
-  return (
-    <ColorBorderWrapper
-      color={displayColor}
-      onColorChange={onColorChange || (() => {})}
-      title={title}
-      className="border-b border-emerald-100 group"
-    >
-      {/* Header with visibility toggle */}
-      <div className="flex w-full items-center justify-between px-3 py-2">
-        <button
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="flex items-center gap-2 text-xs font-mono text-emerald-900/80 hover:text-emerald-900 transition-colors uppercase tracking-wider flex-1"
-        >
-          <span className="opacity-70 group-hover:opacity-100 transition-opacity">
-            <SlidersHorizontal className="h-4 w-4" />
-          </span>
-          <span className="font-bold">{title}</span>
-          <span className="text-[10px] text-emerald-600/60">[{totalCount}]</span>
-        </button>
-
-        <div className="flex items-center gap-1">
-          {/* Visibility Toggle */}
-          {onToggleVisibility && (
-            <button
-              onClick={onToggleVisibility}
-              className={`p-1 rounded transition-colors ${
-                isVisible
-                  ? 'text-emerald-600 hover:bg-emerald-100'
-                  : 'text-gray-400 hover:bg-gray-100'
-              }`}
-              title={isVisible ? 'Hide on thumbnails' : 'Show on thumbnails'}
-            >
-              {isVisible ? (
-                <Eye className="h-3.5 w-3.5" />
-              ) : (
-                <EyeOff className="h-3.5 w-3.5" />
-              )}
-            </button>
-          )}
-
-          {/* Expand/Collapse */}
-          <button
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1 text-emerald-400 hover:text-emerald-600 transition-colors"
-          >
-            {isExpanded ? (
-              <ChevronDown className="h-3 w-3" />
-            ) : (
-              <ChevronRight className="h-3 w-3" />
-            )}
-          </button>
-        </div>
+    if (integer) { min = Math.ceil(min); max = Math.floor(max); }
+    if (min > max) { setError('This interval contains no whole values.'); return; }
+    updateDraft({ min: text(min), max: text(max) });
+    if (lastCommit.current?.min === min && lastCommit.current?.max === max) return;
+    lastCommit.current = { min, max };
+    onRangeChange(min, max);
+  };
+  const commitDraft = () => {
+    if (!draftRef.current.min.trim() || !draftRef.current.max.trim()) { setError('Enter both bounds.'); return; }
+    // Leaving a field that was not changed must not turn into a filter over the full range.
+    if (draftRef.current.min === text(initial.min) && draftRef.current.max === text(initial.max)) return;
+    commit(exact(draftRef.current.min), exact(draftRef.current.max));
+  };
+  const cancel = () => {
+    updateDraft({ min: text(initial.min), max: text(initial.max) });
+    drag.current = null;
+  };
+  const selectBins = (a: number, b: number) => {
+    const first = histogram[Math.min(a, b)];
+    const last = histogram[Math.max(a, b)];
+    if (!first || !last) return;
+    // Histograms are [start, end), except the final bucket includes the maximum.
+    const max = integer && last.bucket_end < upper ? Math.ceil(last.bucket_end) - 1 : last.bucket_end;
+    commit(first.bucket_start, max);
+  };
+  const position = (value: number) => span > 0 ? Math.max(0, Math.min(100, (value - lower) / span * 100)) : 0;
+  const binAt = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const value = lower + Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * span;
+    const index = histogram.findIndex(bin => value < bin.bucket_end);
+    return index < 0 ? histogram.length - 1 : index;
+  };
+  const values = { min: exact(draft.min), max: exact(draft.max) };
+  return <div className="px-3 pb-4 space-y-3 text-xs">
+    {!valid || !histogram.length ? <p>No values available.</p> : <>
+      <div className="flex justify-between text-[11px] text-gray-800"><span>{format(lower)}–{format(upper)} {unit}</span><span>Average {format(mean)} {unit}</span></div>
+      <div className="h-16 relative border-b border-emerald-200 touch-none" aria-label={`${title} histogram`}
+        onPointerDown={event => { if (event.button !== 0) return; drag.current = binAt(event); event.currentTarget.setPointerCapture(event.pointerId); }}
+        onPointerUp={event => { if (drag.current !== null) selectBins(drag.current, binAt(event)); drag.current = null; }}
+        onPointerCancel={() => { drag.current = null; }}>
+        {histogram.map((bin, index) => <button type="button" key={bin.bucket_start}
+          aria-label={`${title} ${format(bin.bucket_start)} to ${format(bin.bucket_end)} ${unit}: ${bin.count} images`}
+          title={`${format(bin.bucket_start)}–${format(bin.bucket_end)} ${unit}: ${bin.count} images`}
+          onClick={event => { if (event.detail === 0) selectBins(index, index); }}
+          className="absolute bottom-0 border-r border-white bg-emerald-500 focus-visible:outline-2 focus-visible:outline-emerald-900"
+          style={{ left: `${position(bin.bucket_start)}%`, width: `${span > 0 ? (bin.bucket_end - bin.bucket_start) / span * 100 : 100}%`, height: `${bin.count ? Math.max(5, bin.count / maximumCount * 100) : 0}%`, opacity: bin.bucket_start >= values.min && bin.bucket_start <= values.max ? 1 : 0.3 }} />)}
       </div>
-
-      {/* Content */}
-      {isExpanded && (
-        <div className="px-3 pb-4 pt-2 bg-emerald-50/30 animate-in slide-in-from-top-1 duration-200">
-          <div className="space-y-3 font-mono text-xs">
-            {/* Statistics Header */}
-            <div className="flex justify-between text-[10px] text-emerald-900/50 tracking-tighter">
-              <span>Range: {min_value.toFixed(1)} - {max_value.toFixed(1)}{unit}</span>
-              <span>Avg: {mean.toFixed(1)}{unit}</span>
-            </div>
-
-            {/* Histogram Visualization - Interactive 1D Range Selector */}
-            <div
-              ref={histogramRef}
-              className="h-16 relative border-b border-emerald-200 pb-1 select-none"
-              onMouseDown={handleHistogramMouseDown}
-              onMouseMove={handleHistogramMouseMove}
-              onMouseUp={handleHistogramMouseUp}
-              style={{ cursor: isDragging ? 'ew-resize' : 'pointer' }}
-            >
-              {/* Histogram Bars Container */}
-              <div className="h-full flex items-end gap-[1px]">
-                {histogram.map((bucket, i) => {
-                  const height = (bucket.count / maxCount) * 100;
-                  const inRange =
-                    bucket.bucket_start >= localMin && bucket.bucket_end <= localMax;
-
-                  // Check if bin is in drag selection
-                  const inDragSelection =
-                    histogramDragStart !== null &&
-                    histogramDragCurrent !== null &&
-                    i >= Math.min(histogramDragStart, histogramDragCurrent) &&
-                    i <= Math.max(histogramDragStart, histogramDragCurrent);
-
-                  const isHovered = hoveredBarIndex === i;
-
-                  return (
-                    <div
-                      key={i}
-                      className="flex-1 relative transition-all duration-200 ease-in-out"
-                      style={{
-                        height: `${Math.max(height, 5)}%`,
-                        backgroundColor: inDragSelection
-                          ? '#059669' // Emerald-600 (active drag)
-                          : inRange
-                          ? '#10B981' // Emerald-500 (in current range)
-                          : isHovered
-                          ? '#A7F3D0' // Emerald-200 (hovered)
-                          : '#D1FAE5', // Emerald-100 (default)
-                        opacity: inDragSelection || inRange || isHovered ? 1 : 0.6,
-                        transform: isHovered ? 'scaleY(1.05)' : 'scaleY(1)',
-                        transformOrigin: 'bottom',
-                      }}
-                      onMouseEnter={() => setHoveredBarIndex(i)}
-                      onMouseLeave={() => setHoveredBarIndex(null)}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleBarClick(i);
-                      }}
-                    >
-                      {/* Tooltip - only show for hovered bar when not dragging */}
-                      {isHovered && !isDragging && (
-                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 bg-white border border-emerald-100 shadow-lg text-emerald-900 text-[9px] px-1.5 py-0.5 rounded whitespace-nowrap z-10 pointer-events-none animate-in fade-in-0 slide-in-from-bottom-1 duration-150">
-                          {bucket.bucket_start.toFixed(1)}-{bucket.bucket_end.toFixed(1)}{unit}: {bucket.count}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Selection Overlay - shown during drag */}
-              {selectionOverlay && (
-                <div
-                  className="absolute inset-y-0 bg-emerald-500/20 border-x-2 border-emerald-500 pointer-events-none transition-all duration-100 ease-out"
-                  style={{
-                    left: `${selectionOverlay.left}%`,
-                    width: `${selectionOverlay.width}%`,
-                  }}
-                >
-                  <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/10 via-emerald-500/20 to-emerald-500/10 animate-pulse" />
-                </div>
-              )}
-            </div>
-
-            {/* Range Slider (dual thumb) - Custom Style */}
-            <div
-              className="relative h-6 select-none"
-              onMouseMove={handleSliderMouseMove}
-              onMouseLeave={handleSliderMouseLeave}
-            >
-              {/* Track */}
-              <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 h-[2px] bg-emerald-100" />
-
-              {/* Active Segment */}
-              <div
-                className="absolute top-1/2 -translate-y-1/2 h-[2px] bg-emerald-500"
-                style={{
-                  left: `${((localMin - min_value) / (max_value - min_value)) * 100}%`,
-                  right: `${100 - ((localMax - min_value) / (max_value - min_value)) * 100}%`,
-                }}
-              />
-
-              {/* Invisible Inputs for Interaction */}
-              <input
-                type="range"
-                min={min_value}
-                max={max_value}
-                step={(max_value - min_value) / 100}
-                value={localMin}
-                onChange={(e) => setLocalMin(parseFloat(e.target.value))}
-                onMouseDown={() => setActiveThumb('min')}
-                onMouseUp={handleMouseUp}
-                onTouchEnd={handleMouseUp}
-                className="absolute w-full h-full opacity-0 cursor-pointer"
-                style={{ zIndex: getSliderZIndex('min') }}
-              />
-              <input
-                type="range"
-                min={min_value}
-                max={max_value}
-                step={(max_value - min_value) / 100}
-                value={localMax}
-                onChange={(e) => setLocalMax(parseFloat(e.target.value))}
-                onMouseDown={() => setActiveThumb('max')}
-                onMouseUp={handleMouseUp}
-                onTouchEnd={handleMouseUp}
-                className="absolute w-full h-full opacity-0 cursor-pointer"
-                style={{ zIndex: getSliderZIndex('max') }}
-              />
-
-              {/* Visible Thumbs (Pixelated Square Style) */}
-              <div
-                className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-white border border-emerald-500 shadow-sm pointer-events-none"
-                style={{
-                  left: `calc(${((localMin - min_value) / (max_value - min_value)) * 100}% - 6px)`,
-                }}
-              />
-              <div
-                className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-white border border-emerald-500 shadow-sm pointer-events-none"
-                style={{
-                  left: `calc(${((localMax - min_value) / (max_value - min_value)) * 100}% - 6px)`,
-                }}
-              />
-            </div>
-
-            {/* Manual Input Fields */}
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                 <input
-                   type="number"
-                   value={localMin}
-                   onChange={handleMinChange}
-                   onBlur={commitChange}
-                   className="w-full bg-white border border-emerald-200 px-2 py-1 text-[10px] text-emerald-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50 transition-all font-mono"
-                 />
-                 <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] text-emerald-900/30">{unit}</span>
-              </div>
-              <span className="text-emerald-900/30">-</span>
-              <div className="relative flex-1">
-                 <input
-                   type="number"
-                   value={localMax}
-                   onChange={handleMaxChange}
-                   onBlur={commitChange}
-                   className="w-full bg-white border border-emerald-200 px-2 py-1 text-[10px] text-emerald-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50 transition-all font-mono"
-                 />
-                 <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] text-emerald-900/30">{unit}</span>
-              </div>
-            </div>
-
-            {/* Reset Action */}
-            {isFiltered && (
-              <button
-                onClick={() => {
-                  setLocalMin(min_value);
-                  setLocalMax(max_value);
-                  if (onClear) onClear();
-                  else onRangeChange(min_value, max_value);
-                }}
-                className="w-full text-[10px] text-emerald-600 hover:text-emerald-500 py-1 transition-colors border border-dashed border-emerald-500/30 hover:border-emerald-500/50 mt-1"
-              >
-                Reset Range
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-    </ColorBorderWrapper>
-  );
+      {(['min', 'max'] as const).map(bound => <label key={bound} className="block space-y-1">
+        <span>{bound === 'min' ? 'Minimum' : 'Maximum'} {title} {unit}</span>
+        <input type="range" aria-label={`${title} ${bound === 'min' ? 'minimum' : 'maximum'} slider`} min={lower} max={upper} step={integer ? 1 : span / 100 || 1}
+          disabled={span === 0} value={Number.isFinite(values[bound]) ? values[bound] : lower} className="w-full accent-emerald-600 touch-none"
+          onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
+          onChange={event => {
+            const other = Number(draftRef.current[bound === 'min' ? 'max' : 'min']) * displayDivisor;
+            const value = bound === 'min' ? Math.min(Number(event.target.value), other) : Math.max(Number(event.target.value), other);
+            updateDraft({ ...draftRef.current, [bound]: text(value) });
+          }}
+          onPointerUp={commitDraft} onPointerCancel={cancel} onBlur={commitDraft}
+          onKeyUp={event => { if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) commitDraft(); }} />
+        <input type="text" inputMode="decimal" aria-label={`${title} ${bound === 'min' ? 'minimum' : 'maximum'}`} value={draft[bound]}
+          onChange={event => updateDraft({ ...draftRef.current, [bound]: event.target.value })}
+          onBlur={commitDraft} onKeyDown={event => { if (event.key === 'Enter') commitDraft(); if (event.key === 'Escape') cancel(); }}
+          className="w-full border border-emerald-200 bg-white px-2 py-1 focus-visible:outline-emerald-600" />
+      </label>)}
+    </>}
+    {error && <p role="alert" className="text-red-700">{error}</p>}
+    {currentRange !== null && <button type="button" className="w-full border border-dashed border-emerald-300 py-1 text-emerald-700" onClick={() => { cancel(); if (onClear) onClear(); else onRangeChange(lower, upper); }}>Reset range</button>}
+  </div>;
 }

@@ -1,0 +1,38 @@
+"""Which job images belong to a project.
+
+A picture of the shared pool can be in several projects. Its annotations hang off job images (``images`` rows), and those belong to job → task → project. A query that goes from a shared image to its annotations, splits or annotated status through ``images.shared_image_id`` therefore also finds what every other project did with the same picture, unless it asks for `in_project` as well.
+"""
+
+from collections.abc import Sequence
+
+from sqlalchemy import ColumnElement, Select, select
+
+from app.models.image import images
+from app.models.job import jobs
+from app.models.task import tasks
+
+
+def _project_jobs(project_id: int) -> Select:
+    return (
+        select(jobs.c.id)
+        .join(tasks, jobs.c.task_id == tasks.c.id)
+        .where(tasks.c.project_id == project_id)
+        # Some callers join jobs and tasks themselves; the subquery must still read its own
+        .correlate(None)
+    )
+
+
+def in_project(project_id: int) -> ColumnElement[bool]:
+    """SQL predicate: this job image (``images`` row) is in a job of the project.
+
+    The ``IS TRUE`` changes no result, but it keeps Postgres from turning the subquery into a join. The project's job ids are then collected once into a hash table and every job image is looked up in it, on top of the plan the query would have without this rule. As a join, Postgres guesses the number of jobs from the average project, and for a large one that made it start from the jobs and read every image of the project to find the hundred on a page.
+    """
+    return images.c.job_id.in_(_project_jobs(project_id)).is_(True)
+
+
+def in_project_tasks(project_id: int, task_ids: Sequence[int]) -> ColumnElement[bool]:
+    """SQL predicate: this job image is in a job of one of these tasks, as far as they are the project's.
+
+    A join here, unlike `in_project`: a few named tasks are few jobs, and starting from those is the quick way.
+    """
+    return images.c.job_id.in_(_project_jobs(project_id).where(tasks.c.id.in_(task_ids)))

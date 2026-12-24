@@ -1,124 +1,51 @@
-import { useEffect } from 'react'
-import type { Tool } from '@/types/annotations'
+import { useEffect, useRef } from 'react'
+import { isDialogOpen, isTyping, shortcutFor, type Shortcut } from '../lib/shortcuts'
 
-interface KeyboardShortcutsConfig {
-  onSelectTool?: (tool: Tool) => void
-  onDelete?: () => void
-  onEscape?: () => void
-  onNewAnnotation?: () => void
-  onNextImage?: () => void
-  onPreviousImage?: () => void
-  onUndo?: () => void
-  onRedo?: () => void
-  onZoomIn?: () => void
-  onZoomOut?: () => void
-  onAutofit?: () => void
-  onResetZoom?: () => void
-  onShowShortcuts?: () => void
-  onToggleSidebar?: () => void
-  selectedTool?: Tool
+type Handlers = Partial<Record<Shortcut, () => void>> & {
+  /** Digit keys, with the position from 0. */
+  label?: (position: number) => void
 }
 
-export function useKeyboardShortcuts(config: KeyboardShortcutsConfig) {
+/** The page's keys. Those that act on the canvas itself are in components/canvas/useCanvasKeys. */
+export function useKeyboardShortcuts(handlers: Handlers) {
+  const latest = useRef(handlers)
+  useEffect(() => { latest.current = handlers })
+
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Ignore if user is typing in an input
-      if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement
-      ) {
+    /** The dropdown that was opened with the pointer, until something else gets the focus. */
+    let opened: EventTarget | null = null
+    let isChosen = false
+    /** A dropdown keeps the focus after a choice, and would take the next shortcut as another choice. */
+    const giveBackFocus = (dropdown: HTMLSelectElement) => {
+      opened = null
+      if (!dropdown.closest('form, [role="dialog"]')) dropdown.blur()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLSelectElement && (event.key === 'Enter' || event.key === 'Escape') && !event.altKey) {
+        isChosen = true
+        giveBackFocus(event.target)
         return
       }
-
-      // Tool selection shortcuts
-      if (event.key === 'v' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && config.onSelectTool) {
-        event.preventDefault()
-        config.onSelectTool('select')
-      } else if (event.key === 'r' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && config.onSelectTool) {
-        event.preventDefault()
-        config.onSelectTool('rectangle')
-      } else if (event.key === 'p' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && config.onSelectTool) {
-        event.preventDefault()
-        config.onSelectTool('polygon')
-      } else if (event.key === 'o' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && config.onSelectTool) {
-        event.preventDefault()
-        config.onSelectTool('point')
-      } else if (event.key === 'g' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && config.onSelectTool) {
-        event.preventDefault()
-        config.onSelectTool('magic')
-      }
-
-      // Delete shortcut
-      else if ((event.key === 'Delete' || event.key === 'Backspace') && config.onDelete) {
-        event.preventDefault()
-        config.onDelete()
-      }
-
-      // Escape to cancel
-      else if (event.key === 'Escape' && config.onEscape) {
-        event.preventDefault()
-        config.onEscape()
-      }
-
-      // 'n' for new annotation (same type as previous)
-      else if (event.key === 'n' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && config.onNewAnnotation) {
-        event.preventDefault()
-        config.onNewAnnotation()
-      }
-
-      // Image navigation shortcuts
-      else if (event.key === 'f' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && config.onNextImage) {
-        event.preventDefault()
-        config.onNextImage()
-      } else if (event.key === 'd' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && config.onPreviousImage) {
-        event.preventDefault()
-        config.onPreviousImage()
-      }
-
-      // Undo/Redo shortcuts
-      else if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key === 'Z' && config.onRedo) {
-        event.preventDefault()
-        config.onRedo()
-      } else if ((event.ctrlKey || event.metaKey) && event.key === 'y' && config.onRedo) {
-        event.preventDefault()
-        config.onRedo()
-      } else if ((event.ctrlKey || event.metaKey) && event.key === 'z' && config.onUndo) {
-        event.preventDefault()
-        config.onUndo()
-      }
-
-      // Zoom shortcuts
-      else if ((event.key === '+' || event.key === '=') && config.onZoomIn) {
-        event.preventDefault()
-        config.onZoomIn()
-      } else if (event.key === '-' && config.onZoomOut) {
-        event.preventDefault()
-        config.onZoomOut()
-      } else if ((event.ctrlKey || event.metaKey) && event.key === '0' && config.onAutofit) {
-        event.preventDefault()
-        config.onAutofit()
-      } else if (event.key === '0' && !event.ctrlKey && !event.metaKey && config.onResetZoom) {
-        event.preventDefault()
-        config.onResetZoom()
-      }
-
-      // Show shortcuts help
-      else if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && config.onShowShortcuts) {
-        event.preventDefault()
-        config.onShowShortcuts()
-      }
-
-      // Toggle sidebar
-      else if ((event.ctrlKey || event.metaKey) && event.key === 'b' && config.onToggleSidebar) {
-        event.preventDefault()
-        config.onToggleSidebar()
-      }
+      isChosen = false
+      if (isTyping(event.target)) return
+      const shortcut = shortcutFor(event)
+      if (shortcut === null || (shortcut !== 'help' && isDialogOpen())) return
+      const { label, ...actions } = latest.current
+      const run = typeof shortcut === 'number' ? label && (() => label(shortcut)) : actions[shortcut]
+      if (!run) return
+      event.preventDefault()
+      run()
     }
-
-    window.addEventListener('keydown', handleKeyDown)
-
+    const onPointerDown = ({ target }: PointerEvent) => { opened = target }
+    // Going through a closed dropdown with the arrow keys makes a choice with each of them, so there the focus stays until Enter or Escape.
+    const onChange = ({ target }: Event) => { if (target instanceof HTMLSelectElement && (target === opened || isChosen)) giveBackFocus(target) }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('change', onChange)
     return () => {
-      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('change', onChange)
     }
-  }, [config])
+  }, [])
 }

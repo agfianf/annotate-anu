@@ -1,5 +1,6 @@
 """Repository layer for Image data access."""
 
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -21,6 +22,20 @@ class ImageRepository:
         return dict(row._mapping) if row else None
 
     @staticmethod
+    async def lock_many(connection: AsyncConnection, image_ids: Iterable[UUID]) -> dict[UUID, dict]:
+        """The images by ID, held until the transaction ends so that two saves of one image follow each other.
+
+        Always locked in the same order, so that saves with several images in common cannot block each other for good.
+        """
+        stmt = (
+            select(images)
+            .where(images.c.id.in_(list(image_ids)))
+            .order_by(images.c.id)
+            .with_for_update(key_share=True)
+        )
+        return {row["id"]: dict(row) for row in (await connection.execute(stmt)).mappings()}
+
+    @staticmethod
     async def list_for_job(
         connection: AsyncConnection,
         job_id: int,
@@ -31,24 +46,23 @@ class ImageRepository:
         """List images for a job with pagination."""
         # Base query
         base_query = select(images).where(images.c.job_id == job_id)
-        
+
         if annotated_only is not None:
             base_query = base_query.where(images.c.is_annotated == annotated_only)
-        
+
         # Count total
         count_stmt = select(func.count()).select_from(base_query.subquery())
         total = (await connection.execute(count_stmt)).scalar() or 0
-        
+
         # Get page
         stmt = (
-            base_query
-            .order_by(images.c.sequence_number)
+            base_query.order_by(images.c.sequence_number)
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
         result = await connection.execute(stmt)
         items = [dict(row._mapping) for row in result.fetchall()]
-        
+
         return items, total
 
     @staticmethod
@@ -59,6 +73,11 @@ class ImageRepository:
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping)
+
+    @staticmethod
+    async def insert_many(connection: AsyncConnection, rows: list[dict]) -> None:
+        """Insert complete rows at once, each with its job_id."""
+        await connection.execute(insert(images), rows)
 
     @staticmethod
     async def create_bulk(
@@ -115,18 +134,14 @@ class ImageRepository:
         job_id: int,
     ) -> tuple[int, int]:
         """Get total and annotated image counts for a job."""
-        total_stmt = (
-            select(func.count())
-            .select_from(images)
-            .where(images.c.job_id == job_id)
-        )
+        total_stmt = select(func.count()).select_from(images).where(images.c.job_id == job_id)
         annotated_stmt = (
             select(func.count())
             .select_from(images)
             .where(images.c.job_id == job_id, images.c.is_annotated == True)  # noqa: E712
         )
-        
+
         total = (await connection.execute(total_stmt)).scalar() or 0
         annotated = (await connection.execute(annotated_stmt)).scalar() or 0
-        
+
         return total, annotated

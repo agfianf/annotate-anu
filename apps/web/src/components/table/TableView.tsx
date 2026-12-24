@@ -1,66 +1,31 @@
-/**
- * TableView Component
- * Main container for task table view with collapsible sections
- */
+/** The task board as tables, one section per split. */
 
-import { Loader2 } from '@/components/ui/icons';
 import { useKanbanStats, type SortField, type SortOrder } from '../kanban/useKanbanStats';
-import { SPLIT_ORDER, COLUMN_CONFIGS } from '../kanban/types';
-import type { TableViewProps } from './types';
+import { COLUMN_CONFIGS, SPLIT_ORDER } from '../kanban/types';
 import TableSection from './TableSection';
+import type { TableViewProps } from './types';
 
-export default function TableView({
-  projectId,
-  tasks,
-  userRole,
-  onSplitChange,
-  onAssigneeChange,
-  onTaskClick,
-  onCreateTask,
-}: TableViewProps) {
-  // Permission checks
-  const canCreate = userRole === 'owner' || userRole === 'maintainer';
-
-  // Get sort preferences from localStorage (same keys as Kanban for consistency)
+export default function TableView({ tasks, ...section }: TableViewProps) {
+  // The order that was chosen in the Kanban view, so both views agree.
   const sortField = (localStorage.getItem('kanban-sort-field') || 'created_at') as SortField;
   const sortOrder = (localStorage.getItem('kanban-sort-order') || 'desc') as SortOrder;
-
-  // Use the same data hook as Kanban
-  const { tasksBySplit, columnStats, isLoading } = useKanbanStats(tasks, sortField, sortOrder);
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
-      </div>
-    );
-  }
+  const { tasksBySplit, columnStats } = useKanbanStats(tasks, sortField, sortOrder);
+  // Splits with work in them come first.
+  const splits = SPLIT_ORDER.map((split) => split ?? 'null').sort(
+    (a, b) => Number(tasksBySplit[b].length > 0) - Number(tasksBySplit[a].length > 0)
+  );
 
   return (
-    <div className="space-y-4">
-      {/* Render sections for each split */}
-      {SPLIT_ORDER.map((split) => {
-        const key = split === null ? 'null' : split;
-        const config = COLUMN_CONFIGS[key];
-        const sectionTasks = tasksBySplit[key] || [];
-        const stats = columnStats[key];
-
-        return (
-          <TableSection
-            key={key}
-            config={config}
-            tasks={sectionTasks}
-            stats={stats}
-            onTaskClick={onTaskClick}
-            onSplitChange={onSplitChange}
-            onAssigneeChange={onAssigneeChange}
-            onCreateTask={onCreateTask}
-            canCreate={canCreate}
-            projectId={projectId}
-            userRole={userRole}
-          />
-        );
-      })}
+    <div className="space-y-3">
+      {splits.map((key) => (
+        <TableSection
+          key={key}
+          {...section}
+          config={COLUMN_CONFIGS[key]}
+          tasks={tasksBySplit[key]}
+          stats={columnStats[key]}
+        />
+      ))}
     </div>
   );
 }

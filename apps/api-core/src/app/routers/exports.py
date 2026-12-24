@@ -1,20 +1,15 @@
 """Export router with CRUD operations for exports and saved filters."""
 
-from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import FileResponse
-from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.config import settings
 from app.dependencies.auth import get_current_active_user
-from app.dependencies.database import get_async_transaction_conn
+from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import ProjectPermission
 from app.helpers.response_api import JsonResponse
-from app.models.data_management import tag_categories, tags
-from app.models.project import labels
 from app.repositories.export import ExportRepository, SavedFilterRepository
 from app.schemas.auth import UserBase
 from app.schemas.export import (
@@ -24,15 +19,13 @@ from app.schemas.export import (
     ExportPreview,
     ExportResponse,
     ExportSortBy,
-    ExportSummary,
     SavedFilterCreate,
     SavedFilterResponse,
     SavedFilterUpdate,
     SortOrder,
 )
 from app.services.export import ExportService
-from sqlalchemy import select
-
+from app.services.saved_filter import SavedFilterService
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Exports"])
 
@@ -46,7 +39,7 @@ router = APIRouter(prefix="/api/v1/projects", tags=["Exports"])
 )
 async def list_saved_filters(
     project: Annotated[dict, Depends(ProjectPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """List all saved filters for a project."""
     filters = await SavedFilterRepository.list_for_project(connection, project["id"])
@@ -65,26 +58,11 @@ async def create_saved_filter(
     project: Annotated[dict, Depends(ProjectPermission("annotator"))],
     payload: SavedFilterCreate,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Create a new saved filter."""
-    # Check if name already exists
-    existing = await SavedFilterRepository.get_by_name(
-        connection, project["id"], payload.name
-    )
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Saved filter with name '{payload.name}' already exists",
-        )
-
-    filter_data = await SavedFilterRepository.create(
-        connection,
-        project_id=project["id"],
-        name=payload.name,
-        description=payload.description,
-        filter_config=payload.filter_config.model_dump(),
-        user_id=current_user.id,
+    filter_data = await SavedFilterService.create(
+        connection, project["id"], payload, current_user.id
     )
 
     return JsonResponse(
@@ -101,16 +79,10 @@ async def create_saved_filter(
 async def get_saved_filter(
     project: Annotated[dict, Depends(ProjectPermission("viewer"))],
     filter_id: UUID,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Get a saved filter by ID."""
-    filter_data = await SavedFilterRepository.get_by_id(connection, filter_id)
-    if not filter_data or filter_data["project_id"] != project["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Saved filter not found",
-        )
-
+    filter_data = await SavedFilterService.get(connection, project["id"], filter_id)
     return JsonResponse(
         data=SavedFilterResponse(**filter_data),
         message="Saved filter retrieved",
@@ -126,31 +98,10 @@ async def update_saved_filter(
     project: Annotated[dict, Depends(ProjectPermission("annotator"))],
     filter_id: UUID,
     payload: SavedFilterUpdate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Update a saved filter."""
-    filter_data = await SavedFilterRepository.get_by_id(connection, filter_id)
-    if not filter_data or filter_data["project_id"] != project["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Saved filter not found",
-        )
-
-    update_data = payload.model_dump(exclude_unset=True)
-    if "filter_config" in update_data and update_data["filter_config"]:
-        update_data["filter_config"] = update_data["filter_config"].model_dump()
-
-    if "name" in update_data:
-        existing = await SavedFilterRepository.get_by_name(
-            connection, project["id"], update_data["name"]
-        )
-        if existing and existing["id"] != filter_id:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Saved filter with name '{update_data['name']}' already exists",
-            )
-
-    updated = await SavedFilterRepository.update(connection, filter_id, **update_data)
+    updated = await SavedFilterService.update(connection, project["id"], filter_id, payload)
 
     return JsonResponse(
         data=SavedFilterResponse(**updated),
@@ -166,17 +117,10 @@ async def update_saved_filter(
 async def delete_saved_filter(
     project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
     filter_id: UUID,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete a saved filter."""
-    filter_data = await SavedFilterRepository.get_by_id(connection, filter_id)
-    if not filter_data or filter_data["project_id"] != project["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Saved filter not found",
-        )
-
-    await SavedFilterRepository.delete(connection, filter_id)
+    await SavedFilterService.delete(connection, project["id"], filter_id)
 
     return JsonResponse(
         data=None,
@@ -193,9 +137,9 @@ async def delete_saved_filter(
     response_model=JsonResponse[ExportPreview, None],
 )
 async def preview_export(
-    project: Annotated[dict, Depends(ProjectPermission("annotator"))],
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
     payload: ExportCreate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Preview export counts without creating the export."""
     service = ExportService()
@@ -215,50 +159,14 @@ async def preview_export(
     response_model=JsonResponse[ClassificationOptionsResponse, None],
 )
 async def get_classification_options(
-    project: Annotated[dict, Depends(ProjectPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+    connection: TransactionConn,
 ):
     """Get available classification options for export wizard."""
-    # Helper to convert UUIDs to strings for JSON serialization
-    def serialize_row(row_dict: dict) -> dict:
-        return {
-            k: str(v) if isinstance(v, UUID) else v
-            for k, v in row_dict.items()
-        }
-
-    # Get tag categories with tags
-    categories_query = (
-        select(tag_categories)
-        .where(tag_categories.c.project_id == project["id"])
-        .order_by(tag_categories.c.sidebar_order, tag_categories.c.name)
-    )
-    categories_result = await connection.execute(categories_query)
-    categories_data = [serialize_row(dict(row._mapping)) for row in categories_result.fetchall()]
-
-    # Get tags for each category
-    for category in categories_data:
-        tags_query = (
-            select(tags)
-            .where(tags.c.category_id == category["id"])
-            .order_by(tags.c.name)
-        )
-        tags_result = await connection.execute(tags_query)
-        category["tags"] = [serialize_row(dict(row._mapping)) for row in tags_result.fetchall()]
-
-    # Get annotation labels
-    labels_query = (
-        select(labels)
-        .where(labels.c.project_id == project["id"])
-        .order_by(labels.c.name)
-    )
-    labels_result = await connection.execute(labels_query)
-    labels_data = [serialize_row(dict(row._mapping)) for row in labels_result.fetchall()]
+    options = await ExportService().classification_options(connection, project["id"])
 
     return JsonResponse(
-        data=ClassificationOptionsResponse(
-            categories=categories_data,
-            labels=labels_data,
-        ),
+        data=ClassificationOptionsResponse(**options),
         message="Classification options retrieved",
         status_code=status.HTTP_200_OK,
     )
@@ -269,16 +177,14 @@ async def get_classification_options(
     response_model=JsonResponse[ExportResponse, None],
 )
 async def create_export(
-    project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
+    project: Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))],
     payload: ExportCreate,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Create a new export job."""
     service = ExportService()
-    export_data = await service.create_export(
-        connection, project["id"], payload, current_user.id
-    )
+    export_data = await service.create_export(connection, project["id"], payload, current_user.id)
 
     return JsonResponse(
         data=ExportResponse(**export_data),
@@ -292,8 +198,8 @@ async def create_export(
     response_model=JsonResponse[ExportListResponse, None],
 )
 async def list_exports(
-    project: Annotated[dict, Depends(ProjectPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+    connection: TransactionConn,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     status_filter: str | None = Query(default=None, alias="status"),
@@ -330,18 +236,12 @@ async def list_exports(
     response_model=JsonResponse[ExportResponse, None],
 )
 async def get_export(
-    project: Annotated[dict, Depends(ProjectPermission("viewer"))],
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
     export_id: UUID,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Get an export by ID."""
-    export_data = await ExportRepository.get_by_id(connection, export_id)
-    if not export_data or export_data["project_id"] != project["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Export not found",
-        )
-
+    export_data = await ExportService().get_export(connection, project["id"], export_id)
     return JsonResponse(
         data=ExportResponse(**export_data),
         message="Export retrieved",
@@ -351,37 +251,12 @@ async def get_export(
 
 @router.get("/{project_id}/exports/{export_id}/download")
 async def download_export(
-    project: Annotated[dict, Depends(ProjectPermission("viewer"))],
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
     export_id: UUID,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Download export artifact."""
-    export_data = await ExportRepository.get_by_id(connection, export_id)
-    if not export_data or export_data["project_id"] != project["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Export not found",
-        )
-
-    if export_data["status"] != "completed":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Export is not completed (status: {export_data['status']})",
-        )
-
-    artifact_path = export_data.get("artifact_path")
-    if not artifact_path:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Export artifact not found",
-        )
-
-    full_path = settings.EXPORT_ROOT / artifact_path
-    if not full_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Export artifact file not found on disk",
-        )
+    full_path = await ExportService().artifact_file(connection, project["id"], export_id)
 
     return FileResponse(
         path=full_path,
@@ -395,31 +270,12 @@ async def download_export(
     response_model=JsonResponse[None, None],
 )
 async def delete_export(
-    project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
+    project: Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))],
     export_id: UUID,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete an export and its artifact."""
-    export_data = await ExportRepository.get_by_id(connection, export_id)
-    if not export_data or export_data["project_id"] != project["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Export not found",
-        )
-
-    # Delete artifact file if exists
-    artifact_path = export_data.get("artifact_path")
-    if artifact_path:
-        full_path = settings.EXPORT_ROOT / artifact_path
-        if full_path.exists():
-            full_path.unlink()
-        # Also try to remove parent directory if empty
-        try:
-            full_path.parent.rmdir()
-        except OSError:
-            pass  # Directory not empty, that's fine
-
-    await ExportRepository.delete(connection, export_id)
+    await ExportService().delete_export(connection, project["id"], export_id)
 
     return JsonResponse(
         data=None,

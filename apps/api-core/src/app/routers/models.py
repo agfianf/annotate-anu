@@ -5,13 +5,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.dependencies.database import get_async_conn, get_async_transaction_conn
+from app.dependencies.auth import get_current_active_user
+from app.dependencies.database import TransactionConn, get_async_conn
 from app.helpers.response_api import JsonResponse
 from app.schemas.models import ModelCreatePayload, ModelUpdatePayload
 from app.schemas.models.response import ModelHealthResponse, ModelListResponse, ModelResponse
 from app.services.models import ModelService
 
-router = APIRouter(prefix="/api/v1/models", tags=["Model Registry"])
+router = APIRouter(
+    prefix="/api/v1/models",
+    tags=["Model Registry"],
+    dependencies=[Depends(get_current_active_user)],
+)
 
 
 @router.get("", response_model=JsonResponse[ModelListResponse, None])
@@ -53,7 +58,7 @@ async def list_models(
 async def create_model(
     request: Request,
     payload: ModelCreatePayload,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)] = None,
+    connection: TransactionConn = None,
 ):
     """Register a new model.
 
@@ -120,7 +125,7 @@ async def update_model(
     request: Request,
     model_id: str,
     payload: ModelUpdatePayload,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)] = None,
+    connection: TransactionConn = None,
 ):
     """Update existing model.
 
@@ -142,11 +147,14 @@ async def update_model(
     """
     service: ModelService = request.state.model_service
 
-    model = await service.update(connection, model_id, payload)
+    model, token_removed = await service.update(connection, model_id, payload)
+    message = f"Model '{model.name}' updated successfully"
+    if token_removed:
+        message += ". Its access token was removed because the address changed: enter it again if the new address needs it"
 
     return JsonResponse(
         data=model,
-        message=f"Model '{model.name}' updated successfully",
+        message=message,
         status_code=status.HTTP_200_OK,
     )
 
@@ -155,7 +163,7 @@ async def update_model(
 async def delete_model(
     request: Request,
     model_id: str,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)] = None,
+    connection: TransactionConn = None,
 ):
     """Delete model.
 
@@ -188,7 +196,7 @@ async def delete_model(
 async def check_model_health(
     request: Request,
     model_id: str,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)] = None,
+    connection: TransactionConn = None,
 ):
     """Check model health status.
 
@@ -210,7 +218,9 @@ async def check_model_health(
 
     health_result = await service.check_health(connection, model_id)
 
-    status_code = status.HTTP_200_OK if health_result.is_healthy else status.HTTP_503_SERVICE_UNAVAILABLE
+    status_code = (
+        status.HTTP_200_OK if health_result.is_healthy else status.HTTP_503_SERVICE_UNAVAILABLE
+    )
 
     return JsonResponse(
         data=health_result,

@@ -1,5 +1,4 @@
 import { Link } from '@tanstack/react-router'
-import { markAsVisited } from '../../lib/navigation'
 
 // The icon set carries no brand marks, so the GitHub mark is inlined here.
 function Github({ className }: { className?: string }) {
@@ -17,12 +16,8 @@ function Github({ className }: { className?: string }) {
 }
 
 function Footer() {
-  const handleGetStarted = () => {
-    markAsVisited()
-  }
-
   return (
-    <footer className="bg-gray-900 text-gray-400 py-16 px-4">
+    <footer className="bg-gray-900 text-gray-300 py-16 px-4">
       <div className="container mx-auto">
         {/* CTA Section */}
         <div className="text-center mb-16 pb-12 border-b border-gray-800">
@@ -31,7 +26,6 @@ function Footer() {
           </h3>
           <Link
             to="/annotation"
-            onClick={handleGetStarted}
             className="inline-block px-8 py-4 bg-emerald-600 hover:bg-emerald-700 text-white text-lg font-semibold rounded-lg transition-colors shadow-lg hover:shadow-xl"
           >
             Get Started - It's Free
@@ -44,7 +38,7 @@ function Footer() {
             <div className="flex items-center gap-3 mb-4">
               <img
                 src="/logo.png"
-                alt="AnnotateANU Logo"
+                alt=""
                 className="h-10 w-10"
               />
               <h3 className="text-white font-bold text-xl">AnnotateANU</h3>
@@ -69,7 +63,7 @@ function Footer() {
                 </a>
               </li>
               <li>
-                <a href="#features" className="hover:text-emerald-400 transition-colors">
+                <a href="https://github.com/agfianf/annotate-anu/tree/main/docs" target="_blank" rel="noopener noreferrer" className="hover:text-emerald-400 transition-colors">
                   Documentation
                 </a>
               </li>

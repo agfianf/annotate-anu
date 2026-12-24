@@ -103,6 +103,7 @@ These change which images match, and therefore the counts, the analytics panels,
 
 - **Tags and categories** — tri-state per tag (include, exclude, idle), with an AND/OR match mode for the include set and for the exclude set. Exclusion is applied before inclusion. Category-level toggles apply to every tag in the category.
 - **Task and job** — task IDs, job ID, and annotated/unannotated. A job ID overrides task IDs. See [Annotated and unannotated](#annotated-and-unannotated) below; this filter changed meaning on 2026-09-12.
+- **Labels** — images with a box or an outline of any of the chosen labels, each optionally within a confidence range (`labels`, one entry per label: `<label id>` or `<label id>:<lowest>:<highest>` from 0 to 1). Shapes are looked for in the chosen job or tasks. A shape without a confidence was drawn by a person and counts as 1. It narrows which images match and are exported, not which of their shapes an export writes.
 - **Search** — matches on filename.
 - **File path** — a path pattern and a directory selection from the file tree.
 - **Image UIDs** — a list of shared-image IDs, for targeted review. This is also how "export only my selection" is expressed.
@@ -138,7 +139,7 @@ Every paged or ordered image query orders by `(filename ASC, id ASC)`. Filename 
 
 The rule is decided once and applied everywhere, because a facet that answers a different question from the gallery beside it is worse than no facet.
 
-**Categorical facets count current results.** Tags, attributes, and the size-bucket distribution all count matching images *after* every active filter, including a filter on the facet's own field, so their numbers reconcile with the toolbar's matching count. Every tag the project defines stays in the list even when nothing in the results carries it — it shows zero rather than disappearing, so you can still add it as a filter.
+**Categorical facets count current results.** Tags, labels, attributes, and the size-bucket distribution all count matching images *after* every active filter, including a filter on the facet's own field, so their numbers reconcile with the toolbar's matching count. Every tag the project defines stays in the list even when nothing in the results carries it — it shows zero rather than disappearing, so you can still add it as a filter.
 
 **A numeric range facet is computed with its own constraint removed.** The width, height, and file-size panels report `min_value` / `max_value` that are the slider's *track*, not a count. A track derived from the field's own filter collapses onto the selection: drag width to 800–1200 and the track becomes 800–1200, after which the range can only ever be narrowed and there is no way back short of Clear All. Stripping that one field's own bounds keeps the track at the range of everything else that matches, which is what lets a slider widen again. This is a client-side decision (`useSidebarFacet` in `useExploreFilters.ts` sends the same contract minus two fields); the endpoint takes an arbitrary contract and does not need to know. When the field carries no constraint the stripped contract is identical to the gallery's and the query cache serves both from one entry, so the extra request exists only while that slider is actually constrained.
 
@@ -148,8 +149,8 @@ The filtered set reaches every aggregate as an unexecuted `SELECT`, never as a l
 
 These are **display filters**. They decide which shapes are painted on an image that already matched the query. They never change which images match, what the counts report, or what an export contains.
 
-- **Per-label visibility and confidence range** — hide a label, or narrow its confidence interval. The same predicate is passed to the gallery thumbnails and to the image viewer, so an image looks the same in both.
-- **Annotations with no confidence are always shown.** Manual annotations carry no confidence and must not disappear behind a confidence range.
+- **Labels drawn and lowest confidence drawn** — hide the shapes of a label, or all shapes below a confidence. Both sit under the panel's Display heading, apart from the label filter above. The same predicate is passed to the gallery thumbnails and to the image viewer, so an image looks the same in both.
+- **Annotations with no confidence are always shown.** Manual annotations carry no confidence and must not disappear behind a minimum confidence.
 - **Overlay toggles** — bounding boxes, polygons, labels, and highlight mode.
 - Overlay visibility is part of the gallery request. When overlays are off the client asks the server not to send geometry; counts are returned either way, so the count badges keep working. Toggling an overlay never discards loaded pages — see Requests and caching.
 
@@ -279,7 +280,7 @@ The Explore view serialises to the URL as a versioned `view` parameter: base64ur
 | --- | --- |
 | Sidebar width | `localStorage` — `explorePanelWidth` |
 | Visibility settings | `localStorage` — `explore-visibility-{projectId}` |
-| Per-label annotation display filters | `localStorage` — `annotation-filters-{projectId}` |
+| Labels drawn and lowest confidence drawn | `localStorage` — `annotation-filters-{projectId}` |
 | "Resume at" image | `sessionStorage` — `explore-resume-{projectId}` |
 | Current view (filters, sort, display) | The URL's `view` parameter |
 
@@ -330,7 +331,6 @@ Nothing in this section exists yet.
 
 - **Cursor pagination, count caching, and bounded query pages.** All three are deferred pending measurement. Bounded pages in particular would require backward loading and scroll/focus anchoring before they could replace the current flattened list.
 - **Performance baselines.** Browser and API baselines for first usable gallery, filter response, frame times, transfer sizes, memory, and repeated-scroll cache behaviour, recorded with hardware, browser, network, dataset size, and cache state, before any further tuning.
-- **A low-confidence image-membership filter.** "Images containing a low-confidence prediction" would be a server-supported membership filter, separate from the display filters described above, and would have to flow through analytics, saved views, and exports together.
 - **A 100 % inspection mode**, backed by a separate authorized original-pixels endpoint.
 - **A sort selector**, which would make the `sort` field already carried in saved views meaningful.
 - **Discovery workflows** — named review presets, duplicate comparison built on the existing perceptual hashes, and similarity search. These are unvalidated product opportunities, not committed work.

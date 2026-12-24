@@ -35,16 +35,16 @@ class JobRepository:
             .outerjoin(users, jobs.c.assignee_id == users.c.id)
             .where(jobs.c.task_id == task_id)
         )
-        
+
         if not include_archived:
             stmt = stmt.where(jobs.c.is_archived == False)  # noqa: E712
-        
+
         if status:
             stmt = stmt.where(jobs.c.status == status)
-        
+
         stmt = stmt.order_by(jobs.c.sequence_number)
         result = await connection.execute(stmt)
-        
+
         job_list = []
         for row in result.fetchall():
             row_dict = dict(row._mapping)
@@ -57,28 +57,8 @@ class JobRepository:
                     "full_name": row_dict["full_name"],
                 }
             job_list.append(row_dict)
-            
-        return job_list
 
-    @staticmethod
-    async def list_for_user(
-        connection: AsyncConnection,
-        user_id: UUID,
-        status: str | None = None,
-        include_archived: bool = False,
-    ) -> list[dict]:
-        """List jobs assigned to a user."""
-        stmt = select(jobs).where(jobs.c.assignee_id == user_id)
-        
-        if not include_archived:
-            stmt = stmt.where(jobs.c.is_archived == False)  # noqa: E712
-        
-        if status:
-            stmt = stmt.where(jobs.c.status == status)
-        
-        stmt = stmt.order_by(jobs.c.created_at.desc())
-        result = await connection.execute(stmt)
-        return [dict(row._mapping) for row in result.fetchall()]
+        return job_list
 
     @staticmethod
     async def create(connection: AsyncConnection, task_id: int, data: dict) -> dict:
@@ -90,20 +70,16 @@ class JobRepository:
         return dict(row._mapping)
 
     @staticmethod
-    async def create_bulk(
-        connection: AsyncConnection,
-        task_id: int,
-        job_count: int,
-    ) -> list[dict]:
-        """Create multiple jobs for a task (chunking)."""
-        created_jobs = []
-        for i in range(job_count):
-            data = {"task_id": task_id, "sequence_number": i}
-            stmt = insert(jobs).values(**data).returning(jobs)
-            result = await connection.execute(stmt)
-            row = result.fetchone()
-            created_jobs.append(dict(row._mapping))
-        return created_jobs
+    async def tasks_of(connection: AsyncConnection, job_ids: list[int]) -> set[int]:
+        """The tasks these jobs belong to."""
+        stmt = select(jobs.c.task_id).where(jobs.c.id.in_(job_ids)).distinct()
+        return set((await connection.execute(stmt)).scalars())
+
+    @staticmethod
+    async def create_bulk(connection: AsyncConnection, rows: list[dict]) -> list[dict]:
+        """Create several jobs at once and return them in the same order."""
+        stmt = insert(jobs).returning(jobs, sort_by_parameter_order=True)
+        return [dict(row) for row in (await connection.execute(stmt, rows)).mappings().all()]
 
     @staticmethod
     async def update(connection: AsyncConnection, job_id: int, data: dict) -> dict | None:
@@ -127,19 +103,6 @@ class JobRepository:
         stmt = select(func.count()).select_from(images).where(images.c.job_id == job_id)
         result = await connection.execute(stmt)
         return result.scalar() or 0
-
-    @staticmethod
-    async def increment_version(connection: AsyncConnection, job_id: int) -> None:
-        """Increment job version (called on annotation changes)."""
-        stmt = (
-            update(jobs)
-            .where(jobs.c.id == job_id)
-            .values(
-                version=jobs.c.version + 1,
-                updated_at=datetime.now(timezone.utc),
-            )
-        )
-        await connection.execute(stmt)
 
     @staticmethod
     async def start_work(connection: AsyncConnection, job_id: int) -> dict | None:
@@ -200,16 +163,16 @@ class JobRepository:
         current = await JobRepository.get_by_id(connection, job_id)
         if not current:
             return None
-        
+
         data = {
             "assignee_id": assignee_id,
             "updated_at": datetime.now(timezone.utc),
         }
-        
+
         # Only change status to assigned if currently pending
         if current["status"] == "pending":
             data["status"] = "assigned"
-        
+
         stmt = update(jobs).where(jobs.c.id == job_id).values(**data).returning(jobs)
         result = await connection.execute(stmt)
         row = result.fetchone()
@@ -221,16 +184,16 @@ class JobRepository:
         current = await JobRepository.get_by_id(connection, job_id)
         if not current:
             return None
-        
+
         data = {
             "assignee_id": None,
             "updated_at": datetime.now(timezone.utc),
         }
-        
+
         # Only revert status if currently assigned (not in_progress or further)
         if current["status"] == "assigned":
             data["status"] = "pending"
-        
+
         stmt = update(jobs).where(jobs.c.id == job_id).values(**data).returning(jobs)
         result = await connection.execute(stmt)
         row = result.fetchone()
@@ -239,7 +202,7 @@ class JobRepository:
     @staticmethod
     async def refresh_annotation_counts(connection: AsyncConnection, job_id: int) -> None:
         """Refresh the cached annotated_images count from actual image data.
-        
+
         This recalculates the count of images with is_annotated=True
         and updates the job's annotated_images field.
         """
@@ -250,7 +213,7 @@ class JobRepository:
             .where(images.c.job_id == job_id, images.c.is_annotated == True)  # noqa: E712
         )
         annotated_count = (await connection.execute(count_stmt)).scalar() or 0
-        
+
         # Update job's cached count
         update_stmt = (
             update(jobs)
@@ -261,4 +224,3 @@ class JobRepository:
             )
         )
         await connection.execute(update_stmt)
-

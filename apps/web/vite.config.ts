@@ -1,10 +1,22 @@
 import path from "path"
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+
+// Libraries that change rarely get their own files, so shipping an app change does not make every
+// browser download React, the canvas engine or the icon set again. Each group is only fetched by
+// the routes that import it: `canvas` stays out of the entry page.
+const vendorGroups = [
+  { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 40 },
+  { name: 'canvas', test: /node_modules[\\/](konva|react-konva|react-reconciler|its-fine)[\\/]/, priority: 40 },
+  { name: 'tanstack', test: /node_modules[\\/]@tanstack[\\/](react-router|router-core|history|react-query|query-core|react-store|store)[\\/]/, priority: 30 },
+  { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/, priority: 30 },
+  { name: 'icons', test: /node_modules[\\/]@hugeicons[\\/]/, priority: 30 },
+]
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
@@ -15,9 +27,13 @@ export default defineConfig(({ mode }) => ({
     // Strip console/debugger calls from production bundles only; dev keeps logs.
     // Vite 8 minifies with oxc via rolldown, so this is the rolldown form of the
     // option (the older `esbuild.drop` setting is silently ignored here).
-    rolldownOptions:
-      mode === 'production'
-        ? { output: { minify: { compress: { dropConsole: true, dropDebugger: true } } } }
-        : undefined,
+    rolldownOptions: {
+      output: {
+        codeSplitting: { groups: vendorGroups },
+        ...(mode === 'production'
+          ? { minify: { compress: { dropConsole: true, dropDebugger: true } } }
+          : {}),
+      },
+    },
   },
 }))

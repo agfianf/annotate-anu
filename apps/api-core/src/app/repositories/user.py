@@ -3,10 +3,13 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, literal_column, select, union_all, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.models.job import jobs
+from app.models.project import project_members
+from app.models.task import tasks
 from app.models.user import refresh_tokens, users
 from app.schemas.auth import UserBase
 
@@ -104,12 +107,7 @@ class UserStatements:
             SQLAlchemy update statement
         """
         data["updated_at"] = datetime.now(timezone.utc)
-        return (
-            update(users)
-            .where(users.c.id == user_id)
-            .values(**data)
-            .returning(users)
-        )
+        return update(users).where(users.c.id == user_id).values(**data).returning(users)
 
 
 class RefreshTokenStatements:
@@ -260,9 +258,7 @@ class UserAsyncRepository:
             raise ValueError("User already exists")
 
     @staticmethod
-    async def update(
-        connection: AsyncConnection, user_id: UUID, data: dict
-    ) -> UserBase | None:
+    async def update(connection: AsyncConnection, user_id: UUID, data: dict) -> UserBase | None:
         """Update existing user.
 
         Parameters
@@ -289,6 +285,48 @@ class UserAsyncRepository:
         return UserBase(**dict(row._mapping))
 
     @staticmethod
+    async def list_all(connection: AsyncConnection) -> list[dict]:
+        """Every account, newest first, soft-deleted ones included (the admin view)."""
+        result = await connection.execute(select(users).order_by(users.c.created_at.desc()))
+        return [dict(row) for row in result.mappings().all()]
+
+    @staticmethod
+    async def list_active_outside_project(
+        connection: AsyncConnection, project_id: int
+    ) -> list[dict]:
+        """Accounts that could be added to a project: active, not deleted and without a membership."""
+        member_ids = select(project_members.c.user_id).where(
+            project_members.c.project_id == project_id
+        )
+        result = await connection.execute(
+            select(users.c.id, users.c.email, users.c.username, users.c.full_name)
+            .where(
+                users.c.is_active.is_(True),
+                users.c.deleted_at.is_(None),
+                users.c.id.not_in(member_ids),
+            )
+            .order_by(users.c.full_name, users.c.username)
+        )
+        return [dict(row) for row in result.mappings().all()]
+
+    @staticmethod
+    async def set_fields(connection: AsyncConnection, user_id: UUID, data: dict) -> dict | None:
+        """Write `data` as it is on any account, soft-deleted ones included. Unlike :meth:`update`, `updated_at` is left alone."""
+        result = await connection.execute(
+            update(users).where(users.c.id == user_id).values(**data).returning(users)
+        )
+        row = result.mappings().first()
+        return dict(row) if row else None
+
+    @staticmethod
+    async def delete(connection: AsyncConnection, user_id: UUID) -> bool:
+        """Delete an account; the database cascades to what it owns."""
+        result = await connection.execute(
+            delete(users).where(users.c.id == user_id).returning(users.c.id)
+        )
+        return result.scalar_one_or_none() is not None
+
+    @staticmethod
     async def get_user_count(connection: AsyncConnection) -> int:
         """Get total count of non-deleted users.
 
@@ -302,10 +340,72 @@ class UserAsyncRepository:
         int
             Total count of users
         """
-        from sqlalchemy import func
         stmt = select(func.count()).select_from(users).where(users.c.deleted_at.is_(None))
         result = await connection.execute(stmt)
         return result.scalar() or 0
+
+
+class UserAssignmentRepository:
+    """The tasks and jobs assigned to a user."""
+
+    @staticmethod
+    async def counts(
+        connection: AsyncConnection, user_id: UUID, done_statuses: list[str]
+    ) -> dict[str, int]:
+        """Assigned tasks, assigned jobs, and assigned jobs in one of `done_statuses`."""
+        own_jobs = select(func.count()).select_from(jobs).where(jobs.c.assignee_id == user_id)
+        result = await connection.execute(
+            select(
+                select(func.count())
+                .select_from(tasks)
+                .where(tasks.c.assignee_id == user_id)
+                .scalar_subquery()
+                .label("assigned_tasks"),
+                own_jobs.scalar_subquery().label("assigned_jobs"),
+                own_jobs.where(jobs.c.status.in_(done_statuses))
+                .scalar_subquery()
+                .label("completed_jobs"),
+            )
+        )
+        return dict(result.mappings().one())
+
+    @staticmethod
+    async def recent(connection: AsyncConnection, user_id: UUID) -> list[dict]:
+        """The user's five latest tasks and five latest jobs, merged newest first. A job is named after its id."""
+        recent_tasks = (
+            select(
+                tasks.c.id,
+                literal_column("'task'").label("type"),
+                tasks.c.name,
+                tasks.c.status,
+                tasks.c.updated_at,
+            )
+            .where(tasks.c.assignee_id == user_id)
+            .order_by(tasks.c.updated_at.desc(), tasks.c.id.desc())
+            .limit(5)
+        )
+        recent_jobs = (
+            select(
+                jobs.c.id,
+                literal_column("'job'").label("type"),
+                func.concat("Job #", jobs.c.id).label("name"),
+                jobs.c.status,
+                jobs.c.updated_at,
+            )
+            .where(jobs.c.assignee_id == user_id)
+            .order_by(jobs.c.updated_at.desc(), jobs.c.id.desc())
+            .limit(5)
+        )
+        result = await connection.execute(
+            union_all(recent_tasks, recent_jobs)
+            .order_by(
+                literal_column("updated_at").desc(),
+                literal_column("type"),
+                literal_column("id").desc(),
+            )
+            .limit(10)
+        )
+        return [dict(row) for row in result.mappings().all()]
 
 
 class RefreshTokenRepository:

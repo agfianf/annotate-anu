@@ -1,22 +1,22 @@
+import { NumericRangeFilter } from '../src/components/explore/sidebar/NumericRangeFilter'
+import { useExploreFilters } from '../src/hooks/useExploreFilters'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAutoSave } from '../src/hooks/useAutoSave'
 import { useAuthenticatedImage } from '../src/hooks/useAuthenticatedImage'
-import { useImagePreloader } from '../src/hooks/useImagePreloader'
-import { jobsApi } from '../src/lib/api-client'
 import { sharedImagesApi, type JobAssociation, type SharedImage } from '../src/lib/data-management-client'
 import { ImageDetailDialog } from '../src/components/explore/ImageDetailDialog'
 import { VirtualizedImageGrid } from '../src/components/explore/VirtualizedImageGrid'
 import { GRID_SIZE_CONFIGS } from '../src/components/explore/toolbar/GridSlider'
-import type { Annotation, ImageData } from '../src/types/annotations'
 
 declare global {
   interface Window { regressionResult?: { passed: string[]; error?: string } }
 }
 
-let current: ReturnType<typeof useAutoSave>
-let preloader: ReturnType<typeof useImagePreloader>
+const rangeAggregation = { name: 'width', display_name: 'Width', min_value: 0, max_value: 100, mean: 50, histogram: [{ bucket_start: 0, bucket_end: 50, count: 1 }, { bucket_start: 50, bucket_end: 100, count: 2 }] }
+let setRange: (range: { min: number; max: number } | null) => void
+const rangeCommits: { min: number; max: number }[] = []
+let explore: ReturnType<typeof useExploreFilters>
 let image: ReturnType<typeof useAuthenticatedImage>
 let setImageUrl: (url: string) => void
 let setViewerImage: (image: SharedImage | null) => void
@@ -36,8 +36,10 @@ const sharedImage = (id: string, filename: string): SharedImage => ({
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 export function Harness() {
-  const save = useAutoSave('job-1', { enabled: false, intervalMs: 100000 })
-  const preload = useImagePreloader([])
+  const [range, updateRange] = useState<{ min: number; max: number } | null>({ min: 10, max: 80 })
+  useEffect(() => { setRange = updateRange }, [])
+  const exploreState = useExploreFilters()
+  useEffect(() => { explore = exploreState }, [exploreState])
   const [url, setUrl] = useState<string | null>(null)
   const [viewer, setViewer] = useState<SharedImage | null>(null)
   const [restoreTarget, setRestore] = useState<HTMLElement | null>(null)
@@ -45,16 +47,15 @@ export function Harness() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const authenticated = useAuthenticatedImage(url)
   useEffect(() => {
-    current = save
-    preloader = preload
     image = authenticated
     setImageUrl = setUrl
     setViewerImage = setViewer
     setRestoreTarget = setRestore
     setGallery = setGalleryState
-  }, [save, preload, authenticated])
+  }, [authenticated])
   return (
     <QueryClientProvider client={queryClient}>
+      <div id="numeric-fixture"><NumericRangeFilter aggregation={rangeAggregation} currentRange={range} onClear={() => updateRange(null)} onRangeChange={(min, max) => { rangeCommits.push({ min, max }); updateRange({ min, max }) }} /></div>
       <button id="opener" type="button">Open</button>
       <button id="restore-target" type="button">Restore here</button>
       {viewer && (
@@ -113,66 +114,12 @@ async function until(predicate: () => boolean) {
     await new Promise(resolve => setTimeout(resolve, 10))
   }
 }
-const annotation = (id: string, x = 10): Annotation => ({
-  id, imageId: 'image-a', labelId: 'label-a', type: 'rectangle',
-  x, y: 10, width: 20, height: 20, createdAt: 0, updatedAt: 0,
-})
-
-type SyncResult = Awaited<ReturnType<typeof jobsApi.syncAnnotations>>
-const requests: {
-  payload: Parameters<typeof jobsApi.syncAnnotations>[1]
-  resolve: (result: SyncResult) => void
-  reject: (error: Error) => void
-}[] = []
-jobsApi.syncAnnotations = async (_job, payload) => new Promise((resolve, reject) => {
-  requests.push({ payload, resolve, reject })
-})
-function acknowledge(index: number, ids: Record<string, string> = {}) {
-  requests[index].resolve({ synced_images: ['image-a'], total_operations: 1, created_ids: ids })
-}
-
 async function run() {
   const passed: string[] = []
   window.regressionResult = undefined
   try {
     createRoot(document.getElementById('root')!).render(<Harness />)
-    await until(() => !!current)
-    current.markCreate(annotation('a'), 100, 100)
-    const first = current.syncNow()
-    const concurrent = current.syncNow()
-    await until(() => requests.length === 1)
-    current.markCreate(annotation('a', 30), 100, 100)
-    current.markCreate(annotation('b'), 100, 100)
-    acknowledge(0, { a: 'server-a' })
-    await until(() => requests.length === 2)
-    const second = requests[1].payload.images['image-a'].detections
-    assert(second.created.length === 1, 'Only the new shape should be created')
-    assert(second.updated[0].id === 'server-a' && second.updated[0].x_min === 0.3, 'In-flight edit should update the acknowledged shape')
-    acknowledge(1, { b: 'server-b' })
-    await Promise.all([first, concurrent])
-    await until(() => current.pendingCount === 0)
-    passed.push('concurrent saves share requests and drain edits made during save')
-
-    current.markCreate(annotation('c'), 100, 100)
-    const deletion = current.syncNow()
-    await until(() => requests.length === 3)
-    current.markDelete('c', undefined, 'image-a', 'rectangle')
-    acknowledge(2, { c: 'server-c' })
-    await until(() => requests.length === 4)
-    assert(requests[3].payload.images['image-a'].detections.deleted[0] === 'server-c', 'A deleted in-flight create must be deleted on the server')
-    acknowledge(3)
-    await deletion
-    passed.push('create-then-delete during save remains deleted')
-
-    current.markCreate(annotation('d'), 100, 100)
-    const failed = current.syncNow().then(() => false, () => true)
-    await until(() => requests.length === 5)
-    requests[4].reject(new Error('Simulated network failure'))
-    assert(await failed, 'Manual save must reject so navigation stays blocked')
-    await until(() => current.pendingCount === 1 && current.syncStatus === 'error')
-    current.clearPending()
-    passed.push('failed saves retain pending work and reject the leave action')
-
+    await until(() => !!image)
     let fetchCount = 0
     const originalFetch = window.fetch
     const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='), c => c.charCodeAt(0))
@@ -192,12 +139,6 @@ async function run() {
     assert(image.blobUrl !== null && fetchCount === 2, 'Same-token events must not strand mounted images')
     window.fetch = originalFetch
     passed.push('authenticated image cache is isolated across sessions')
-
-    for (let index = 0; index < 20; index++) {
-      await preloader.preloadImage({ id: String(index), blob } as ImageData)
-    }
-    assert(preloader.cache.size <= 5, 'Decoded image cache should retain only a navigation window')
-    passed.push('preloader cache stays bounded while navigating')
 
     // --- Explore image viewer (G06 dialog semantics, G07 stale job responses) ---
     window.fetch = async () => new Response(blob)
@@ -268,7 +209,7 @@ async function run() {
     const focusableSelector = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
     const visibleFocusable = (root: HTMLElement) =>
       Array.from(root.querySelectorAll<HTMLElement>(focusableSelector)).filter(el => el.offsetParent !== null)
-    const addTags = Array.from(dialog.querySelectorAll('button')).find(b => b.textContent?.includes('Add Tags'))
+    const addTags = Array.from(dialog.querySelectorAll('button')).find(b => b.textContent?.includes('Add tags'))
     assert(!!addTags, 'The viewer offers a tag picker')
     addTags!.click()
     await until(() => !!backdrop.nextElementSibling?.querySelector('input'))
@@ -410,7 +351,7 @@ async function run() {
     thumbnailRequests.length = 0
     setGallery(null)
     await until(() => document.querySelectorAll('[data-image-id]').length === 0)
-    setGallery({ images: gridImages.slice(0, 4), targetRowHeight: 440 })
+    setGallery({ images: gridImages.slice(0, 4), targetRowHeight: 460 })
     await until(() => document.querySelectorAll('[data-image-id]').length === 4)
     const rendered = tiles()[0].getBoundingClientRect()
     const longestSide = Math.max(rendered.width, rendered.height) * Math.min(window.devicePixelRatio, 2)
@@ -421,6 +362,38 @@ async function run() {
     setGallery(null)
     passed.push('a tile between the 2x and 4x bounds requests the 3x thumbnail tier')
     window.fetch = originalFetch
+
+    explore.setFilters(previous => ({ ...previous, tagFilters: { sun: 'include', rain: 'exclude', other: 'exclude' }, includeMatchMode: 'AND' }))
+    await until(() => explore.filters.tagFilters.rain === 'exclude')
+    explore.setTagModes(['sun', 'rain'], 'include')
+    await until(() => explore.filters.tagFilters.rain === 'include')
+    assert(explore.getIncludedTagIds().sort().join(',') === 'rain,sun', 'Mixed category includes every child')
+    assert(explore.filters.includeMatchMode === 'AND', 'Category action preserves global AND semantics')
+    assert(explore.filters.tagFilters.other === 'exclude', 'Category leaves other filters unchanged')
+    explore.setTagModes(['sun', 'rain'], 'exclude')
+    await until(() => explore.filters.tagFilters.sun === 'exclude')
+    assert(explore.filters.tagFilters.rain === 'exclude', 'Category excludes every child')
+    explore.setTagModes(['sun', 'rain'], 'idle')
+    await until(() => !explore.filters.tagFilters.sun)
+    assert(!explore.filters.tagFilters.rain, 'Category clears every child')
+    passed.push('category bulk modes handle mixed, include, exclude and idle without changing match mode')
+
+    const minimum = () => document.querySelector<HTMLInputElement>('#numeric-fixture input[aria-label="Width minimum"]')!
+    setRange(null)
+    await until(() => minimum().value === '0')
+    setRange({ min: 20, max: 70 })
+    await until(() => minimum().value === '20')
+    setRange({ min: 0, max: 100 })
+    await until(() => minimum().value === '0')
+    const reset = Array.from(document.querySelectorAll<HTMLButtonElement>('#numeric-fixture button')).find(button => button.textContent === 'Reset range')
+    assert(reset, 'An explicit full range always has Reset')
+    reset.click()
+    await until(() => !Array.from(document.querySelectorAll('#numeric-fixture button')).some(button => button.textContent === 'Reset range'))
+    const firstBin = document.querySelector<HTMLButtonElement>('#numeric-fixture button[aria-label*="1 images"]')!
+    firstBin.click()
+    await until(() => rangeCommits.length > 0)
+    assert(rangeCommits.at(-1)!.min === 0 && rangeCommits.at(-1)!.max === 49, 'A half-open integer bin excludes the next bin boundary')
+    passed.push('numeric reset and external restoration synchronize drafts; histogram commits integer half-open bounds')
 
     window.regressionResult = { passed }
   } catch (error) {

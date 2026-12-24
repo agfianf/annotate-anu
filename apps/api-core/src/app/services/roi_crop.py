@@ -11,11 +11,29 @@ from pathlib import Path
 from PIL import Image
 
 from app.config import settings
+from app.helpers.images import upright
 from app.helpers.logger import logger
+from app.services.image_file import resolve_image_path
 
 CACHE_DIR = settings.SHARE_THUMBNAIL_CACHE_DIR / "roi"
 MAX_EDGE = 320
 PAD_FRAC = 0.08
+
+
+def bbox_of(row: dict) -> tuple[float, float, float, float] | None:
+    """Prefer stored bbox columns, else derive one from the polygon."""
+    if row["bbox_x_min"] is not None and row["bbox_x_max"] is not None:
+        return (row["bbox_x_min"], row["bbox_y_min"], row["bbox_x_max"], row["bbox_y_max"])
+
+    polygon = row["polygon"]
+    if not polygon:
+        return None
+    points = polygon[0] if polygon and isinstance(polygon[0][0], (list, tuple)) else polygon
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+    if not xs or not ys:
+        return None
+    return (min(xs), min(ys), max(xs), max(ys))
 
 
 class ROICropService:
@@ -34,8 +52,12 @@ class ROICropService:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             self._cache_dir_ready = True
 
-    def _cache_path(self, annotation_id: str) -> Path:
-        digest = hashlib.sha256(annotation_id.encode()).hexdigest()[:24]
+    def _cache_path(
+        self, annotation_id: str, s3_key: str, bbox: tuple[float, float, float, float]
+    ) -> Path:
+        # Geometry and source are part of the name, so an edited annotation is cropped again
+        identity = f"{annotation_id}:{s3_key}:{bbox}"
+        digest = hashlib.sha256(identity.encode()).hexdigest()[:24]
         return self.cache_dir / f"{digest}.jpg"
 
     async def get_or_create(
@@ -48,7 +70,7 @@ class ROICropService:
         Parameters
         ----------
         annotation_id : str
-            Stable id used as the cache key
+            Annotation being cropped
         s3_key : str
             Image path relative to SHARE_ROOT
         bbox : tuple
@@ -60,11 +82,12 @@ class ROICropService:
             Path to the cached crop
         """
         self._ensure_cache_dir()
-        target = self._cache_path(annotation_id)
+        target = self._cache_path(annotation_id, s3_key, bbox)
         if target.exists():
             return target
 
-        source = settings.SHARE_ROOT / s3_key
+        # An s3_key is built from uploaded filenames, so it must not be able to climb out of the share
+        source = resolve_image_path(s3_key, settings.SHARE_ROOT)
         if not source.exists():
             raise FileNotFoundError(f"Source image not found: {s3_key}")
 
@@ -78,7 +101,7 @@ class ROICropService:
     ) -> None:
         """Blocking PIL work; run via ``asyncio.to_thread``."""
         with Image.open(source) as img:
-            img = img.convert("RGB")
+            img = upright(img).convert("RGB")
             width, height = img.size
 
             x0, y0, x1, y1 = bbox

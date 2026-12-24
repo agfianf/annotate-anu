@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_current_active_user
-from app.dependencies.database import get_async_transaction_conn
+from app.dependencies.database import TransactionConn
 from app.helpers.response_api import JsonResponse
 from app.repositories.shared_image import SharedImageRepository
 from app.schemas.auth import UserBase
@@ -20,6 +20,7 @@ from app.schemas.data_management import (
     TagResponse,
 )
 from app.services.filesystem import FileSystemService
+from app.services.shared_image import IN_USE_ELSEWHERE, SharedImageService
 from app.services.thumbnail import ThumbnailService
 
 router = APIRouter(prefix="/api/v1/shared-images", tags=["Shared Images"])
@@ -61,7 +62,7 @@ async def _enrich_with_tags_and_thumbnail(
 @router.get("", response_model=JsonResponse[list[SharedImageResponse], dict])
 async def list_shared_images(
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     search: str | None = Query(default=None, max_length=255),
@@ -99,7 +100,7 @@ async def list_shared_images(
 async def get_shared_image(
     image_id: UUID,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Get shared image details."""
     image = await SharedImageRepository.get_by_id(connection, image_id)
@@ -121,9 +122,9 @@ async def get_shared_image(
 async def get_image_jobs(
     image_id: UUID,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
-    """Get all jobs and tasks that include this shared image."""
+    """Get the jobs that include this shared image, among those the caller may open."""
     image = await SharedImageRepository.get_by_id(connection, image_id)
     if not image:
         raise HTTPException(
@@ -131,7 +132,7 @@ async def get_image_jobs(
             detail="Shared image not found",
         )
 
-    jobs_info = await SharedImageRepository.get_associated_jobs(connection, image_id)
+    jobs_info = await SharedImageService.jobs_visible_to(connection, image_id, current_user)
 
     return JsonResponse(
         data=[JobAssociationInfo(**job) for job in jobs_info],
@@ -147,7 +148,7 @@ async def get_image_jobs(
 async def register_shared_images(
     payload: SharedImageBulkRegister,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """
     Register file paths as shared images.
@@ -157,10 +158,9 @@ async def register_shared_images(
     already_existed = []
     failed = []
 
+    known = set(await SharedImageRepository.exists_by_paths(connection, payload.file_paths))
     for file_path in payload.file_paths:
-        # Check if already registered
-        existing = await SharedImageRepository.get_by_file_path(connection, file_path)
-        if existing:
+        if file_path in known:
             already_existed.append(file_path)
             continue
 
@@ -186,9 +186,12 @@ async def register_shared_images(
             data = image_data.model_dump()
             data["registered_by"] = current_user.id
 
-            image = await SharedImageRepository.create(connection, data)
-            enriched = await _enrich_with_tags_and_thumbnail(connection, image)
-            registered.append(enriched)
+            # In a savepoint: one failed insert would otherwise abort the transaction and quietly drop the images registered before it
+            async with connection.begin_nested():
+                image = await SharedImageRepository.create(connection, data)
+            known.add(file_path)
+            # Nothing can have tagged an image that did not exist until now
+            registered.append(await _enrich_with_tags_and_thumbnail(connection, image, tags=[]))
 
         except Exception:
             failed.append(file_path)
@@ -211,7 +214,7 @@ async def register_shared_images(
 async def delete_shared_image(
     image_id: UUID,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Unregister a shared image (does not delete the file)."""
     image = await SharedImageRepository.get_by_id(connection, image_id)
@@ -219,6 +222,11 @@ async def delete_shared_image(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Shared image not found",
+        )
+    if not await SharedImageService.may_remove(connection, current_user, image_id=image_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=IN_USE_ELSEWHERE,
         )
 
     await SharedImageRepository.delete(connection, image_id)

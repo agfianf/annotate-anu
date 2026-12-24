@@ -1,11 +1,6 @@
 """Standardized JSON response helpers."""
 
-from typing import Any, Generic, TypeVar
-
 from pydantic import BaseModel, Field
-
-DataT = TypeVar("DataT")
-MetaT = TypeVar("MetaT")
 
 
 class MetaResponse(BaseModel):
@@ -17,7 +12,7 @@ class MetaResponse(BaseModel):
     total_pages: int = Field(..., description="Total number of pages")
 
 
-class JsonResponse(BaseModel, Generic[DataT, MetaT]):
+class JsonResponse[DataT, MetaT](BaseModel):
     """Standardized JSON response format.
 
     This is the standard response format for all API endpoints.

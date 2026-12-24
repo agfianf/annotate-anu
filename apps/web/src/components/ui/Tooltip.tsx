@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 interface TooltipProps {
@@ -6,36 +6,26 @@ interface TooltipProps {
   show: boolean;
   anchorRef: React.RefObject<HTMLElement>;
   delay?: number;
-  onMouseEnter?: () => void;
-  onMouseLeave?: () => void;
 }
 
-export function Tooltip({ content, show, anchorRef, delay = 300, onMouseEnter, onMouseLeave }: TooltipProps) {
-  const [isVisible, setIsVisible] = useState(false);
+/** An explanation beside an element. It never takes the pointer, so whatever it covers can still be used. */
+export function Tooltip({ content, show, anchorRef, delay = 300 }: TooltipProps) {
+  const [delayPassed, setDelayPassed] = useState(false);
+  // Forgotten during render, so that the next hover waits again.
+  if (delayPassed && !show) setDelayPassed(false);
+  const isVisible = show && delayPassed;
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const tooltipRef = useRef<HTMLDivElement>(null);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    if (show) {
-      timeoutRef.current = setTimeout(() => {
-        setIsVisible(true);
-      }, delay);
-    } else {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-      setIsVisible(false);
-    }
-
-    return () => {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-    };
+    if (!show) return;
+    const timeout = setTimeout(() => setDelayPassed(true), delay);
+    return () => clearTimeout(timeout);
   }, [show, delay]);
 
-  useEffect(() => {
+  // Placed before the first paint: drawn at the corner for a frame, the tooltip could cover the
+  // button under the pointer, and leaving it again closed it.
+  useLayoutEffect(() => {
     if (isVisible && anchorRef.current && tooltipRef.current) {
       const anchorRect = anchorRef.current.getBoundingClientRect();
       const tooltipRect = tooltipRef.current.getBoundingClientRect();
@@ -59,23 +49,22 @@ export function Tooltip({ content, show, anchorRef, delay = 300, onMouseEnter, o
   const tooltipContent = (
     <div
       ref={tooltipRef}
-      className="fixed z-50 transition-opacity duration-200"
+      role="tooltip"
+      className="pointer-events-none fixed z-50 transition-opacity duration-200"
       style={{
         top: `${position.top}px`,
         left: `${position.left}px`,
         opacity: isVisible ? 1 : 0,
       }}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
     >
       <div className="relative">
-        {/* Arrow pointing left with frosted glass effect */}
+        {/* Arrow pointing left */}
         <div className="absolute left-0 top-1/2 -translate-x-2 -translate-y-1/2">
-          <div className="w-0 h-0 border-t-[6px] border-t-transparent border-b-[6px] border-b-transparent border-r-[6px] border-r-white/80" />
+          <div className="w-0 h-0 border-t-[6px] border-t-transparent border-b-[6px] border-b-transparent border-r-[6px] border-r-white/95" />
         </div>
 
-        {/* Tooltip content with frosted glass */}
-        <div className="bg-white/80 backdrop-blur-md border border-white/30 rounded-lg shadow-xl px-4 py-3 min-w-[200px] max-w-[320px]">
+        {/* Frosted, but nearly opaque: it lies over photos */}
+        <div className="bg-white/95 backdrop-blur-md border border-gray-900/10 rounded-lg shadow-xl px-4 py-3 min-w-[200px] max-w-[320px]">
           {content}
         </div>
       </div>

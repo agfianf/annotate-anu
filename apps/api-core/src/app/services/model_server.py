@@ -202,7 +202,8 @@ class ModelServerService:
         try:
             body = response.json()
         except ValueError:
-            return response.text or f"Model server error {response.status_code}"
+            logger.error(f"Model server error {response.status_code}: {response.text[:2000]}")
+            return f"Model server error {response.status_code}"
         if isinstance(body, dict) and "detail" in body:
             return str(body["detail"])
         return f"Model server error {response.status_code}"

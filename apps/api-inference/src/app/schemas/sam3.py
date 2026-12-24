@@ -101,3 +101,11 @@ class BboxInferenceParams(BaseModel):
         description="Polygon simplification tolerance (Douglas-Peucker epsilon). Higher values = simpler polygons with fewer points",
     )
     return_visualization: bool = Field(False, description="Whether to generate visualization image")
+
+
+class PreparedImage(BaseModel):
+    """Result of preparing an image for prompts."""
+
+    image_key: str = Field(..., description="Send this instead of the image in the next prompts")
+    cached: bool = Field(..., description="Whether the features were already cached")
+    processing_time_ms: float = Field(..., description="Time taken in milliseconds")

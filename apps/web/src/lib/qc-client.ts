@@ -4,6 +4,28 @@ import apiClient from '@/lib/api-client'
 
 export type Verdict = 'good' | 'refine' | 'bad'
 
+/** Votes of several people that did not agree end up as disputed. */
+export type ListedVerdict = Verdict | 'disputed'
+
+export const VERDICT_LISTS: Record<ListedVerdict, { label: string; tone: string }> = {
+  good: { label: 'Good', tone: 'text-emerald-700' },
+  refine: { label: 'Refine', tone: 'text-amber-800' },
+  bad: { label: 'Bad', tone: 'text-red-700' },
+  disputed: { label: 'Disputed', tone: 'text-purple-700' },
+}
+
+/** An image or crop that has its verdict. The fields of the image are null once it is gone. */
+export interface VerdictItem {
+  item_key: string
+  verdict: ListedVerdict
+  image_id: string | null
+  job_id: number | null
+  filename: string | null
+  s3_key: string | null
+  /** Only in reviews of crops. */
+  crop_url: string | null
+}
+
 export interface QCShape {
   id: string
   type: 'polygon' | 'bbox'
@@ -41,6 +63,7 @@ export interface QCSession {
   mode: 'instance' | 'roi'
   job_id: number | null
   config: { replicas: number; agreement_threshold: number; max_votes: number }
+  created_by: string | null
   created_at: string
   stats?: QCStats
   total_items?: number
@@ -68,15 +91,6 @@ export interface ROIClass {
   label_name: string | null
   label_color: string | null
   count: number
-}
-
-export interface StorageConnection {
-  id: string
-  name: string
-  bucket: string
-  endpoint_url: string | null
-  prefix: string
-  last_status: string | null
 }
 
 export const qcClient = {
@@ -164,17 +178,26 @@ export const qcClient = {
     return response.data.data
   },
 
-  async listConnections(): Promise<StorageConnection[]> {
-    const response = await apiClient.get<ApiResponse<StorageConnection[]>>('/api/v1/storage/connections')
-    return response.data.data
-  },
-
   async publish(sessionId: string, connectionId: string, settledOnly = false) {
     const response = await apiClient.post<ApiResponse<{ bucket: string; key: string; entries: number; counts: Record<string, number> }>>(
       `/api/v1/qc/sessions/${sessionId}/publish`,
       { connection_id: connectionId, settled_only: settledOnly }
     )
     return response.data.data
+  },
+
+  async listItems(sessionId: string, verdict: ListedVerdict, limit: number, offset: number): Promise<{ items: VerdictItem[]; total: number }> {
+    const response = await apiClient.get<ApiResponse<{ items: VerdictItem[]; total: number }>>(
+      `/api/v1/qc/sessions/${sessionId}/items`,
+      { params: { verdict, limit, offset } }
+    )
+    return response.data.data
+  },
+
+  /** The same document that `publish` writes into a bucket. */
+  async downloadManifest(sessionId: string): Promise<Blob> {
+    const response = await apiClient.get<Blob>(`/api/v1/qc/sessions/${sessionId}/manifest/file`, { responseType: 'blob' })
+    return response.data
   },
 
   async getManifest(sessionId: string, settledOnly = false) {

@@ -21,11 +21,31 @@ COCO_SUBSET = [
     # People
     "person",
     # Vehicles
-    "car", "truck", "bicycle", "motorcycle", "bus",
+    "car",
+    "truck",
+    "bicycle",
+    "motorcycle",
+    "bus",
     # Animals
-    "dog", "cat", "bird", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe",
+    "dog",
+    "cat",
+    "bird",
+    "horse",
+    "sheep",
+    "cow",
+    "elephant",
+    "bear",
+    "zebra",
+    "giraffe",
     # Objects
-    "backpack", "umbrella", "handbag", "bottle", "cup", "chair", "couch", "bed",
+    "backpack",
+    "umbrella",
+    "handbag",
+    "bottle",
+    "cup",
+    "chair",
+    "couch",
+    "bed",
 ]
 
 
@@ -272,8 +292,12 @@ class MockSegmenterService:
             for bbox_input in bounding_boxes:
                 # bbox_input can be [x1, y1, x2, y2] or [x1, y1, x2, y2, label_idx]
                 if len(bbox_input) >= 4:
-                    box = [float(bbox_input[0]), float(bbox_input[1]),
-                           float(bbox_input[2]), float(bbox_input[3])]
+                    box = [
+                        float(bbox_input[0]),
+                        float(bbox_input[1]),
+                        float(bbox_input[2]),
+                        float(bbox_input[3]),
+                    ]
 
                     # Generate mask for this box
                     mask = self._generate_mask_from_box(box, rng)

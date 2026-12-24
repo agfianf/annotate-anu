@@ -9,6 +9,9 @@ interface PathAutocompleteProps {
   placeholder?: string
   disabled?: boolean
   className?: string
+  id?: string
+  /** Accessible name, when there is no label element. */
+  label?: string
   _mode?: 'select' | 'create' // 'select' for UploadModal, 'create' for folder creation
 }
 
@@ -18,6 +21,8 @@ export function PathAutocomplete({
   placeholder = '/ (root)',
   disabled = false,
   className = '',
+  id,
+  label,
   _mode = 'select',
 }: PathAutocompleteProps) {
   const [showDropdown, setShowDropdown] = useState(false)
@@ -40,8 +45,9 @@ export function PathAutocomplete({
     // Show suggestions when:
     // 1. Empty value (show root folders)
     // 2. Value includes "/" (show nested folders)
-    return value === '' || value.includes('/')
-  }, [value])
+    // A new folder is made inside the open one, where a list of existing folders is no help.
+    return _mode === 'select' && (value === '' || value.includes('/'))
+  }, [value, _mode])
 
   // Fetch folders in current directory
   const { data: folders, isLoading } = useDirectoryContents(currentDir, {
@@ -83,7 +89,7 @@ export function PathAutocomplete({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!showDropdown || folderItems.length === 0) return
+    if (!showDropdown || !shouldFetchSuggestions || folderItems.length === 0) return
 
     switch (e.key) {
       case 'ArrowDown':
@@ -102,6 +108,7 @@ export function PathAutocomplete({
         break
       case 'Escape':
         e.preventDefault()
+        e.stopPropagation()
         setShowDropdown(false)
         break
     }
@@ -126,6 +133,8 @@ export function PathAutocomplete({
     <div className="relative">
       <input
         ref={inputRef}
+        id={id}
+        aria-label={label}
         type="text"
         value={value}
         onChange={handleInputChange}
@@ -158,7 +167,7 @@ export function PathAutocomplete({
                 onClick={() => selectFolder(folder)}
                 className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-gray-100 transition-colors ${
                   index === selectedIndex
-                    ? 'bg-blue-50 text-blue-600'
+                    ? 'bg-emerald-50 text-emerald-600'
                     : 'text-gray-900'
                 }`}
               >

@@ -364,7 +364,7 @@ export default function TagSelectorDropdown({
                         onToggleTag={handleToggleTag}
                         onSelectAll={handleSelectAllInCategory}
                         showUsageCount={showUsageCount}
-                        searchQuery={search}
+                        isForcedOpen={search.trim() !== ''}
                       />
                     ))}
                   </div>

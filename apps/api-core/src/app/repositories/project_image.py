@@ -2,17 +2,30 @@
 
 from uuid import UUID
 
-from sqlalchemy import Select, delete, func, insert, or_, select
+from sqlalchemy import (
+    ARRAY,
+    Row,
+    Select,
+    Uuid,
+    and_,
+    delete,
+    func,
+    insert,
+    literal,
+    or_,
+    select,
+    union,
+)
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.annotation import detections, segmentations
 from app.models.data_management import project_images, shared_image_tags, shared_images
 from app.models.image import images
 from app.models.image_quality import image_quality_metrics
-from app.models.job import jobs
-from app.models.task import tasks
 from app.repositories.annotation_write import TABLES as ANNOTATION_TABLES
-from app.schemas.image_filters import ImageFilterParams, MatchMode
+from app.repositories.project_scope import in_project, in_project_tasks
+from app.schemas.image_filters import ImageFilterParams, MatchMode, parse_label_condition
 
 #: Ordering for every paged or ordered image query. Filenames repeat across directories, so
 #: the id tie-breaker is what makes page boundaries stable and prevents rows appearing twice
@@ -40,6 +53,40 @@ def has_any_annotation():
             for table in ANNOTATION_TABLES.values()
         ]
     )
+
+
+def in_job_or_tasks(query: Select, project_id: int, filters: ImageFilterParams) -> Select:
+    """Narrow a query over job images (``images`` rows) to the project, and in it to the job or the tasks the filters name."""
+    if filters.job_id is None and filters.task_ids:
+        # Looked up per job image, as in `in_project`: these queries find their images by label or by picture, and joined with the jobs as well they made Postgres compare every image with every job
+        return query.where(in_project_tasks(project_id, filters.task_ids).is_(True))
+    if filters.job_id is not None:
+        query = query.where(images.c.job_id == filters.job_id)
+    return query.where(in_project(project_id))
+
+
+def _with_any_label(project_id: int, filters: ImageFilterParams) -> Select:
+    """The images with a box or an outline that meets one of ``filters.labels``."""
+    conditions = [parse_label_condition(text) for text in filters.labels]
+    parts = []
+    for shapes in (detections, segmentations):
+        matches = []
+        for label_id, confidence in conditions:
+            match = shapes.c.label_id == label_id
+            if confidence:
+                # A shape without a confidence was drawn by a person
+                match = and_(match, func.coalesce(shapes.c.confidence, 1).between(*confidence))
+            matches.append(match)
+        parts.append(
+            in_job_or_tasks(
+                select(images.c.shared_image_id)
+                .select_from(shapes.join(images, shapes.c.image_id == images.c.id))
+                .where(or_(*matches), images.c.shared_image_id.isnot(None)),
+                project_id,
+                filters,
+            )
+        )
+    return select(union(*parts).subquery().c.shared_image_id)
 
 
 class ProjectImageRepository:
@@ -140,7 +187,8 @@ class ProjectImageRepository:
             # Filter by tags - image must have ALL specified tags
             for tag_id in tag_ids:
                 subquery = select(shared_image_tags.c.shared_image_id).where(
-                    shared_image_tags.c.tag_id == tag_id
+                    shared_image_tags.c.project_id == project_id,
+                    shared_image_tags.c.tag_id == tag_id,
                 )
                 base_query = base_query.where(shared_images.c.id.in_(subquery))
 
@@ -163,13 +211,19 @@ class ProjectImageRepository:
         user_id: UUID | None = None,
     ) -> int:
         """Bulk add images to project pool. Returns count of new images added."""
-        count = 0
-        for image_id in shared_image_ids:
-            existing = await ProjectImageRepository.is_in_pool(connection, project_id, image_id)
-            if not existing:
-                await ProjectImageRepository.add_to_pool(connection, project_id, image_id, user_id)
-                count += 1
-        return count
+        stmt = (
+            pg_insert(project_images)
+            .from_select(
+                ["project_id", "shared_image_id", "added_by"],
+                select(
+                    literal(project_id),
+                    func.unnest(literal(shared_image_ids, ARRAY(Uuid))),
+                    literal(user_id, Uuid),
+                ),
+            )
+            .on_conflict_do_nothing()
+        )
+        return (await connection.execute(stmt)).rowcount
 
     @staticmethod
     async def bulk_remove_from_pool(
@@ -178,14 +232,23 @@ class ProjectImageRepository:
         shared_image_ids: list[UUID],
     ) -> int:
         """Bulk remove images from project pool. Returns count removed."""
-        count = 0
-        for image_id in shared_image_ids:
-            removed = await ProjectImageRepository.remove_from_pool(
-                connection, project_id, image_id
-            )
-            if removed:
-                count += 1
-        return count
+        stmt = delete(project_images).where(
+            project_images.c.project_id == project_id,
+            project_images.c.shared_image_id == func.any(literal(shared_image_ids, ARRAY(Uuid))),
+        )
+        return (await connection.execute(stmt)).rowcount
+
+    @staticmethod
+    async def first_not_in_pool(
+        connection: AsyncConnection, project_id: int, shared_image_ids: list[UUID]
+    ) -> UUID | None:
+        """The first of these images that is not in the project's pool."""
+        stmt = select(project_images.c.shared_image_id).where(
+            project_images.c.project_id == project_id,
+            project_images.c.shared_image_id == func.any(literal(shared_image_ids, ARRAY(Uuid))),
+        )
+        in_pool = set((await connection.execute(stmt)).scalars())
+        return next((image_id for image_id in shared_image_ids if image_id not in in_pool), None)
 
     @staticmethod
     async def get_pool_count(
@@ -219,9 +282,7 @@ class ProjectImageRepository:
             # Get images already in tasks
             used_subquery = (
                 select(images.c.shared_image_id)
-                .join(jobs, images.c.job_id == jobs.c.id)
-                .join(tasks, jobs.c.task_id == tasks.c.id)
-                .where(tasks.c.id.in_(exclude_task_ids))
+                .where(in_project_tasks(project_id, exclude_task_ids))
                 .where(images.c.shared_image_id.isnot(None))
             )
             pool_query = pool_query.where(shared_images.c.id.notin_(used_subquery))
@@ -229,6 +290,39 @@ class ProjectImageRepository:
         pool_query = pool_query.order_by(*IMAGE_ORDER_BY)
         result = await connection.execute(pool_query)
         return [dict(row._mapping) for row in result.fetchall()]
+
+    @staticmethod
+    async def list_names(connection: AsyncConnection, project_id: int) -> list[Row]:
+        """Id, filename and path of every image in the pool, in gallery order."""
+        stmt = (
+            select(shared_images.c.id, shared_images.c.filename, shared_images.c.file_path)
+            .join(project_images, shared_images.c.id == project_images.c.shared_image_id)
+            .where(project_images.c.project_id == project_id)
+            .order_by(*IMAGE_ORDER_BY)
+        )
+        return list((await connection.execute(stmt)).fetchall())
+
+    @staticmethod
+    async def list_directories(connection: AsyncConnection, project_id: int) -> list[str]:
+        """Every directory that holds a pool image, directly or further down, sorted.
+
+        ``""`` stands for images without a directory and ``"/"`` for images directly under the root. These are the values the ``filepath_paths`` filter takes.
+        """
+        directory = func.regexp_replace(shared_images.c.file_path, "[^/]*$", "")
+        stmt = (
+            select(directory)
+            .distinct()
+            .join(project_images, shared_images.c.id == project_images.c.shared_image_id)
+            .where(project_images.c.project_id == project_id)
+        )
+        found: set[str] = set()
+        for path in (await connection.execute(stmt)).scalars():
+            if path in ("", "/"):
+                found.add(path)
+                continue
+            # Every slash but a leading one ends a directory: "a/b/" gives "a" and "a/b"
+            found.update(path[:end] for end, char in enumerate(path) if char == "/" and end > 0)
+        return sorted(found)
 
     @staticmethod
     def build_filtered_query(project_id: int, filters: ImageFilterParams) -> Select:
@@ -246,7 +340,7 @@ class ProjectImageRepository:
             .join(project_images, shared_images.c.id == project_images.c.shared_image_id)
             .where(project_images.c.project_id == project_id)
         )
-        return ProjectImageRepository._apply_filters(base_query, filters)
+        return ProjectImageRepository._apply_filters(base_query, project_id, filters)
 
     @staticmethod
     def filtered_image_ids_subquery(project_id: int, filters: ImageFilterParams) -> Select:
@@ -260,7 +354,7 @@ class ProjectImageRepository:
             .join(project_images, shared_images.c.id == project_images.c.shared_image_id)
             .where(project_images.c.project_id == project_id)
         )
-        return ProjectImageRepository._apply_filters(base_query, filters)
+        return ProjectImageRepository._apply_filters(base_query, project_id, filters)
 
     @staticmethod
     async def resolve_filtered_image_ids(
@@ -284,8 +378,11 @@ class ProjectImageRepository:
         return [row[0] for row in result.fetchall()]
 
     @staticmethod
-    def _apply_filters(base_query: Select, filters: ImageFilterParams) -> Select:
-        """Apply every membership filter to a query already scoped to a project's pool."""
+    def _apply_filters(base_query: Select, project_id: int, filters: ImageFilterParams) -> Select:
+        """Apply every membership filter to a query already scoped to a project's pool.
+
+        Tags, jobs and annotations are those of ``project_id`` alone: a picture in several projects matches by what this one did with it, and an id from another project matches nothing.
+        """
         if filters.search:
             base_query = base_query.where(shared_images.c.filename.ilike(f"%{filters.search}%"))
 
@@ -317,6 +414,7 @@ class ProjectImageRepository:
                 select(images.c.shared_image_id, func.count(detections.c.id).label("det_count"))
                 .select_from(detections.join(images, detections.c.image_id == images.c.id))
                 .where(images.c.shared_image_id.in_(select(shared_images.c.id)))
+                .where(in_project(project_id))
                 .group_by(images.c.shared_image_id)
                 .subquery()
             )
@@ -325,6 +423,7 @@ class ProjectImageRepository:
                 select(images.c.shared_image_id, func.count(segmentations.c.id).label("seg_count"))
                 .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
                 .where(images.c.shared_image_id.in_(select(shared_images.c.id)))
+                .where(in_project(project_id))
                 .group_by(images.c.shared_image_id)
                 .subquery()
             )
@@ -349,6 +448,7 @@ class ProjectImageRepository:
                 select(images.c.shared_image_id, func.count(detections.c.id).label("bbox_cnt"))
                 .select_from(detections.join(images, detections.c.image_id == images.c.id))
                 .where(images.c.shared_image_id.in_(select(shared_images.c.id)))
+                .where(in_project(project_id))
                 .group_by(images.c.shared_image_id)
                 .subquery()
             )
@@ -371,6 +471,7 @@ class ProjectImageRepository:
                 )
                 .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
                 .where(images.c.shared_image_id.in_(select(shared_images.c.id)))
+                .where(in_project(project_id))
                 .group_by(images.c.shared_image_id)
                 .subquery()
             )
@@ -396,7 +497,14 @@ class ProjectImageRepository:
         # Filter by directory paths (OR logic - match ANY path)
         if filters.filepath_paths and len(filters.filepath_paths) > 0:
             path_conditions = [
-                shared_images.c.file_path.like(f"{path}/%") for path in filters.filepath_paths
+                (
+                    ~shared_images.c.file_path.contains("/")
+                    if path == ""
+                    else shared_images.c.file_path.startswith(
+                        path.rstrip("/") + "/", autoescape=True
+                    )
+                )
+                for path in filters.filepath_paths
             ]
             base_query = base_query.where(or_(*path_conditions))
 
@@ -472,6 +580,7 @@ class ProjectImageRepository:
                 # Hide images with ANY excluded tag
                 exclude_subquery = (
                     select(shared_image_tags.c.shared_image_id)
+                    .where(shared_image_tags.c.project_id == project_id)
                     .where(shared_image_tags.c.tag_id.in_(filters.excluded_tag_ids))
                     .distinct()
                 )
@@ -481,6 +590,7 @@ class ProjectImageRepository:
                 # Images with count(excluded_tags) == len(excluded_tag_ids) should be excluded
                 exclude_subquery = (
                     select(shared_image_tags.c.shared_image_id)
+                    .where(shared_image_tags.c.project_id == project_id)
                     .where(shared_image_tags.c.tag_id.in_(filters.excluded_tag_ids))
                     .group_by(shared_image_tags.c.shared_image_id)
                     .having(func.count(shared_image_tags.c.tag_id) == len(filters.excluded_tag_ids))
@@ -493,6 +603,7 @@ class ProjectImageRepository:
                 # Show images with ANY included tag
                 include_subquery = (
                     select(shared_image_tags.c.shared_image_id)
+                    .where(shared_image_tags.c.project_id == project_id)
                     .where(shared_image_tags.c.tag_id.in_(filters.tag_ids))
                     .distinct()
                 )
@@ -501,9 +612,15 @@ class ProjectImageRepository:
                 # Show images with ALL included tags
                 for tag_id in filters.tag_ids:
                     subquery = select(shared_image_tags.c.shared_image_id).where(
-                        shared_image_tags.c.tag_id == tag_id
+                        shared_image_tags.c.project_id == project_id,
+                        shared_image_tags.c.tag_id == tag_id,
                     )
                     base_query = base_query.where(shared_images.c.id.in_(subquery))
+
+        if filters.labels:
+            base_query = base_query.where(
+                shared_images.c.id.in_(_with_any_label(project_id, filters))
+            )
 
         # Filter by task/job hierarchy
         if filters.job_id is not None:
@@ -511,6 +628,7 @@ class ProjectImageRepository:
             job_images_subquery = (
                 select(images.c.shared_image_id)
                 .where(images.c.job_id == filters.job_id)
+                .where(in_project(project_id))
                 .where(images.c.shared_image_id.isnot(None))
             )
             base_query = base_query.where(shared_images.c.id.in_(job_images_subquery))
@@ -520,6 +638,7 @@ class ProjectImageRepository:
                 annotated_in_job = (
                     select(images.c.shared_image_id)
                     .where(images.c.job_id == filters.job_id)
+                    .where(in_project(project_id))
                     .where(images.c.shared_image_id.isnot(None))
                     .where(has_any_annotation())
                     .distinct()
@@ -533,8 +652,7 @@ class ProjectImageRepository:
             # Filter to images in ANY of the specified tasks (OR logic)
             task_images_subquery = (
                 select(images.c.shared_image_id)
-                .join(jobs, images.c.job_id == jobs.c.id)
-                .where(jobs.c.task_id.in_(filters.task_ids))
+                .where(in_project_tasks(project_id, filters.task_ids))
                 .where(images.c.shared_image_id.isnot(None))
             )
             base_query = base_query.where(shared_images.c.id.in_(task_images_subquery))
@@ -543,8 +661,7 @@ class ProjectImageRepository:
                 # Get shared_image_ids that have annotations in selected tasks
                 annotated_in_tasks = (
                     select(images.c.shared_image_id)
-                    .select_from(images.join(jobs, images.c.job_id == jobs.c.id))
-                    .where(jobs.c.task_id.in_(filters.task_ids))
+                    .where(in_project_tasks(project_id, filters.task_ids))
                     .where(images.c.shared_image_id.isnot(None))
                     .where(has_any_annotation())
                     .distinct()
@@ -556,9 +673,10 @@ class ProjectImageRepository:
 
         # Handle is_annotated filter when no task/job filter is specified (All Tasks)
         elif filters.is_annotated is not None:
-            # Check annotations across ALL images linked to shared_images
+            # Check annotations across every job of the project
             annotated_shared_ids = (
                 select(images.c.shared_image_id)
+                .where(in_project(project_id))
                 .where(images.c.shared_image_id.isnot(None))
                 .where(has_any_annotation())
                 .distinct()

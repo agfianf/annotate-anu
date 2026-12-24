@@ -22,7 +22,7 @@ class ProjectActivityRepository:
         query = (
             select(project_activity)
             .where(project_activity.c.project_id == project_id)
-            .order_by(project_activity.c.created_at.desc())
+            .order_by(project_activity.c.created_at.desc(), project_activity.c.id.desc())
             .limit(limit)
             .offset(offset)
         )
@@ -35,9 +35,7 @@ class ProjectActivityRepository:
         project_id: int,
     ) -> int:
         """Count total activity entries for a project."""
-        query = select(func.count()).where(
-            project_activity.c.project_id == project_id
-        )
+        query = select(func.count()).where(project_activity.c.project_id == project_id)
         result = await connection.execute(query)
         return result.scalar() or 0
 
@@ -77,10 +75,10 @@ class ProjectActivityRepository:
         subquery = (
             select(project_activity.c.id)
             .where(project_activity.c.project_id == project_id)
-            .order_by(project_activity.c.created_at.desc())
+            .order_by(project_activity.c.created_at.desc(), project_activity.c.id.desc())
             .limit(keep_count)
         )
-        
+
         # Delete entries not in the keep list
         delete_query = delete(project_activity).where(
             project_activity.c.project_id == project_id,

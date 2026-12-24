@@ -1,60 +1,18 @@
-/**
- * TaskTable Component
- * TanStack Table implementation for task list
- */
+/** The tasks of one split. */
 
-import { flexRender, type SortingState } from '@tanstack/react-table';
-// v9 moved the v8 table API behind the `/legacy` entry point. Aliasing here keeps
-// the rest of this file on the v8 call style until we migrate to `useTable`.
-import {
-  legacyCreateColumnHelper as createColumnHelper,
-  getCoreRowModel,
-  getSortedRowModel,
-  useLegacyTable as useReactTable,
-  type LegacyColumnDef,
-} from '@tanstack/react-table/legacy';
-import { useState } from 'react';
-import { Briefcase, Image, ArrowUp, ArrowDown } from '@/components/ui/icons';
+import { Link } from '@tanstack/react-router';
+import { legacyCreateColumnHelper as createColumnHelper, type LegacyColumnDef } from '@tanstack/react-table/legacy';
+import AssigneeDropdown from '@/components/AssigneeDropdown';
+import { Button } from '@/components/ui/button';
+import { Archive, ArchiveRestore, Trash2 } from '@/components/ui/icons';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { formatRelativeTime } from '@/lib/format';
+import { isFinished } from '@/lib/status';
+import { DataTable, WorkProgress } from './DataTable';
+import SplitSelect from './SplitSelect';
 import type { KanbanTaskWithStats, TaskTableProps } from './types';
-import SplitDropdown from './SplitDropdown';
-import AssigneeDropdownCell from './AssigneeDropdownCell';
 
 const columnHelper = createColumnHelper<KanbanTaskWithStats>();
-
-// Helper functions
-const getStatusColor = (status: string) => {
-  switch (status) {
-    case 'pending':
-      return 'bg-gray-100 text-gray-600';
-    case 'in_progress':
-      return 'bg-blue-100 text-blue-700';
-    case 'completed':
-      return 'bg-emerald-100 text-emerald-700';
-    case 'review':
-      return 'bg-amber-100 text-amber-700';
-    case 'approved':
-      return 'bg-green-100 text-green-700';
-    default:
-      return 'bg-gray-100 text-gray-600';
-  }
-};
-
-const formatRelativeTime = (dateString: string): string => {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return 'just now';
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
-
-  // For older dates, show formatted date
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-};
 
 export default function TaskTable({
   tasks,
@@ -62,217 +20,176 @@ export default function TaskTable({
   onTaskClick,
   onSplitChange,
   onAssigneeChange,
+  onArchiveToggle,
+  onDelete,
+  canManage,
   projectId,
-  userRole,
 }: TaskTableProps) {
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const mayArchive = !!onArchiveToggle && !!onDelete;
+  const name = (task: KanbanTaskWithStats) => (
+    <div className="min-w-24 @4xl:min-w-28">
+      <Link
+        to="/dashboard/projects/$projectId/tasks/$taskId"
+        params={{ projectId, taskId: String(task.id) }}
+        className="font-medium text-gray-900 hover:underline"
+      >
+        {task.name}
+      </Link>
+      {task.is_archived && (
+        <span className="ml-2 rounded bg-gray-200 px-1.5 py-0.5 text-xs text-gray-700">Archived</span>
+      )}
+      <p className="line-clamp-1 text-xs text-gray-600">
+        #{task.id}
+        {task.description && `, ${task.description}`}
+      </p>
+    </div>
+  );
+  const assignee = (task: KanbanTaskWithStats) => {
+    const workers = (task.job_assignees ?? []).filter(({ id }) => id !== task.assignee_id);
+    const names = workers.map((person) => person.full_name || person.username).join(', ');
+    return (
+      <div className="min-w-0">
+        <AssigneeDropdown
+          projectId={projectId}
+          addMember="here"
+          value={task.assignee_id}
+          assignedUser={task.assignee}
+          onChange={(assigneeId) => void onAssigneeChange(task.id, assigneeId)}
+          disabled={!canManage}
+          size="sm"
+          label={`Assignee of ${task.name}`}
+        />
+        {names && (
+          <p className="mt-1 max-w-40 truncate text-xs text-gray-600 @max-4xl:max-w-28" title={`Jobs assigned to ${names}`}>
+            Jobs: {names}
+          </p>
+        )}
+      </div>
+    );
+  };
+  const split = (task: KanbanTaskWithStats) => (
+    <SplitSelect
+      value={task.split}
+      onChange={(split) => void onSplitChange(task.id, split)}
+      disabled={!canManage}
+      label={`Split of ${task.name}`}
+    />
+  );
+  const actions = (task: KanbanTaskWithStats) => (
+    <div className="flex justify-end">
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => onArchiveToggle?.(task)}
+        aria-label={`${task.is_archived ? 'Restore' : 'Archive'} ${task.name}`}
+        title={task.is_archived ? 'Restore' : 'Archive'}
+      >
+        {task.is_archived ? <ArchiveRestore /> : <Archive />}
+      </Button>
+      {task.is_archived && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="hover:bg-red-50 hover:text-red-700"
+          onClick={() => onDelete?.(task)}
+          aria-label={`Delete ${task.name}`}
+          title="Delete for good"
+        >
+          <Trash2 />
+        </Button>
+      )}
+    </div>
+  );
 
-  // Column definitions
-  // `any` for TValue is the upstream-documented shape for a heterogeneous column
-  // array: TValue is contravariant, so `unknown` rejects per-column accessor types.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const columns: LegacyColumnDef<KanbanTaskWithStats, any>[] = [
-    columnHelper.accessor('id', {
-      header: 'ID',
-      size: 80,
-      cell: (info) => (
-        <span className="text-gray-400 font-mono text-sm">#{info.getValue()}</span>
-      ),
-    }),
     columnHelper.accessor('name', {
-      header: 'Name',
-      cell: (info) => {
-        const task = info.row.original;
-        return (
-          <div className="min-w-0">
-            <div className="font-medium text-gray-900 truncate">{task.name}</div>
-            {task.description && (
-              <div className="text-xs text-gray-500 truncate mt-0.5">{task.description}</div>
-            )}
-          </div>
-        );
-      },
+      header: 'Task',
+      cell: ({ row }) => name(row.original),
     }),
     columnHelper.accessor('status', {
       header: 'Status',
-      size: 120,
-      cell: (info) => (
-        <span
-          className={`px-2 py-1 rounded-full text-xs font-medium capitalize ${getStatusColor(
-            info.getValue()
-          )}`}
-        >
-          {info.getValue().replace('_', ' ')}
-        </span>
-      ),
+      size: 110,
+      cell: (info) => <StatusBadge status={info.getValue()} />,
     }),
-    columnHelper.accessor('assignee', {
+    columnHelper.accessor((task) => task.assignee?.full_name ?? task.assignee?.username ?? '', {
+      id: 'assignee',
       header: 'Assignee',
-      size: 180,
-      cell: (info) => {
-        const task = info.row.original;
-        const isDisabled = userRole === 'viewer' || userRole === 'annotator';
-        return (
-          <div onClick={(e) => e.stopPropagation()}>
-            <AssigneeDropdownCell
-              projectId={projectId}
-              taskId={task.id}
-              assigneeId={task.assignee_id}
-              assignee={task.assignee}
-              onChange={(assigneeId) => onAssigneeChange(task.id, assigneeId)}
-              disabled={isDisabled}
-            />
-          </div>
-        );
-      },
+      size: 190,
+      cell: ({ row }) => assignee(row.original),
     }),
     columnHelper.accessor('job_count', {
       header: 'Jobs',
-      size: 100,
-      cell: (info) => (
-        <div className="flex items-center gap-1.5 text-sm">
-          <Briefcase className="w-4 h-4 text-gray-400" />
-          <span>{info.getValue()}</span>
-        </div>
-      ),
+      size: 70,
+      cell: (info) =>
+        info.getValue() === undefined ? (
+          <span className="skeleton inline-block h-3 w-6" />
+        ) : (
+          <span className="tabular-nums">{info.getValue()}</span>
+        ),
     }),
-    columnHelper.accessor('total_images', {
-      header: 'Images',
-      size: 120,
-      cell: (info) => (
-        <div className="flex items-center gap-1.5 text-sm">
-          <Image className="w-4 h-4 text-gray-400" />
-          <span>{info.getValue().toLocaleString()}</span>
-        </div>
-      ),
-    }),
-    columnHelper.accessor('completion_percentage', {
-      header: 'Progress',
-      size: 150,
-      cell: (info) => {
-        const percentage = info.getValue();
-        return (
-          <div className="flex items-center gap-2">
-            <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-all"
-                style={{ width: `${percentage}%` }}
-              />
-            </div>
-            <span className="text-sm font-medium text-gray-700 w-10 text-right">
-              {percentage}%
-            </span>
-          </div>
-        );
-      },
-    }),
-    columnHelper.accessor('created_at', {
-      header: 'Created',
-      size: 120,
-      cell: (info) => (
-        <span className="text-sm text-gray-600" title={new Date(info.getValue()).toLocaleString()}>
-          {formatRelativeTime(info.getValue())}
-        </span>
-      ),
+    columnHelper.accessor((task) => (isFinished(task.status) ? 100 : task.completion_percentage), {
+      id: 'completion_percentage',
+      header: 'Images done',
+      size: 160,
+      cell: ({ row: { original: task } }) => <WorkProgress work={task} />,
     }),
     columnHelper.accessor('updated_at', {
       header: 'Updated',
-      size: 120,
-      cell: (info) => (
-        <span className="text-sm text-gray-600" title={new Date(info.getValue()).toLocaleString()}>
-          {formatRelativeTime(info.getValue())}
+      size: 100,
+      cell: ({ row: { original: task } }) => (
+        <span
+          className="whitespace-nowrap text-gray-600"
+          title={`Updated ${new Date(task.updated_at).toLocaleString()}, created ${new Date(task.created_at).toLocaleString()}`}
+        >
+          {formatRelativeTime(task.updated_at)}
         </span>
       ),
     }),
     columnHelper.display({
-      id: 'split_action',
+      id: 'split',
       header: 'Split',
-      size: 140,
-      cell: (info) => {
-        const task = info.row.original;
-        return (
-          <div onClick={(e) => e.stopPropagation()}>
-            <SplitDropdown
-              value={task.split}
-              onChange={(newSplit) => onSplitChange(task.id, newSplit)}
-            />
-          </div>
-        );
-      },
+      size: 120,
+      cell: ({ row }) => split(row.original),
     }),
   ];
 
-  const table = useReactTable({
-    data: tasks,
-    columns,
-    state: {
-      sorting,
-    },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-  });
+  if (mayArchive) {
+    columns.push(
+      columnHelper.display({
+        id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
+        size: 60,
+        cell: ({ row }) => actions(row.original),
+      })
+    );
+  }
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full">
-        <thead className="sticky top-0 z-10">
-          {table.getHeaderGroups().map((headerGroup) => (
-            <tr key={headerGroup.id} className="border-b border-gray-200">
-              {headerGroup.headers.map((header) => {
-                const canSort = header.column.getCanSort();
-                const sortDirection = header.column.getIsSorted();
-
-                return (
-                  <th
-                    key={header.id}
-                    style={{ width: header.getSize() }}
-                    className={`
-                      px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider
-                      bg-gradient-to-b from-gray-50 to-white backdrop-blur-sm
-                      ${canSort ? 'cursor-pointer hover:bg-gray-100 select-none' : ''}
-                    `}
-                    onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                      {canSort && (
-                        <div className="flex flex-col">
-                          {sortDirection === 'asc' ? (
-                            <ArrowUp className="w-3 h-3 text-emerald-600" />
-                          ) : sortDirection === 'desc' ? (
-                            <ArrowDown className="w-3 h-3 text-emerald-600" />
-                          ) : (
-                            <div className="w-3 h-3" />
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </th>
-                );
-              })}
-            </tr>
-          ))}
-        </thead>
-        <tbody>
-          {table.getRowModel().rows.map((row) => (
-            <tr
-              key={row.id}
-              onClick={() => onTaskClick(row.original.id)}
-              className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer transition-colors"
-            >
-              {row.getVisibleCells().map((cell) => (
-                <td
-                  key={cell.id}
-                  className="px-4 py-3 text-sm"
-                >
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      data={tasks}
+      columns={columns}
+      hideOnNarrow={['job_count', 'updated_at']}
+      renderCard={(task) => (
+        <>
+          <div className="flex items-start justify-between gap-3">
+            {name(task)}
+            <StatusBadge status={task.status} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {assignee(task)}
+            <WorkProgress work={task} />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            {split(task)}
+            {mayArchive && actions(task)}
+          </div>
+        </>
+      )}
+      getRowId={(task) => String(task.id)}
+      isDimmed={(task) => task.is_archived}
+      onRowClick={(task) => onTaskClick(task.id)}
+      label={`Tasks, split: ${config.title}`}
+    />
   );
 }

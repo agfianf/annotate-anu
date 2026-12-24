@@ -5,11 +5,12 @@ import logging
 from collections import Counter
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ARRAY, Uuid, bindparam, func, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config import settings
 from app.helpers.database import get_async_engine
+from app.helpers.errors import RefusalError, public_message
 from app.models.annotation import detections, image_tags, segmentations
 from app.models.image import images
 from app.models.job import jobs
@@ -17,6 +18,8 @@ from app.models.project import labels
 from app.models.task import tasks
 from app.repositories.activity import ProjectActivityRepository
 from app.repositories.export import ExportRepository
+from app.repositories.project import LabelRepository
+from app.repositories.project_scope import in_project
 from app.services.export import (
     build_classification_manifest,
     build_coco_json,
@@ -47,7 +50,8 @@ def generate_export_task(self, export_id: str) -> dict:
     except Exception as e:
         logger.exception(f"Export generation failed for {export_id}: {e}")
         # Update status to failed
-        asyncio.run(_update_export_status(export_id, "failed", error_message=str(e)))
+        message = public_message(e, f"generating export {export_id}")
+        asyncio.run(_update_export_status(export_id, "failed", error_message=message))
         raise self.retry(exc=e)
 
 
@@ -66,7 +70,7 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
         # Load export configuration
         export_data = await ExportRepository.get_by_id(connection, UUID(export_id))
         if not export_data:
-            raise ValueError(f"Export {export_id} not found")
+            raise RefusalError(f"Export {export_id} not found")
 
         # Update status to processing
         await ExportRepository.update_status(connection, UUID(export_id), "processing")
@@ -86,20 +90,21 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
             images_data = await _query_images_for_export(connection, project_id, filter_snapshot)
 
             if not images_data:
-                raise ValueError("No images match the filter criteria")
+                raise RefusalError("No images match the filter criteria")
 
             image_ids = [img["id"] for img in images_data]
 
-            # Get labels for the project
-            labels_data = await _get_project_labels(connection, project_id)
+            split_assignments = await _get_split_assignments(connection, project_id, image_ids)
+
+            # By name: classes are numbered in this order, and exports from the annotation page do the same
+            labels_data = await LabelRepository.list_for_project(connection, project_id)
 
             # Generate export content based on mode
             if export_mode == "classification":
                 # Build classification manifest
                 class_assignments = await _get_classification_assignments(
-                    connection, image_ids, classification_config
+                    connection, project_id, image_ids, classification_config
                 )
-                split_assignments = await _get_split_assignments(connection, image_ids)
                 content = build_classification_manifest(
                     images_data, class_assignments, split_assignments
                 )
@@ -109,6 +114,7 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
                 # Build COCO JSON for detections
                 annotations = await _get_detections_for_export(
                     connection,
+                    project_id,
                     image_ids,
                     mode_options.get("label_filter"),
                     mode_options.get("include_bbox_from_segmentation", False),
@@ -135,6 +141,7 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
                 # Build COCO JSON for segmentations
                 annotations = await _get_segmentations_for_export(
                     connection,
+                    project_id,
                     image_ids,
                     mode_options.get("label_filter"),
                     mode_options.get("convert_bbox_to_segmentation", False),
@@ -161,14 +168,13 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
                 class_counts = _count_by_label(annotations, labels_data)
 
             else:
-                raise ValueError(f"Unknown export mode: {export_mode}")
+                raise RefusalError(f"Unknown export mode: {export_mode}")
 
             # Create export directory
             export_dir = settings.EXPORT_ROOT / str(project_id) / export_id
             export_dir.mkdir(parents=True, exist_ok=True)
 
             # Create ZIP file
-            split_assignments = await _get_split_assignments(connection, image_ids)
             zip_path, zip_size = create_export_zip(
                 export_dir,
                 export_id,
@@ -176,7 +182,9 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
                 output_format,
                 include_images=include_images,
                 images_data=images_data if include_images else None,
-                split_assignments=split_assignments,
+                split_assignments={
+                    img["file_path"]: split_assignments.get(str(img["id"])) for img in images_data
+                },
             )
 
             # Get split counts
@@ -235,8 +243,9 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
 
         except Exception as e:
             logger.exception(f"Export generation failed: {e}")
+            message = public_message(e, f"generating export {export_id}")
             await ExportRepository.update_status(
-                connection, UUID(export_id), "failed", error_message=str(e)
+                connection, UUID(export_id), "failed", error_message=message
             )
 
             # Log activity for export failure
@@ -254,7 +263,7 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
                         "action": "failed",
                         "new_data": {
                             "status": "failed",
-                            "error": str(e)[:500],  # Limit error message length
+                            "error": message[:500],  # Limit error message length
                         },
                     },
                 )
@@ -298,22 +307,18 @@ async def _query_images_for_export(
     return await query_export_images(connection, project_id, filter_snapshot)
 
 
-async def _get_project_labels(
-    connection: AsyncConnection,
-    project_id: int,
-) -> list[dict]:
-    """Get all labels for a project."""
-    query = select(labels).where(labels.c.project_id == project_id)
-    result = await connection.execute(query)
-    return [dict(row._mapping) for row in result.fetchall()]
+def _any_of(image_ids: list[UUID]):
+    """The ids as one array parameter. Postgres takes at most 32,767 parameters, and an `IN` list uses one per image."""
+    return func.any(bindparam("image_ids", image_ids, type_=ARRAY(Uuid)))
 
 
 async def _get_classification_assignments(
     connection: AsyncConnection,
+    project_id: int,
     image_ids: list[UUID],
     classification_config: dict | None,
 ) -> dict[str, str]:
-    """Get class assignments for images."""
+    """The class each image got in the project."""
     # Query image_tags with labels
     query = (
         select(
@@ -325,7 +330,8 @@ async def _get_classification_assignments(
                 images, image_tags.c.image_id == images.c.id
             )
         )
-        .where(images.c.shared_image_id.in_(image_ids))
+        .where(images.c.shared_image_id == _any_of(image_ids))
+        .where(in_project(project_id))
     )
 
     result = await connection.execute(query)
@@ -341,11 +347,10 @@ async def _get_classification_assignments(
 
 async def _get_split_assignments(
     connection: AsyncConnection,
+    project_id: int,
     image_ids: list[UUID],
 ) -> dict[str, str]:
-    """Get split assignments for images based on task split."""
-    from sqlalchemy import func
-
+    """The split of the project's task each image is in."""
     query = (
         select(
             images.c.shared_image_id,
@@ -356,7 +361,8 @@ async def _get_split_assignments(
                 tasks, jobs.c.task_id == tasks.c.id
             )
         )
-        .where(images.c.shared_image_id.in_(image_ids))
+        .where(images.c.shared_image_id == _any_of(image_ids))
+        .where(in_project(project_id))
     )
 
     result = await connection.execute(query)
@@ -365,6 +371,7 @@ async def _get_split_assignments(
 
 async def _get_detections_for_export(
     connection: AsyncConnection,
+    project_id: int,
     image_ids: list[UUID],
     label_filter: list[str] | None = None,
     include_from_segmentation: bool = False,
@@ -382,7 +389,8 @@ async def _get_detections_for_export(
             images.c.shared_image_id,
         )
         .select_from(detections.join(images, detections.c.image_id == images.c.id))
-        .where(images.c.shared_image_id.in_(image_ids))
+        .where(images.c.shared_image_id == _any_of(image_ids))
+        .where(in_project(project_id))
     )
 
     if label_filter:
@@ -405,7 +413,8 @@ async def _get_detections_for_export(
                 images.c.shared_image_id,
             )
             .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(image_ids))
+            .where(images.c.shared_image_id == _any_of(image_ids))
+            .where(in_project(project_id))
             .where(segmentations.c.bbox_x_min.isnot(None))
         )
 
@@ -422,6 +431,7 @@ async def _get_detections_for_export(
 
 async def _get_segmentations_for_export(
     connection: AsyncConnection,
+    project_id: int,
     image_ids: list[UUID],
     label_filter: list[str] | None = None,
     include_from_detection: bool = False,
@@ -440,7 +450,8 @@ async def _get_segmentations_for_export(
             images.c.shared_image_id,
         )
         .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
-        .where(images.c.shared_image_id.in_(image_ids))
+        .where(images.c.shared_image_id == _any_of(image_ids))
+        .where(in_project(project_id))
         .where(segmentations.c.polygon.isnot(None))
     )
 
@@ -464,7 +475,8 @@ async def _get_segmentations_for_export(
                 images.c.shared_image_id,
             )
             .select_from(detections.join(images, detections.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(image_ids))
+            .where(images.c.shared_image_id == _any_of(image_ids))
+            .where(in_project(project_id))
         )
 
         if label_filter:

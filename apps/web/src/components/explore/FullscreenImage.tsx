@@ -4,7 +4,7 @@ import { useAuthenticatedImage } from '../../hooks/useAuthenticatedImage';
 import { AnnotationOverlay } from './AnnotationOverlay';
 import type { AnnotationSummary, BboxPreview, PolygonPreview } from '../../lib/data-management-client';
 import type { AnnotationDisplayState } from '../../hooks/useExploreVisibility';
-import type { AnnotationVisibilityPredicate } from '../../hooks/useAnnotationFilters';
+import type { AnnotationVisibilityPredicate } from '../../hooks/useDrawnAnnotations';
 
 interface FullscreenImageProps {
   src: string | null;
@@ -301,13 +301,12 @@ function FullscreenImageContent({
         <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-1.5 pointer-events-none">
           {isDownscaled && imageBounds && (
             <span className="rounded bg-black/60 px-2 py-1 text-[11px] text-white">
-              Preview {imageBounds.naturalWidth} × {imageBounds.naturalHeight} · source{' '}
-              {sourceWidth} × {sourceHeight}
+              Preview {imageBounds.naturalWidth} × {imageBounds.naturalHeight} of {sourceWidth} × {sourceHeight}
             </span>
           )}
           {truncationNotice.length > 0 && (
             <span className="rounded bg-amber-900/70 px-2 py-1 text-[11px] text-amber-50">
-              Preview capped: showing the first {truncationNotice.join(' and ')}; this image has more
+              Only the first {truncationNotice.join(' and ')} are drawn
             </span>
           )}
         </div>

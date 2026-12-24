@@ -2,8 +2,9 @@
  * Hook for managing model registry state
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import toast from 'react-hot-toast'
+import { describeError } from '../lib/api-error'
 import { byomClient } from '../lib/byom-client'
 import type { AvailableModel, RegisteredModel } from '../types/byom'
 
@@ -59,10 +60,7 @@ function detectProvider(model: RegisteredModel): 'sam3' | 'byom' | 'moondream' {
 // with custom classes. This allows more flexibility in defining classification categories.
 
 /**
- * @param allowedModelIds - Model IDs allowed for this project
- *   - undefined: Solo mode, show all models (no restrictions)
- *   - null: Job mode but no models configured, show nothing
- *   - string[]: Job mode with specific models allowed
+ * @param allowedModelIds - Models the project is limited to; none named means that every model may be used, as the project's settings say
  */
 export function useModelRegistry(allowedModelIds?: string[] | null) {
   const [registeredModels, setRegisteredModels] = useState<RegisteredModel[]>([])
@@ -73,31 +71,28 @@ export function useModelRegistry(allowedModelIds?: string[] | null) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Check if models are not configured (null means job mode with no config)
-  const isNotConfigured = allowedModelIds === null
+  // Whether a list is on screen already; a failure to load the first one stays quiet.
+  const hasModels = useRef(false)
 
   /**
-   * Load registered models from API
+   * Load registered models from API. The caller shows the loading state; on mount it already is.
    */
-  const loadModels = async () => {
-    try {
-      setLoading(true)
-      setError(null)
-      const response = await byomClient.listModels(false) // Only active models
+  const loadModels = useCallback(() => byomClient.listModels(false) // Only active models
+    .then((response) => {
       setRegisteredModels(response.models)
+      hasModels.current = response.models.length > 0
       console.log(`[useModelRegistry] Loaded ${response.models.length} registered models`)
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to load models'
+    })
+    .catch((err: unknown) => {
+      const errorMessage = describeError(err)
       setError(errorMessage)
       console.error('[useModelRegistry] Error loading models:', err)
       // Don't show toast on initial load failure (API might not be running)
-      if (registeredModels.length > 0) {
+      if (hasModels.current) {
         toast.error(errorMessage)
       }
-    } finally {
-      setLoading(false)
-    }
-  }
+    })
+    .finally(() => setLoading(false)), [])
 
   /**
    * Compute all available models (SAM3 + BYOM + Moondream), filtered by project if applicable
@@ -130,18 +125,7 @@ export function useModelRegistry(allowedModelIds?: string[] | null) {
     // Combine SAM3 + external models (BYOM and Moondream)
     const allAvailable = [SAM3_BUILTIN, ...externalModels]
 
-    // Job mode with no models configured - return empty array
-    if (allowedModelIds === null) {
-      return []
-    }
-
-    // Job mode with specific models allowed - filter
-    if (allowedModelIds && allowedModelIds.length > 0) {
-      return allAvailable.filter((m) => allowedModelIds.includes(m.id))
-    }
-
-    // Solo mode (undefined) or empty array - show all models
-    return allAvailable
+    return allowedModelIds?.length ? allAvailable.filter((m) => allowedModelIds.includes(m.id)) : allAvailable
   }, [registeredModels, allowedModelIds])
 
   /**
@@ -172,13 +156,15 @@ export function useModelRegistry(allowedModelIds?: string[] | null) {
    * Refresh models list
    */
   const refreshModels = async () => {
+    setLoading(true)
+    setError(null)
     await loadModels()
   }
 
   // Load models on mount
   useEffect(() => {
-    loadModels()
-  }, [])
+    void loadModels()
+  }, [loadModels])
 
   return {
     allModels,
@@ -188,6 +174,5 @@ export function useModelRegistry(allowedModelIds?: string[] | null) {
     refreshModels,
     loading,
     error,
-    isNotConfigured, // True when job mode has no models configured
   }
 }

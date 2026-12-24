@@ -14,9 +14,8 @@ export const SPLIT_ORDER: Split[] = [null, 'train', 'val', 'test'];
 
 // Extended task with stats for Kanban display
 export interface KanbanTaskWithStats extends Task {
-  job_count: number;
-  total_images: number;
-  annotated_images: number;
+  /** Unknown until the task's job list has loaded. */
+  job_count?: number;
   completion_percentage: number;
 }
 
@@ -107,9 +106,9 @@ export function getColumnConfig(split: Split): ColumnConfig {
 
 // Props for Kanban components
 export interface KanbanBoardProps {
-  projectId: string;
   tasks: Task[];
-  userRole?: 'owner' | 'maintainer' | 'annotator' | 'viewer';
+  /** Owners and maintainers: create tasks and move them between splits. */
+  canManage: boolean;
   onSplitChange: (taskId: number, split: Split) => Promise<void>;
   onTaskClick: (taskId: number) => void;
   onCreateTask?: (split: Split) => void;

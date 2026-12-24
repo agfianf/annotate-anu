@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
-import type { Annotation, ImageData, Label } from '@/types/annotations'
-import { exportToYOLO, type YOLOTask } from './yolo-export'
+import type { Annotation, ImageData, Label } from '../types/annotations'
+import { exportToYOLO, withUniqueNames, type YOLOTask } from './yolo-export.ts'
 
 export type SplitName = 'train' | 'val' | 'test'
 
@@ -100,14 +100,28 @@ function buildDataYaml(datasetName: string, labels: Label[], splits: Record<Spli
 
 const stripExt = (name: string) => name.replace(/\.[^/.]+$/, '')
 
+/** Images read at the same time. */
+const READERS = 6
+
 export async function buildYOLODatasetZip(
   images: ImageData[],
   annotations: Annotation[],
   labels: Label[],
-  options: DatasetExportOptions
+  options: DatasetExportOptions,
+  readImage: (image: ImageData, signal: AbortSignal) => Promise<Blob>,
+  { signal, onProgress }: { signal: AbortSignal; onProgress?: (done: number, total: number) => void }
 ): Promise<{ blob: Blob; summary: DatasetExportSummary }> {
   const annotatedIds = new Set(annotations.map(a => a.imageId))
-  const usable = options.includeEmptyImages ? images : images.filter(img => annotatedIds.has(img.id))
+  const usable = withUniqueNames(options.includeEmptyImages ? images : images.filter(img => annotatedIds.has(img.id)))
+
+  const files = new Map<string, Blob>()
+  const queue = usable.values()
+  await Promise.all(Array.from({ length: READERS }, async () => {
+    for (const image of queue) {
+      files.set(image.id, await readImage(image, signal))
+      onProgress?.(files.size, usable.length)
+    }
+  }))
 
   const splits = splitImages(usable, options.ratios, options.seed)
   const zip = new JSZip()
@@ -129,7 +143,7 @@ export async function buildYOLODatasetZip(
     const labelsFolder = zip.folder(`labels/${name}`)!
 
     for (const image of splitImagesList) {
-      imagesFolder.file(image.name, image.blob)
+      imagesFolder.file(image.name, files.get(image.id)!)
       labelsFolder.file(`${stripExt(image.name)}.txt`, exported.annotationFiles.get(`${stripExt(image.name)}.txt`) ?? '')
     }
   }
@@ -138,6 +152,7 @@ export async function buildYOLODatasetZip(
   zip.file('classes.txt', labels.map(l => l.name).join('\n'))
 
   const blob = await zip.generateAsync({ type: 'blob' })
+  signal.throwIfAborted()
   return {
     blob,
     summary: {

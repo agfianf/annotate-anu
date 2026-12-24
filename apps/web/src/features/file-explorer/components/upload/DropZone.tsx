@@ -1,15 +1,20 @@
 import { File, FolderUp, Upload } from '@/components/ui/icons'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { useCallback, useRef } from 'react'
 import { useDropzone } from 'react-dropzone'
 
 interface DropZoneProps {
   onFilesAdded: (files: File[]) => void
   acceptedExtensions?: string[]
+  /** One row, for when files have been added already. */
+  isCompact?: boolean
 }
 
 export function DropZone({
   onFilesAdded,
   acceptedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'],
+  isCompact = false,
 }: DropZoneProps) {
   const folderInputRef = useRef<HTMLInputElement>(null)
 
@@ -54,74 +59,44 @@ export function DropZone({
   return (
     <div
       {...getRootProps()}
-      className={`
-        border-2 border-dashed rounded-lg p-6 text-center
-        transition-colors duration-200
-        ${
-          isDragActive
-            ? 'border-blue-500 bg-blue-50'
-            : 'border-gray-300'
-        }
-      `}
+      className={cn(
+        'rounded-xl border-2 border-dashed text-center transition-colors duration-150',
+        isCompact ? 'px-4 py-2.5' : 'px-6 py-8',
+        isDragActive ? 'border-emerald-500 bg-emerald-50' : 'border-gray-300'
+      )}
     >
-      <input {...getInputProps()} />
+      <input {...getInputProps()} aria-label="Choose image files" />
       {/* Hidden folder input with webkitdirectory */}
       <input
         ref={folderInputRef}
         type="file"
         className="hidden"
         onChange={handleFolderChange}
-        // @ts-expect-error - webkitdirectory is a non-standard attribute
+        aria-label="Choose a folder of images"
         webkitdirectory=""
-        directory=""
         multiple
       />
-
-      <div className="flex flex-col items-center gap-4">
-        {isDragActive ? (
-          <>
-            <FolderUp className="w-12 h-12 text-blue-500" />
-            <p className="text-lg font-medium text-blue-500">Drop files here</p>
-          </>
-        ) : (
-          <>
-            <Upload className="w-10 h-10 text-gray-400" />
-            <div>
-              <p className="text-base font-medium text-gray-700">
-                Drag and drop files or folders here
-              </p>
-              <p className="text-sm text-gray-500 mt-1">
-                or use the buttons below
-              </p>
-            </div>
-
-            {/* Action buttons */}
-            <div className="flex gap-3 mt-2">
-              <button
-                type="button"
-                onClick={open}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                <File className="w-4 h-4" />
-                Select Files
-              </button>
-              <button
-                type="button"
-                onClick={handleFolderSelect}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-500 hover:bg-blue-600 rounded-lg transition-colors"
-              >
-                <FolderUp className="w-4 h-4" />
-                Select Folder
-              </button>
-            </div>
-
-            <p className="text-xs text-gray-400 mt-2">
-              Supported: {acceptedExtensions.join(', ')}
-            </p>
-          </>
+      <div className={cn('flex items-center justify-center gap-x-4 gap-y-3', isCompact ? 'flex-wrap' : 'flex-col')}>
+        {!isCompact && <Upload className={cn('h-8 w-8', isDragActive ? 'text-emerald-600' : 'text-gray-500')} />}
+        <p className="text-sm font-medium text-gray-800">
+          {isDragActive ? 'Drop the images here' : isCompact ? 'Drop more images here, or' : 'Drop images or a folder here, or'}
+        </p>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={open}>
+            <File />
+            Choose files
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleFolderSelect}>
+            <FolderUp />
+            Choose a folder
+          </Button>
+        </div>
+        {!isCompact && (
+          <p className="text-xs text-gray-600">
+            {acceptedExtensions.map((extension) => extension.slice(1).toUpperCase()).join(', ')}
+          </p>
         )}
       </div>
     </div>
   )
 }
-

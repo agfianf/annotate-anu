@@ -1,16 +1,19 @@
 """FastAPI application entry point for AnnotateANU API Core service."""
 
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from starlette.formparsers import MultiPartParser
+from pydantic_core import from_json, to_json
 from starlette.middleware.gzip import GZipMiddleware
 
 from app.config import settings
 from app.helpers.database import get_async_engine, metadata
+from app.helpers.errors import reference_message
+from app.helpers.garbage import keep_collector_off_startup_objects
 from app.helpers.logger import logger
 from app.integrations.redis import RedisClient
 from app.routers import admin as admin_router
@@ -37,9 +40,6 @@ from app.routers import tasks as tasks_router
 from app.services.health_checker import HealthChecker
 from app.services.inference_proxy import InferenceProxyService
 from app.services.models import ModelService
-
-# Configure Starlette's MultiPartParser to allow more files (default is 1000)
-MultiPartParser.max_files = settings.SHARE_MAX_UPLOAD_FILES
 
 
 @asynccontextmanager
@@ -84,6 +84,8 @@ async def lifespan(app: FastAPI):
     inference_proxy = InferenceProxyService(settings.SAM3_API_URL)
     logger.info(f"Inference proxy initialized (SAM3: {settings.SAM3_API_URL})")
 
+    keep_collector_off_startup_objects()
+
     # Store in app state
     yield {
         "engine": engine,
@@ -120,9 +122,45 @@ else:
     cors_origins = settings.CORS_ORIGINS
     allow_credentials = True
 
+
+class AnswerUnexpectedErrors:
+    """Answer an uncaught exception from inside the CORS layer, so that a browser can read the answer.
+
+    Starlette runs the handler for `Exception` outside every middleware, where no CORS headers are added and the web app only sees a failed request.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        started = False
+
+        async def watched_send(message):
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, watched_send)
+        except Exception as exc:
+            if started:
+                raise
+            answer = await global_exception_handler(Request(scope), exc)
+            # The exception stops here, so uvicorn keeps the connection
+            del answer.headers["connection"]
+            await answer(scope, receive, send)
+
+
+# The first one registered is the innermost
+app.add_middleware(AnswerUnexpectedErrors)
+
 # Registered before CORS so that CORS wraps GZip (Starlette applies middleware in
 # reverse registration order) and the CORS headers are added to compressed responses.
-app.add_middleware(GZipMiddleware, minimum_size=1000)
+# Level 4 is 5 to 7 times faster than the default 9 on this API's JSON and about 6 % larger.
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=4)
 
 app.add_middleware(
     CORSMiddleware,
@@ -137,7 +175,10 @@ app.add_middleware(
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """Handle validation errors with standardized format."""
-    errors = exc.errors()
+    # The rejected input is echoed back and can be anything the request held: an uploaded file, bytes, NaN
+    errors = from_json(
+        to_json(exc.errors(), fallback=str, inf_nan_mode="strings", bytes_mode="base64")
+    )
     # Extract first error message for main message
     first_error = errors[0] if errors else {}
     field = ".".join(str(loc) for loc in first_error.get("loc", [])) if first_error else "unknown"
@@ -172,16 +213,24 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    """Handle uncaught exceptions with standardized format."""
-    logger.error(f"Unhandled exception: {exc}", exc_info=True)
+    """Log an uncaught exception under a reference number and answer with that number only.
+
+    The exception's own text can hold SQL, parameters or file paths, so it stays in the log.
+    """
+    error_id = uuid4().hex[:12]
+    logger.error(
+        f"Unhandled exception {error_id} on {request.method} {request.url.path}", exc_info=exc
+    )
+    # uvicorn closes the connection once this exception is re-raised. Saying so stops a client from sending its next request down a socket that is about to be reset.
     return JSONResponse(
         status_code=500,
+        headers={"Connection": "close"},
         content={
             "data": None,
-            "message": str(exc),
+            "message": reference_message(error_id),
             "success": False,
             "status_code": 500,
-            "meta": None,
+            "meta": {"error_id": error_id},
         },
     )
 

@@ -10,15 +10,15 @@ import {
   Outlet,
   redirect,
 } from '@tanstack/react-router'
-import { TanStackRouterDevtools } from '@tanstack/router-devtools'
-import { Loader2 } from '@/components/ui/icons'
+import { NotFoundPage, PageError, PageLoading } from '../components/RouteFallbacks'
+import { RootLayout } from '../components/RootLayout'
 import { z } from 'zod'
 import { exploreViewSearchSchema } from '../hooks/useExploreUrlSync'
 import type { QueryClient } from '@tanstack/react-query'
-import type { User } from '../lib/api-client'
-
-// Context providers that need router access
-import { ExploreViewProvider } from '../contexts/ExploreViewContext'
+import { getAccessToken, getStoredUser, type User } from '../lib/api-client'
+import { invalidateWork, jobsQuery, projectQuery, projectsQuery, taskQuery, tasksQuery } from '../lib/queries'
+import { safeRedirect } from '../lib/navigation'
+import { preloadProjectTab } from '../pages/projectTabs'
 
 // Page components are code-split per route. Each import() becomes its own chunk,
 // so the entry bundle only carries the router, auth, and shared UI.
@@ -36,7 +36,6 @@ const ProfilePage = lazyRouteComponent(() => import('../pages/ProfilePage'))
 const AdminPage = lazyRouteComponent(() => import('../pages/AdminPage'))
 const ProjectsPage = lazyRouteComponent(() => import('../pages/ProjectsPage'))
 const ProjectDetailPage = lazyRouteComponent(() => import('../pages/ProjectDetailPage'))
-const TasksPage = lazyRouteComponent(() => import('../pages/TasksPage'))
 const JobsPage = lazyRouteComponent(() => import('../pages/JobsPage'))
 const FileSharePage = lazyRouteComponent(() => import('../pages/FileSharePage'))
 const ModelConfigPage = lazyRouteComponent(() => import('../pages/ModelConfigPage'))
@@ -50,7 +49,7 @@ export interface AuthContext {
   isLoading: boolean
   isAuthenticated: boolean
   login: (email: string, password: string) => Promise<void>
-  logout: () => Promise<void>
+  logout: () => Promise<boolean>
 }
 
 export interface RouterContext {
@@ -64,7 +63,7 @@ export interface RouterContext {
 
 // Login page can receive redirect URL
 const loginSearchSchema = z.object({
-  redirect: z.string().optional(),
+  redirect: z.string().optional().catch(undefined),
 })
 
 // Project detail page tabs, plus the Explore tab's saved view. `view` carries a versioned,
@@ -74,36 +73,34 @@ const loginSearchSchema = z.object({
 // instead of failing route validation.
 const projectDetailSearchSchema = z
   .object({
-    tab: z.enum(['readme', 'tasks', 'configuration', 'history', 'explore']).default('readme').catch('readme'),
+    // Without a tab, the page opens the README when the project has one and the tasks otherwise.
+    tab: z.enum(['readme', 'tasks', 'configuration', 'history', 'explore']).optional().catch(undefined),
     fullview: z.coerce.boolean().optional(),
   })
   .extend(exploreViewSearchSchema.shape)
 
-// Annotation app
-const qcSearchSchema = z.object({
-  sessionId: z.string().optional(),
-  projectId: z.string().optional(),
+// Job list filters, in the address so that a filtered list can be linked to and survives going back.
+const jobsSearchSchema = z.object({
+  /** Job statuses, separated by commas. */
+  status: z.string().optional().catch(undefined),
+  /** A user id. */
+  assignee: z.string().optional().catch(undefined),
 })
 
+const qcSearchSchema = z.object({
+  // The router reads a bare number in an address as a number.
+  sessionId: z.coerce.string().optional(),
+  projectId: z.coerce.string().optional(),
+})
+
+// Annotation app
 const annotateSearchSchema = z.object({
   jobId: z.coerce.string().optional(),
-  imageId: z.string().optional(),
+  imageId: z.coerce.string().optional(),
+  // Opened from a quality review, which the page's back arrow then leads to
+  from: z.enum(['qc']).optional().catch(undefined),
+  session: z.coerce.string().optional().catch(undefined),
 })
-
-// ============================================================================
-// Loading Components
-// ============================================================================
-
-function LoadingSpinner() {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 via-white to-emerald-50">
-      <div className="flex flex-col items-center gap-4">
-        <Loader2 className="w-10 h-10 text-emerald-600 animate-spin" />
-        <p className="text-gray-500">Loading...</p>
-      </div>
-    </div>
-  )
-}
 
 // ============================================================================
 // Root Route
@@ -111,17 +108,10 @@ function LoadingSpinner() {
 
 export const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
-  pendingComponent: LoadingSpinner,
+  pendingComponent: PageLoading,
+  notFoundComponent: NotFoundPage,
+  errorComponent: PageError,
 })
-
-function RootLayout() {
-  return (
-    <ExploreViewProvider>
-      <Outlet />
-      {import.meta.env.DEV && <TanStackRouterDevtools position="bottom-right" />}
-    </ExploreViewProvider>
-  )
-}
 
 // ============================================================================
 // Public Routes
@@ -137,6 +127,9 @@ const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
   validateSearch: loginSearchSchema,
+  beforeLoad: ({ context, search }) => {
+    if (context.auth.user) throw redirect({ href: safeRedirect(search.redirect) })
+  },
   component: LoginPage,
 })
 
@@ -156,6 +149,14 @@ const annotateRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/annotation',
   validateSearch: annotateSearchSchema,
+  // Images kept in this browser need no account, a job does.
+  beforeLoad: ({ context, search, location }) => {
+    if (search.jobId && !context.auth.isAuthenticated && !getAccessToken()) {
+      throw redirect({ to: '/login', search: { redirect: location.href } })
+    }
+  },
+  // Opening a job starts it and annotating moves its counts, so the lists left behind are out of date.
+  onLeave: ({ context }) => invalidateWork(context.queryClient),
   component: AnnotationApp,
 })
 
@@ -166,22 +167,12 @@ const annotateRoute = createRoute({
 const authenticatedRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'authenticated',
-  beforeLoad: async ({ context, location }) => {
-    // Wait for auth to initialize
-    if (context.auth.isLoading) {
-      return
-    }
-    // Check both React state AND localStorage (for immediate post-login navigation)
-    // This handles the race condition where setUser() hasn't updated yet but token is saved
-    const hasToken = !!localStorage.getItem('access_token');
-    if (!context.auth.isAuthenticated && !hasToken) {
-      throw redirect({
-        to: '/login',
-        search: { redirect: location.href },
-      })
+  beforeLoad: ({ context, location }) => {
+    // The token is checked too: right after signing in it is stored before the context has the user.
+    if (!context.auth.isAuthenticated && !getAccessToken()) {
+      throw redirect({ to: '/login', search: { redirect: location.href } })
     }
   },
-  pendingComponent: LoadingSpinner,
   component: () => <Outlet />,
 })
 
@@ -211,8 +202,8 @@ const dashboardAdminRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/admin',
   beforeLoad: ({ context }) => {
-    // Admin-only route guard
-    if (context.auth.user?.role !== 'admin') {
+    // Right after signing in, the stored user is known before the context is.
+    if ((context.auth.user ?? getStoredUser())?.role !== 'admin') {
       throw redirect({ to: '/dashboard' })
     }
   },
@@ -222,6 +213,7 @@ const dashboardAdminRoute = createRoute({
 const dashboardProjectsRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/projects',
+  loader: ({ context }) => void context.queryClient.prefetchQuery(projectsQuery()),
   component: ProjectsPage,
 })
 
@@ -229,24 +221,40 @@ const dashboardProjectDetailRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/projects/$projectId',
   validateSearch: projectDetailSearchSchema,
+  // Loaders do not wait for data: they start the requests early (on hover, too) and the page shows its frame.
+  loader: ({ context, params, location }) => {
+    void context.queryClient.prefetchQuery(projectQuery(params.projectId))
+    void context.queryClient.prefetchQuery(tasksQuery(params.projectId))
+    return preloadProjectTab((location.search as z.infer<typeof projectDetailSearchSchema>).tab)
+  },
   component: ProjectDetailPage,
 })
 
 const dashboardProjectTasksRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/projects/$projectId/tasks',
-  component: TasksPage,
+  // The task board lives in the project page; this address is kept for old links.
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/dashboard/projects/$projectId', params, search: { tab: 'tasks' }, replace: true })
+  },
 })
 
 const dashboardProjectTaskJobsRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/projects/$projectId/tasks/$taskId',
+  validateSearch: jobsSearchSchema,
+  loader: ({ context, params }) => {
+    void context.queryClient.prefetchQuery(projectQuery(params.projectId))
+    void context.queryClient.prefetchQuery(taskQuery(params.taskId))
+    void context.queryClient.prefetchQuery(jobsQuery(params.taskId))
+  },
   component: JobsPage,
 })
 
 const dashboardTaskJobsRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/tasks/$taskId/jobs',
+  validateSearch: jobsSearchSchema,
   component: JobsPage,
 })
 

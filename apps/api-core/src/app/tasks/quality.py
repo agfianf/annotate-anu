@@ -9,6 +9,7 @@ import redis
 
 from app.config import settings
 from app.helpers.database import get_async_engine
+from app.helpers.errors import public_message
 from app.repositories.image_quality import ImageQualityRepository
 from app.repositories.quality_job import QualityJobRepository
 from app.services.image_quality_service import ImageQualityService
@@ -52,7 +53,8 @@ def process_quality_metrics_task(
     except Exception as e:
         logger.exception(f"Quality processing failed for project {project_id}: {e}")
         if job_id:
-            asyncio.run(_update_job_failed(job_id, str(e), project_id))
+            message = public_message(e, f"processing quality job {job_id}")
+            asyncio.run(_update_job_failed(job_id, message, project_id))
         raise self.retry(exc=e)
 
 
@@ -203,7 +205,7 @@ async def _process_quality_async(
             progress_key,
             mapping={
                 "status": "failed",
-                "error": str(e)[:500],
+                "error": public_message(e, f"processing quality for project {project_id}")[:500],
             },
         )
         redis_client.expire(progress_key, REDIS_PROGRESS_TTL)

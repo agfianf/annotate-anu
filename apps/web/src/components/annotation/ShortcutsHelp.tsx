@@ -1,0 +1,62 @@
+import { Fragment } from 'react'
+import { Modal } from '@/components/ui/Modal'
+
+const COMMAND = /mac|iphone|ipad/i.test(navigator.userAgent) ? '⌘' : 'Ctrl'
+
+/** What lib/shortcuts.ts and canvas/useCanvasKeys.ts do. Several ways to do the same are separated by a slash. */
+const GROUPS: Array<{ title: string; keys: Array<[keys: string, action: string]> }> = [
+  { title: 'Tools', keys: [
+    ['V', 'Select'], ['R / N', 'Rectangle'], ['P', 'Polygon'], ['G', 'Magic Select'], ['1 – 9', 'Label for new shapes, or for the selected ones'],
+  ] },
+  { title: 'Images', keys: [['F', 'Next image'], ['D', 'Previous image']] },
+  { title: 'Drawing', keys: [
+    ['Click', 'Add a polygon point, or set the corners of a box'], ['Drag', 'Draw a box in one go'], ['Double-click / Enter', 'Finish the polygon'],
+    ['Backspace', 'Remove the last polygon point'], ['Escape', 'Give up the shape'], ['Enter', 'With the rectangle tool: add a box in the middle'],
+  ] },
+  { title: 'Selected annotations', keys: [
+    ['Shift + Click', 'Add to the selection, or take out'], ['Escape', 'Clear the selection'], ['Arrow keys', 'Move by 1 pixel, with Shift by 10'], ['Alt + Arrow keys', 'Resize boxes'],
+    ['Command + C', 'Copy'], ['Command + V', 'Paste at the pointer'], ['Delete / Backspace', 'Delete'], ['Right-click', 'Change the label or attributes'],
+  ] },
+  { title: 'Points of a selected polygon', keys: [['Command + Click', 'Add a point on an edge'], ['Double-click', 'Remove a point']] },
+  { title: 'History', keys: [['Command + Z', 'Undo'], ['Command + Shift + Z / Command + Y', 'Redo']] },
+  { title: 'View', keys: [
+    ['Wheel', 'Zoom at the pointer'], ['+', 'Zoom in'], ['-', 'Zoom out'], ['0', 'Fit the image to the screen'], ['Space + Drag', 'Move the image; the middle mouse button does it too'],
+    ['Command + B', 'Show or hide the annotations'], ['?', 'This help'],
+  ] },
+]
+
+const Keys = ({ keys }: { keys: string }) => (
+  <dt className="shrink-0 flex items-center gap-1 text-xs text-gray-600">
+    {keys.split(' / ').map((way, i) => (
+      <Fragment key={way}>
+        {i > 0 && 'or'}
+        {way.split(' + ').map((key, i) => (
+          <Fragment key={key}>
+            {i > 0 && '+'}
+            <kbd className="px-2 py-1 font-sans font-semibold text-gray-800 bg-white border border-gray-300 rounded shadow-sm min-w-7 text-center whitespace-nowrap">{key === 'Command' ? COMMAND : key}</kbd>
+          </Fragment>
+        ))}
+      </Fragment>
+    ))}
+  </dt>
+)
+
+export const ShortcutsHelp = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => (
+  <Modal isOpen={isOpen} onClose={onClose} title="Keyboard Shortcuts" maxWidth="4xl">
+    <div className="md:columns-2 gap-8">
+      {GROUPS.map(({ title, keys }) => (
+        <section key={title} className="mb-5 break-inside-avoid">
+          <h3 className="text-sm font-semibold text-emerald-800 mb-1">{title}</h3>
+          <dl>
+            {keys.map(([keys, action]) => (
+              <div key={keys + action} className="flex flex-row-reverse items-center justify-between gap-4 py-1.5 border-b border-gray-200 last:border-0">
+                <Keys keys={keys} />
+                <dd className="text-sm text-gray-800">{action}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+  </Modal>
+)

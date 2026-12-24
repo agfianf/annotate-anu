@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { shareApi } from '../api/share'
 
 // Query keys factory
@@ -46,32 +46,4 @@ export function usePrefetchDirectory() {
 
     return () => clearTimeout(timeoutId)
   }
-}
-
-/**
- * Hook to create a new directory
- */
-export function useCreateDirectory() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: ({ path, name }: { path: string; name: string }) =>
-      shareApi.createDirectory(path, name),
-    onSuccess: (_, variables) => {
-      // Invalidate parent directory to show new folder
-      queryClient.invalidateQueries({
-        queryKey: fileTreeKeys.directory(variables.path),
-      })
-    },
-  })
-}
-
-/**
- * Hook to resolve selection (expand folders to files)
- */
-export function useResolveSelection() {
-  return useMutation({
-    mutationFn: ({ paths, recursive = true }: { paths: string[]; recursive?: boolean }) =>
-      shareApi.resolveSelection(paths, recursive),
-  })
 }

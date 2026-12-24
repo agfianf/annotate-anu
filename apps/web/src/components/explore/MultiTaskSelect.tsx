@@ -21,22 +21,34 @@ export function MultiTaskSelect({
   tasks,
   selectedTaskIds,
   onChange,
-  placeholder = 'All Tasks',
+  placeholder = 'All tasks',
 }: MultiTaskSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdown when clicking outside
+  // Close on a click outside and on Escape.
   useEffect(() => {
+    if (!isOpen) return;
     function handleClickOutside(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
 
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setIsOpen(false);
+      containerRef.current?.querySelector('button')?.focus();
+    }
+
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   const handleToggleTask = (taskId: number) => {
     if (selectedTaskIds.includes(taskId)) {
@@ -65,11 +77,9 @@ export function MultiTaskSelect({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`appearance-none pl-3 pr-8 py-2 rounded-lg border bg-white/50 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm flex items-center gap-2 min-w-[140px] ${
-          selectedTaskIds.length > 0
-            ? 'border-emerald-300 text-emerald-700'
-            : 'border-gray-200 text-gray-700'
-        }`}
+        aria-expanded={isOpen}
+        aria-label={`Tasks: ${getDisplayText()}`}
+        className="field relative text-sm flex w-auto max-w-48 items-center pr-8 text-left"
       >
         <span className="truncate">{getDisplayText()}</span>
         <ChevronDown
@@ -108,6 +118,8 @@ export function MultiTaskSelect({
             <button
               key={task.id}
               type="button"
+              role="checkbox"
+              aria-checked={selectedTaskIds.includes(task.id)}
               onClick={() => handleToggleTask(task.id)}
               className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 text-gray-700"
             >
@@ -125,7 +137,7 @@ export function MultiTaskSelect({
           ))}
 
           {tasks.length === 0 && (
-            <div className="px-3 py-2 text-sm text-gray-400">No tasks available</div>
+            <div className="px-3 py-2 text-sm text-gray-600">This project has no tasks</div>
           )}
 
           {/* Clear selection footer */}

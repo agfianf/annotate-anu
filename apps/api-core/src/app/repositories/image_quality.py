@@ -4,12 +4,12 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import ARRAY, Uuid, delete, func, insert, literal, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.models.image_quality import image_quality_metrics
 from app.models.data_management import project_images, shared_images
-
+from app.models.image_quality import image_quality_metrics
 
 QualityStatus = Literal["pending", "processing", "completed", "failed"]
 
@@ -68,26 +68,20 @@ class ImageQualityRepository:
     @staticmethod
     async def bulk_create_pending(
         connection: AsyncConnection, shared_image_ids: list[UUID]
-    ) -> list[dict]:
-        """Create pending quality metrics records for multiple shared images."""
-        if not shared_image_ids:
-            return []
-
-        created = []
-        for sid in shared_image_ids:
-            # Check if already exists
-            existing = await ImageQualityRepository.get_by_shared_image_id(connection, sid)
-            if existing:
-                created.append(existing)
-            else:
-                stmt = (
-                    insert(image_quality_metrics)
-                    .values(shared_image_id=sid, status="pending")
-                    .returning(image_quality_metrics)
-                )
-                result = await connection.execute(stmt)
-                created.append(dict(result.fetchone()._mapping))
-        return created
+    ) -> None:
+        """Give every one of these images that has no quality record a pending one."""
+        stmt = (
+            pg_insert(image_quality_metrics)
+            .from_select(
+                ["shared_image_id", "status"],
+                select(
+                    func.unnest(literal(shared_image_ids, ARRAY(Uuid))),
+                    literal("pending", image_quality_metrics.c.status.type),
+                ),
+            )
+            .on_conflict_do_nothing()
+        )
+        await connection.execute(stmt)
 
     @staticmethod
     async def update_metrics(
@@ -180,7 +174,10 @@ class ImageQualityRepository:
         # Build base query joining to project_images
         base_query = (
             select(image_quality_metrics)
-            .join(project_images, image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id)
+            .join(
+                project_images,
+                image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id,
+            )
             .where(project_images.c.project_id == project_id)
         )
 
@@ -196,7 +193,10 @@ class ImageQualityRepository:
                 func.count().label("count"),
             )
             .select_from(image_quality_metrics)
-            .join(project_images, image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id)
+            .join(
+                project_images,
+                image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id,
+            )
             .where(project_images.c.project_id == project_id)
         )
         if shared_image_ids:
@@ -221,14 +221,15 @@ class ImageQualityRepository:
                 func.avg(image_quality_metrics.c.overall_quality).label("avg_overall"),
             )
             .select_from(image_quality_metrics)
-            .join(project_images, image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id)
+            .join(
+                project_images,
+                image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id,
+            )
             .where(project_images.c.project_id == project_id)
             .where(image_quality_metrics.c.status == "completed")
         )
         if shared_image_ids:
-            agg_stmt = agg_stmt.where(
-                image_quality_metrics.c.shared_image_id.in_(shared_image_ids)
-            )
+            agg_stmt = agg_stmt.where(image_quality_metrics.c.shared_image_id.in_(shared_image_ids))
 
         agg_result = await connection.execute(agg_stmt)
         agg_row = agg_result.fetchone()
@@ -275,7 +276,10 @@ class ImageQualityRepository:
                 image_quality_metrics.c.overall_quality,
                 image_quality_metrics.c.issues,
             )
-            .join(project_images, image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id)
+            .join(
+                project_images,
+                image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id,
+            )
             .where(project_images.c.project_id == project_id)
             .where(image_quality_metrics.c.status == "completed")
         )
@@ -327,7 +331,10 @@ class ImageQualityRepository:
                 func.array_agg(image_quality_metrics.c.shared_image_id).label("image_ids"),
                 func.count().label("count"),
             )
-            .join(project_images, image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id)
+            .join(
+                project_images,
+                image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id,
+            )
             .where(project_images.c.project_id == project_id)
             .where(image_quality_metrics.c.status == "completed")
             .where(image_quality_metrics.c.perceptual_hash.isnot(None))
@@ -339,9 +346,7 @@ class ImageQualityRepository:
         return [list(row.image_ids) for row in result.fetchall()]
 
     @staticmethod
-    async def delete_by_shared_image_id(
-        connection: AsyncConnection, shared_image_id: UUID
-    ) -> bool:
+    async def delete_by_shared_image_id(connection: AsyncConnection, shared_image_id: UUID) -> bool:
         """Delete quality metrics for a shared image."""
         stmt = delete(image_quality_metrics).where(
             image_quality_metrics.c.shared_image_id == shared_image_id
@@ -350,9 +355,7 @@ class ImageQualityRepository:
         return result.rowcount > 0
 
     @staticmethod
-    async def count_images_without_metrics(
-        connection: AsyncConnection, project_id: int
-    ) -> int:
+    async def count_images_without_metrics(connection: AsyncConnection, project_id: int) -> int:
         """Count images in project that don't have quality metrics records.
 
         Uses COUNT(*) aggregate for accurate counting (not limit=1).
@@ -369,9 +372,7 @@ class ImageQualityRepository:
         return result.scalar() or 0
 
     @staticmethod
-    async def count_pending_for_project(
-        connection: AsyncConnection, project_id: int
-    ) -> int:
+    async def count_pending_for_project(connection: AsyncConnection, project_id: int) -> int:
         """Count pending quality metrics for a project.
 
         Uses COUNT(*) aggregate for accurate counting (not limit=1).
@@ -390,9 +391,7 @@ class ImageQualityRepository:
         return result.scalar() or 0
 
     @staticmethod
-    async def count_processing_for_project(
-        connection: AsyncConnection, project_id: int
-    ) -> int:
+    async def count_processing_for_project(connection: AsyncConnection, project_id: int) -> int:
         """Count currently processing quality metrics for a project."""
         stmt = (
             select(func.count())
@@ -408,9 +407,7 @@ class ImageQualityRepository:
         return result.scalar() or 0
 
     @staticmethod
-    async def count_total_for_project(
-        connection: AsyncConnection, project_id: int
-    ) -> int:
+    async def count_total_for_project(connection: AsyncConnection, project_id: int) -> int:
         """Count total images in project (for quality job total)."""
         stmt = (
             select(func.count())

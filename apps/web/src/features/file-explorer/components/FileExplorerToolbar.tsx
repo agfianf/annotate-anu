@@ -1,22 +1,23 @@
 import { memo, useState } from 'react'
-import { RefreshCw, Upload, FolderPlus, Check, CheckSquare, Square, Trash2 } from '@/components/ui/icons'
-import { useQueryClient } from '@tanstack/react-query'
-import { useCreateDirectory, fileTreeKeys } from '../hooks/useFileTree'
+import { RefreshCw, Upload, FolderPlus, CheckSquare, Square, Trash2 } from '@/components/ui/icons'
+import { Button } from '@/components/ui/button'
+import { plural } from '@/lib/format'
 import { validateFolderPath } from '../utils/validation'
 import { PathAutocomplete } from './PathAutocomplete'
 import { shareApi } from '../api/share'
 import toast from 'react-hot-toast'
-import { getApiErrorMessage } from '@/lib/api-error';
+import { getApiErrorMessage } from '@/lib/api-error'
 
 interface FileExplorerToolbarProps {
   currentPath: string
+  /** Only selecting, no changes to the files. */
+  isPicker: boolean
+  isRefreshing: boolean
   onRefresh: () => void
   onUpload: () => void
-  onConfirmSelection: () => void
   onSelectAllInFolder: () => void
   onClearSelection: () => void
   onDeleteSelected: () => void
-  showUpload?: boolean
   selectedCount: number
   folderItemCount: number
   allInFolderSelected: boolean
@@ -24,201 +25,140 @@ interface FileExplorerToolbarProps {
 
 export const FileExplorerToolbar = memo(function FileExplorerToolbar({
   currentPath,
+  isPicker,
+  isRefreshing,
   onRefresh,
   onUpload,
-  onConfirmSelection,
   onSelectAllInFolder,
   onClearSelection,
   onDeleteSelected,
-  showUpload = true,
   selectedCount,
   folderItemCount,
   allInFolderSelected,
 }: FileExplorerToolbarProps) {
   const [showNewFolder, setShowNewFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
-  const [validationError, setValidationError] = useState('')
-  const createDirectory = useCreateDirectory()
-  const queryClient = useQueryClient()
+  const [isCreating, setIsCreating] = useState(false)
+  const validation = newFolderName ? validateFolderPath(newFolderName) : { valid: true }
 
-  const handleCreateFolder = async () => {
-    // Validate before creating
-    const validation = validateFolderPath(newFolderName)
-    if (!validation.valid) {
-      setValidationError(validation.error || 'Invalid folder path')
-      return
-    }
-
-    try {
-      // Use batch API for nested folders
-      const result = await shareApi.createNestedDirectories(
-        currentPath,
-        newFolderName.trim()
-      )
-
-      // Show success message with paths
-      if (result.created.length > 0) {
-        const pathsList = result.created.join('\n')
-        toast.success(
-          `Created folder(s):\n${pathsList}${
-            result.skipped.length > 0
-              ? `\n\nSkipped ${result.skipped.length} existing folder(s)`
-              : ''
-          }`,
-          { duration: 5000 }
-        )
-      } else if (result.skipped.length > 0) {
-        toast.error('Folder already exists', { duration: 5000 })
-      }
-
-      // Invalidate query cache for all potentially affected directories
-      // 1. Invalidate current path to show newly created folders
-      queryClient.invalidateQueries({
-        queryKey: fileTreeKeys.directory(currentPath),
-      })
-
-      // 2. Invalidate each created folder path (for when they're expanded)
-      for (const createdPath of result.created) {
-        queryClient.invalidateQueries({
-          queryKey: fileTreeKeys.directory(createdPath),
-        })
-      }
-
-      // 3. Trigger manual refresh to ensure UI updates
-      onRefresh()
-
-      setNewFolderName('')
-      setValidationError('')
-      setShowNewFolder(false)
-    } catch (error: any) {
-      // Extract error message from API response
-      const errorMessage =
-        getApiErrorMessage(error, 'Failed to create folder')
-
-      toast.error(`Failed to create folder: ${errorMessage}`)
-    }
-  }
-
-  const handleCancelNewFolder = () => {
+  const closeNewFolder = () => {
     setShowNewFolder(false)
     setNewFolderName('')
-    setValidationError('')
+  }
+
+  const handleCreateFolder = async () => {
+    if (!newFolderName.trim() || !validation.valid) return
+    setIsCreating(true)
+    try {
+      const result = await shareApi.createNestedDirectories(currentPath, newFolderName.trim())
+      if (result.created.length > 0) {
+        toast.success('Folder created')
+        closeNewFolder()
+        onRefresh()
+      } else {
+        toast.error('A folder with this name is already here')
+      }
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'The folder could not be created'))
+    } finally {
+      setIsCreating(false)
+    }
   }
 
   return (
-    <div className="flex items-center justify-between px-3 py-2 border-b border-gray-200">
-      <div className="flex items-center gap-2">
-        <button
-          onClick={onRefresh}
-          className="p-2 rounded hover:bg-gray-100 text-gray-600"
-          title="Refresh"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
-
-        {showUpload && (
-          <button
-            onClick={onUpload}
-            className="flex items-center gap-1 px-3 py-1.5 rounded bg-blue-500 hover:bg-blue-600 text-white text-sm"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Upload</span>
-          </button>
+    <div className="border-b border-gray-200 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {!isPicker && (
+          <>
+            <Button type="button" size="sm" onClick={onUpload}>
+              <Upload />
+              Upload
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={showNewFolder}
+              onClick={() => (showNewFolder ? closeNewFolder() : setShowNewFolder(true))}
+            >
+              <FolderPlus />
+              New folder
+            </Button>
+          </>
         )}
-
-        <button
-          onClick={() => setShowNewFolder(!showNewFolder)}
-          className="p-2 rounded hover:bg-gray-100 text-gray-600"
-          title="New Folder"
-        >
-          <FolderPlus className="w-4 h-4" />
-        </button>
-
-        <div className="w-px h-5 bg-gray-200 mx-1" />
-
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
           onClick={allInFolderSelected ? onClearSelection : onSelectAllInFolder}
           disabled={folderItemCount === 0}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed text-gray-700 text-sm"
-          title={allInFolderSelected ? 'Clear selection' : 'Select everything in this folder'}
         >
-          {allInFolderSelected ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
-          <span>{allInFolderSelected ? 'Deselect All' : 'Select All'}</span>
-        </button>
-
-        <button
-          onClick={onDeleteSelected}
-          disabled={selectedCount === 0}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed text-red-600 text-sm"
-          title="Delete selected files and folders"
+          {allInFolderSelected ? <CheckSquare /> : <Square />}
+          {allInFolderSelected ? 'Select none' : 'Select all'}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onRefresh}
+          aria-label="Refresh"
+          title="Refresh"
         >
-          <Trash2 className="w-4 h-4" />
-          <span>Delete</span>
-        </button>
-
-        {showNewFolder && (
-          <div className="flex items-center gap-2">
-            <div className="flex flex-col">
-              <PathAutocomplete
-                value={newFolderName}
-                onChange={(value) => {
-                  setNewFolderName(value)
-                  // Validate in real-time
-                  const validation = validateFolderPath(value)
-                  setValidationError(validation.valid ? '' : validation.error || '')
-                }}
-                placeholder="folder-name or path/to/folder"
-                _mode="create"
-                disabled={createDirectory.isPending}
-                className={`px-2 py-1 text-sm border rounded bg-white ${
-                  validationError
-                    ? 'border-red-500'
-                    : 'border-gray-300'
-                }`}
-              />
-              {validationError && (
-                <span className="text-xs text-red-500 mt-0.5">
-                  {validationError}
-                </span>
-              )}
-            </div>
-            <button
-              onClick={handleCreateFolder}
-              disabled={
-                !newFolderName.trim() ||
-                !!validationError ||
-                createDirectory.isPending
-              }
-              className="px-2 py-1 text-sm bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded"
-            >
-              Create
-            </button>
-            <button
-              onClick={handleCancelNewFolder}
-              className="px-2 py-1 text-sm text-gray-600 hover:text-gray-800"
-            >
-              Cancel
-            </button>
+          <RefreshCw className={isRefreshing ? 'animate-spin' : ''} />
+        </Button>
+        {selectedCount > 0 && (
+          <div className="ml-auto flex items-center gap-1.5">
+            <span className="text-sm text-gray-700" aria-live="polite">
+              {plural(selectedCount, 'item')} selected
+            </span>
+            {!isPicker && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                onClick={onDeleteSelected}
+              >
+                <Trash2 />
+                Delete
+              </Button>
+            )}
           </div>
         )}
       </div>
 
-      <div className="flex items-center gap-3">
-        {selectedCount > 0 && (
-          <>
-            <span className="text-sm text-gray-600">
-              {selectedCount} selected
-            </span>
-            <button
-              onClick={onConfirmSelection}
-              className="flex items-center gap-1 px-3 py-1.5 rounded bg-green-500 hover:bg-green-600 text-white text-sm"
-            >
-              <Check className="w-4 h-4" />
-              <span>Confirm</span>
-            </button>
-          </>
-        )}
-      </div>
+      {showNewFolder && (
+        <form
+          className="mt-2 flex flex-wrap items-start gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void handleCreateFolder()
+          }}
+        >
+          <div className="w-72 max-w-full">
+            <PathAutocomplete
+              value={newFolderName}
+              onChange={setNewFolderName}
+              placeholder="folder or folder/subfolder"
+              label="Name of the new folder"
+              _mode="create"
+              disabled={isCreating}
+              className="field !py-1.5 text-sm"
+            />
+            {!validation.valid && (
+              <p role="alert" className="mt-1 text-xs text-red-700">
+                {validation.error}
+              </p>
+            )}
+          </div>
+          <Button type="submit" size="sm" disabled={!newFolderName.trim() || !validation.valid} isLoading={isCreating}>
+            Create folder
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={closeNewFolder}>
+            Cancel
+          </Button>
+        </form>
+      )}
     </div>
   )
 })

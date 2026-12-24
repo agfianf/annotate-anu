@@ -9,8 +9,8 @@ This migration adds support for BYOM (Bring Your Own Model):
 2. Adds allowed_model_ids column to projects for per-project model restrictions
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 # revision identifiers, used by Alembic.

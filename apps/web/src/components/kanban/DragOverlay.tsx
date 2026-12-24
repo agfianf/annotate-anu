@@ -3,27 +3,11 @@
  * Renders dragged card in a portal - uses refs for smooth updates
  */
 
-import { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import { useRef, forwardRef, useImperativeHandle } from 'react';
 import { createPortal } from 'react-dom';
 import { Briefcase, Image, GripVertical } from '@/components/ui/icons';
+import { statusLabel, statusTone } from '@/lib/status';
 import type { KanbanTaskWithStats, ColumnConfig } from './types';
-
-const getStatusColor = (status: string) => {
-  switch (status) {
-    case 'pending':
-      return 'bg-gray-100 text-gray-600';
-    case 'in_progress':
-      return 'bg-blue-100 text-blue-700';
-    case 'completed':
-      return 'bg-emerald-100 text-emerald-700';
-    case 'review':
-      return 'bg-amber-100 text-amber-700';
-    case 'approved':
-      return 'bg-green-100 text-green-700';
-    default:
-      return 'bg-gray-100 text-gray-600';
-  }
-};
 
 export interface DragOverlayHandle {
   updatePosition: (x: number, y: number) => void;
@@ -31,7 +15,7 @@ export interface DragOverlayHandle {
   hide: () => void;
 }
 
-export const DragOverlay = forwardRef<DragOverlayHandle, {}>(function DragOverlay(_, ref) {
+export const DragOverlay = forwardRef<DragOverlayHandle>(function DragOverlay(_props, ref) {
   const containerRef = useRef<HTMLDivElement>(null);
   const taskRef = useRef<KanbanTaskWithStats | null>(null);
   const configRef = useRef<ColumnConfig | null>(null);
@@ -130,11 +114,11 @@ function updateContent(container: HTMLDivElement, task: KanbanTaskWithStats, con
     taskDesc.textContent = task.description || '';
     (taskDesc as HTMLElement).style.display = task.description ? 'block' : 'none';
   }
-  if (jobCount) jobCount.textContent = `${task.job_count} jobs`;
+  if (jobCount) jobCount.textContent = `${task.job_count ?? '…'} jobs`;
   if (imageCount) imageCount.textContent = task.total_images.toLocaleString();
   if (status) {
-    status.textContent = task.status.replace('_', ' ');
-    status.className = `px-2 py-0.5 rounded-full text-xs font-medium capitalize ${getStatusColor(task.status)}`;
+    status.textContent = statusLabel(task.status);
+    status.className = `px-2 py-0.5 rounded-full text-xs font-medium ${statusTone(task.status)}`;
   }
   if (iconContainer) {
     iconContainer.className = `p-1.5 rounded-lg ${config.colors.bg} flex-shrink-0`;

@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.schemas.project import LabelResponse
+
 
 class JobCreate(BaseModel):
     """Schema for creating a job (usually auto-created via task chunking)."""
@@ -17,7 +19,10 @@ class JobUpdate(BaseModel):
     """Schema for updating a job."""
 
     assignee_id: UUID | None = None
-    status: str | None = Field(None, description="Status: pending, assigned, in_progress, completed, review, approved, rejected")
+    status: str | None = Field(
+        None,
+        description="Status: pending, assigned, in_progress, completed, review, approved, rejected",
+    )
 
 
 class JobApprove(BaseModel):
@@ -29,7 +34,7 @@ class JobApprove(BaseModel):
 
 class JobAssigneeInfo(BaseModel):
     """User info for job assignee."""
-    
+
     id: UUID
     email: str
     username: str
@@ -59,9 +64,6 @@ class JobResponse(BaseModel):
     updated_at: datetime
 
 
-
-
-
 class JobDetailResponse(JobResponse):
     """Job response with image count and project context for annotation mode."""
 
@@ -69,11 +71,6 @@ class JobDetailResponse(JobResponse):
     project_id: int | None = None
     labels: list["LabelResponse"] = []
     allowed_model_ids: list[str] | None = None
-
-
-# Import for forward reference
-from app.schemas.project import LabelResponse
-
 
 
 class JobAssign(BaseModel):

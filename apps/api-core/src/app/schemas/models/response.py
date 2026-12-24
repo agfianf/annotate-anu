@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.schemas.models.base import ModelBase, ModelCapabilities
+from app.schemas.models.base import ModelCapabilities
 
 
 class ModelResponse(BaseModel):
@@ -13,16 +13,12 @@ class ModelResponse(BaseModel):
     id: str = Field(..., description="Unique model identifier")
     name: str = Field(..., description="Model display name")
     endpoint_url: str = Field(..., description="Model endpoint URL")
-    capabilities: ModelCapabilities | None = Field(
-        default=None,
-        description="Model capabilities"
-    )
+    capabilities: ModelCapabilities | None = Field(default=None, description="Model capabilities")
     description: str | None = Field(default=None, description="Model description")
     is_active: bool = Field(..., description="Whether model is active")
     is_healthy: bool = Field(..., description="Last health check result")
     last_health_check: datetime | None = Field(
-        default=None,
-        description="Timestamp of last health check"
+        default=None, description="Timestamp of last health check"
     )
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
@@ -44,8 +40,7 @@ class ModelHealthResponse(BaseModel):
     is_healthy: bool = Field(..., description="Whether model is healthy")
     status_message: str = Field(..., description="Status message from health check")
     response_time_ms: float | None = Field(
-        default=None,
-        description="Response time in milliseconds"
+        default=None, description="Response time in milliseconds"
     )
     checked_at: datetime = Field(..., description="When health check was performed")
 

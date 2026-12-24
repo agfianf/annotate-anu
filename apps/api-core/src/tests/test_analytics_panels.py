@@ -7,21 +7,24 @@ So the checks here assert values, not status. Each panel's numbers are compared 
 The fixture's two images with completed quality metrics are `alpha` (sharpness 0.9, brightness 0.5, contrast 0.6, uniqueness 0.8, rgb 0.7/0.4/0.2, overall 0.9) and `dup_a` (0.2, 0.1, 0.2, 0.3, rgb 0.1/0.1/0.1, overall 0.3), so every average below is the midpoint of those two.
 """
 
+from collections import Counter
+
+import pytest
 from pytest import approx
 
 from app.repositories.analytics import QUALITY_AVERAGE_COLUMNS, AnalyticsRepository
 from app.routers import analytics as analytics_router
-from app.routers.analytics import (
-    _annotation_coverage,
-    _class_balance,
-    _dimension_insights,
-    _quality_panel,
-    _spatial_heatmap,
-)
 from app.schemas import analytics as schemas
 from app.schemas.image_filters import ImageFilterParams
+from app.services.analytics_service import (
+    annotation_coverage,
+    class_balance,
+    coverage_from_counts,
+    dimension_insights,
+    quality_panel,
+    spatial_heatmap,
+)
 from tests.test_explore_filters import gallery  # noqa: F401
-from tests.test_storage_access import db_engine  # noqa: F401
 
 #: Mean of `alpha` and `dup_a`, the fixture's only images with completed metrics.
 EXPECTED_AVERAGES = {
@@ -67,8 +70,8 @@ async def test_the_repository_keys_its_averages_by_schema_field_name(gallery):  
 
     assert set(QUALITY_AVERAGE_COLUMNS) == fields
 
-    averages = await AnalyticsRepository.quality_averages(
-        gallery["conn"], gallery["project_id"], ImageFilterParams()
+    averages, _, _ = await AnalyticsRepository.quality_summary(
+        gallery["conn"], gallery["project_id"], ImageFilterParams(), {}
     )
     assert set(averages) == fields
     assert averages["overall_quality"] == approx(0.60)
@@ -115,13 +118,13 @@ async def test_no_panel_silently_drops_a_repository_key(gallery):  # noqa: F811
     """
     conn, project_id, filters = gallery["conn"], gallery["project_id"], ImageFilterParams()
     summary = await AnalyticsRepository.dimension_summary(conn, project_id, filters)
-    insights = await _dimension_insights(conn, project_id, filters, summary)
-    heatmap = await _spatial_heatmap(conn, project_id, filters, 10)
-    balance = await _class_balance(conn, project_id, filters, None)
-    panel = await _quality_panel(conn, project_id, filters, 6)
+    insights = await dimension_insights(conn, project_id, filters, summary)
+    heatmap = await spatial_heatmap(conn, project_id, filters, 10)
+    balance = await class_balance(conn, project_id, filters, None)
+    panel = await quality_panel(conn, project_id, filters, 6)
 
     hand_offs: list[tuple[schemas.BaseModel, dict]] = [
-        (schemas.AnnotationCoverageResponse, await _annotation_coverage(conn, project_id, filters)),
+        (schemas.AnnotationCoverageResponse, await annotation_coverage(conn, project_id, filters)),
         (schemas.ClassBalanceResponse, balance),
         (schemas.SpatialHeatmapResponse, heatmap),
         (schemas.CenterOfMass, heatmap["center_of_mass"]),
@@ -283,3 +286,15 @@ async def test_annotation_analysis_carries_real_coverage_and_heatmap(gallery):  
     assert data.center_of_mass.x == approx(0.3)
     assert sum(bucket.count for bucket in data.bbox_count_histogram) == 6
     assert sum(bucket.count for bucket in data.density_histogram) == 6
+
+
+@pytest.mark.parametrize("counts", [[], [0], [3], [0, 4], [1, 2, 9], [0, 0, 1, 25, 7, 7]])
+def test_coverage_from_counts_matches_the_values_it_summarises(counts):
+    """The median is the upper middle value, and every image is in exactly one density bucket."""
+    coverage = coverage_from_counts(Counter(counts))
+    assert coverage["total_images"] == len(counts)
+    assert coverage["annotated_images"] == sum(1 for count in counts if count)
+    assert coverage["total_objects"] == sum(counts)
+    median = sorted(counts)[len(counts) // 2] if counts else 0
+    assert coverage["median_objects_per_image"] == median
+    assert sum(bucket["count"] for bucket in coverage["density_histogram"]) == len(counts)

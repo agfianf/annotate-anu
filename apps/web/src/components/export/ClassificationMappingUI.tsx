@@ -4,6 +4,7 @@
 
 import { useState } from 'react';
 import { Plus, X, ChevronDown } from '@/components/ui/icons';
+import { plural } from '@/lib/format';
 import type {
   ClassificationMappingConfig,
   TagCategoryForExport,
@@ -100,7 +101,7 @@ export function ClassificationMappingUI({
             onChange={() => handleModeChange('categorized')}
             className="w-4 h-4 text-emerald-600"
           />
-          <span className="text-gray-900">Categorized</span>
+          <span className="text-gray-900">The tags of one category</span>
         </label>
         <label className="flex items-center space-x-2 cursor-pointer">
           <input
@@ -109,36 +110,37 @@ export function ClassificationMappingUI({
             onChange={() => handleModeChange('free_form')}
             className="w-4 h-4 text-emerald-600"
           />
-          <span className="text-gray-900">Free-form</span>
+          <span className="text-gray-900">My own classes</span>
         </label>
       </div>
 
       {/* Categorized Mode */}
       {mode === 'categorized' && (
         <div className="space-y-3">
-          <p className="text-sm text-gray-500">
-            Select a tag category. Each tag in the category becomes a class.
+          <p className="text-sm text-gray-600">
+            Each tag of the category becomes a class.
           </p>
 
           {categories.length === 0 ? (
-            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-700">
-              No tag categories found. Create tag categories in the project settings first.
+            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-amber-900">
+              This project has no tag categories yet. Close this and create one under Tags in Explore.
             </div>
           ) : (
             <div className="relative">
               <select
+                aria-label="Tag category"
                 value={categoryId || ''}
                 onChange={(e) => handleCategoryChange(e.target.value)}
                 className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg text-gray-900 bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
-                <option value="">Select a category...</option>
+                <option value="">Choose a category</option>
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.display_name || cat.name} ({cat.tags.length} tags)
                   </option>
                 ))}
               </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600 pointer-events-none" />
             </div>
           )}
 
@@ -155,7 +157,7 @@ export function ClassificationMappingUI({
                       className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
                       style={{
                         backgroundColor: `${tag.color}20`,
-                        color: tag.color,
+                        color: '#1f2937',
                         border: `1px solid ${tag.color}40`,
                       }}
                     >
@@ -175,8 +177,8 @@ export function ClassificationMappingUI({
       {/* Free-form Mode */}
       {mode === 'free_form' && (
         <div className="space-y-4">
-          <p className="text-sm text-gray-500">
-            Define custom class names and map tags to each class.
+          <p className="text-sm text-gray-600">
+            Name each class and choose the tags that belong to it.
           </p>
 
           {/* Add new class */}
@@ -186,10 +188,12 @@ export function ClassificationMappingUI({
               value={newClassName}
               onChange={(e) => setNewClassName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAddClass()}
-              placeholder="Enter class name..."
+              placeholder="Class name"
+              aria-label="Class name"
               className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
             <button
+              type="button"
               onClick={handleAddClass}
               disabled={!newClassName.trim()}
               className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
@@ -201,7 +205,7 @@ export function ClassificationMappingUI({
 
           {/* Class mappings */}
           {Object.keys(classMapping).length === 0 ? (
-            <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-500 text-center">
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-600 text-center">
               No classes defined yet. Add a class name above.
             </div>
           ) : (
@@ -214,8 +218,10 @@ export function ClassificationMappingUI({
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-medium text-gray-900">{className}</span>
                     <button
+                      type="button"
+                      aria-label={`Remove the class ${className}`}
                       onClick={() => handleRemoveClass(className)}
-                      className="p-1 text-gray-400 hover:text-red-500 rounded"
+                      className="p-1 text-gray-600 hover:text-red-500 rounded"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -224,24 +230,26 @@ export function ClassificationMappingUI({
                   {/* Tag selection */}
                   <div className="flex flex-wrap gap-1.5">
                     {allTags.length === 0 ? (
-                      <span className="text-sm text-gray-400">No tags available</span>
+                      <span className="text-sm text-gray-600">No tags available</span>
                     ) : (
                       allTags.map((tag) => {
                         const isSelected = tagIds.includes(tag.id);
                         return (
                           <button
                             key={tag.id}
+                            type="button"
+                            aria-pressed={isSelected}
                             onClick={() => handleToggleTag(className, tag.id)}
-                            className={`inline-flex items-center px-2 py-1 rounded text-xs transition-all ${
+                            className={`inline-flex items-center px-2 py-1 rounded text-xs transition-opacity ${
                               isSelected
-                                ? 'ring-2 ring-offset-1'
+                                ? 'font-medium'
                                 : 'opacity-60 hover:opacity-100'
                             }`}
                             style={{
                               backgroundColor: `${tag.color}20`,
-                              color: tag.color,
+                              color: '#1f2937',
                               borderColor: tag.color,
-                              ...(isSelected && { ringColor: tag.color }),
+                              ...(isSelected && { boxShadow: `0 0 0 2px ${tag.color}` }),
                             }}
                             title={`${tag.categoryName}: ${tag.name}`}
                           >
@@ -257,7 +265,7 @@ export function ClassificationMappingUI({
                   </div>
 
                   {tagIds.length === 0 && (
-                    <p className="text-xs text-gray-400 mt-2">
+                    <p className="text-xs text-gray-600 mt-2">
                       Click tags above to map them to this class
                     </p>
                   )}
@@ -268,9 +276,8 @@ export function ClassificationMappingUI({
 
           {/* Summary */}
           {Object.keys(classMapping).length > 0 && (
-            <div className="text-sm text-gray-500">
-              {Object.keys(classMapping).length} class(es) defined,{' '}
-              {Object.values(classMapping).flat().length} tag(s) mapped
+            <div className="text-sm text-gray-600">
+              {plural(Object.keys(classMapping).length, 'class', 'classes')} with {plural(Object.values(classMapping).flat().length, 'tag')}
             </div>
           )}
         </div>

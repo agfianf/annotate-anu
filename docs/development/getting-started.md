@@ -6,7 +6,7 @@ This guide shows how to run AnnotateANU with Docker or locally.
 
 - Docker + Docker Compose
 - HuggingFace token for `facebook/sam3`
-- Local dev only: Node.js 18+ and Python 3.12+
+- Local dev only: Node.js 22.12+ and Python 3.12+
 
 ## Quick Start (Docker dev stack)
 
@@ -30,11 +30,23 @@ make docker-up
 
 Open:
 
-- Web UI: http://localhost:5173
-- SAM3 API docs: http://localhost:8000/docs
-- API Core docs: http://localhost:8001/docs
+- Web UI: http://localhost:18712
+- SAM3 API docs: http://localhost:18710/docs
+- API Core docs: http://localhost:18711/docs
 
 Services started: web, api-core, api-core-worker, postgres, redis, sam3 inference.
+
+## Updating
+
+The dev stack creates missing tables when it starts, but changes to existing tables and data come as Alembic migrations. After pulling a new version, back up the database, rebuild, and run them:
+
+```bash
+make docker-rebuild
+make docker-shell service=api-core
+cd src && uv run alembic upgrade head
+```
+
+If Alembic reports that a table already exists, the database was created by the dev stack and has no recorded version. Run `uv run alembic stamp head` once instead, right after a first start on an empty database; for an older database, stamp the version it matches and upgrade from there.
 
 ## Local Development (no Docker)
 

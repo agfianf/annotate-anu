@@ -1,0 +1,120 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import Konva from 'konva'
+import { Group, Layer, Rect, Shape, Transformer } from 'react-konva'
+import type { Annotation, Label } from '@/types/annotations'
+import { annotationBounds, clipBox, type Bounds, type Size } from './geometry'
+import { selectedPolygons, withDrag, type CanvasState } from './gestures'
+import { FALLBACK_COLOR, onScreen, paintShapes, type ShapeStyle } from './paint'
+import type { CanvasView } from './view'
+
+const LABELS_FROM = 0.3
+const HANDLE_SIZE = 12
+/** Boxes that can be resized together; with more, the frame around them would need too long to follow. */
+const MAX_RESIZED = 300
+
+interface SelectionLayerProps {
+  view: CanvasView
+  state: CanvasState
+  image: Size
+  /** Visible selected shapes in drawing order. */
+  selected: readonly Annotation[]
+  labels: ReadonlyMap<string, Label>
+  style: ShapeStyle
+  /** Shows the handles. */
+  canEdit: boolean
+  onUpdate: (annotations: Annotation[]) => void
+}
+
+/** The selected shapes with their handles, in front of all others. */
+export function SelectionLayer({ view, state, image, selected, labels, style, canEdit, onUpdate }: SelectionLayerProps) {
+  const layer = useRef<Konva.Layer>(null)
+  const frames = useRef<Konva.Group>(null)
+  const transformer = useRef<Konva.Transformer>(null)
+  const boxes = useMemo(() => {
+    const boxes = canEdit ? selected.filter(a => a.type === 'rectangle') : []
+    return boxes.length > MAX_RESIZED ? [] : boxes
+  }, [selected, canEdit])
+  const color = (selected.length === 1 && labels.get(selected[0].labelId)?.color) || FALLBACK_COLOR
+
+  useLayoutEffect(() => {
+    // Back to the stored shape: Konva resizes by scaling, and the result may have been cut off at the edges.
+    const nodes = frames.current?.getChildren() ?? []
+    nodes.forEach((node, i) => node.setAttrs({ ...annotationBounds(boxes[i]), scaleX: 1, scaleY: 1 }))
+    transformer.current?.nodes(nodes)
+  }, [boxes])
+
+  useEffect(() => state.drag.subscribe(() => {
+    const drag = state.drag.get()
+    frames.current?.position(drag?.kind === 'move' ? { x: drag.dx, y: drag.dy } : { x: 0, y: 0 })
+    layer.current?.batchDraw()
+  }), [state])
+
+  const resized = () => {
+    const sizes = new Map<string, Bounds>()
+    frames.current?.getChildren().forEach((node, i) => {
+      const width = node.width() * node.scaleX(), height = node.height() * node.scaleY()
+      // A side pulled past the opposite one turns the box over.
+      sizes.set(boxes[i].id, { x: node.x() + Math.min(0, width), y: node.y() + Math.min(0, height), width: Math.abs(width), height: Math.abs(height) })
+    })
+    return sizes
+  }
+
+  return (
+    <Layer ref={layer}>
+      <Shape
+        listening={false}
+        perfectDrawEnabled={false}
+        sceneFunc={(context, shape) => {
+          if (selected.length === 0) return
+          const ctx = context._context as CanvasRenderingContext2D
+          const pixelRatio = shape.getLayer()!.getCanvas().getPixelRatio()
+          const drag = state.drag.get()
+          const now = view.get()
+          const moved = drag?.kind === 'move' ? { ...now, x: now.x + drag.dx * now.scale, y: now.y + drag.dy * now.scale } : now
+          const shapes = selected.map(a => withDrag(a, drag))
+          paintShapes(ctx, shapes, { view: moved, pixelRatio, labels, style, isActive: () => true, labelsFrom: drag?.kind === 'move' ? Infinity : LABELS_FROM })
+          if (drag?.kind === 'move' || !canEdit) return
+          ctx.save()
+          ctx.setTransform(pixelRatio, 0, 0, pixelRatio, now.x * pixelRatio, now.y * pixelRatio)
+          ctx.strokeStyle = 'white'
+          ctx.lineWidth = onScreen(2, now.zoom)
+          const radius = onScreen(6, now.zoom)
+          for (const { points, labelId } of selectedPolygons(shapes)) {
+            ctx.fillStyle = labels.get(labelId)?.color || FALLBACK_COLOR
+            for (const { x, y } of points) {
+              ctx.beginPath()
+              ctx.arc(x * now.scale, y * now.scale, radius, 0, 2 * Math.PI)
+              ctx.fill()
+              ctx.stroke()
+            }
+          }
+          ctx.restore()
+        }}
+      />
+      <Group ref={frames}>
+        {boxes.map(annotation => <Rect key={annotation.id} {...annotationBounds(annotation)} listening={false} />)}
+      </Group>
+      {boxes.length > 0 && (
+        <Transformer
+          ref={transformer}
+          rotateEnabled={false}
+          keepRatio={false}
+          ignoreStroke
+          anchorSize={HANDLE_SIZE}
+          anchorCornerRadius={HANDLE_SIZE / 2}
+          anchorFill={color}
+          anchorStroke="white"
+          anchorStrokeWidth={2}
+          borderStroke={color}
+          borderStrokeWidth={1.5}
+          onTransform={() => state.drag.set({ kind: 'resize', boxes: resized() })}
+          onTransformEnd={() => {
+            const sizes = resized()
+            onUpdate(boxes.map(a => ({ ...a, ...clipBox(sizes.get(a.id)!, image) })))
+            state.drag.set(null)
+          }}
+        />
+      )}
+    </Layer>
+  )
+}

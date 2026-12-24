@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, type ButtonHTMLAttributes } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { createRippleEffect } from '@/lib/animation-utils';
 
@@ -10,7 +10,9 @@ interface Ripple {
   size: number;
 }
 
-interface RippleEffectProps {
+// The rest goes to the element. Motion gives these handler names another meaning, so they are left out.
+interface RippleEffectProps
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'> {
   /**
    * Color of the ripple effect
    * @default 'rgba(16, 185, 129, 0.5)' (emerald)
@@ -37,11 +39,6 @@ interface RippleEffectProps {
    * onClick handler
    */
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
-
-  /**
-   * Button props to forward
-   */
-  [key: string]: any;
 }
 
 /**

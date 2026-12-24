@@ -1,14 +1,51 @@
 """Repository layer for Task data access."""
 
+from collections import defaultdict
 from datetime import datetime, timezone
-from uuid import UUID
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import Select, case, delete, func, insert, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.job import jobs
 from app.models.task import tasks
 from app.models.user import users
+
+#: What a task takes over from its jobs, worked out on reading so that it cannot fall behind them.
+_of_jobs = (
+    select(
+        func.count().label("count"),
+        func.sum(jobs.c.total_images).label("total_images"),
+        func.sum(jobs.c.annotated_images).label("annotated_images"),
+        func.bool_and(jobs.c.status == "approved").label("all_approved"),
+        func.bool_and(jobs.c.status.in_(["completed", "review", "approved"])).label("all_done"),
+        func.bool_or(jobs.c.status.not_in(["pending", "assigned"])).label("any_started"),
+    )
+    .where(jobs.c.task_id == tasks.c.id)
+    .lateral("of_jobs")
+)
+#: Nothing in the app sets a task's status, but the API can: a status set that way is kept.
+_status = case(
+    (or_(tasks.c.status != "pending", _of_jobs.c.count == 0), tasks.c.status),
+    (_of_jobs.c.all_approved, "approved"),
+    (_of_jobs.c.all_done, "completed"),
+    (_of_jobs.c.any_started, "in_progress"),
+    else_=tasks.c.status,
+)
+_DERIVED = ("status", "total_images", "annotated_images")
+
+
+def _with_progress() -> Select:
+    return select(
+        *(column for column in tasks.c if column.name not in _DERIVED),
+        _status.label("status"),
+        func.coalesce(_of_jobs.c.total_images, tasks.c.total_images).label("total_images"),
+        func.coalesce(_of_jobs.c.annotated_images, tasks.c.annotated_images).label(
+            "annotated_images"
+        ),
+    ).select_from(tasks.join(_of_jobs, true()))
+
+
+_PERSON = (users.c.id, users.c.email, users.c.username, users.c.full_name)
 
 
 class TaskRepository:
@@ -16,9 +53,8 @@ class TaskRepository:
 
     @staticmethod
     async def get_by_id(connection: AsyncConnection, task_id: int) -> dict | None:
-        """Get task by ID."""
-        stmt = select(tasks).where(tasks.c.id == task_id)
-        result = await connection.execute(stmt)
+        """Get task by ID, with the progress of its jobs."""
+        result = await connection.execute(_with_progress().where(tasks.c.id == task_id))
         row = result.fetchone()
         return dict(row._mapping) if row else None
 
@@ -29,72 +65,45 @@ class TaskRepository:
         status: str | None = None,
         include_archived: bool = False,
     ) -> list[dict]:
-        """List all tasks for a project."""
-        stmt = (
-            select(tasks, users.c.email, users.c.username, users.c.full_name)
-            .outerjoin(users, tasks.c.assignee_id == users.c.id)
-            .where(tasks.c.project_id == project_id)
-        )
-        
+        """List a project's tasks with the progress of their jobs and the people working on them."""
+        stmt = _with_progress().where(tasks.c.project_id == project_id)
         if not include_archived:
-            stmt = stmt.where(tasks.c.is_archived == False)  # noqa: E712
-            
+            stmt = stmt.where(tasks.c.is_archived.is_(False))
         if status:
-            stmt = stmt.where(tasks.c.status == status)
-        
-        stmt = stmt.order_by(tasks.c.created_at.desc())
-        result = await connection.execute(stmt)
-        
-        task_list = []
-        for row in result.fetchall():
-            row_dict = dict(row._mapping)
-            if row_dict.get("assignee_id"):
-                row_dict["assignee"] = {
-                    "id": row_dict["assignee_id"],
-                    "email": row_dict["email"],
-                    "username": row_dict["username"],
-                    "full_name": row_dict["full_name"],
-                }
-            task_list.append(row_dict)
-            
-        return task_list
+            stmt = stmt.where(_status == status)
+        found = [
+            dict(row)
+            for row in (
+                await connection.execute(stmt.order_by(tasks.c.created_at.desc()))
+            ).mappings()
+        ]
+
+        people_of = await TaskRepository._job_assignees(connection, project_id)
+        wanted = {task["assignee_id"] for task in found} - {None}
+        people = await connection.execute(select(*_PERSON).where(users.c.id.in_(wanted)))
+        by_id = {person["id"]: dict(person) for person in people.mappings()}
+        for task in found:
+            task["assignee"] = by_id.get(task["assignee_id"])
+            task["job_assignees"] = people_of[task["id"]]
+        return found
 
     @staticmethod
-    async def list_for_user(
-        connection: AsyncConnection,
-        user_id: UUID,
-        status: str | None = None,
-        include_archived: bool = False,
-    ) -> list[dict]:
-        """List tasks assigned to a user."""
+    async def _job_assignees(
+        connection: AsyncConnection, project_id: int
+    ) -> defaultdict[int, list[dict]]:
+        """Who the jobs of each of the project's tasks are assigned to, everyone once."""
         stmt = (
-            select(tasks, users.c.email, users.c.username, users.c.full_name)
-            .outerjoin(users, tasks.c.assignee_id == users.c.id)
-            .where(tasks.c.assignee_id == user_id)
+            select(jobs.c.task_id, *_PERSON)
+            .distinct()
+            .select_from(jobs.join(tasks).join(users, jobs.c.assignee_id == users.c.id))
+            .where(tasks.c.project_id == project_id)
+            .order_by(jobs.c.task_id, users.c.username)
         )
-        
-        if not include_archived:
-            stmt = stmt.where(tasks.c.is_archived == False)  # noqa: E712
-            
-        if status:
-            stmt = stmt.where(tasks.c.status == status)
-        
-        stmt = stmt.order_by(tasks.c.created_at.desc())
-        result = await connection.execute(stmt)
-        
-        task_list = []
-        for row in result.fetchall():
-            row_dict = dict(row._mapping)
-            if row_dict.get("assignee_id"):
-                row_dict["assignee"] = {
-                    "id": row_dict["assignee_id"],
-                    "email": row_dict["email"],
-                    "username": row_dict["username"],
-                    "full_name": row_dict["full_name"],
-                }
-            task_list.append(row_dict)
-            
-        return task_list
+        people_of = defaultdict(list)
+        for row in (await connection.execute(stmt)).mappings():
+            person = dict(row)
+            people_of[person.pop("task_id")].append(person)
+        return people_of
 
     @staticmethod
     async def create(connection: AsyncConnection, project_id: int, data: dict) -> dict:
@@ -109,10 +118,8 @@ class TaskRepository:
     async def update(connection: AsyncConnection, task_id: int, data: dict) -> dict | None:
         """Update a task."""
         data["updated_at"] = datetime.now(timezone.utc)
-        stmt = update(tasks).where(tasks.c.id == task_id).values(**data).returning(tasks)
-        result = await connection.execute(stmt)
-        row = result.fetchone()
-        return dict(row._mapping) if row else None
+        await connection.execute(update(tasks).where(tasks.c.id == task_id).values(**data))
+        return await TaskRepository.get_by_id(connection, task_id)
 
     @staticmethod
     async def delete(connection: AsyncConnection, task_id: int) -> bool:
@@ -127,35 +134,3 @@ class TaskRepository:
         stmt = select(func.count()).select_from(jobs).where(jobs.c.task_id == task_id)
         result = await connection.execute(stmt)
         return result.scalar() or 0
-
-    @staticmethod
-    async def increment_version(connection: AsyncConnection, task_id: int) -> None:
-        """Increment task version (called on annotation changes)."""
-        stmt = (
-            update(tasks)
-            .where(tasks.c.id == task_id)
-            .values(
-                version=tasks.c.version + 1,
-                updated_at=datetime.now(timezone.utc),
-            )
-        )
-        await connection.execute(stmt)
-
-    @staticmethod
-    async def update_image_counts(
-        connection: AsyncConnection,
-        task_id: int,
-        total: int,
-        annotated: int,
-    ) -> None:
-        """Update cached image counts."""
-        stmt = (
-            update(tasks)
-            .where(tasks.c.id == task_id)
-            .values(
-                total_images=total,
-                annotated_images=annotated,
-                updated_at=datetime.now(timezone.utc),
-            )
-        )
-        await connection.execute(stmt)

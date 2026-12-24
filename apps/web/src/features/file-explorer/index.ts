@@ -7,17 +7,16 @@ export { BreadcrumbNav } from './components/BreadcrumbNav'
 export { FileExplorerToolbar } from './components/FileExplorerToolbar'
 export { UploadModal } from './components/upload/UploadModal'
 export { DropZone } from './components/upload/DropZone'
-export { UploadQueue } from './components/upload/UploadQueue'
 
 // Hooks
 export {
   useDirectoryContents,
   usePrefetchDirectory,
-  useCreateDirectory,
-  useResolveSelection,
   fileTreeKeys,
 } from './hooks/useFileTree'
-export { useFileUpload } from './hooks/useFileUpload'
+
+// Uploading
+export { uploadImages, type UploadProgress, type UploadResult } from './utils/uploadImages'
 
 // Store
 export { useFileSelectionStore } from './stores/fileSelectionStore'
@@ -33,7 +32,6 @@ export type {
   TreeNode,
   SelectionState,
   FileSelection,
-  UploadFile,
   UploadFailure,
   UploadResponse,
   ImageInfo,

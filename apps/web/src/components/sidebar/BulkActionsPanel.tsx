@@ -4,13 +4,14 @@
  */
 
 import { useState } from 'react';
-import { Eye, EyeOff, Trash2, X } from '@/components/ui/icons';
+import { Eye, Trash2, X } from '@/components/ui/icons';
 import type { BulkActionsPanelProps } from './types';
 import ConfirmationModal from '../ConfirmationModal';
 
 export function BulkActionsPanel({
   selectedCount,
   labels,
+  isReadOnly,
   onBulkChangeLabel,
   onBulkDelete,
   onClearSelection,
@@ -31,7 +32,7 @@ export function BulkActionsPanel({
   }
 
   return (
-    <div className="px-3 py-2 bg-emerald-50 border-b border-emerald-200 space-y-2">
+    <div className="shrink-0 px-3 py-2 bg-emerald-50 border-b border-emerald-200 space-y-2">
       {/* Header with count and clear button */}
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium text-emerald-800">
@@ -40,14 +41,15 @@ export function BulkActionsPanel({
         <button
           onClick={onClearSelection}
           className="p-1 hover:bg-emerald-100 rounded transition-colors text-emerald-600"
-          title="Clear selection"
+          title="Clear selection (Esc)"
+          aria-label="Clear selection"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {/* Change Label */}
-      <div className="flex gap-1.5">
+      {!isReadOnly && <div className="flex gap-1.5">
         <select
           value={selectedLabelId}
           onChange={(e) => setSelectedLabelId(e.target.value)}
@@ -57,6 +59,7 @@ export function BulkActionsPanel({
             focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500
           "
           title="Select new label for selected annotations"
+          aria-label="New label for the selected annotations"
         >
           <option value="">Change label...</option>
           {labels.map((label) => (
@@ -77,7 +80,7 @@ export function BulkActionsPanel({
         >
           Apply
         </button>
-      </div>
+      </div>}
 
       {/* Action buttons */}
       <div className="flex gap-1.5">
@@ -96,7 +99,7 @@ export function BulkActionsPanel({
         </button>
 
         {/* Delete */}
-        <button
+        {!isReadOnly && <button
           onClick={() => setShowDeleteConfirm(true)}
           className="
             flex-1 px-2 py-1.5 text-xs font-medium rounded transition-colors
@@ -107,7 +110,7 @@ export function BulkActionsPanel({
         >
           <Trash2 className="w-3.5 h-3.5" />
           Delete
-        </button>
+        </button>}
       </div>
 
       {/* Delete Confirmation Modal */}
@@ -119,7 +122,7 @@ export function BulkActionsPanel({
           setShowDeleteConfirm(false);
         }}
         title="Delete Annotations"
-        message={`Are you sure you want to delete ${selectedCount} annotation${selectedCount !== 1 ? 's' : ''}? This action cannot be undone.`}
+        message={`Are you sure you want to delete ${selectedCount} annotation${selectedCount !== 1 ? 's' : ''}? Ctrl+Z brings them back as long as you stay on this page.`}
         confirmText="Delete"
         cancelText="Cancel"
         isDangerous={true}

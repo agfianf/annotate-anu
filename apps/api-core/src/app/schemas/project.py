@@ -20,7 +20,9 @@ class LabelCreate(BaseModel):
         default=["classification", "detection", "segmentation"],
         description="Annotation types this label applies to",
     )
-    attributes_schema: list[dict] | None = Field(None, description="Per-annotation attribute schema")
+    attributes_schema: list[dict] | None = Field(
+        None, description="Per-annotation attribute schema"
+    )
 
 
 class LabelUpdate(BaseModel):
@@ -70,7 +72,7 @@ class ProjectMemberUpdate(BaseModel):
 
 class MemberUserInfo(BaseModel):
     """Minimal user info for member listings."""
-    
+
     email: str
     username: str
     full_name: str | None
@@ -97,7 +99,9 @@ class ProjectCreate(BaseModel):
     """Schema for creating a project."""
 
     name: str = Field(..., max_length=255, description="Project name")
-    slug: str = Field(..., max_length=255, pattern=r"^[a-z0-9-]+$", description="URL-safe identifier")
+    slug: str = Field(
+        ..., max_length=255, pattern=r"^[a-z0-9-]+$", description="URL-safe identifier"
+    )
     description: str | None = Field(None, description="Project description")
     readme: str | None = Field(None, description="Markdown readme")
     annotation_types: list[str] = Field(

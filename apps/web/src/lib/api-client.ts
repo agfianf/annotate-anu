@@ -3,6 +3,7 @@
  * Handles authentication, token refresh, and typed API calls
  */
 
+import type { SavePayload } from './annotation-payload';
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import axios from 'axios';
 
@@ -75,6 +76,7 @@ export interface Project {
   name: string;
   description: string | null;
   readme: string | null;
+  owner_id: string;
   is_archived: boolean;
   created_at: string;
   updated_at: string;
@@ -88,7 +90,6 @@ export interface ProjectDetail extends Project {
   allowed_model_ids: string[] | null;
   user_role: 'owner' | 'maintainer' | 'annotator' | 'viewer';
 }
-
 
 // Label attribute definition (schema for annotation attributes)
 export type AttributeType = 'text' | 'number' | 'boolean' | 'select';
@@ -115,7 +116,6 @@ export interface Label {
   attributes_schema?: LabelAttributeDefinition[];
 }
 
-
 export interface Task {
   id: number;
   name: string;
@@ -124,8 +124,12 @@ export interface Task {
   is_archived: boolean;
   assignee_id: string | null;
   assignee?: MemberUserInfo | null;
+  /** Everyone the task's jobs are assigned to. In lists only. */
+  job_assignees?: MemberUserInfo[];
   project_id: number;
   split: 'train' | 'val' | 'test' | null;
+  total_images: number;
+  annotated_images: number;
   created_at: string;
   updated_at: string;
 }
@@ -144,6 +148,8 @@ export interface Job {
   task_id: string;
   total_images: number;
   annotated_images: number;
+  /** Set when a reviewer returned the job; stays until the job is accepted. */
+  rejection_reason: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -154,7 +160,6 @@ export interface JobDetail extends Job {
   labels: Label[];
   allowed_model_ids: string[] | null;
 }
-
 
 // Types for Task Creation Flow
 export interface MockImage {
@@ -239,8 +244,11 @@ const TOKEN_EXPIRY_KEY = 'token_expiry';
 export const getAccessToken = (): string | null => localStorage.getItem(ACCESS_TOKEN_KEY);
 export const getRefreshToken = (): string | null => localStorage.getItem(REFRESH_TOKEN_KEY);
 export const getStoredUser = (): User | null => {
-  const user = localStorage.getItem(USER_KEY);
-  return user ? JSON.parse(user) : null;
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
 };
 
 export const getTokenExpiry = (): number | null => {
@@ -267,6 +275,10 @@ export const setTokens = (accessToken: string, refreshToken: string, user: User,
   window.dispatchEvent(new Event('auth-token-changed'));
 };
 
+export const updateStoredUser = (user: User): void => {
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+};
+
 export const clearTokens = (): void => {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
@@ -275,53 +287,53 @@ export const clearTokens = (): void => {
   window.dispatchEvent(new Event('auth-token-changed'));
 };
 
-/**
- * Proactively refresh the access token if it's expired
- * Returns true if token was refreshed, false if no refresh was needed
- */
-export const refreshTokenIfNeeded = async (): Promise<boolean> => {
-  if (!isTokenExpired()) {
-    return false; // Token is still valid
-  }
-
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) {
-    clearTokens();
-    throw new Error('No refresh token available');
-  }
-
-  try {
-    const formData = new FormData();
-    formData.append('refresh_token', refreshToken);
-
-    const coreApiUrl = import.meta.env.VITE_CORE_API_URL !== undefined
-      ? import.meta.env.VITE_CORE_API_URL
-      : 'http://localhost:18711';
-    const response = await axios.post<ApiResponse<TokenOnlyResponse>>(
-      `${coreApiUrl}/api/v1/auth/refresh`,
-      formData,
-      { headers: { 'Content-Type': 'multipart/form-data' } }
-    );
-
-    const { access_token, expires_in } = response.data.data;
-    const user = getStoredUser();
-    if (user) {
-      setTokens(access_token, refreshToken, user, expires_in);
-    }
-
-    return true;
-  } catch (error) {
-    clearTokens();
-    throw error;
-  }
-};
-
 // API Base URL - Uses VITE_CORE_API_URL for management APIs (auth, projects, admin, etc.)
 // In production, this should be empty string since nginx proxies /api/v1/* to the backend
 // In development, this should be http://localhost:18711
-const API_BASE_URL = import.meta.env.VITE_CORE_API_URL !== undefined
+export const API_BASE_URL = import.meta.env.VITE_CORE_API_URL !== undefined
   ? import.meta.env.VITE_CORE_API_URL
   : 'http://localhost:18711';
+
+let pendingRefresh: Promise<string> | null = null;
+
+/**
+ * Get a new access token. Callers share one request. The session is dropped only when the server
+ * refuses the refresh token: an unreachable or failing API says nothing about it.
+ */
+const refreshAccessToken = (): Promise<string> => {
+  pendingRefresh ??= (async () => {
+    const refreshToken = getRefreshToken();
+    if (!refreshToken) {
+      clearTokens();
+      throw new Error('Your session has ended. Sign in again.');
+    }
+    try {
+      const formData = new FormData();
+      formData.append('refresh_token', refreshToken);
+      const response = await axios.post<ApiResponse<TokenOnlyResponse>>(
+        `${API_BASE_URL}/api/v1/auth/refresh`,
+        formData,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+      const { access_token, expires_in } = response.data.data;
+      const user = getStoredUser();
+      if (user) setTokens(access_token, refreshToken, user, expires_in);
+      return access_token;
+    } catch (error) {
+      if (isSessionRejected(error)) clearTokens();
+      throw error;
+    }
+  })().finally(() => {
+    pendingRefresh = null;
+  });
+  return pendingRefresh;
+};
+
+/** True when the server itself said that this session is not valid (any more). */
+export const isSessionRejected = (error: unknown): boolean => {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  return status === 401 || status === 403;
+};
 
 // Create axios instance
 export const apiClient: AxiosInstance = axios.create({
@@ -331,9 +343,26 @@ export const apiClient: AxiosInstance = axios.create({
   },
 });
 
+type OwnedRequest = InternalAxiosRequestConfig & { _retry?: boolean; _userId?: string };
+
+/** What one user asked for is not sent as another, who may have signed in while the request waited for a new token. */
+const assertSameUser = ({ _userId }: OwnedRequest): void => {
+  const current = getStoredUser()?.id;
+  if (_userId && current && current !== _userId) throw new Error('Somebody else is signed in now.');
+};
+
+/** Calls that carry their own credentials: a 401 from them is an answer, not an expired session. */
+const isPublicAuthCall = (url = '') => /\/auth\/(login|register|refresh|logout|first-user-check)$/.test(url);
+
 // Request interceptor - add auth header
 apiClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
+  async (config: OwnedRequest) => {
+    if (!isPublicAuthCall(config.url)) {
+      config._userId ??= getStoredUser()?.id;
+      // An expired token is renewed first, so a page opened later does not start with a row of 401s.
+      if (getAccessToken() && getTokenExpiry() && isTokenExpired()) await refreshAccessToken().catch(() => undefined);
+      assertSameUser(config);
+    }
     const token = getAccessToken();
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -343,86 +372,28 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor - handle 401 and refresh token
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (error: unknown) => void;
-}> = [];
-
-const processQueue = (error: unknown, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else if (token) {
-      prom.resolve(token);
-    }
-  });
-  failedQueue = [];
-};
-
+// Response interceptor - on a 401, renew the token once and repeat the request
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
-
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            if (originalRequest.headers) {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-            }
-            return apiClient(originalRequest);
-          })
-          .catch((err) => Promise.reject(err));
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) {
-        clearTokens();
-        window.location.href = '/login';
-        return Promise.reject(error);
-      }
-
-      try {
-        const formData = new FormData();
-        formData.append('refresh_token', refreshToken);
-
-        const response = await axios.post<ApiResponse<TokenOnlyResponse>>(
-          `${API_BASE_URL}/api/v1/auth/refresh`,
-          formData,
-          { headers: { 'Content-Type': 'multipart/form-data' } }
-        );
-
-        const { access_token, expires_in } = response.data.data;
-        const user = getStoredUser();
-        if (user) {
-          setTokens(access_token, refreshToken, user, expires_in);
-        }
-
-        processQueue(null, access_token);
-
-        if (originalRequest.headers) {
-          originalRequest.headers.Authorization = `Bearer ${access_token}`;
-        }
-        return apiClient(originalRequest);
-      } catch (refreshError) {
-        processQueue(refreshError, null);
-        clearTokens();
-        window.location.href = '/login';
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
-      }
+    const originalRequest = error.config as OwnedRequest | undefined;
+    if (
+      error.response?.status !== 401 ||
+      !originalRequest ||
+      originalRequest._retry ||
+      isPublicAuthCall(originalRequest.url)
+    ) {
+      return Promise.reject(error);
     }
-
-    return Promise.reject(error);
+    originalRequest._retry = true;
+    let token: string;
+    try {
+      token = await refreshAccessToken();
+    } catch (refreshError) {
+      return Promise.reject(isSessionRejected(refreshError) ? error : refreshError);
+    }
+    if (originalRequest.headers) originalRequest.headers.Authorization = `Bearer ${token}`;
+    return apiClient(originalRequest);
   }
 );
 
@@ -518,8 +489,9 @@ export const adminApi = {
     return response.data.data;
   },
 
-  async deleteUser(userId: string): Promise<void> {
-    await apiClient.delete(`/api/v1/admin/users/${userId}`);
+  /** Refused with 409 when the user owns projects, unless those may be deleted too. */
+  async deleteUser(userId: string, deleteProjects = false): Promise<void> {
+    await apiClient.delete(`/api/v1/admin/users/${userId}`, { params: deleteProjects ? { delete_projects: true } : undefined });
   },
 
   async getUserActivity(userId: string): Promise<UserActivity> {
@@ -562,11 +534,12 @@ export const projectsApi = {
 
   async create(data: { name: string; description?: string }): Promise<Project> {
     // Auto-generate slug from name: lowercase, replace spaces/special chars with hyphens
-    const slug = data.name
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
+    const slug =
+      data.name
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || `project-${Date.now().toString(36)}`;
 
     const response = await apiClient.post<ApiResponse<Project>>('/api/v1/projects', {
       ...data,
@@ -765,10 +738,11 @@ export const jobsApi = {
   /**
    * Sync annotations for a job
    */
-  async syncAnnotations(jobId: string, payload: { images: Record<string, any> }): Promise<{ synced_images: string[], total_operations: number, created_ids: Record<string, string> }> {
+  async syncAnnotations(jobId: string, payload: { images: SavePayload }, signal?: AbortSignal): Promise<{ synced_images: string[], total_operations: number, created_ids: Record<string, string> }> {
     const response = await apiClient.post<ApiResponse<{ synced_images: string[], total_operations: number, created_ids: Record<string, string> }>>(
       `/api/v1/jobs/${jobId}/annotations/sync`,
-      payload
+      payload,
+      { signal }
     );
     return response.data.data;
   },
@@ -780,6 +754,21 @@ export const jobsApi = {
 
   async complete(jobId: string): Promise<Job> {
     const response = await apiClient.post<ApiResponse<Job>>(`/api/v1/jobs/${jobId}/complete`);
+    return response.data.data;
+  },
+
+  /** Accept a completed job, or return it to the annotator with a reason. Owners and maintainers only. */
+  async approve(jobId: string, isApproved: boolean, rejectionReason?: string): Promise<Job> {
+    const response = await apiClient.post<ApiResponse<Job>>(`/api/v1/jobs/${jobId}/approve`, {
+      is_approved: isApproved,
+      rejection_reason: rejectionReason || undefined,
+    });
+    return response.data.data;
+  },
+
+  /** Send a returned job back into work. `start` accepts only pending and assigned jobs. */
+  async reopen(jobId: string): Promise<Job> {
+    const response = await apiClient.patch<ApiResponse<Job>>(`/api/v1/jobs/${jobId}`, { status: 'in_progress' });
     return response.data.data;
   },
 
@@ -923,7 +912,6 @@ export const imagesApi = {
     return `${API_BASE_URL}/api/v1/share/thumbnail/${encodeURIComponent(s3Key)}`;
   },
 };
-
 
 // ============================================================================
 // Annotations API (Detections, Segmentations)

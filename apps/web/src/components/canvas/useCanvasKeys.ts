@@ -1,0 +1,138 @@
+import { useEffect, useRef, type RefObject } from 'react'
+import toast from 'react-hot-toast'
+import type { Annotation } from '@/types/annotations'
+import { newAnnotationId } from '@/lib/annotation-store'
+import { isDialogOpen, isTyping } from '@/lib/shortcuts'
+import { annotationBounds, clipBox, moveAnnotation, type Point } from './geometry'
+import { finishPolygon, pasted, type CanvasState } from './gestures'
+import type { CanvasPointer } from './pointer'
+import type { CanvasView } from './view'
+
+const ARROWS: Record<string, Point> = {
+  ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+}
+
+interface CanvasKeysOptions {
+  container: RefObject<HTMLDivElement | null>
+  view: CanvasView
+  state: CanvasState
+  pointer: CanvasPointer
+}
+
+/** Keys that act on the canvas itself. Tools, images, undo and zoom are the page's (useKeyboardShortcuts). */
+export function useCanvasKeys({ container, view, state, pointer }: CanvasKeysOptions) {
+  const copied = useRef<Annotation | null>(null)
+
+  useEffect(() => {
+    /** Space presses a button that was reached with the keyboard, but pans when a button merely kept the focus after a click. */
+    let focusByKeyboard = false
+
+    const copy = () => {
+      const { selectedIds, selected } = pointer.model
+      const first = selected.find(a => a.id === selectedIds[0])
+      if (!first) return
+      copied.current = first
+      toast.success(selectedIds.length === 1 ? 'Annotation copied' : 'First annotation copied')
+    }
+
+    const paste = () => {
+      if (!copied.current) return
+      const { image, onAdd } = pointer.model
+      const shape = pasted(copied.current, pointer.position && view.toImage(pointer.position), image)
+      if (!shape) return
+      onAdd(shape)
+      toast.success('Annotation pasted')
+    }
+
+    /** A box in the middle of what is visible, to be moved and sized with the arrow keys. */
+    const addBox = () => {
+      const { image, onAdd } = pointer.model
+      const middle = view.toImage({ x: view.canvas.width / 2, y: view.canvas.height / 2 })
+      const width = view.canvas.width / 4 / view.get().scale, height = view.canvas.height / 4 / view.get().scale
+      onAdd({ id: newAnnotationId(), type: 'rectangle', ...clipBox({ x: middle.x - width / 2, y: middle.y - height / 2, width, height }, image) })
+    }
+
+    const nudge = ({ x, y }: Point, event: KeyboardEvent) => {
+      const { selected, image, onUpdate } = pointer.model
+      const step = event.shiftKey ? 10 : 1
+      if (!event.altKey) {
+        onUpdate(selected.map(a => moveAnnotation(a, x * step, y * step, image)))
+        return
+      }
+      const boxes = selected.filter(a => a.type === 'rectangle')
+      if (boxes.length === 0) return
+      onUpdate(boxes.map(a => {
+        const b = annotationBounds(a)
+        return { ...a, ...clipBox({ ...b, width: Math.max(1, b.width + x * step), height: Math.max(1, b.height + y * step) }, image) }
+      }))
+    }
+
+    /** Returns whether the key was used. */
+    const onKey = (event: KeyboardEvent): boolean => {
+      const { tool, selected, selectedIds, isReadOnly, onSelect } = pointer.model
+      const draft = state.draft.get()
+      const command = event.ctrlKey || event.metaKey
+      const onCanvas = event.target === document.body || event.target === container.current
+      if (event.key === 'Escape') {
+        if (pointer.cancel()) return true
+        if (draft && draft.kind === tool) {
+          state.draft.set(null)
+          return true
+        }
+        // A menu or tooltip that is open closes first
+        if (selectedIds.length === 0 || document.querySelector('[role="menu"], [role="listbox"], [data-popover]')) return false
+        onSelect([])
+        return true
+      }
+      if (command && event.key === 'c') { copy(); return false }
+      if (command && event.key === 'v') {
+        if (!isReadOnly) paste()
+        return true
+      }
+      if (draft?.kind === 'polygon' && tool === 'polygon') {
+        if (event.key === 'Enter') { finishPolygon(pointer.model, state, view); return true }
+        if (event.key === 'Backspace' || (command && event.key === 'z' && !event.shiftKey)) {
+          state.draft.set(draft.points.length > 1 ? { kind: 'polygon', points: draft.points.slice(0, -1) } : null)
+          return true
+        }
+      }
+      if (event.key === 'Enter' && tool === 'rectangle' && !draft && onCanvas) { addBox(); return true }
+      if (event.key in ARROWS && onCanvas && !command && selected.length > 0 && !isReadOnly) { nudge(ARROWS[event.key], event); return true }
+      if (event.key === ' ' && !(focusByKeyboard && !onCanvas)) {
+        if (!state.panKey.get()) {
+          state.panKey.set(true)
+          pointer.updateCursor()
+        }
+        return true
+      }
+      return false
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') focusByKeyboard = true
+      if (isTyping(event.target) || isDialogOpen() || !onKey(event)) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const releasePan = () => {
+      if (!state.panKey.get()) return false
+      state.panKey.set(false)
+      pointer.updateCursor()
+      return true
+    }
+    const onKeyUp = (event: KeyboardEvent) => { if (event.key === ' ' && releasePan()) event.preventDefault() }
+    const onPointerDown = () => { focusByKeyboard = false }
+
+    // In the capture phase, so that a key used here does not reach the page's shortcuts as well.
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('keyup', onKeyUp, true)
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('blur', releasePan)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('keyup', onKeyUp, true)
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('blur', releasePan)
+    }
+  }, [container, view, state, pointer])
+}

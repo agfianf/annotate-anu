@@ -5,10 +5,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_current_active_user
-from app.dependencies.database import get_async_transaction_conn
+from app.dependencies.database import TransactionConn
 from app.helpers.response_api import JsonResponse
 from app.schemas.auth import UserBase
 from app.services.storage_connection import StorageConnectionService
@@ -32,12 +31,10 @@ class ConnectionCreate(BaseModel):
 async def create_connection(
     payload: ConnectionCreate,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Register a bucket. Credentials are encrypted before storage."""
-    data = await StorageConnectionService.create(
-        connection, payload.model_dump(), current_user
-    )
+    data = await StorageConnectionService.create(connection, payload.model_dump(), current_user)
     return JsonResponse(
         data=data,
         message="Storage connection created",
@@ -48,7 +45,7 @@ async def create_connection(
 @router.get("/connections", response_model=JsonResponse[list[dict], None])
 async def list_connections(
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     project_id: int | None = None,
 ):
     """List the buckets the caller may see."""
@@ -66,7 +63,7 @@ async def list_connections(
 async def delete_connection(
     connection_id: UUID,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Remove a stored bucket connection."""
     name = await StorageConnectionService.delete(connection, connection_id, current_user)
@@ -81,12 +78,10 @@ async def delete_connection(
 async def check_connection(
     connection_id: UUID,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Re-test credentials against the bucket."""
-    healthy, message = await StorageConnectionService.check(
-        connection, connection_id, current_user
-    )
+    healthy, message = await StorageConnectionService.check(connection, connection_id, current_user)
     return JsonResponse(
         data={"healthy": healthy, "status": message},
         message=message,
@@ -98,7 +93,7 @@ async def check_connection(
 async def browse(
     connection_id: UUID,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     path: str = "",
     limit: int = Query(default=200, ge=1, le=1000),
 ):

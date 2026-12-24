@@ -3,23 +3,34 @@
 import json
 from datetime import datetime
 from typing import Annotated
+from uuid import uuid4
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from redis import asyncio as aioredis
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config import settings
-from app.dependencies.database import get_async_conn
+from app.dependencies.auth import get_current_active_user
+from app.dependencies.database import TransactionConn, get_async_conn
+from app.dependencies.rbac import ProjectPermission
+from app.helpers.errors import public_message
 from app.helpers.logger import logger
 from app.helpers.response_api import JsonResponse
 from app.repositories.models import ModelAsyncRepositories
+from app.schemas.auth import UserBase
 from app.schemas.inference.response import ClassificationResponse, InferenceResponse
 from app.schemas.models.base import ModelBase, ModelCapabilities
-from app.services.inference_proxy import InferenceProxyService
+from app.services.batch_classification import BatchClassificationService
+from app.services.inference_proxy import InferenceProxyService, UnsupportedByModelError
 from app.services.mock_classifier import IMAGENET_SUBSET, mock_classifier
 from app.services.mock_detector import COCO_SUBSET
 
-router = APIRouter(prefix="/api/v1/inference", tags=["Inference Proxy"])
+router = APIRouter(
+    prefix="/api/v1/inference",
+    tags=["Inference Proxy"],
+    dependencies=[Depends(get_current_active_user)],
+)
 
 # One async Redis client (with its own connection pool) shared across requests,
 # created on first use so importing this module never touches the network.
@@ -222,12 +233,25 @@ async def get_model_by_id(
             model.is_healthy = True
 
         return model
+    except HTTPException:
+        # "not active" is an answer of its own, not a missing model
+        raise
     except Exception as e:
         logger.error(f"Failed to get model {model_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Model not found: {model_id}",
         )
+
+
+def _model_failure(model: ModelBase, error: httpx.HTTPError) -> HTTPException:
+    """What to answer when a model's service fails: which model and how, not where it runs."""
+    logger.error(f"Model {model.name} failed: {error}")
+    if isinstance(error, httpx.HTTPStatusError):
+        detail = f"Model {model.name} answered with HTTP {error.response.status_code}"
+    else:
+        detail = f"Model {model.name} could not be reached"
+    return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail)
 
 
 @router.post("/text", response_model=JsonResponse[InferenceResponse, None])
@@ -310,12 +334,8 @@ async def inference_text(
             message=f"Detected {result.num_objects} object(s) using {model.name}",
             status_code=status.HTTP_200_OK,
         )
-    except Exception as e:
-        logger.error(f"Text prompt inference failed: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Inference failed: {str(e)}",
-        )
+    except httpx.HTTPError as e:
+        raise _model_failure(model, e) from e
 
 
 @router.post("/bbox", response_model=JsonResponse[InferenceResponse, None])
@@ -407,12 +427,8 @@ async def inference_bbox(
             message=f"Detected {result.num_objects} object(s) using {model.name}",
             status_code=status.HTTP_200_OK,
         )
-    except Exception as e:
-        logger.error(f"Bbox prompt inference failed: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Inference failed: {str(e)}",
-        )
+    except httpx.HTTPError as e:
+        raise _model_failure(model, e) from e
 
 
 @router.post("/auto", response_model=JsonResponse[InferenceResponse, None])
@@ -498,17 +514,13 @@ async def inference_auto(
             message=f"Detected {result.num_objects} object(s) using {model.name}",
             status_code=status.HTTP_200_OK,
         )
-    except ValueError as e:
+    except UnsupportedByModelError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
-    except Exception as e:
-        logger.error(f"Auto-detect inference failed: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Inference failed: {str(e)}",
-        )
+    except httpx.HTTPError as e:
+        raise _model_failure(model, e) from e
 
 
 @router.post("/classify", response_model=JsonResponse[ClassificationResponse, None])
@@ -579,16 +591,14 @@ async def inference_classify(
             message=f"Classified as '{result.predicted_class}' ({result.confidence:.1%}) using {model.name}",
             status_code=status.HTTP_200_OK,
         )
-    except Exception as e:
-        logger.error(f"Classification inference failed: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Classification failed: {str(e)}",
-        )
+    except httpx.HTTPError as e:
+        raise _model_failure(model, e) from e
 
 
 @router.post("/batch-classify/start")
 async def start_batch_classification(
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
     project_id: int = Form(..., description="Project ID for tag creation"),
     model_id: str = Form(..., description="Model ID for classification"),
     image_ids: str = Form(..., description="JSON array of image IDs to classify"),
@@ -596,6 +606,8 @@ async def start_batch_classification(
     label_mapping_config: str | None = Form(None, description="JSON config for label mapping"),
 ):
     """Start a batch classification job.
+
+    The caller needs the annotator role on the project when tags are created, and any role on it otherwise. Members restricted to some tasks or jobs are refused, because the images are chosen from the whole pool.
 
     This endpoint starts a background Celery task to classify multiple images
     and optionally create tags from predictions.
@@ -630,7 +642,10 @@ async def start_batch_classification(
     try:
         ids = json.loads(image_ids)
         if not isinstance(ids, list) or len(ids) == 0:
-            raise ValueError("image_ids must be a non-empty array")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="image_ids must be a non-empty array",
+            )
     except json.JSONDecodeError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -648,28 +663,44 @@ async def start_batch_classification(
                 detail=f"Invalid label_mapping_config JSON: {str(e)}",
             )
 
+    permission = ProjectPermission("annotator" if create_tags else "viewer", whole_project=True)
+    await permission(project_id, current_user, connection)
+    # Without tags to create there is nothing to map, and the worker would still create the category
+    mapping_config = mapping_config if create_tags else None
+    await BatchClassificationService.require_within_project(
+        connection, project_id, ids, mapping_config
+    )
+
     # Import and start the Celery task
     from app.tasks.classification import batch_classify_images_task
 
-    task = batch_classify_images_task.delay(
-        project_id=project_id,
-        model_id=model_id,
-        image_ids=ids,
-        create_tags=create_tags,
-        label_mapping_config=mapping_config,
+    job_id = str(uuid4())
+    await BatchClassificationService.remember_starter(_get_redis(), job_id, current_user)
+    batch_classify_images_task.apply_async(
+        kwargs={
+            "project_id": project_id,
+            "model_id": model_id,
+            "image_ids": ids,
+            "create_tags": create_tags,
+            "label_mapping_config": mapping_config,
+        },
+        task_id=job_id,
     )
 
-    logger.info(f"Started batch classification job {task.id} for {len(ids)} images")
+    logger.info(f"Started batch classification job {job_id} for {len(ids)} images")
 
     return {
-        "job_id": task.id,
+        "job_id": job_id,
         "status": "started",
         "total": len(ids),
     }
 
 
 @router.get("/batch-classify/progress/{job_id}")
-async def get_batch_classification_progress(job_id: str):
+async def get_batch_classification_progress(
+    job_id: str,
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+):
     """Get batch classification job progress.
 
     Parameters
@@ -682,6 +713,8 @@ async def get_batch_classification_progress(job_id: str):
     dict
         Job progress with status, processed count, total, and failed count
     """
+    await BatchClassificationService.require_starter(_get_redis(), job_id, current_user)
+
     # First check Redis for progress updates
     progress_key = f"classification:progress:{job_id}"
 
@@ -725,7 +758,7 @@ async def get_batch_classification_progress(job_id: str):
         return {
             "job_id": job_id,
             "status": "failed",
-            "error": str(result.result) if result.result else "Unknown error",
+            "error": public_message(result.result, f"running batch classification {job_id}"),
             "processed": 0,
             "failed": 0,
             "total": 0,

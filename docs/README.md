@@ -28,8 +28,7 @@ flowchart TB
 
   architecture --> a1["architecture/README.md"]
   architecture --> a2["architecture/annotation-sync.md"]
-  architecture --> a3["architecture/hybrid-canvas.md"]
-  architecture --> a4["architecture/pixi-performance.md"]
+  architecture --> a3["architecture/canvas.md"]
 
   development --> d1["development/getting-started.md"]
   development --> d2["development/api-specs.md"]
@@ -71,8 +70,7 @@ Diagram source: `docs/development/docs-navigation.mmd`.
       <ul>
         <li><a href="architecture/README.md">Architecture overview</a></li>
         <li><a href="architecture/annotation-sync.md">Annotation sync (job mode)</a></li>
-        <li><a href="architecture/hybrid-canvas.md">Canvas architecture</a></li>
-        <li><a href="architecture/pixi-performance.md">Pixi experiments</a></li>
+        <li><a href="architecture/canvas.md">Canvas architecture</a></li>
         <li><a href="architecture/database-schema.dbml">Database schema</a></li>
       </ul>
     </td>

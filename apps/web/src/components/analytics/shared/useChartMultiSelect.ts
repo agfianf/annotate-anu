@@ -8,7 +8,7 @@ import { useState, useCallback } from 'react';
 export interface UseChartMultiSelectResult<T> {
   selectedIndices: Set<number>;
   selectedData: T[];
-  handleBarClick: (index: number, data: T, event?: React.MouseEvent) => void;
+  handleBarClick: (index: number) => void;
   clearSelection: () => void;
   hasSelection: boolean;
   selectionCount: number;
@@ -20,7 +20,7 @@ export function useChartMultiSelect<T>(
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
 
   const handleBarClick = useCallback(
-    (index: number, data: T, event?: React.MouseEvent) => {
+    (index: number) => {
       setSelectedIndices((prev) => {
         const newSet = new Set(prev);
 

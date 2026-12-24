@@ -6,7 +6,7 @@ import type {
   PointAnnotation,
   ImageData,
   Label,
-} from '@/types/annotations'
+} from '../types/annotations'
 
 export type YOLOTask = 'detect' | 'segment'
 
@@ -23,6 +23,18 @@ export interface YOLOExportData {
  */
 export function hasPolygonAnnotations(annotations: Annotation[]): boolean {
   return annotations.some(ann => ann.type === 'polygon' && ann.points.length >= 3)
+}
+
+/** YOLO finds the labels of an image by its file name, so images that share one get a number: "a.jpg", "a_2.jpg". */
+export function withUniqueNames(images: ImageData[]): ImageData[] {
+  const taken = new Set<string>()
+  return images.map(image => {
+    const [, stem, extension] = image.name.match(/^(.*?)(\.[^/.]+)?$/s)!
+    let unique = stem
+    for (let i = 2; taken.has(unique); i++) unique = `${stem}_${i}`
+    taken.add(unique)
+    return unique === stem ? image : { ...image, name: unique + (extension ?? '') }
+  })
 }
 
 /**
@@ -218,23 +230,6 @@ export async function downloadYOLOFiles(exportData: YOLOExportData) {
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
-/**
- * Download a single YOLO annotation file
- */
-export function downloadTextFile(content: string, filename: string) {
-  const blob = new Blob([content], { type: 'text/plain' })
-  const url = URL.createObjectURL(blob)
-
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-
   URL.revokeObjectURL(url)
 }
 

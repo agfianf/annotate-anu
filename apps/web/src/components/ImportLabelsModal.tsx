@@ -107,7 +107,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
             <input
               type="file"
               className="hidden"
-              {...({ webkitdirectory: '', directory: '' } as any)}
+              {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
               onChange={(e) => e.target.files && handleFiles(e.target.files)}
             />
           </label>

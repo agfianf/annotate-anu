@@ -3,10 +3,23 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import (
+    ARRAY,
+    String,
+    Uuid,
+    bindparam,
+    delete,
+    func,
+    insert,
+    literal,
+    or_,
+    select,
+    update,
+)
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.models.data_management import shared_image_tags, shared_images, tags
+from app.models.data_management import project_images, shared_image_tags, shared_images, tags
 
 
 class SharedImageRepository:
@@ -27,6 +40,23 @@ class SharedImageRepository:
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None
+
+    @staticmethod
+    async def get_by_file_paths(connection: AsyncConnection, paths: list[str]) -> dict[str, dict]:
+        """The registered images among `paths`, by path."""
+        # One array parameter: a list of values stops at 32,767
+        stmt = select(shared_images).where(
+            shared_images.c.file_path == func.any(literal(paths, ARRAY(String)))
+        )
+        rows = (await connection.execute(stmt)).mappings().all()
+        return {row["file_path"]: dict(row) for row in rows}
+
+    @staticmethod
+    async def insert_new(connection: AsyncConnection, rows: list[dict]) -> None:
+        """Register files, leaving those alone that are registered already."""
+        await connection.execute(
+            pg_insert(shared_images).on_conflict_do_nothing(index_elements=["file_path"]), rows
+        )
 
     @staticmethod
     async def get_by_checksum(connection: AsyncConnection, checksum: str) -> dict | None:
@@ -83,22 +113,6 @@ class SharedImageRepository:
         return dict(row._mapping)
 
     @staticmethod
-    async def create_bulk(connection: AsyncConnection, image_list: list[dict]) -> list[dict]:
-        """Bulk register shared images."""
-        created = []
-        for data in image_list:
-            # Check if already exists
-            existing = await SharedImageRepository.get_by_file_path(connection, data["file_path"])
-            if existing:
-                created.append(existing)
-            else:
-                stmt = insert(shared_images).values(**data).returning(shared_images)
-                result = await connection.execute(stmt)
-                row = result.fetchone()
-                created.append(dict(row._mapping))
-        return created
-
-    @staticmethod
     async def update(connection: AsyncConnection, image_id: UUID, data: dict) -> dict | None:
         """Update a shared image."""
         data["updated_at"] = datetime.now(timezone.utc)
@@ -134,9 +148,6 @@ class SharedImageRepository:
         result = await connection.execute(stmt)
         return [dict(row._mapping) for row in result.fetchall()]
 
-    # Keep the IN list well under asyncpg's bind-parameter ceiling.
-    _TAGS_BULK_CHUNK = 10000
-
     @staticmethod
     async def get_tags_bulk(
         connection: AsyncConnection,
@@ -147,34 +158,33 @@ class SharedImageRepository:
 
         Each tag dict has the same shape as ``get_tags`` returns, and the tags
         for one image are ordered by name. Images with no tags are absent from
-        the result, so callers should use ``.get(image_id, [])``.
+        the result, so callers should use ``.get(image_id, [])``. Images with the same tag share
+        one dict for it: read them, do not change them.
 
         ``project_id=None`` returns tags across all projects (global registry).
         """
         if not image_ids:
             return {}
 
-        # Preserve order but drop duplicates so the IN list stays minimal.
-        unique_ids = list(dict.fromkeys(image_ids))
+        # One array parameter, so any number of images is still a single short statement
+        wanted = bindparam("image_ids", list(set(image_ids)), type_=ARRAY(Uuid))
+        stmt = (
+            select(tags, shared_image_tags.c.shared_image_id)
+            .join(shared_image_tags, tags.c.id == shared_image_tags.c.tag_id)
+            .where(shared_image_tags.c.shared_image_id == func.any(wanted))
+            .order_by(tags.c.name, tags.c.id)
+        )
+        if project_id is not None:
+            stmt = stmt.where(shared_image_tags.c.project_id == project_id)
+
         grouped: dict[UUID, list[dict]] = {}
-
-        chunk = SharedImageRepository._TAGS_BULK_CHUNK
-        for start in range(0, len(unique_ids), chunk):
-            id_chunk = unique_ids[start : start + chunk]
-            stmt = (
-                select(tags, shared_image_tags.c.shared_image_id)
-                .join(shared_image_tags, tags.c.id == shared_image_tags.c.tag_id)
-                .where(shared_image_tags.c.shared_image_id.in_(id_chunk))
-                .order_by(tags.c.name)
-            )
-            if project_id is not None:
-                stmt = stmt.where(shared_image_tags.c.project_id == project_id)
-
-            result = await connection.execute(stmt)
-            for row in result.fetchall():
-                tag = dict(row._mapping)
-                image_id = tag.pop("shared_image_id")
-                grouped.setdefault(image_id, []).append(tag)
+        by_id: dict[UUID, dict] = {}
+        for row in await connection.execute(stmt):
+            tag = by_id.get(row.id)
+            if tag is None:
+                tag = by_id[row.id] = dict(row._mapping)
+                del tag["shared_image_id"]
+            grouped.setdefault(row.shared_image_id, []).append(tag)
 
         return grouped
 
@@ -192,6 +202,33 @@ class SharedImageRepository:
         )
         result = await connection.execute(stmt)
         return {row.file_path: row.id for row in result.fetchall()}
+
+    @staticmethod
+    async def projects_using(
+        connection: AsyncConnection, *, image_id: UUID | None = None, path: str | None = None
+    ) -> set[int]:
+        """Projects with this image, or with an image at or below this share path, in their pool or in a job."""
+        from app.models.image import images
+        from app.models.job import jobs
+        from app.models.task import tasks
+
+        if image_id is not None:
+            wanted = shared_images.c.id == image_id
+        else:
+            wanted = or_(
+                shared_images.c.file_path == path,
+                shared_images.c.file_path.startswith(f"{path}/", autoescape=True),
+            )
+        ids = select(shared_images.c.id).where(wanted)
+        in_pool = select(project_images.c.project_id).where(
+            project_images.c.shared_image_id.in_(ids)
+        )
+        in_job = (
+            select(tasks.c.project_id)
+            .select_from(images.join(jobs, images.c.job_id == jobs.c.id).join(tasks))
+            .where(images.c.shared_image_id.in_(ids))
+        )
+        return set((await connection.execute(in_pool.union(in_job))).scalars())
 
     @staticmethod
     async def get_associated_jobs(
@@ -216,6 +253,7 @@ class SharedImageRepository:
                 tasks.c.is_archived.label("task_is_archived"),
                 jobs.c.assignee_id,
                 users.c.email.label("assignee_email"),
+                tasks.c.project_id,
             )
             .join(jobs, images.c.job_id == jobs.c.id)
             .join(tasks, jobs.c.task_id == tasks.c.id)

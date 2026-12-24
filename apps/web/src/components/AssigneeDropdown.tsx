@@ -1,21 +1,15 @@
-/**
- * AssigneeDropdown Component
- * A beautiful, reusable dropdown for selecting assignees from project members
- */
+/** Picks a project member. The list loads when it is first opened and is shared between all pickers. */
 
-import {
-  Check,
-  ChevronDown,
-  Loader2,
-  User,
-  UserCircle,
-  Users,
-  X,
-} from '@/components/ui/icons';
-import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useRouter } from '@tanstack/react-router';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { MemberUserInfo, ProjectMember } from '../lib/api-client';
-import { membersApi } from '../lib/api-client';
+import { Check, ChevronDown, Loader2, Search, UserCircle, UserPlus, X } from '@/components/ui/icons';
+import type { MemberUserInfo, ProjectMember } from '@/lib/api-client';
+import { membersQuery, projectQuery } from '@/lib/queries';
+import { hasProjectRole } from '@/lib/roles';
+import { cn } from '@/lib/utils';
+import { describeError } from '@/lib/api-error';
 
 interface AssigneeDropdownProps {
   projectId: string;
@@ -25,332 +19,297 @@ interface AssigneeDropdownProps {
   disabled?: boolean;
   size?: 'sm' | 'md' | 'lg';
   showClear?: boolean;
+  /** Known details of the current value, shown before the member list has loaded. */
   assignedUser?: MemberUserInfo | null;
+  /** What this picker sets, for screen readers. */
+  label?: string;
+  /** The entry that stands for nobody. */
+  noneLabel?: string;
+  /** Ends the list with a way to the project's members, for people who may add some. A new tab keeps an unfinished form. */
+  addMember?: 'here' | 'new-tab';
 }
 
-// Mock user data for members (in real implementation, member.user would be populated)
-const getMemberDisplayName = (member: ProjectMember): string => {
-  if (member.user) {
-    return member.user.full_name || member.user.username || member.user.email;
-  }
-  return `Member ${member.user_id.slice(0, 8)}`;
-};
+/** The id of the entry that leads to the members. */
+const ADD = 'add-member';
 
-const getMemberInitials = (member: ProjectMember): string => {
-  const name = getMemberDisplayName(member);
-  return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-};
+const MENU_WIDTH = 280;
+const MENU_HEIGHT = 340;
 
-const getRoleColor = (role: string): string => {
-  switch (role) {
-    case 'maintainer':
-      return 'bg-purple-100 text-purple-700';
-    case 'annotator':
-      return 'bg-blue-100 text-blue-700';
-    case 'viewer':
-      return 'bg-gray-100 text-gray-600';
-    default:
-      return 'bg-gray-100 text-gray-600';
-  }
-};
+const memberName = (member: ProjectMember): string =>
+  member.user?.full_name || member.user?.username || member.user?.email || `Member ${member.user_id.slice(0, 8)}`;
+
+const initials = (name: string): string =>
+  name
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+
+function Avatar({ name, className }: { name: string; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[0.6875rem] font-semibold text-emerald-700',
+        className
+      )}
+    >
+      {initials(name)}
+    </span>
+  );
+}
+
+const SIZES = { sm: 'h-9 px-2.5 text-sm', md: 'h-10 px-3 text-sm', lg: 'h-11 px-4 text-base' };
 
 export default function AssigneeDropdown({
   projectId,
   value,
   onChange,
-  placeholder = 'Select assignee',
+  placeholder = 'Assign',
   disabled = false,
   size = 'md',
   showClear = true,
   assignedUser,
+  label = 'Assignee',
+  noneLabel = 'Nobody',
+  addMember,
 }: AssigneeDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [members, setMembers] = useState<ProjectMember[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [active, setActive] = useState(0);
+  const [position, setPosition] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const [dropdownPosition, setDropdownPosition] = useState<{ top: number; left: number; width: number } | null>(null);
-
-  // Load members when dropdown opens
-  useEffect(() => {
-    if (isOpen && members.length === 0) {
-      loadMembers();
-    }
-  }, [isOpen, projectId]);
-
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node) &&
-        buttonRef.current &&
-        !buttonRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false);
-        setDropdownPosition(null);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const handleToggle = () => {
-    if (disabled) return;
-    
-    if (!isOpen && buttonRef.current) {
-      // Calculate position BEFORE opening
-      const rect = buttonRef.current.getBoundingClientRect();
-      setDropdownPosition({
-        top: rect.bottom + 4,
-        left: rect.left,
-        width: Math.max(rect.width, 280),
-      });
-    }
-    setIsOpen(!isOpen);
-    if (isOpen) {
-      setDropdownPosition(null);
-    }
-  };
-
-  const loadMembers = async () => {
-    setIsLoading(true);
-    try {
-      const data = await membersApi.list(Number(projectId));
-      setMembers(data);
-    } catch (err) {
-      console.error('Failed to load members:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  let selectedMember = members.find(m => m.user_id === value);
-  
-  // Fallback: If member not found in list (e.g. list not loaded), use assignedUser info
-  if (!selectedMember && value && assignedUser && assignedUser.id === value) {
-     selectedMember = {
-         id: 'temp',
-         user_id: assignedUser.id,
-         project_id: Number(projectId),
-         role: 'annotator', // fallback role, mainly for color
-         allowed_task_ids: null,
-         allowed_job_ids: null,
-         created_at: new Date().toISOString(),
-         updated_at: new Date().toISOString(),
-         user: {
-             id: assignedUser.id,
-             username: assignedUser.username,
-             email: '', // Not needed for display usually if full_name/username is there
-             full_name: assignedUser.full_name,
-             role: 'annotator',
-             is_active: true,
-             created_at: '',
-         }
-     } as ProjectMember;
-  }
-
-  const filteredMembers = members.filter(member => {
-    // Filter out viewers - they cannot be assigned
-    if (member.role === 'viewer') return false;
-    
-    if (!search) return true;
-    const name = getMemberDisplayName(member).toLowerCase();
-    return name.includes(search.toLowerCase());
+  const menuRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const { data: members, error, isFetching, refetch } = useQuery({
+    ...membersQuery(projectId),
+    // A filter that starts with a person needs that person's name.
+    enabled: isOpen || (!!value && assignedUser?.id !== value),
   });
 
-  const handleSelect = (userId: string | null) => {
-    onChange(userId);
+  const { data: project } = useQuery({ ...projectQuery(projectId), enabled: isOpen && !!addMember });
+  const mayAddMembers = !!addMember && hasProjectRole(project?.user_role, 'maintainer');
+  const navigate = useNavigate();
+  const router = useRouter();
+
+  const member = members?.find((candidate) => candidate.user_id === value);
+  const known = assignedUser?.id === value ? assignedUser : undefined;
+  const selectedName = !value ? null : member ? memberName(member) : known?.full_name || known?.username || 'Assigned';
+
+  const query = search.trim().toLowerCase();
+  // Viewers cannot take work.
+  const candidates = (members ?? []).filter(
+    (candidate) => candidate.role !== 'viewer' && (!query || memberName(candidate).toLowerCase().includes(query))
+  );
+  const options: { id: string | null; name: string; detail?: string }[] = [
+    ...(query ? [] : [{ id: null, name: noneLabel }]),
+    ...candidates.map((candidate) => ({
+      id: candidate.user_id,
+      name: memberName(candidate),
+      detail: candidate.role,
+    })),
+    ...(members && mayAddMembers ? [{ id: ADD, name: 'Add someone to the project' }] : []),
+  ];
+
+  const close = (returnFocus = true) => {
     setIsOpen(false);
     setSearch('');
+    if (returnFocus) buttonRef.current?.focus();
   };
 
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onChange(null);
+  const open = () => {
+    const rect = buttonRef.current!.getBoundingClientRect();
+    const fitsBelow = rect.bottom + MENU_HEIGHT < window.innerHeight || rect.top < MENU_HEIGHT;
+    setPosition({
+      ...(fitsBelow ? { top: rect.bottom + 4 } : { bottom: window.innerHeight - rect.top + 4 }),
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8)),
+    });
+    setActive(0);
+    setIsOpen(true);
   };
 
-  const sizeClasses = {
-    sm: 'px-2.5 py-1.5 text-sm',
-    md: 'px-3 py-2 text-sm',
-    lg: 'px-4 py-2.5 text-base',
+  const openMembers = () => {
+    const target = { to: '/dashboard/projects/$projectId', params: { projectId }, search: { tab: 'configuration' }, hash: 'members' } as const;
+    if (addMember === 'new-tab') window.open(router.buildLocation(target).href, '_blank', 'noopener');
+    else void navigate(target);
+  };
+
+  const select = (id: string | null) => {
+    if (id === ADD) {
+      close(addMember === 'new-tab');
+      return openMembers();
+    }
+    if (id !== value) onChange(id);
+    close();
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) close(false);
+    };
+    // The menu does not move with the page, so scrolling behind it closes it.
+    const onScroll = (event: Event) => {
+      if (!menuRef.current?.contains(event.target as Node)) close(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [isOpen]);
+
+  useLayoutEffect(() => {
+    if (isOpen) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, isOpen, listId]);
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((current) => (current + step + options.length) % Math.max(options.length, 1));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (options[active]) select(options[active].id);
+    } else if (event.key === 'Escape') {
+      // Only the menu closes, not a dialog around it.
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    } else if (event.key === 'Tab') {
+      close();
+    }
   };
 
   return (
-    <>
+    <div className="relative min-w-40 max-w-full @max-4xl:min-w-28">
       <button
         ref={buttonRef}
-        onClick={handleToggle}
+        type="button"
+        onClick={() => (isOpen ? close() : open())}
         disabled={disabled}
-        className={`
-          ${sizeClasses[size]}
-          w-full flex items-center justify-between gap-2
-          rounded-xl border border-gray-200 bg-white
-          hover:border-emerald-300 hover:bg-gray-50
-          focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent
-          disabled:opacity-50 disabled:cursor-not-allowed
-          transition-all
-        `}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-label={`${label}: ${selectedName ?? noneLabel}`}
+        className={cn(
+          'flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white text-left transition-colors',
+          'enabled:hover:border-emerald-400 disabled:cursor-default disabled:border-transparent disabled:bg-transparent',
+          SIZES[size]
+        )}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          {selectedMember ? (
-            <>
-              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center text-white text-xs font-medium flex-shrink-0">
-                {getMemberInitials(selectedMember)}
-              </div>
-              <span
-                className="text-gray-900 truncate"
-                title={getMemberDisplayName(selectedMember)}
-              >
-                {(() => {
-                  const name = getMemberDisplayName(selectedMember);
-                  return name.length > 10 ? getMemberInitials(selectedMember) : name;
-                })()}
-              </span>
-
-            </>
-          ) : (
-            <>
-              <UserCircle className="w-5 h-5 text-gray-400 flex-shrink-0" />
-              <span className="text-gray-500">{placeholder}</span>
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-1 flex-shrink-0">
-          {showClear && value && (
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={handleClear}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleClear(e as any);
-                }
-              }}
-              className="p-0.5 text-gray-400 hover:text-red-500 rounded transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </div>
-          )}
-          <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-        </div>
+        {selectedName ? (
+          <>
+            <Avatar name={selectedName} className="md:@max-4xl:hidden" />
+            <span className="min-w-0 flex-1 truncate text-gray-900" title={selectedName}>
+              {selectedName}
+            </span>
+          </>
+        ) : (
+          <>
+            <UserCircle className="h-5 w-5 shrink-0 text-gray-500" />
+            <span className="min-w-0 flex-1 truncate text-gray-600">{disabled ? noneLabel : placeholder}</span>
+          </>
+        )}
+        {!disabled && !(showClear && value) && <ChevronDown className="h-4 w-4 shrink-0 text-gray-500" />}
       </button>
-
-      {isOpen && dropdownPosition && createPortal(
-        <div
-          ref={dropdownRef}
-          style={{
-            position: 'fixed',
-            top: dropdownPosition.top,
-            left: dropdownPosition.left,
-            width: dropdownPosition.width,
-            zIndex: 9999,
-          }}
-          className="bg-white rounded-xl border border-gray-200 shadow-xl overflow-hidden"
+      {!disabled && showClear && value && (
+        <button
+          type="button"
+          onClick={() => onChange(null)}
+          aria-label={`Clear ${label.toLowerCase()}`}
+          title="Clear"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded bg-white p-1 text-gray-500 transition-colors hover:text-red-700"
         >
-          {/* Search */}
-          <div className="p-2 border-b border-gray-100">
-            <div className="relative">
-              <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <X className="h-4 w-4" />
+        </button>
+      )}
+
+      {isOpen &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{ ...position, width: MENU_WIDTH, maxHeight: MENU_HEIGHT }}
+            className="fixed z-[9999] flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white text-sm shadow-xl"
+          >
+            <div className="relative border-b border-gray-100 p-2">
+              <Search className="pointer-events-none absolute left-4.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
               <input
                 type="text"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls={listId}
+                aria-activedescendant={options[active] ? `${listId}-${active}` : undefined}
+                aria-label="Find a member"
+                placeholder="Find a member"
+                className="field !pl-9 text-sm"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search members..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setActive(0);
+                }}
+                onKeyDown={handleKeyDown}
                 autoFocus
               />
             </div>
-          </div>
-
-          {/* Members List */}
-          <div className="max-h-64 overflow-y-auto">
-            {isLoading ? (
-              <div className="py-8 text-center">
-                <Loader2 className="w-6 h-6 text-emerald-600 animate-spin mx-auto" />
-                <p className="text-sm text-gray-500 mt-2">Loading members...</p>
-              </div>
-            ) : filteredMembers.length === 0 && search ? (
-              <div className="py-8 text-center">
-                <Users className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                <p className="text-sm text-gray-500">No members found</p>
-              </div>
-            ) : (
-              <div className="py-1">
-                {/* Unassign Option */}
-                <button
-                  onClick={() => handleSelect(null)}
-                  className={`
-                    w-full px-3 py-2.5 flex items-center gap-3
-                    hover:bg-gray-50 transition-colors text-left
-                    border-b border-gray-100
-                    ${!value ? 'bg-gray-50' : ''}
-                  `}
-                >
-                  <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center flex-shrink-0">
-                    <UserCircle className="w-5 h-5 text-gray-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-700">Unassigned</p>
-                    <p className="text-xs text-gray-500">No assignee</p>
-                  </div>
-                  {!value && (
-                    <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+            <ul id={listId} role="listbox" aria-label={label} className="flex-1 overflow-y-auto py-1">
+              {error && !members ? (
+                <li className="px-4 py-5 text-center text-gray-700" role="alert">
+                  Could not load the members. {describeError(error)}
+                  <button
+                    type="button"
+                    onClick={() => void refetch()}
+                    className="mt-2 block w-full font-medium text-emerald-600 hover:underline"
+                  >
+                    Try again
+                  </button>
+                </li>
+              ) : !members && isFetching ? (
+                <li className="flex items-center justify-center gap-2 py-6 text-gray-600">
+                  <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                  Loading members
+                </li>
+              ) : (
+                <>
+                  {candidates.length === 0 && (
+                    <li className="px-4 py-4 text-center text-gray-600">
+                      {query ? `No member matches “${search.trim()}”` : 'No other members can take work yet'}
+                    </li>
                   )}
-                </button>
-
-                {/* Member List */}
-                {filteredMembers.length === 0 && !search ? (
-                  <div className="py-8 text-center">
-                    <Users className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                    <p className="text-sm text-gray-500">No members in project</p>
-                  </div>
-                ) : (
-                  filteredMembers.map((member) => (
-                    <button
-                      key={member.id}
-                      onClick={() => handleSelect(member.user_id)}
-                      className={`
-                        w-full px-3 py-2.5 flex items-center gap-3
-                        hover:bg-emerald-50 transition-colors text-left
-                        ${value === member.user_id ? 'bg-emerald-50' : ''}
-                      `}
-                    >
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center text-white text-sm font-medium flex-shrink-0">
-                        {getMemberInitials(member)}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900 truncate">
-                          {getMemberDisplayName(member)}
-                        </p>
-                        <p className="text-xs text-gray-500 truncate">
-                          {member.user?.email || `ID: ${member.user_id.slice(0, 8)}...`}
-                        </p>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded text-xs font-medium capitalize ${getRoleColor(member.role)}`}>
-                        {member.role}
-                      </span>
-                      {value === member.user_id && (
-                        <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  {options.map((option, index) => (
+                    <li
+                      key={option.id ?? 'none'}
+                      id={`${listId}-${index}`}
+                      role="option"
+                      aria-selected={option.id === value}
+                      onClick={() => select(option.id)}
+                      onPointerMove={() => setActive(index)}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-2.5 px-3 py-2 text-gray-900',
+                        option.id === ADD && 'mt-1 border-t border-gray-100 pt-3 font-medium text-emerald-700',
+                        index === active && 'bg-emerald-50'
                       )}
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Footer hint */}
-          <div className="px-3 py-2 border-t border-gray-100 bg-gray-50">
-            <p className="text-xs text-gray-500 text-center">
-              {members.length} member{members.length !== 1 ? 's' : ''} in project
-            </p>
-          </div>
-        </div>,
-        document.body
-      )}
-    </>
+                    >
+                      {option.id === ADD ? (
+                        <UserPlus className="mx-0.5 h-5 w-5 shrink-0" />
+                      ) : option.id ? (
+                        <Avatar name={option.name} />
+                      ) : (
+                        <UserCircle className="h-6 w-6 shrink-0 text-gray-500" />
+                      )}
+                      <span className="min-w-0 flex-1 truncate">{option.name}</span>
+                      {option.detail && <span className="text-xs text-gray-600">{option.detail}</span>}
+                      {option.id === value && <Check className="h-4 w-4 shrink-0 text-emerald-600" />}
+                    </li>
+                  ))}
+                </>
+              )}
+            </ul>
+          </div>,
+          document.body
+        )}
+    </div>
   );
 }

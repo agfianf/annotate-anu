@@ -3,11 +3,16 @@
 import os
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
+from sqlalchemy.ext.asyncio import AsyncConnection
+from starlette.staticfiles import NotModifiedResponse
 
 from app.config import settings
 from app.dependencies.auth import get_current_active_user
+from app.dependencies.database import get_async_conn
+from app.helpers.errors import unexpected_message
+from app.helpers.logger import logger
 from app.helpers.response_api import JsonResponse
 from app.schemas.auth import UserBase
 from app.schemas.share import (
@@ -24,6 +29,7 @@ from app.schemas.share import (
     UploadResponse,
 )
 from app.services.filesystem import FileSystemService
+from app.services.shared_image import IN_USE_ELSEWHERE, SharedImageService
 from app.services.thumbnail import ThumbnailService
 
 router = APIRouter(prefix="/api/v1/share", tags=["File Share"])
@@ -119,7 +125,11 @@ async def create_nested_directories(
 # ============================================================================
 # File Upload
 # ============================================================================
-@router.post("/upload", response_model=JsonResponse[UploadResponse, None])
+@router.post(
+    "/upload",
+    response_model=JsonResponse[UploadResponse, None],
+    form_limits={"max_files": settings.SHARE_MAX_UPLOAD_FILES},
+)
 async def upload_files(
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
     destination: str = Query(..., description="Target directory path"),
@@ -158,8 +168,14 @@ async def upload_files(
 
         except HTTPException as e:
             failed.append(UploadFailure(filename=file.filename or "unknown", reason=e.detail))
+        except OSError as e:
+            # The system's words for the failure ("No space left on device") without the path
+            logger.warning(f"Upload of {file.filename} failed: {e}")
+            reason = e.strerror or "The file could not be saved"
+            failed.append(UploadFailure(filename=file.filename or "unknown", reason=reason))
         except Exception as e:
-            failed.append(UploadFailure(filename=file.filename or "unknown", reason=str(e)))
+            reason = unexpected_message(e, f"saving an upload to {destination!r}")
+            failed.append(UploadFailure(filename=file.filename or "unknown", reason=reason))
 
     return JsonResponse(
         data=UploadResponse(
@@ -179,6 +195,7 @@ async def upload_files(
 @router.get("/thumbnail/{path:path}")
 async def get_thumbnail(
     path: str,
+    request: Request,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
     thumb: ThumbnailService = Depends(get_thumbnail_service),
     size: str = Query(
@@ -190,19 +207,25 @@ async def get_thumbnail(
     """Get thumbnail for an image with specified size. Generates on-demand if not cached."""
     try:
         thumbnail_path = await thumb.get_or_create_thumbnail(path, size)
-        # Passing the stat lets Starlette emit ETag/Last-Modified and answer If-None-Match / If-Modified-Since with a 304
-        return FileResponse(
+        # Passing the stat makes Starlette send an ETag, but only its StaticFiles answers a request that already has that version
+        response = FileResponse(
             thumbnail_path,
             media_type="image/jpeg",
-            headers={"Cache-Control": "public, max-age=86400"},  # 24h cache
+            # Kept for a day by the browser, and by nothing in between: the image needs a sign-in
+            headers={"Cache-Control": "private, max-age=86400"},
             stat_result=os.stat(thumbnail_path),
         )
+        known = request.headers.get("if-none-match", "")
+        if response.headers["etag"] in [tag.strip().removeprefix("W/") for tag in known.split(",")]:
+            return NotModifiedResponse(response.headers)
+        return response
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Image not found")
-    except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except RuntimeError:
+        # The thumbnail service has logged why
+        raise HTTPException(status_code=500, detail="Failed to generate thumbnail")
 
 
 # ============================================================================
@@ -223,8 +246,10 @@ async def get_batch_image_info(
             info = await thumb.get_image_info(path)
             info["thumbnail_url"] = f"/api/v1/share/thumbnail/{path}"
             images.append(info)
+        except FileNotFoundError:
+            errors.append({"path": path, "error": f"Image not found: {path}"})
         except Exception as e:
-            errors.append({"path": path, "error": str(e)})
+            errors.append({"path": path, "error": unexpected_message(e, f"reading {path!r}")})
 
     return JsonResponse(
         data={"images": images, "errors": errors},
@@ -261,9 +286,10 @@ async def resolve_selection(
 async def delete_paths(
     payload: DeleteRequest,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: Annotated[AsyncConnection, Depends(get_async_conn)],
     fs: FileSystemService = Depends(get_filesystem_service),
 ):
-    """Delete files and directories from the share.
+    """Delete files and directories from the share, except those with images of a project the caller does not maintain.
 
     Parameters
     ----------
@@ -275,8 +301,20 @@ async def delete_paths(
     JsonResponse[DeleteResponse, None]
         Deleted paths and per-path failures
     """
-    result = await fs.delete_paths(payload.paths)
-    response = DeleteResponse(**result)
+    allowed, refused = [], []
+    for path in payload.paths:
+        try:
+            share_path = fs.share_path(path)
+        except HTTPException:
+            share_path = ""  # delete_paths names the reason
+        if share_path and not await SharedImageService.may_remove(
+            connection, current_user, path=share_path
+        ):
+            refused.append({"path": path, "error": IN_USE_ELSEWHERE})
+        else:
+            allowed.append(path)
+    result = await fs.delete_paths(allowed)
+    response = DeleteResponse(deleted=result["deleted"], failed=result["failed"] + refused)
 
     return JsonResponse(
         data=response,

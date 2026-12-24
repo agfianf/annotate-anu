@@ -224,22 +224,20 @@ export function ChartSection({
   const styles = colorStyles[color];
   const containerRef = useRef<HTMLDivElement>(null);
   const infoIconRef = useRef<SVGSVGElement>(null);
-  const [hasValidDimensions, setHasValidDimensions] = useState(skipDimensionCheck);
+  const [isMeasured, setIsMeasured] = useState(false);
+  const hasValidDimensions = skipDimensionCheck || isMeasured;
   const [showTooltip, setShowTooltip] = useState(false);
   const [tooltipPosition, setTooltipPosition] = useState({ top: 0, left: 0 });
 
   // Track container dimensions using ResizeObserver
   useEffect(() => {
-    if (skipDimensionCheck) {
-      setHasValidDimensions(true);
-      return;
-    }
+    if (skipDimensionCheck) return;
     const element = containerRef.current;
     if (!element) return;
 
     const checkDimensions = () => {
       const rect = element.getBoundingClientRect();
-      setHasValidDimensions(rect.width > 0 && rect.height > 0);
+      setIsMeasured(rect.width > 0 && rect.height > 0);
     };
 
     // Initial check
@@ -356,24 +354,6 @@ export function PanelContainer({ children }: { children: ReactNode }) {
 }
 
 /**
- * Stats grid - 2 column layout
- */
-export function StatsGrid({ children }: { children: ReactNode }) {
-  const prefersReducedMotion = useReducedMotion();
-
-  return (
-    <motion.div
-      initial={prefersReducedMotion ? {} : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
-      className="grid grid-cols-2 gap-2"
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-/**
  * Stats grid - 3 column layout
  */
 export function StatsGrid3({ children }: { children: ReactNode }) {
@@ -435,51 +415,5 @@ export function Legend({ children }: { children: ReactNode }) {
     <div className="flex items-center justify-center gap-4 mt-2 flex-wrap">
       {children}
     </div>
-  );
-}
-
-/**
- * Coming soon placeholder
- */
-export function ComingSoonState({
-  icon: Icon,
-  title,
-  description,
-  features,
-}: {
-  icon: IconComponent;
-  title: string;
-  description: string;
-  features: string[];
-}) {
-  const prefersReducedMotion = useReducedMotion();
-
-  return (
-    <motion.div
-      initial={prefersReducedMotion ? {} : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
-      className="bg-gradient-to-br from-blue-50/50 to-emerald-50/50 rounded-lg p-4 border border-dashed border-emerald-300/50"
-    >
-      <div className="text-center">
-        <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-emerald-100 mb-3">
-          <Icon className="w-5 h-5 text-emerald-600" />
-        </div>
-        <h3 className="text-sm font-bold text-gray-800 mb-1">{title}</h3>
-        <p className="text-xs text-gray-600 mb-3">{description}</p>
-
-        <div className="bg-white/80 rounded-lg p-3 text-left">
-          <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-2">Planned:</p>
-          <ul className="space-y-1">
-            {features.map((feature, i) => (
-              <li key={i} className="text-[10px] text-gray-600 flex items-start gap-1.5">
-                <span className="text-emerald-500">•</span>
-                <span>{feature}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </motion.div>
   );
 }

@@ -11,13 +11,7 @@ import type { ExploreFilters } from '@/lib/data-management-client';
  */
 export type PanelType =
   | 'dataset-stats'           // Enhanced (combines: dataset-stats + dimension-insights + class-balance + image-quality)
-  | 'annotation-analysis'     // Combines annotation-coverage + spatial-heatmap
-  | 'model-analysis';         // Coming Soon: Combines prediction-analysis + confusion-matrix + model-comparison
-
-/**
- * Panel categories for organization
- */
-export type PanelCategory = 'active' | 'coming-soon';
+  | 'annotation-analysis';    // Combines annotation-coverage + spatial-heatmap
 
 /**
  * Layout modes for panel arrangement
@@ -64,8 +58,6 @@ export interface PanelDefinition {
   description: string;
   icon: IconComponent;
   component: React.LazyExoticComponent<React.ComponentType<PanelProps>>;
-  category: PanelCategory;             // Panel category for organization
-  features?: string[];                 // Features list for coming soon panels
   requiresJobFilter?: boolean;         // Show warning if no job selected
   requiresTaskFilter?: boolean;        // Show warning if no task selected
 }
@@ -84,10 +76,10 @@ export interface TagDistribution {
   tag_id: string;
   name: string;
   count: number;
-  color?: string;                      // Tag color for chart
-  category_id?: string;                // Category ID for grouping
-  category_name?: string;              // Category name for display
-  category_color?: string;             // Category color for stripe
+  color?: string | null;                      // Tag color for chart
+  category_id?: string | null;                // Category ID for grouping
+  category_name?: string | null;              // Category name for display
+  category_color?: string | null;             // Category color for stripe
 }
 
 export interface DimensionBucket {
@@ -108,68 +100,7 @@ export interface FileSizeStats {
   min: number;
   max: number;
   avg: number;
-  median?: number;
-}
-
-/**
- * Prediction analysis API response
- */
-export interface PredictionStatsResponse {
-  accuracy: number;
-  precision: number;
-  recall: number;
-  f1_score: number;
-  per_class: PerClassMetrics[];
-  errors: PredictionError[];
-}
-
-export interface PerClassMetrics {
-  class_name: string;
-  precision: number;
-  recall: number;
-  f1_score: number;
-  support: number;                     // Number of samples
-}
-
-export interface PredictionError {
-  image_id: string;
-  confidence: number;
-  is_correct: boolean;
-  predicted_class: string;
-  true_class: string;
-}
-
-/**
- * Confusion matrix API response
- */
-export interface ConfusionMatrixResponse {
-  classes: string[];
-  matrix: number[][];                  // matrix[truth_idx][pred_idx] = count
-}
-
-/**
- * Embeddings API response
- */
-export interface EmbeddingsResponse {
-  points: EmbeddingPoint[];
-  bounds: {
-    x_min: number;
-    x_max: number;
-    y_min: number;
-    y_max: number;
-  };
-  method: 'umap' | 'tsne';
-}
-
-export interface EmbeddingPoint {
-  image_id: string;
-  x: number;
-  y: number;
-  metadata?: {
-    tag_ids?: string[];
-    prediction?: string;
-    confidence?: number;
-  };
+  median?: number | null;
 }
 
 /**
@@ -359,7 +290,6 @@ export interface AspectRatioDistributionBucket {
   max: number;
 }
 
-
 // ============================================================================
 // CONSOLIDATED ANALYTICS TYPES (Panel Consolidation)
 // ============================================================================
@@ -378,14 +308,14 @@ export interface QualityStatusCounts {
  * Quality Metrics Averages
  */
 export interface QualityMetricsAverages {
-  sharpness?: number;
-  brightness?: number;
-  contrast?: number;
-  uniqueness?: number;
-  red_avg?: number;
-  green_avg?: number;
-  blue_avg?: number;
-  overall_quality?: number;
+  sharpness?: number | null;
+  brightness?: number | null;
+  contrast?: number | null;
+  uniqueness?: number | null;
+  red_avg?: number | null;
+  green_avg?: number | null;
+  blue_avg?: number | null;
+  overall_quality?: number | null;
 }
 
 /**
@@ -407,8 +337,8 @@ export interface FlaggedImageEnhanced {
   filename: string;
   file_path: string;
   overall_quality: number;
-  sharpness?: number;
-  brightness?: number;
+  sharpness?: number | null;
+  brightness?: number | null;
   issues: string[];
 }
 
@@ -437,7 +367,7 @@ export interface EnhancedDatasetStatsResponse {
     width: number;
     height: number;
     reason: string;
-  };
+  } | null;
   scatter_data: DimensionScatterPoint[];
   aspect_ratio_distribution: AspectRatioDistributionBucket[];
 
@@ -450,7 +380,7 @@ export interface EnhancedDatasetStatsResponse {
   // Image Quality (NEW)
   quality_status: 'complete' | 'partial' | 'pending';
   quality_status_counts: QualityStatusCounts;
-  quality_averages?: QualityMetricsAverages;
+  quality_averages?: QualityMetricsAverages | null;
   quality_distribution: QualityBucket[];
   // Individual metric histograms for interactive filtering
   sharpness_histogram: QualityBucket[];

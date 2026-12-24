@@ -1,4 +1,4 @@
-import { useState, useRef, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ColorPickerPopup } from './ColorPickerPopup'
 
 interface ColorBorderWrapperProps {
@@ -22,12 +22,12 @@ export function ColorBorderWrapper({
   className = '',
 }: ColorBorderWrapperProps) {
   const [isHovered, setIsHovered] = useState(false)
-  const [isPickerOpen, setIsPickerOpen] = useState(false)
-  const borderRef = useRef<HTMLDivElement>(null)
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
+  const isPickerOpen = pickerAnchor !== null
 
-  const handleBorderClick = (e: React.MouseEvent) => {
+  const handleBorderClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation()
-    setIsPickerOpen(true)
+    setPickerAnchor(e.currentTarget)
   }
 
   const handleColorChange = (newColor: string) => {
@@ -35,14 +35,13 @@ export function ColorBorderWrapper({
   }
 
   const handleClose = () => {
-    setIsPickerOpen(false)
+    setPickerAnchor(null)
   }
 
   return (
     <div className={`relative ${className}`}>
       {/* Clickable color border */}
       <div
-        ref={borderRef}
         className="absolute left-0 top-0 bottom-0 cursor-pointer transition-all duration-150 rounded-l-sm"
         style={{
           width: isHovered || isPickerOpen ? '8px' : '3px',
@@ -70,7 +69,7 @@ export function ColorBorderWrapper({
         onColorChange={handleColorChange}
         isOpen={isPickerOpen}
         onClose={handleClose}
-        anchorEl={borderRef.current}
+        anchorEl={pickerAnchor}
         title={title}
       />
     </div>

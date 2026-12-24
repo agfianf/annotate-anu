@@ -53,6 +53,9 @@ interface ParticleEffectProps {
   className?: string;
 }
 
+// One array for every render: a new one each time would restart the effect below on its own result.
+const EMERALD = ['#10b981', '#9ABA12', '#37520B'];
+
 /**
  * ParticleEffect component for celebration animations
  * Perfect for success states, milestone achievements
@@ -68,7 +71,7 @@ interface ParticleEffectProps {
 export function ParticleEffect({
   trigger,
   quantity = 30,
-  colors = ['#10b981', '#9ABA12', '#37520B'], // Emerald theme
+  colors = EMERALD,
   origin,
   duration = 1.2,
   spread = 150,
@@ -99,14 +102,18 @@ export function ParticleEffect({
       };
     });
 
-    setParticles(newParticles);
+    // In the next frame: the particles are random, so they cannot be worked out during render.
+    const frame = requestAnimationFrame(() => setParticles(newParticles));
 
     // Clear particles after animation
     const timeout = setTimeout(() => {
       setParticles([]);
     }, duration * 1000);
 
-    return () => clearTimeout(timeout);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+    };
   }, [trigger, quantity, colors, origin, duration, spread, prefersReducedMotion]);
 
   if (prefersReducedMotion || particles.length === 0) {

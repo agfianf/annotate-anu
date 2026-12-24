@@ -6,12 +6,14 @@ interface SelectionCheckboxProps {
   state: SelectionState
   onChange: (checked: boolean) => void
   className?: string
+  label: string
 }
 
 export const SelectionCheckbox = memo(function SelectionCheckbox({
   state,
   onChange,
   className = '',
+  label,
 }: SelectionCheckboxProps) {
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -21,16 +23,19 @@ export const SelectionCheckbox = memo(function SelectionCheckbox({
   return (
     <button
       type="button"
+      role="checkbox"
+      aria-checked={state === 'full' ? true : state === 'partial' ? 'mixed' : false}
+      aria-label={label}
       onClick={handleClick}
       className={`
-        w-4 h-4 rounded border flex items-center justify-center
+        relative h-4 w-4 shrink-0 rounded border flex after:absolute after:-inset-1.5 after:content-[''] items-center justify-center
         transition-colors duration-150
         ${
           state === 'full'
-            ? 'bg-blue-500 border-blue-500 text-white'
+            ? 'bg-emerald-600 border-emerald-600 text-white'
             : state === 'partial'
-              ? 'bg-blue-100 border-blue-500 text-blue-500'
-              : 'bg-white border-gray-300 hover:border-gray-400'
+              ? 'bg-emerald-100 border-emerald-600 text-emerald-600'
+              : 'bg-white border-gray-400 hover:border-emerald-600'
         }
         ${className}
       `}

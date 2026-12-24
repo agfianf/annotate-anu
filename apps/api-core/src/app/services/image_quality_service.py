@@ -1,6 +1,5 @@
 """Service for computing image quality metrics."""
 
-import asyncio
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +13,7 @@ from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config import settings
+from app.helpers.errors import public_message
 from app.repositories.image_quality import ImageQualityRepository
 
 logger = logging.getLogger(__name__)
@@ -274,8 +274,6 @@ class ImageQualityService:
 
         # Compute uniqueness for each new image
         uniqueness_scores = {}
-        all_hashes = list(existing_hashes.values()) + list(new_hashes.values())
-
         for image_id, new_hash in new_hashes.items():
             if not new_hash:
                 uniqueness_scores[image_id] = 1.0
@@ -360,7 +358,7 @@ class ImageQualityService:
                     connection,
                     shared_image_id,
                     "failed",
-                    error_message=str(e)[:500],
+                    error_message=public_message(e, f"measuring image {shared_image_id}")[:500],
                 )
                 results["failed"] += 1
 
@@ -417,7 +415,7 @@ class ImageQualityService:
                     connection,
                     shared_image_id,
                     "failed",
-                    error_message=str(e)[:500],
+                    error_message=public_message(e, f"measuring image {shared_image_id}")[:500],
                 )
                 results["failed"] += 1
 

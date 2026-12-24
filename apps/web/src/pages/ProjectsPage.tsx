@@ -1,329 +1,219 @@
-/**
- * Projects Page
- * List projects with create functionality
- */
+/** All projects of the user, with search, creation and (for administrators) archiving. */
 
-import {
-    ArrowRight,
-    Boxes,
-    Loader2,
-    Plus,
-    X,
-} from '@/components/ui/icons';
-import type { FormEvent } from 'react';
-import { useEffect, useState } from 'react';
-import toast from 'react-hot-toast';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import ConfirmationModal from '../components/ConfirmationModal';
-import Toggle from '../components/Toggle';
-import { useAuth } from '../contexts/AuthContext';
-import type { Project } from '../lib/api-client';
-import { getApiErrorMessage } from '../lib/api-error';
-import { projectsApi } from '../lib/api-client';
+import { useDeferredValue, useState } from 'react';
+import toast from 'react-hot-toast';
+import ConfirmationModal from '@/components/ConfirmationModal';
+import { NewProjectDialog } from '@/components/NewProjectDialog';
+import Toggle from '@/components/Toggle';
+import { Button } from '@/components/ui/button';
+import { Archive, ArchiveRestore, Boxes, Plus, Search, Trash2 } from '@/components/ui/icons';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import { useAuth } from '@/contexts/AuthContext';
+import { projectsApi, type Project } from '@/lib/api-client';
+import { getApiErrorMessage } from '@/lib/api-error';
+import { formatDate } from '@/lib/format';
+import { projectsQuery } from '@/lib/queries';
+import { cn } from '@/lib/utils';
+
+/** Below this many projects a search field is only in the way. */
+const SEARCH_FROM = 7;
 
 export default function ProjectsPage() {
-  const [includeArchived, setIncludeArchived] = useState(false);
   const { user } = useAuth();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const [includeArchived, setIncludeArchived] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newProject, setNewProject] = useState({ name: '', description: '' });
-
-  const canCreateProject = user?.role === 'admin' || user?.role === 'member';
-  const isAdmin = user?.role === 'admin';
-
-  // Modal state
-  const [confirmModal, setConfirmModal] = useState<{
-    isOpen: boolean;
-    title: string;
-    message: string;
-    onConfirm: () => void;
-    isDangerous?: boolean;
-    confirmText?: string;
-  }>({
-    isOpen: false,
-    title: '',
-    message: '',
-    onConfirm: () => {},
+  const [searchText, setSearchText] = useState('');
+  const [pending, setPending] = useState<{ action: 'archive' | 'delete'; project: Project } | null>(null);
+  const { data: projects, error, isError, isFetching, refetch } = useQuery({
+    ...projectsQuery(includeArchived),
+    placeholderData: keepPreviousData,
   });
 
-  useEffect(() => {
-    loadProjects();
-  }, [includeArchived]);
+  const canCreate = user?.role === 'admin' || user?.role === 'member';
+  const isAdmin = user?.role === 'admin';
+  const query = useDeferredValue(searchText).trim().toLowerCase();
+  const shown = projects?.filter((project) => !query || `#${project.id} ${project.name} ${project.description ?? ''}`.toLowerCase().includes(query));
 
-  const loadProjects = async () => {
-    setIsLoading(true);
+  const run = async (request: Promise<unknown>, done: string, failed: string) => {
     try {
-      const data = await projectsApi.list(includeArchived);
-      setProjects(data);
-    } catch (err: unknown) {
-      toast.error(getApiErrorMessage(err, 'Failed to load projects'));
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleArchive = (e: React.MouseEvent, project: Project) => {
-    e.preventDefault();
-    setConfirmModal({
-      isOpen: true,
-      title: 'Archive Project',
-      message: `Are you sure you want to archive "${project.name}"? It will be hidden from the default view but can be restored later.`,
-      confirmText: 'Archive',
-      onConfirm: async () => {
-        try {
-          await projectsApi.archive(project.id);
-          toast.success('Project archived');
-          loadProjects();
-        } catch (err) {
-          toast.error('Failed to archive project');
-        }
-      }
-    });
-  };
-
-  const handleUnarchive = async (e: React.MouseEvent, project: Project) => {
-    e.preventDefault();
-    try {
-      await projectsApi.unarchive(project.id);
-      toast.success('Project unarchived');
-      loadProjects();
+      await request;
+      toast.success(done);
     } catch (err) {
-      toast.error('Failed to unarchive project');
+      toast.error(getApiErrorMessage(err, failed));
     }
-  };
-
-  const handleDelete = (e: React.MouseEvent, project: Project) => {
-    e.preventDefault();
-    setConfirmModal({
-      isOpen: true,
-      title: 'Delete Project',
-      message: `Are you sure you want to PERMANENTLY delete "${project.name}"? This action cannot be undone and will delete all associated tasks, jobs, and annotations.`,
-      isDangerous: true,
-      confirmText: 'Delete',
-      onConfirm: async () => {
-        try {
-          await projectsApi.delete(project.id);
-          toast.success('Project deleted');
-          loadProjects();
-        } catch (err) {
-          toast.error('Failed to delete project');
-        }
-      }
-    });
-  };
-
-  const handleCreate = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!newProject.name.trim()) {
-      toast.error('Project name is required');
-      return;
-    }
-
-    setIsCreating(true);
-    try {
-      const created = await projectsApi.create({
-        name: newProject.name,
-        description: newProject.description || undefined,
-      });
-      setProjects((prev) => [created, ...prev]);
-      setShowCreateModal(false);
-      setNewProject({ name: '', description: '' });
-      toast.success('Project created');
-    } catch (err: unknown) {
-      toast.error(getApiErrorMessage(err, 'Failed to create project'));
-    } finally {
-      setIsCreating(false);
-    }
+    await queryClient.invalidateQueries({ queryKey: ['projects'] });
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          <Boxes className="w-7 h-7" />
-          Projects
-        </h1>
-        <div className="flex items-center gap-4">
-          <Toggle
-            checked={includeArchived}
-            onChange={setIncludeArchived}
-            label="Show Archived"
-          />
-        
-          {canCreateProject && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-emerald-500/25"
-            >
-              <Plus className="w-5 h-5" />
-              New Project
-            </button>
-          )}
-        </div>
-      </div>
+    <div>
+      <PageHeader title="Projects">
+        <Toggle checked={includeArchived} onChange={setIncludeArchived} label="Show archived" />
+        {canCreate && (
+          <Button onClick={() => setIsCreating(true)}>
+            <Plus />
+            New project
+          </Button>
+        )}
+      </PageHeader>
 
-      {isLoading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
+      {projects && projects.length >= SEARCH_FROM && (
+        <div className="relative mb-5 max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+          <input
+            type="search"
+            className="field pl-9"
+            placeholder="Find a project"
+            aria-label="Find a project"
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+          />
         </div>
-      ) : projects.length === 0 ? (
-        <div className="glass-strong rounded-2xl p-12 text-center shadow-lg shadow-emerald-500/5">
-          <Boxes className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-gray-700 mb-2">No projects yet</h3>
-          <p className="text-gray-500 mb-6">
-            {includeArchived ? 'No archived or active projects found' : (canCreateProject ? 'Create your first project to get started' : 'No projects found')}
-          </p>
-          {canCreateProject && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl transition-all inline-flex items-center gap-2"
-            >
-              <Plus className="w-5 h-5" />
-              Create Project
-            </button>
-          )}
+      )}
+
+      {isError && !projects ? (
+        <div className="surface">
+          <ErrorState title="Could not load the projects" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {projects.map((project) => (
-            <Link
-              key={project.id}
-              to="/dashboard/projects/$projectId"
-              params={{ projectId: String(project.id) }}
-              className={`glass rounded-2xl p-6 shadow-lg shadow-emerald-500/5 border border-gray-100 hover:border-emerald-200 hover:shadow-emerald-500/10 transition-all group relative ${project.is_archived ? 'opacity-75 bg-gray-50' : ''}`}
-            >
-              <div className="flex items-start justify-between mb-4">
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-xl ${project.is_archived ? 'bg-gray-200 text-gray-500' : 'bg-emerald-100 text-emerald-600'}`}>
-                  {project.name.charAt(0).toUpperCase()}
-                </div>
-                <div className="flex items-center gap-2">
-                  {project.is_archived && <span className="px-2 py-1 text-xs font-medium bg-gray-200 text-gray-600 rounded-lg">Archived</span>}
-                  <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-emerald-600 group-hover:translate-x-1 transition-all" />
+      ) : !shown ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading projects">
+          {Array.from({ length: 9 }, (_, index) => (
+            <div key={index} className="surface flex h-[8.5rem] flex-col p-5">
+              <div className="flex gap-3">
+                <div className="skeleton h-10 w-10" />
+                <div className="flex-1 space-y-2 pt-1">
+                  <div className="skeleton h-4 w-2/5" />
+                  <div className="skeleton h-3 w-3/5" />
                 </div>
               </div>
-              <h3 className="font-semibold text-gray-900 text-lg mb-1"><span className="text-gray-400 font-normal">#{project.id}</span> {project.name}</h3>
-              <p className="text-gray-500 text-sm line-clamp-2">
-                {project.description || 'No description'}
-              </p>
-              
-              <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
-                <div className="text-xs text-gray-400">
-                  Created {new Date(project.created_at).toLocaleDateString()}
-                </div>
-                {isAdmin && (
-                  <div className="flex items-center gap-3">
-                    <div onClick={(e) => e.stopPropagation()}>
-                      <Toggle
-                        checked={project.is_archived}
-                        onChange={(checked) => {
-                          if (checked) {
-                            handleArchive({ preventDefault: () => {} } as React.MouseEvent, project);
-                          } else {
-                            handleUnarchive({ preventDefault: () => {} } as React.MouseEvent, project);
-                          }
-                        }}
-                        label={project.is_archived ? "Archived" : "Active"}
-                        size="sm"
-                      />
-                    </div>
-                     {project.is_archived && (
-                        <button 
-                          onClick={(e) => handleDelete(e, project)}
-                          className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                          title="Delete"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                     )}
-                  </div>
-                )}
-              </div>
-            </Link>
+            </div>
           ))}
         </div>
-      )}
-
-      {/* Create Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm">
-          <div className="glass-strong rounded-2xl p-6 w-full max-w-md shadow-2xl mx-4">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-bold text-gray-900">Create Project</h2>
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-all"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div>
-                <label htmlFor="projectName" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Project Name *
-                </label>
-                <input
-                  id="projectName"
-                  type="text"
-                  value={newProject.name}
-                  onChange={(e) => setNewProject((p) => ({ ...p, name: e.target.value }))}
-                  placeholder="My Annotation Project"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white/50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
-                  autoFocus
-                />
-              </div>
-
-              <div>
-                <label htmlFor="projectDesc" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Description
-                </label>
-                <textarea
-                  id="projectDesc"
-                  value={newProject.description}
-                  onChange={(e) => setNewProject((p) => ({ ...p, description: e.target.value }))}
-                  placeholder="Optional description..."
-                  rows={3}
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white/50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all resize-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 text-gray-600 hover:text-gray-800 font-medium rounded-xl transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreating}
-                  className="px-6 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white font-medium rounded-xl transition-all flex items-center gap-2"
-                >
-                  {isCreating ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Plus className="w-4 h-4" />
-                  )}
-                  Create
-                </button>
-              </div>
-            </form>
-          </div>
+      ) : projects?.length === 0 ? (
+        <div className="surface">
+          <EmptyState
+            icon={Boxes}
+            title={includeArchived ? 'No projects, archived or active' : 'No projects yet'}
+            action={canCreate && <Button onClick={() => setIsCreating(true)}>Create a project</Button>}
+          >
+            {canCreate
+              ? 'A project holds the images, the labels and the people who work on them.'
+              : 'Ask a project owner to add you to a project. It will show up here.'}
+          </EmptyState>
         </div>
+      ) : shown.length === 0 ? (
+        <div className="surface">
+          <EmptyState
+            icon={Search}
+            title={`No project matches “${searchText.trim()}”`}
+            action={
+              <Button variant="outline" onClick={() => setSearchText('')}>
+                Clear the search
+              </Button>
+            }
+          />
+        </div>
+      ) : (
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {shown.map((project) => (
+            <li
+              key={project.id}
+              className={cn(
+                'surface relative flex min-h-[8.5rem] flex-col p-5 transition-[border-color,box-shadow] duration-150 outline-2 outline-offset-2 outline-transparent hover:border-emerald-400 hover:shadow-md has-[h2_a:focus-visible]:outline-emerald-600',
+                project.is_archived && 'bg-gray-50'
+              )}
+            >
+              <div className="flex gap-3">
+                <span
+                  className={cn(
+                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold',
+                    project.is_archived ? 'bg-gray-200 text-gray-700' : 'bg-emerald-100 text-emerald-700'
+                  )}
+                >
+                  {project.name.charAt(0).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-semibold text-gray-900 [overflow-wrap:anywhere]">
+                    {/* The link covers the card, so the whole card opens the project. */}
+                    <Link
+                      to="/dashboard/projects/$projectId"
+                      params={{ projectId: String(project.id) }}
+                      className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none"
+                    >
+                      {project.name}
+                    </Link>
+                  </h2>
+                  <p className="line-clamp-2 text-sm text-gray-600">{project.description || 'No description'}</p>
+                </div>
+              </div>
+              <div className="mt-auto flex h-8 items-end justify-between gap-2 pt-3 text-xs text-gray-600">
+                <span>
+                  #{project.id}, created {formatDate(project.created_at)}
+                </span>
+                {isAdmin && (
+                  <span className="relative z-10 -mb-2 -mr-2 flex">
+                    {project.is_archived ? (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-xs"
+                          onClick={() => void run(projectsApi.unarchive(project.id), 'Project restored', 'The project could not be restored')}
+                        >
+                          <ArchiveRestore />
+                          Restore
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="hover:bg-red-50 hover:text-red-700"
+                          aria-label={`Delete ${project.name}`}
+                          title="Delete for good"
+                          onClick={() => setPending({ action: 'delete', project })}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Archive ${project.name}`}
+                        title="Archive"
+                        onClick={() => setPending({ action: 'archive', project })}
+                      >
+                        <Archive />
+                      </Button>
+                    )}
+                  </span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
 
-      {/* Confirmation Modal */}
+      <NewProjectDialog isOpen={isCreating} onClose={() => setIsCreating(false)} />
       <ConfirmationModal
-        isOpen={confirmModal.isOpen}
-        onClose={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
-        onConfirm={confirmModal.onConfirm}
-        title={confirmModal.title}
-        message={confirmModal.message}
-        isDangerous={confirmModal.isDangerous}
-        confirmText={confirmModal.confirmText}
+        isOpen={pending !== null}
+        onClose={() => setPending(null)}
+        title={pending?.action === 'delete' ? 'Delete this project?' : 'Archive this project?'}
+        message={
+          pending?.action === 'delete'
+            ? `“${pending.project.name}” and all its tasks, jobs and annotations are deleted for good. This cannot be undone.`
+            : `“${pending?.project.name}” is hidden from the list. You can restore it at any time with “Show archived”.`
+        }
+        confirmText={pending?.action === 'delete' ? 'Delete project' : 'Archive project'}
+        isDangerous={pending?.action === 'delete'}
+        onConfirm={() => {
+          if (!pending) return;
+          return pending.action === 'delete'
+            ? run(projectsApi.delete(pending.project.id), 'Project deleted', 'The project could not be deleted')
+            : run(projectsApi.archive(pending.project.id), 'Project archived', 'The project could not be archived');
+        }}
       />
     </div>
   );

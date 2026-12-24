@@ -1,7 +1,6 @@
 """SQLAlchemy Core models for AnnotateANU."""
 
 from app.models.activity import project_activity
-from app.models.byom import registered_models
 from app.models.annotation import (
     detections,
     image_tags,
@@ -10,6 +9,7 @@ from app.models.annotation import (
     segmentations,
 )
 from app.models.attribute import attribute_schemas, image_attributes
+from app.models.byom import registered_models
 from app.models.data_management import (
     project_images,
     shared_image_tags,
@@ -18,9 +18,9 @@ from app.models.data_management import (
     tags,
 )
 from app.models.export import exports, saved_filters
-from app.models.image_quality import image_quality_metrics, quality_jobs
 from app.models.history import annotation_events, version_snapshots
 from app.models.image import images
+from app.models.image_quality import image_quality_metrics, quality_jobs
 from app.models.job import jobs
 from app.models.project import labels, project_members, projects
 from app.models.qc import qc_consolidated, qc_sessions, qc_verdicts

@@ -91,7 +91,5 @@ export function GradientText({
     );
   }
 
-  const MotionComponent = motion[Component as keyof typeof motion] as any;
-
-  return <MotionComponent className={`${baseClasses} ${className}`}>{children}</MotionComponent>;
+  return <Component className={`${baseClasses} ${className}`}>{children}</Component>;
 }

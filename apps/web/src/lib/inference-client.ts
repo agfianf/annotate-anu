@@ -1,135 +1,41 @@
-/**
- * Unified inference client - ALL requests go through api-core proxy
- *
- * This client routes all inference requests through the api-core proxy service,
- * which handles routing to SAM3 or external BYOM models.
- */
+/** Prompts to the selected model. Requests go through the api-core proxy, which knows how to reach each model; only an image prepared at the built-in SAM3 is prompted there directly, because the proxy does not take image keys. */
 
+import type { AutoDetectParams, AvailableModel, BboxPromptParams, ClassificationParams, ClassificationResult, InferenceResult, TextPromptParams } from '../types/byom'
 import { byomClient } from './byom-client'
-import type {
-  AvailableModel,
-  InferenceResult,
-  ClassificationResult,
-  ClassificationParams,
-  TextPromptParams,
-  BboxPromptParams,
-  AutoDetectParams,
-} from '../types/byom'
+import { sam3Client } from './sam3-client'
+import type { PromptImage } from './sam3-prompt'
 
-/**
- * Unified inference client - all requests go through api-core proxy
- */
+export const isBuiltinSam3 = (model: AvailableModel | undefined) => model?.id === 'sam3'
+
+type WithPromptImage<T> = Omit<T, 'image'> & PromptImage
+
+const loaded = async ({ image }: PromptImage) => typeof image === 'function' ? image() : image
+
+function assertSupports(isSupported: boolean | undefined, model: AvailableModel, what: string) {
+  if (!isSupported) throw new Error(`Model ${model.name} does not support ${what}`)
+}
+
 export const inferenceClient = {
-  /**
-   * Text prompt inference (via proxy)
-   */
-  async textPrompt(
-    model: AvailableModel,
-    params: TextPromptParams
-  ): Promise<InferenceResult> {
-    console.log(`[inferenceClient] Text prompt via proxy: ${model.name}`)
-
-    // Check if model supports text prompts
-    if (!model.capabilities.supports_text_prompt) {
-      throw new Error(`Model ${model.name} does not support text prompts`)
-    }
-
-    // All requests go through the proxy
-    return await byomClient.inferenceProxy(model.id, 'text', params)
+  async textPrompt(model: AvailableModel, params: WithPromptImage<TextPromptParams>): Promise<InferenceResult> {
+    assertSupports(model.capabilities.supports_text_prompt, model, 'text prompts')
+    if (isBuiltinSam3(model) && params.image_key) return (await sam3Client.textPrompt(params)).data
+    return byomClient.inferenceProxy(model.id, 'text', { ...params, image: await loaded(params) })
   },
 
-  /**
-   * Bounding box prompt inference (via proxy)
-   */
-  async bboxPrompt(
-    model: AvailableModel,
-    params: BboxPromptParams
-  ): Promise<InferenceResult> {
-    console.log(`[inferenceClient] Bbox prompt via proxy: ${model.name}`)
-
-    // Check if model supports bbox prompts
-    if (!model.capabilities.supports_bbox_prompt) {
-      throw new Error(`Model ${model.name} does not support bounding box prompts`)
-    }
-
-    // All requests go through the proxy
-    return await byomClient.inferenceProxy(model.id, 'bbox', params)
+  async bboxPrompt(model: AvailableModel, params: WithPromptImage<BboxPromptParams>): Promise<InferenceResult> {
+    assertSupports(model.capabilities.supports_bbox_prompt, model, 'bounding box prompts')
+    if (isBuiltinSam3(model) && params.image_key) return (await sam3Client.bboxPrompt(params)).data
+    return byomClient.inferenceProxy(model.id, 'bbox', { ...params, image: await loaded(params) })
   },
 
-  /**
-   * Auto-detect inference (via proxy)
-   */
-  async autoDetect(
-    model: AvailableModel,
-    params: AutoDetectParams
-  ): Promise<InferenceResult> {
-    console.log(`[inferenceClient] Auto-detect via proxy: ${model.name}`)
-
-    // Check if model supports auto-detect
-    if (!model.capabilities.supports_auto_detect) {
-      throw new Error(`Model ${model.name} does not support auto-detection`)
-    }
-
-    // All requests go through the proxy
-    return await byomClient.inferenceProxy(model.id, 'auto', params)
+  async autoDetect(model: AvailableModel, params: AutoDetectParams): Promise<InferenceResult> {
+    assertSupports(model.capabilities.supports_auto_detect, model, 'auto-detection')
+    return byomClient.inferenceProxy(model.id, 'auto', params)
   },
 
-  /**
-   * Image classification inference (via proxy)
-   * Classification produces whole-image labels, not spatial outputs
-   */
-  async classify(
-    model: AvailableModel,
-    params: ClassificationParams
-  ): Promise<ClassificationResult> {
-    console.log(`[inferenceClient] Classification via proxy: ${model.name}`)
-
-    // Check if model supports classification
-    if (!model.capabilities.supports_classification) {
-      throw new Error(`Model ${model.name} does not support classification`)
-    }
-
-    // All requests go through the proxy
-    return await byomClient.classifyProxy(model.id, params)
-  },
-
-  /**
-   * Get available inference modes for a model
-   */
-  getAvailableModes(model: AvailableModel): Array<'text' | 'bbox' | 'auto' | 'classify'> {
-    const modes: Array<'text' | 'bbox' | 'auto' | 'classify'> = []
-
-    if (model.capabilities.supports_text_prompt) {
-      modes.push('text')
-    }
-    if (model.capabilities.supports_bbox_prompt) {
-      modes.push('bbox')
-    }
-    if (model.capabilities.supports_auto_detect) {
-      modes.push('auto')
-    }
-    if (model.capabilities.supports_classification) {
-      modes.push('classify')
-    }
-
-    return modes
-  },
-
-  /**
-   * Check if a model supports a specific mode
-   */
-  supportsMode(model: AvailableModel, mode: 'text' | 'bbox' | 'auto' | 'classify'): boolean {
-    switch (mode) {
-      case 'text':
-        return model.capabilities.supports_text_prompt
-      case 'bbox':
-        return model.capabilities.supports_bbox_prompt
-      case 'auto':
-        return model.capabilities.supports_auto_detect
-      case 'classify':
-        return model.capabilities.supports_classification
-      default:
-        return false
-    }
+  /** Labels for the whole image, not for places in it. */
+  async classify(model: AvailableModel, params: ClassificationParams): Promise<ClassificationResult> {
+    assertSupports(model.capabilities.supports_classification, model, 'classification')
+    return byomClient.classifyProxy(model.id, params)
   },
 }

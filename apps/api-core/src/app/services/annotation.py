@@ -11,7 +11,7 @@ from app.repositories.annotation import (
     KeypointRepository,
     SegmentationRepository,
 )
-from app.repositories.annotation_write import AnnotationWriteRepository
+from app.repositories.annotation_write import CREATE_KEY, AnnotationWriteRepository
 from app.repositories.image import ImageRepository
 from app.repositories.job import JobRepository
 from app.schemas.annotation import (
@@ -66,6 +66,25 @@ class AnnotationService:
         return await AnnotationWriteRepository.create_many(connection, kind, image["id"], items)
 
     @staticmethod
+    async def create_once(connection, image: dict, kind: str, items: list[dict]) -> list[dict]:
+        """Create these annotations, except that one already stored under the same create key is brought up to date instead. The image must be locked."""
+
+        def key_of(item: dict) -> str | None:
+            key = (item.get("attributes") or {}).get(CREATE_KEY)
+            return key if isinstance(key, str) else None
+
+        stored = await AnnotationWriteRepository.ids_by_create_key(
+            connection, kind, image["id"], {key for item in items if (key := key_of(item))}
+        )
+        rows = await AnnotationService.create_many(
+            connection, image, kind, [item for item in items if key_of(item) not in stored]
+        )
+        for item in items:
+            if row_id := stored.get(key_of(item)):
+                rows.append(await AnnotationService.update(connection, image, kind, row_id, item))
+        return rows
+
+    @staticmethod
     async def update(connection, image: dict, kind: str, item_id: UUID, data: dict) -> dict:
         await AnnotationService.validate_labels(connection, image["_project_id"], [data])
         if kind == "tags":
@@ -96,9 +115,10 @@ class AnnotationService:
         total_ops = 0
         synced_images = []
         created_ids = {}
+        locked = await ImageRepository.lock_many(connection, payload.images)
         for image_id, data in payload.images.items():
-            image = await AnnotationService.get_image(connection, image_id)
-            if image["job_id"] != job["id"]:
+            image = locked.get(image_id)
+            if not image or image["job_id"] != job["id"]:
                 raise HTTPException(404, "Image not found")
             image["_project_id"] = job["_project"]["id"]
             image_ops = 0
@@ -116,7 +136,7 @@ class AnnotationService:
                     raise HTTPException(422, f"Invalid {kind} sync data") from exc
 
                 if creates:
-                    rows = await AnnotationService.create_many(connection, image, kind, creates)
+                    rows = await AnnotationService.create_once(connection, image, kind, creates)
                     for row in rows:
                         frontend_id = (row.get("attributes") or {}).get("frontendId")
                         if frontend_id:

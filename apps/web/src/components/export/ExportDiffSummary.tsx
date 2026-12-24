@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Minus, ArrowRight } from '@/components/ui/icons';
 import type { Export } from '@/types/export';
-import { computeExportDiff, formatDelta } from '@/lib/export-diff';
+import { computeExportDiff } from '@/lib/export-diff';
 import { SPRING_CONFIGS } from '@/lib/motion-config';
 
 interface ExportDiffSummaryProps {
@@ -135,58 +135,5 @@ export function ExportDiffSummary({
         <ArrowRight className="w-3 h-3 text-gray-400 ml-1" />
       )}
     </motion.button>
-  );
-}
-
-/**
- * Minimal version for tight spaces - just shows counts.
- */
-export function ExportDiffSummaryMinimal({
-  exportA,
-  exportB,
-  onClick,
-  className = '',
-}: ExportDiffSummaryProps) {
-  const diff = useMemo(
-    () => computeExportDiff(exportA, exportB),
-    [exportA, exportB]
-  );
-
-  if (!diff.hasChanges) {
-    return <span className={`text-xs text-gray-400 ${className}`}>-</span>;
-  }
-
-  const addedCount =
-    diff.tags.added.length +
-    diff.excludedTags.added.length +
-    diff.labels.added.length;
-  const removedCount =
-    diff.tags.removed.length +
-    diff.excludedTags.removed.length +
-    diff.labels.removed.length;
-  const imageDelta = diff.summary.imageCount.delta;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`
-        inline-flex items-center gap-2 text-xs
-        ${onClick ? 'cursor-pointer hover:opacity-80' : 'cursor-default'}
-        ${className}
-      `}
-    >
-      {addedCount > 0 && (
-        <span className="text-green-600 font-medium">+{addedCount}</span>
-      )}
-      {removedCount > 0 && (
-        <span className="text-red-600 font-medium">-{removedCount}</span>
-      )}
-      {imageDelta !== 0 && (
-        <span className={imageDelta > 0 ? 'text-green-600' : 'text-red-600'}>
-          {formatDelta(imageDelta)} img
-        </span>
-      )}
-    </button>
   );
 }

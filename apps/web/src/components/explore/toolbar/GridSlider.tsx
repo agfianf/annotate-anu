@@ -6,55 +6,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { Grid3X3, Grid2X2, LayoutGrid, Square, Grip } from '@/components/ui/icons';
 
-export type GridSize = 'xs' | 's' | 'm' | 'l' | 'xl';
+import { GRID_SIZES, GRID_SIZE_CONFIGS, type GridSize } from './gridSize';
 
-interface GridSizeConfig {
-  key: GridSize;
-  label: string;
-  shortLabel: string;
-  targetRowHeight: number;
-  thumbnailSize: string;
-}
+export { GRID_SIZE_CONFIGS };
+export type { GridSize };
 
-export const GRID_SIZE_CONFIGS: Record<GridSize, GridSizeConfig> = {
-  xs: {
-    key: 'xs',
-    label: 'Extra Small',
-    shortLabel: 'XS',
-    targetRowHeight: 80,
-    thumbnailSize: '1x',
-  },
-  s: {
-    key: 's',
-    label: 'Small',
-    shortLabel: 'S',
-    targetRowHeight: 120,
-    thumbnailSize: '1x',
-  },
-  m: {
-    key: 'm',
-    label: 'Medium',
-    shortLabel: 'M',
-    targetRowHeight: 200,
-    thumbnailSize: '2x',
-  },
-  l: {
-    key: 'l',
-    label: 'Large',
-    shortLabel: 'L',
-    targetRowHeight: 300,
-    thumbnailSize: '4x',
-  },
-  xl: {
-    key: 'xl',
-    label: 'Extra Large',
-    shortLabel: 'XL',
-    targetRowHeight: 400,
-    thumbnailSize: '4x',
-  },
-};
-
-const GRID_SIZES: GridSize[] = ['xs', 's', 'm', 'l', 'xl'];
 // Percentage positions with padding so thumb doesn't overlap edges/icon
 const STOP_POSITIONS = [8, 29, 50, 71, 92]; // 5 stops with ~8% edge padding
 
@@ -163,14 +119,14 @@ export function GridSlider({ value, onChange, className = '' }: GridSliderProps)
   const config = GRID_SIZE_CONFIGS[value];
 
   return (
-    <div className={`flex items-center gap-3 ${className}`}>
+    <div className={`flex items-center gap-2 ${className}`}>
       {/* Dynamic grid icon based on current size */}
       <GridIcon className="w-4 h-4 text-emerald-600 flex-shrink-0 transition-all duration-150" />
 
       {/* Slider track */}
       <div
         ref={trackRef}
-        className="relative w-32 h-6 flex items-center cursor-pointer select-none"
+        className="relative w-20 h-6 flex items-center cursor-pointer select-none"
         style={{ touchAction: 'none' }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -182,7 +138,8 @@ export function GridSlider({ value, onChange, className = '' }: GridSliderProps)
         aria-valuemax={4}
         aria-valuenow={currentIndex}
         aria-valuetext={config.label}
-        aria-label="Grid size"
+        aria-label="Size of the images"
+        title={`Size of the images: ${config.label.toLowerCase()}`}
         tabIndex={0}
         onKeyDown={handleKeyDown}
       >
@@ -223,36 +180,6 @@ export function GridSlider({ value, onChange, className = '' }: GridSliderProps)
         />
       </div>
 
-      {/* Size label */}
-      <span className="text-xs font-medium text-gray-600 w-6 text-center flex-shrink-0">
-        {config.shortLabel}
-      </span>
     </div>
   );
-}
-
-// Hook to manage grid size with localStorage persistence
-const GRID_SIZE_STORAGE_KEY = 'explore-grid-size';
-
-export function useGridSize(defaultSize: GridSize = 'm') {
-  const [size, setSizeState] = useState<GridSize>(() => {
-    const stored = localStorage.getItem(GRID_SIZE_STORAGE_KEY);
-    if (stored && GRID_SIZES.includes(stored as GridSize)) {
-      return stored as GridSize;
-    }
-    return defaultSize;
-  });
-
-  const setSize = useCallback((newSize: GridSize) => {
-    setSizeState(newSize);
-    localStorage.setItem(GRID_SIZE_STORAGE_KEY, newSize);
-  }, []);
-
-  const config = GRID_SIZE_CONFIGS[size];
-
-  return {
-    size,
-    setSize,
-    config,
-  };
 }

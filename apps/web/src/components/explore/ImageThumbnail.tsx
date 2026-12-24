@@ -3,7 +3,7 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Check, ImageOff, Loader2, RefreshCw, X, MousePointer2, Maximize2 } from '@/components/ui/icons';
+import { Check, ImageOff, RefreshCw, X, MousePointer2, Maximize2 } from '@/components/ui/icons';
 import type { SharedImage } from '../../lib/data-management-client';
 import { getAbsoluteThumbnailUrl } from '../../lib/data-management-client';
 import { useAuthenticatedImage } from '../../hooks/useAuthenticatedImage';
@@ -104,7 +104,7 @@ function classifyFailure(error: Error | null): ThumbnailFailureKind {
 
 const FAILURE_MESSAGES: Record<ThumbnailFailureKind, string> = {
   missing: 'Image not found on the server',
-  unauthorized: 'Session expired — sign in again',
+  unauthorized: 'Session expired. Sign in again.',
   transient: "Couldn't load this image",
 };
 
@@ -393,7 +393,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
       // 17.6 ms/frame without it against 3.3 ms/frame with it, which is a scroll frame interval
       // p50/p95 of 43.3/82.0 ms against 30.1/52.6 ms. It changes nothing about layout or painting
       // order inside a tile, because every z-index here is already relative to the tile.
-      className={`isolate relative group rounded-lg overflow-hidden border-2 transition-all bg-gray-100 ${
+      className={`isolate relative group rounded-lg overflow-hidden border-2 transition-[border-color,box-shadow] duration-150 bg-gray-100 ${
         hasExplicitActions ? '' : 'cursor-pointer'
       } ${
         isSelected
@@ -413,9 +413,8 @@ export const ImageThumbnail = memo(function ImageThumbnail({
     >
       {/* Authenticated image loading */}
       {isLoading ? (
-        <div className="w-full h-full flex items-center justify-center">
-          <Loader2 className="w-6 h-6 text-gray-400 animate-spin" />
-        </div>
+        // The tile already has its final size and a grey ground. A spinner in each of a hundred tiles only flickers.
+        null
       ) : error || !blobUrl ? (
         <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-gray-400 px-1">
           <ImageOff className="w-6 h-6" />
@@ -532,7 +531,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
 
       {/* Annotation count badge */}
       {annotationCount > 0 && (
-        <div className="absolute top-1 right-1 z-20 bg-black text-white text-[10px] px-1.5 py-0.5 rounded-full font-medium pointer-events-none">
+        <div className="absolute top-1 right-1 z-20 bg-black text-white text-[11px] leading-4 px-1.5 rounded-full font-medium tabular-nums pointer-events-none">
           {annotationCount}
         </div>
       )}
@@ -677,8 +676,12 @@ export const ImageThumbnail = memo(function ImageThumbnail({
       {/* Metadata badges - positioned at top-left */}
       {visibleMetadata.length > 0 && (
         <div
-          className="absolute top-1 left-1 z-20 flex flex-col items-start pointer-events-none"
-          style={{ gap: `${Math.round(2 * scaleFactor)}px` }}
+          // Beside the checkbox and short of the annotation count, so none of the three covers another.
+          className="absolute top-1.5 left-8 z-20 flex flex-col items-start pointer-events-none"
+          style={{
+            gap: `${Math.round(2 * scaleFactor)}px`,
+            right: annotationCount > 0 ? 24 + 7 * String(annotationCount).length : 4,
+          }}
         >
           {visibleMetadata.map(({ field, color }) => (
             <MetadataBadge

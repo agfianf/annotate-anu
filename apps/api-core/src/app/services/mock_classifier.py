@@ -14,18 +14,64 @@ from app.schemas.inference.response import ClassificationResponse, ClassPredicti
 # ImageNet-style common classes (~50 classes)
 IMAGENET_SUBSET = [
     # Animals
-    "cat", "dog", "bird", "fish", "horse", "elephant", "lion", "tiger", "bear", "wolf",
-    "rabbit", "deer", "monkey", "penguin", "owl", "butterfly", "snake", "turtle",
+    "cat",
+    "dog",
+    "bird",
+    "fish",
+    "horse",
+    "elephant",
+    "lion",
+    "tiger",
+    "bear",
+    "wolf",
+    "rabbit",
+    "deer",
+    "monkey",
+    "penguin",
+    "owl",
+    "butterfly",
+    "snake",
+    "turtle",
     # Vehicles
-    "car", "truck", "bicycle", "motorcycle", "airplane", "boat", "train", "bus",
+    "car",
+    "truck",
+    "bicycle",
+    "motorcycle",
+    "airplane",
+    "boat",
+    "train",
+    "bus",
     # People & activities
     "person",
     # Nature
-    "flower", "tree", "mountain", "beach", "ocean", "forest", "lake", "sky", "sunset",
+    "flower",
+    "tree",
+    "mountain",
+    "beach",
+    "ocean",
+    "forest",
+    "lake",
+    "sky",
+    "sunset",
     # Food
-    "apple", "banana", "orange", "pizza", "burger", "coffee", "cake", "sandwich",
+    "apple",
+    "banana",
+    "orange",
+    "pizza",
+    "burger",
+    "coffee",
+    "cake",
+    "sandwich",
     # Objects
-    "book", "phone", "laptop", "chair", "table", "clock", "lamp", "guitar", "ball",
+    "book",
+    "phone",
+    "laptop",
+    "chair",
+    "table",
+    "clock",
+    "lamp",
+    "guitar",
+    "ball",
 ]
 
 
@@ -168,7 +214,7 @@ class MockClassifierService:
             Mock classification result with realistic probability distribution.
         """
         # Use image ID as bytes for seeding
-        return await self.classify(image_id.encode('utf-8'), top_k=top_k)
+        return await self.classify(image_id.encode("utf-8"), top_k=top_k)
 
 
 # Singleton instance for use throughout the application

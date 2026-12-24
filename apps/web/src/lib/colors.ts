@@ -26,10 +26,6 @@ export const PRESET_COLORS = [
   '#a8a29e', // Warm Gray
 ] as const
 
-export type PresetColor = typeof PRESET_COLORS[number]
-
-export const DEFAULT_LABEL_COLOR = PRESET_COLORS[0] // Red
-
 /**
  * Calculate relative luminance of a hex color (WCAG formula)
  * @param hex - Hex color string (e.g., "#10B981" or "10B981")
@@ -55,6 +51,8 @@ function getLuminance(hex: string): number {
   return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs
 }
 
+const DARK_TEXT = '#030712'
+
 /**
  * Get optimal text color (white or dark) for given background color
  * @param backgroundColor - Hex color string
@@ -63,7 +61,8 @@ function getLuminance(hex: string): number {
 export function getTextColorForBackground(backgroundColor: string): string {
   const luminance = getLuminance(backgroundColor)
 
-  // WCAG threshold: luminance > 0.5 is considered light
-  // Use dark text for light backgrounds, white for dark backgrounds
-  return luminance > 0.5 ? '#1F2937' : '#FFFFFF'
+  // Whichever has more contrast (WCAG): at least 4.5 to 1 on nearly every colour.
+  const onWhite = 1.05 / (luminance + 0.05)
+  const onDark = (luminance + 0.05) / (getLuminance(DARK_TEXT) + 0.05)
+  return onWhite >= onDark ? '#FFFFFF' : DARK_TEXT
 }

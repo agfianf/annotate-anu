@@ -25,11 +25,10 @@ from app.models.task import tasks
 from app.models.user import users
 from app.repositories.project_image import IMAGE_ORDER_BY, ProjectImageRepository
 from app.schemas.image_filters import ImageFilterParams
-from tests.test_storage_access import db_engine  # noqa: F401
 
 
 @pytest.fixture
-async def gallery(db_engine):  # noqa: F811 - imported pytest fixture
+async def gallery(db_engine):
     """A project pool of six images, four of which share the filename ``dup.jpg``.
 
     Also sets up two tags, quality metrics in three different states, and one annotated image,

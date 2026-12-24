@@ -23,7 +23,6 @@ from app.repositories.project_image import ProjectImageRepository
 from app.schemas.export import FilterSnapshot
 from app.schemas.image_filters import ImageFilterParams
 from app.services.export import query_export_images
-from tests.test_storage_access import db_engine  # noqa: F401
 
 #: The images the fixture builds, and the annotation kinds each one carries.
 KINDS_BY_IMAGE = {
@@ -39,7 +38,7 @@ UNANNOTATED = {name for name, kinds in KINDS_BY_IMAGE.items() if not kinds}
 
 
 @pytest.fixture
-async def pool(db_engine):  # noqa: F811 - imported pytest fixture
+async def pool(db_engine):
     """One project, one task, one job, and an image per annotation kind.
 
     Every image is in the project pool and linked to a job image, so the global, per-job and

@@ -5,6 +5,7 @@ import time
 
 import httpx
 
+from app.helpers.images import upright_size
 from app.helpers.logger import logger
 from app.schemas.inference.response import (
     ClassificationResponse,
@@ -13,6 +14,10 @@ from app.schemas.inference.response import (
     MaskPolygon,
 )
 from app.schemas.models.base import ModelBase
+
+
+class UnsupportedByModelError(ValueError):
+    """The model cannot do what was asked of it; the message is for the user."""
 
 
 class InferenceProxyService:
@@ -250,7 +255,7 @@ class InferenceProxyService:
             If SAM3 model is used (doesn't support auto-detection)
         """
         if model.id == "sam3":
-            raise ValueError("SAM3 does not support auto-detection")
+            raise UnsupportedByModelError("SAM3 does not support auto-detection")
 
         # Check if this is a mock detector or mock segmenter
         is_mock_detector = (
@@ -325,7 +330,7 @@ class InferenceProxyService:
             If model doesn't support classification
         """
         if model.id == "sam3":
-            raise ValueError("SAM3 does not support classification")
+            raise UnsupportedByModelError("SAM3 does not support classification")
 
         # Check if this is a mock classifier (built-in or registered)
         is_mock = (
@@ -386,7 +391,7 @@ class InferenceProxyService:
 
         # Get image dimensions
         img = Image.open(BytesIO(image_bytes))
-        width, height = img.size
+        width, height = upright_size(img)
 
         # Get custom classes from model capabilities
         custom_classes = None
@@ -444,7 +449,7 @@ class InferenceProxyService:
 
         # Get image dimensions
         img = Image.open(BytesIO(image_bytes))
-        width, height = img.size
+        width, height = upright_size(img)
 
         # Get custom classes from model capabilities
         custom_classes = None

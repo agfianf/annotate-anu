@@ -14,8 +14,9 @@ interface CategoryGroupProps {
   onToggleTag: (tagId: string) => void;
   onSelectAll: (categoryId: string) => void;
   showUsageCount?: boolean;
-  searchQuery?: string;
   isDefaultExpanded?: boolean;
+  /** Shows the tags whatever the chevron says, for while a search is on. */
+  isForcedOpen?: boolean;
 }
 
 export default function CategoryGroup({
@@ -25,8 +26,10 @@ export default function CategoryGroup({
   onSelectAll,
   showUsageCount = false,
   isDefaultExpanded = false,
+  isForcedOpen = false,
 }: CategoryGroupProps) {
-  const [isExpanded, setIsExpanded] = useState(isDefaultExpanded);
+  const [isToggledOpen, setIsToggledOpen] = useState(isDefaultExpanded);
+  const isExpanded = isForcedOpen || isToggledOpen;
   const checkboxRef = useRef<HTMLInputElement>(null);
 
   const categoryTags = category.tags || [];
@@ -40,7 +43,7 @@ export default function CategoryGroup({
   }, [selectionState.some]);
 
   const handleHeaderClick = () => {
-    setIsExpanded(!isExpanded);
+    setIsToggledOpen(!isToggledOpen);
   };
 
   const handleToggleTag = (tagId: string, e: React.MouseEvent) => {
@@ -50,60 +53,29 @@ export default function CategoryGroup({
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden">
-      {/* Category Header */}
-      <div
-        className="flex items-center gap-2 px-3 py-2 bg-white hover:bg-orange-50/40 cursor-pointer transition-colors border-b border-gray-100"
-        onClick={handleHeaderClick}
-      >
-        {/* Expand/Collapse Chevron */}
-        <button
-          type="button"
-          className="p-0.5 text-gray-400 hover:text-gray-600 transition-colors"
-          onClick={handleHeaderClick}
-        >
-          {isExpanded ? (
-            <ChevronDown className="w-4 h-4" />
-          ) : (
-            <ChevronRight className="w-4 h-4" />
-          )}
-        </button>
-
-        {/* Select All Checkbox */}
+      <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 transition-colors hover:bg-emerald-50/50">
         <input
           ref={checkboxRef}
           type="checkbox"
           checked={selectionState.all}
-          onChange={(e) => {
-            e.stopPropagation();
-            if (category.id) {
-              onSelectAll(category.id);
-            }
-          }}
-          className="w-4 h-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500 cursor-pointer"
+          onChange={() => category.id && onSelectAll(category.id)}
+          disabled={categoryTags.length === 0}
+          aria-label={`All tags of ${category.display_name || category.name}`}
+          className="h-4 w-4 cursor-pointer accent-emerald-600"
         />
-
-        {/* Category Color Indicator */}
-        <span
-          className="w-3 h-3 rounded-full flex-shrink-0"
-          style={{ backgroundColor: category.color }}
-        />
-
-        {/* Category Name */}
-        <span className="text-sm font-semibold text-gray-800 flex-1">
-          {category.display_name || category.name}
-        </span>
-
-        {/* Tag Count */}
-        {categoryTags.length > 0 && (
-          <span className="text-xs text-gray-400 font-mono">({categoryTags.length})</span>
-        )}
+        <button type="button" onClick={handleHeaderClick} aria-expanded={isExpanded} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <span className="h-3 w-3 flex-shrink-0 rounded-full border border-black/10" style={{ backgroundColor: category.color }} />
+          <span className="flex-1 truncate text-sm font-semibold text-gray-900">{category.display_name || category.name}</span>
+          <span className="text-xs tabular-nums text-gray-600">{categoryTags.length}</span>
+          {isExpanded ? <ChevronDown className="h-4 w-4 text-gray-500" /> : <ChevronRight className="h-4 w-4 text-gray-500" />}
+        </button>
       </div>
 
       {/* Nested Tags List */}
       {isExpanded && (
         <div className="bg-gray-50/50">
           {categoryTags.length === 0 ? (
-            <div className="px-6 py-3 text-sm text-gray-400 text-center">
+            <div className="px-6 py-3 text-sm text-gray-600 text-center">
               No tags in this category
             </div>
           ) : (
@@ -120,7 +92,7 @@ export default function CategoryGroup({
                       type="checkbox"
                       checked={isSelected}
                       onChange={(e) => handleToggleTag(tag.id, e as unknown as React.MouseEvent)}
-                      className="w-4 h-4 text-emerald-600 border-gray-300 rounded focus:ring-emerald-500"
+                      className="w-4 h-4 accent-emerald-600"
                     />
                     <span
                       className="w-2.5 h-2.5 rounded-full flex-shrink-0"
@@ -130,8 +102,8 @@ export default function CategoryGroup({
                       {tag.name}
                     </span>
                     {showUsageCount && tag.usage_count !== undefined && (
-                      <span className="text-xs text-gray-400 font-mono">
-                        ({tag.usage_count})
+                      <span className="text-xs tabular-nums text-gray-600">
+                        {tag.usage_count.toLocaleString()}
                       </span>
                     )}
                     {isSelected && (

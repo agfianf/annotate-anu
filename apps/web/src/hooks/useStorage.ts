@@ -1,132 +1,100 @@
-import { useState, useEffect, useCallback } from 'react'
-import type { ImageData, Annotation, Label } from '@/types/annotations'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { Annotation, ImageData, Label } from '@/types/annotations'
 import { imageStorage, annotationStorage, labelStorage, projectStorage, DEFAULT_PROJECT_ID } from '@/lib/storage'
+import type { AnnotationStore } from '@/lib/annotation-store'
 
-export function useStorage(projectId?: string) {
-  const scopeId = projectId || DEFAULT_PROJECT_ID
+interface LocalContents {
+  images: ImageData[]
+  annotations: Annotation[]
+  labels: Label[]
+}
+
+async function readProject(projectId: string): Promise<LocalContents> {
+  await projectStorage.ensureDefault()
+  const [images, annotations, labels] = await Promise.all([
+    imageStorage.getAllByProject(projectId),
+    annotationStorage.getAllByProject(projectId),
+    labelStorage.getAllByProject(projectId),
+  ])
+  // The database returns them by ID, which is random
+  const inOrder = (a: { createdAt: number }, b: { createdAt: number }) => a.createdAt - b.createdAt
+  return { images: images.sort(inOrder), annotations: annotations.sort(inOrder), labels }
+}
+
+/** Images and labels kept in this browser (work without a job). Their annotations go into `store`. */
+export function useStorage(store: AnnotationStore, projectId: string = DEFAULT_PROJECT_ID, enabled = true) {
   const [images, setImages] = useState<ImageData[]>([])
-  const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [labels, setLabels] = useState<Label[]>([])
   const [currentImageId, setCurrentImageId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  // Load all data from IndexedDB
+  const show = useCallback(({ images, annotations, labels }: LocalContents) => {
+    const byImage = new Map<string, Annotation[]>(images.map(image => [image.id, []]))
+    for (const annotation of annotations) {
+      const list = byImage.get(annotation.imageId)
+      if (list) list.push(annotation)
+      else byImage.set(annotation.imageId, [annotation])
+    }
+    store.clear()
+    byImage.forEach((list, imageId) => store.set(imageId, list))
+    setImages(images)
+    setLabels(labels)
+    setCurrentImageId(current => images.some(image => image.id === current) ? current : images[0]?.id ?? null)
+    setError(null)
+    setLoading(false)
+  }, [store])
+
   const loadData = useCallback(async () => {
     try {
-      setLoading(true)
-
-      await projectStorage.ensureDefault()
-
-      const [loadedImages, loadedAnnotations, loadedLabels] = await Promise.all([
-        imageStorage.getAllByProject(scopeId),
-        annotationStorage.getAllByProject(scopeId),
-        labelStorage.getAllByProject(scopeId),
-      ])
-
-      setImages(loadedImages)
-      setAnnotations(loadedAnnotations)
-      setLabels(loadedLabels)
-
-      // Set current image to first image if available
-      if (loadedImages.length > 0 && !currentImageId) {
-        setCurrentImageId(loadedImages[0].id)
-      }
+      show(await readProject(projectId))
     } catch (error) {
       console.error('Failed to load data from IndexedDB:', error)
-    } finally {
+      setError('The images stored in this browser could not be read')
       setLoading(false)
     }
-  }, [currentImageId, scopeId])
+  }, [projectId, show])
 
   // Reload whenever the active project changes
   useEffect(() => {
-    setCurrentImageId(null)
-    loadData()
-  }, [scopeId])
+    if (!enabled) return
+    let current = true
+    readProject(projectId).then(
+      contents => { if (current) show(contents) },
+      error => {
+        console.error('Failed to load data from IndexedDB:', error)
+        if (!current) return
+        setError('The images stored in this browser could not be read')
+        setLoading(false)
+      },
+    )
+    return () => { current = false }
+  }, [projectId, show, enabled])
 
   // Image operations
   const addImage = useCallback(async (imageData: ImageData) => {
-    const scoped = { ...imageData, projectId: scopeId }
+    const scoped = { ...imageData, projectId }
     await imageStorage.add(scoped)
-    await projectStorage.touch(scopeId)
+    await projectStorage.touch(projectId)
     setImages(prev => [...prev, scoped])
-    if (!currentImageId) {
-      setCurrentImageId(scoped.id)
-    }
-  }, [currentImageId, scopeId])
+    setCurrentImageId(current => current ?? scoped.id)
+  }, [projectId])
 
   const removeImage = useCallback(async (id: string) => {
     await imageStorage.remove(id)
     await annotationStorage.removeByImageId(id)
-    setImages(prev => prev.filter(img => img.id !== id))
-    setAnnotations(prev => prev.filter(ann => ann.imageId !== id))
-    if (currentImageId === id) {
-      const remaining = images.filter(img => img.id !== id)
-      setCurrentImageId(remaining.length > 0 ? remaining[0].id : null)
-    }
-  }, [images, currentImageId])
-
-  // Annotation operations
-  const addAnnotation = useCallback(async (annotation: Annotation) => {
-    const scoped = { ...annotation, projectId: scopeId }
-    await annotationStorage.add(scoped)
-    await projectStorage.touch(scopeId)
-    setAnnotations(prev => [...prev, scoped])
-  }, [scopeId])
-
-  const addManyAnnotations = useCallback(async (annotations: Annotation[]) => {
-    const scoped = annotations.map(a => ({ ...a, projectId: scopeId }))
-    await annotationStorage.addMany(scoped)
-    await projectStorage.touch(scopeId)
-    setAnnotations(prev => [...prev, ...scoped])
-  }, [scopeId])
-
-  const updateAnnotation = useCallback(async (annotation: Annotation) => {
-    await annotationStorage.update(annotation)
-    setAnnotations(prev =>
-      prev.map(ann => ann.id === annotation.id ? annotation : ann)
-    )
-  }, [])
-
-  const updateManyAnnotations = useCallback(async (annotationsToUpdate: Annotation[]) => {
-    if (annotationsToUpdate.length === 0) return
-    await annotationStorage.updateMany(annotationsToUpdate)
-    setAnnotations(prev => {
-      const updateMap = new Map(annotationsToUpdate.map(a => [a.id, a]))
-      return prev.map(ann => updateMap.has(ann.id) ? updateMap.get(ann.id)! : ann)
-    })
-  }, [])
-
-  const removeAnnotation = useCallback(async (id: string) => {
-    await annotationStorage.remove(id)
-    setAnnotations(prev => prev.filter(ann => ann.id !== id))
-  }, [])
-
-  const removeManyAnnotations = useCallback(async (ids: string[]) => {
-    await annotationStorage.removeMany(ids)
-    setAnnotations(prev => prev.filter(ann => !ids.includes(ann.id)))
-  }, [])
-
-  const bulkToggleAnnotationVisibility = useCallback(async (ids: string[]) => {
-    // Perform bulk toggle in storage (single transaction)
-    await annotationStorage.bulkToggleVisibility(ids)
-
-    // Update state in single operation
-    setAnnotations(prev =>
-      prev.map(ann =>
-        ids.includes(ann.id)
-          ? { ...ann, isVisible: !(ann.isVisible ?? true), updatedAt: Date.now() }
-          : ann
-      )
-    )
-  }, [])
+    store.remove(id)
+    const remaining = images.filter(image => image.id !== id)
+    setImages(remaining)
+    setCurrentImageId(current => current === id ? remaining[0]?.id ?? null : current)
+  }, [images, store])
 
   // Label operations
   const addLabel = useCallback(async (label: Label) => {
-    const scoped = { ...label, projectId: scopeId }
+    const scoped = { ...label, projectId }
     await labelStorage.add(scoped)
     setLabels(prev => [...prev, scoped])
-  }, [scopeId])
+  }, [projectId])
 
   const updateLabel = useCallback(async (label: Label) => {
     await labelStorage.update(label)
@@ -136,7 +104,6 @@ export function useStorage(projectId?: string) {
   const removeLabel = useCallback(async (id: string) => {
     await labelStorage.remove(id)
     setLabels(prev => prev.filter(lbl => lbl.id !== id))
-    // Optionally: remove annotations with this label or reassign them
   }, [])
 
   // Reset all data
@@ -146,73 +113,28 @@ export function useStorage(projectId?: string) {
     clearImages?: boolean
     clearToolConfig?: boolean
   } = {}) => {
-    try {
-      // Default to clearing everything if no options provided (backward compatibility)
-      const {
-        clearAnnotations = true,
-        clearLabels = true,
-        clearImages = false,
-        clearToolConfig = false,
-      } = options
+    const {
+      clearAnnotations = true,
+      clearLabels = true,
+      clearImages = false,
+      clearToolConfig = false,
+    } = options
 
-      // Conditionally clear annotations
-      if (clearAnnotations) {
-        await annotationStorage.clearByProject(scopeId)
-      }
-
-      if (clearLabels) {
-        await labelStorage.clearByProject(scopeId)
-      }
-
-      if (clearImages) {
-        await imageStorage.clearByProject(scopeId)
-      }
-
-      // Conditionally clear tool configuration from localStorage
-      if (clearToolConfig) {
-        localStorage.removeItem('promptMode')
-        localStorage.removeItem('textPrompt')
-        localStorage.removeItem('GROUP_EXPANDED_STATES')
-      }
-
-      // Reload data (this will also reinitialize default labels if they were cleared)
-      await loadData()
-    } catch (error) {
-      console.error('Failed to reset data:', error)
+    if (clearAnnotations) await annotationStorage.clearByProject(projectId)
+    if (clearLabels) await labelStorage.clearByProject(projectId)
+    if (clearImages) await imageStorage.clearByProject(projectId)
+    if (clearToolConfig) {
+      window.localStorage.removeItem('promptMode')
+      window.localStorage.removeItem('textPrompt')
+      window.localStorage.removeItem('GROUP_EXPANDED_STATES')
     }
-  }, [loadData, scopeId])
 
-  // Get current image
-  const currentImage = images.find(img => img.id === currentImageId)
+    // Reload data (this will also reinitialize default labels if they were cleared)
+    await loadData()
+  }, [loadData, projectId])
 
-  // Get annotations for current image
-  const currentAnnotations = annotations.filter(ann => ann.imageId === currentImageId)
-
-  return {
-    // State
-    images,
-    annotations,
-    labels,
-    currentImageId,
-    currentImage,
-    currentAnnotations,
-    loading,
-
-    // Actions
-    setCurrentImageId,
-    addImage,
-    removeImage,
-    addAnnotation,
-    addManyAnnotations,
-    updateAnnotation,
-    updateManyAnnotations,
-    removeAnnotation,
-    removeManyAnnotations,
-    bulkToggleAnnotationVisibility,
-    addLabel,
-    updateLabel,
-    removeLabel,
-    reload: loadData,
-    resetAll,
-  }
+  return useMemo(() => ({
+    images, labels, currentImageId, loading, error,
+    setCurrentImageId, addImage, removeImage, addLabel, updateLabel, removeLabel, resetAll, reload: loadData,
+  }), [images, labels, currentImageId, loading, error, addImage, removeImage, addLabel, updateLabel, removeLabel, resetAll, loadData])
 }

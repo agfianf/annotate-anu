@@ -4,7 +4,7 @@
  * Optimized to avoid re-renders during drag
  */
 
-import { useRef, useState, useCallback, memo, useEffect } from 'react';
+import { useRef, useState, useCallback, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useKanbanStats, type SortField, type SortOrder } from './useKanbanStats';
 import { KanbanColumn } from './KanbanColumn';
@@ -13,9 +13,8 @@ import { KanbanSortControls } from './KanbanSortControls';
 import { SPLIT_ORDER, getColumnConfig, type Split, type KanbanBoardProps, type KanbanTaskWithStats, type ColumnConfig } from './types';
 
 export function KanbanBoard({
-  projectId,
   tasks,
-  userRole,
+  canManage,
   onSplitChange,
   onTaskClick,
   onCreateTask,
@@ -68,10 +67,7 @@ export function KanbanBoard({
     test: null,
   });
 
-  const { tasksWithStats, tasksBySplit, columnStats, isLoading } = useKanbanStats(tasks, sortField, sortOrder);
-
-  // Determine if user can create tasks
-  const canCreate = userRole === 'owner' || userRole === 'maintainer';
+  const { tasksBySplit, columnStats } = useKanbanStats(tasks, sortField, sortOrder);
 
   // Use ref to avoid re-creating callback on every render
   const handleDragStart = useCallback((taskId: number, task: KanbanTaskWithStats, config: ColumnConfig, x: number, y: number) => {
@@ -91,7 +87,7 @@ export function KanbanBoard({
       setDraggingTaskId(null);
       dragOverlayRef.current?.hide();
 
-      if (targetSplit === undefined) {
+      if (targetSplit === undefined || !canManage) {
         return;
       }
 
@@ -109,41 +105,8 @@ export function KanbanBoard({
         toast.error('Failed to move task');
       }
     },
-    [tasks, onSplitChange]
+    [tasks, onSplitChange, canManage]
   );
-
-  if (isLoading && tasks.length > 0) {
-    return (
-      <div className="grid grid-cols-4 gap-4">
-        {SPLIT_ORDER.map((split) => {
-          const config = getColumnConfig(split);
-          return (
-            <div
-              key={config.key === null ? 'null' : config.key}
-              className="space-y-4"
-            >
-              <div className={`p-4 rounded-xl ${config.colors.accent} animate-pulse`}>
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="w-8 h-8 bg-white/50 rounded-lg" />
-                  <div className="h-5 w-24 bg-white/50 rounded" />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="h-4 bg-white/50 rounded" />
-                  <div className="h-4 bg-white/50 rounded" />
-                </div>
-              </div>
-              {[1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="h-28 bg-white rounded-xl border border-gray-100 animate-pulse"
-                />
-              ))}
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
 
   return (
     <>
@@ -158,7 +121,7 @@ export function KanbanBoard({
       </div>
 
       {/* Kanban Board */}
-      <div ref={boardRef} className="grid grid-cols-4 gap-4 min-h-[500px]">
+      <div ref={boardRef} className="grid min-h-[500px] auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2">
         {SPLIT_ORDER.map((split, index) => {
           const config = getColumnConfig(split);
           const key = split === null ? 'null' : split;
@@ -178,7 +141,7 @@ export function KanbanBoard({
               onDragMove={handleDragMove}
               onDragEnd={handleDragEnd}
               onCreateTask={onCreateTask}
-              canCreate={canCreate}
+              canCreate={canManage}
             />
           );
         })}

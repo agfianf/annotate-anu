@@ -1,8 +1,10 @@
 import { motion, useMotionValue, useSpring } from 'framer-motion';
-import { useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
-interface MagneticButtonProps {
+// The rest goes to the element. Motion gives these handler names another meaning, so they are left out.
+interface MagneticButtonProps
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'> {
   /**
    * Strength of the magnetic effect (0-1)
    * @default 0.3
@@ -18,11 +20,6 @@ interface MagneticButtonProps {
    * Additional className
    */
   className?: string;
-
-  /**
-   * Button props to forward
-   */
-  [key: string]: any;
 }
 
 /**

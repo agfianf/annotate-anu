@@ -17,43 +17,6 @@ export interface ValidationResult {
 }
 
 /**
- * Validate folder name
- * Rules:
- * - Cannot be empty
- * - Only alphanumeric characters, hyphens (-), and underscores (_) allowed
- * - No spaces or special characters
- *
- * @param name - The folder name to validate
- * @returns Validation result with error message if invalid
- */
-export function validateFolderName(name: string): ValidationResult {
-  const trimmed = name.trim()
-
-  if (!trimmed) {
-    return { valid: false, error: 'Folder name cannot be empty' }
-  }
-
-  if (!FOLDER_NAME_REGEX.test(trimmed)) {
-    return {
-      valid: false,
-      error: 'Only alphanumeric, hyphens (-), and underscores (_) allowed',
-    }
-  }
-
-  return { valid: true }
-}
-
-/**
- * Sanitize folder name by removing invalid characters
- *
- * @param name - The folder name to sanitize
- * @returns Sanitized folder name
- */
-export function sanitizeFolderName(name: string): string {
-  return name.replace(/[^a-zA-Z0-9_-]/g, '')
-}
-
-/**
  * Validate a folder path with "/" separators
  * Each segment must be valid (alphanumeric, hyphens, underscores)
  *
@@ -85,18 +48,4 @@ export function validateFolderPath(path: string): ValidationResult {
   }
 
   return { valid: true }
-}
-
-/**
- * Parse folder path into segments
- * Filters out empty segments from leading/trailing/multiple slashes
- *
- * @param path - The folder path to parse (e.g., "folder1/folder2/")
- * @returns Array of folder name segments
- */
-export function parseFolderPath(path: string): string[] {
-  return path
-    .trim()
-    .split('/')
-    .filter((s) => s.length > 0)
 }

@@ -4,15 +4,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import EmailStr
-from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_current_active_user
-from app.dependencies.database import get_async_transaction_conn
+from app.dependencies.database import TransactionConn
 from app.helpers.response_api import JsonResponse
 from app.schemas.auth import (
     TokenOnlyResponse,
-    TokenRefresh,
     TokenResponse,
     UserBase,
     UserRegister,
@@ -30,7 +27,7 @@ auth_service = AuthService()
 @router.post("/register", response_model=JsonResponse[TokenResponse, None])
 async def register(
     payload: UserRegister,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Register a new user.
 
@@ -60,7 +57,7 @@ async def register(
 
 @router.get("/first-user-check", response_model=JsonResponse[dict, None])
 async def check_first_user(
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Check if this will be the first user in the system.
 
@@ -84,7 +81,7 @@ async def check_first_user(
     ```
     """
     from app.repositories.user import UserAsyncRepository
-    
+
     user_count = await UserAsyncRepository.get_user_count(connection)
     return JsonResponse(
         data={"is_first_user": user_count == 0},
@@ -96,7 +93,7 @@ async def check_first_user(
 @router.post("/login", response_model=JsonResponse[TokenResponse, None])
 async def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Authenticate user and return tokens.
 
@@ -161,7 +158,7 @@ async def login(
 @router.post("/refresh", response_model=JsonResponse[TokenOnlyResponse, None])
 async def refresh_token(
     refresh_token: Annotated[str, Form(description="Refresh token")],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Refresh access token using refresh token.
 
@@ -209,7 +206,7 @@ async def refresh_token(
 @router.post("/logout", response_model=JsonResponse[dict, None])
 async def logout(
     refresh_token: Annotated[str, Form(description="Refresh token to revoke")],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Logout (revoke refresh token).
 
@@ -297,10 +294,14 @@ async def get_me(
 @router.patch("/me", response_model=JsonResponse[UserResponse, None])
 async def update_me(
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     full_name: Annotated[str | None, Form(max_length=255, description="New full name")] = None,
-    current_password: Annotated[str | None, Form(description="Current password (required to change password)")] = None,
-    new_password: Annotated[str | None, Form(min_length=8, max_length=100, description="New password")] = None,
+    current_password: Annotated[
+        str | None, Form(description="Current password (required to change password)")
+    ] = None,
+    new_password: Annotated[
+        str | None, Form(min_length=8, max_length=100, description="New password")
+    ] = None,
     confirm_new_password: Annotated[str | None, Form(description="Confirm new password")] = None,
 ):
     """Update current user profile.

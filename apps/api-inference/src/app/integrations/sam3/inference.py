@@ -30,7 +30,7 @@ from typing import Any
 
 import torch
 from fastapi import UploadFile
-from PIL import Image
+from PIL import Image, ImageOps
 from transformers import Sam3Model, Sam3Processor
 
 from app.config import settings
@@ -39,6 +39,10 @@ from app.integrations.sam3.mask_utils import masks_to_numpy, masks_to_polygon_da
 from app.integrations.sam3.visualizer import Sam3Visualizer
 
 _WARMUP_KEY = b"__warmup__"
+
+
+class ImageNotPreparedError(Exception):
+    """The caller named an image by key only, and its features are no longer cached."""
 
 
 class SAM3Inference:
@@ -214,16 +218,62 @@ class SAM3Inference:
         if width > settings.MAX_IMAGE_DIMENSION or height > settings.MAX_IMAGE_DIMENSION:
             raise ValueError(f"Image {width}x{height} exceeds max dimension {settings.MAX_IMAGE_DIMENSION}")
 
-        if image.mode != "RGB":
-            image = image.convert("RGB")
-        else:
-            image.load()
-
-        return image
+        # Turned the way a browser shows it: phones store photos on their side with a note how to turn them, and positions have to refer to what the annotator sees
+        ImageOps.exif_transpose(image, in_place=True)
+        return image if image.mode == "RGB" else image.convert("RGB")
 
     @staticmethod
     def _content_key(content: bytes) -> bytes:
         return hashlib.blake2b(content, digest_size=16).digest()
+
+    async def _image_source(self, image_file: UploadFile | None, image_key: str | None) -> tuple[bytes | None, bytes]:
+        """Resolve a prompt's image to (content or None, cache key).
+
+        A client that prepared the image sends only its key, so the bytes do not travel again with every prompt.
+        """
+        if image_file is not None:
+            content = await self._read_upload(image_file)
+            return content, self._content_key(content)
+        try:
+            return None, bytes.fromhex(image_key or "")
+        except ValueError as e:
+            raise ValueError("image_key is not a valid key") from e
+
+    # ------------------------------------------------------------------ prepare
+
+    async def prepare(self, image_file: UploadFile, for_points: bool = False) -> dict:
+        """Compute and cache an image's features before the first prompt.
+
+        The encoder is most of a prompt's time, so doing it while the user is still typing or aiming makes the first prompt as fast as the following ones.
+
+        Parameters
+        ----------
+        image_file : UploadFile
+            Image file
+        for_points : bool
+            Prepare the tracker (point prompts) instead of the detector (text and box prompts)
+
+        Returns
+        -------
+        dict
+            ``image_key`` to send instead of the image, whether it was already cached, and the time taken
+        """
+        content = await self._read_upload(image_file)
+        return await self._run_on_gpu(self._prepare_sync, content, for_points)
+
+    def _prepare_sync(self, content: bytes, for_points: bool) -> dict:
+        start_time = time.perf_counter()
+        cache_key = self._content_key(content)
+        cached = cache_key in (self._tracker_cache if for_points else self._vision_cache)
+        if for_points:
+            self._tracker_inputs(cache_key, content, input_points=[[[[0.0, 0.0]]]], input_labels=[[[1]]])
+        else:
+            self._detector_inputs(cache_key, content, text="object")
+        return {
+            "image_key": cache_key.hex(),
+            "cached": cached,
+            "processing_time_ms": round((time.perf_counter() - start_time) * 1000, 2),
+        }
 
     @staticmethod
     def _remember(cache: OrderedDict, key: bytes, value: Any) -> None:
@@ -232,7 +282,9 @@ class SAM3Inference:
         while len(cache) > max(settings.SAM3_FEATURE_CACHE_SIZE, 1):
             cache.popitem(last=False)
 
-    def _detector_inputs(self, cache_key: bytes, content: bytes, **prompt_kwargs) -> tuple[Any, Any, tuple[int, int]]:
+    def _detector_inputs(
+        self, cache_key: bytes, content: bytes | None, **prompt_kwargs
+    ) -> tuple[Any, Any, tuple[int, int]]:
         """Build processor inputs and vision features for the detector.
 
         On a cache hit neither the image decode nor the encoder runs; the processor is
@@ -251,6 +303,8 @@ class SAM3Inference:
             inputs = self.processor(original_sizes=[[height, width]], return_tensors="pt", **prompt_kwargs)
             return inputs.to(self.device), vision, (height, width)
 
+        if content is None:
+            raise ImageNotPreparedError
         image = self._decode_image(content)
         width, height = image.size
         # device= moves resize/normalise onto the GPU instead of single-threaded CPU.
@@ -292,7 +346,9 @@ class SAM3Inference:
             masks_u8,
         )
 
-    def _visualization(self, content: bytes, results: dict, masks_u8: Any) -> str:
+    def _visualization(self, content: bytes | None, results: dict, masks_u8: Any) -> str:
+        if content is None:
+            raise ImageNotPreparedError
         image = self._decode_image(content)
         viz_bytes = self.visualizer.create_visualization(
             image=image,
@@ -302,39 +358,63 @@ class SAM3Inference:
         )
         return base64.b64encode(viz_bytes).decode("utf-8")
 
+    def _tracker_inputs(self, cache_key: bytes, content: bytes | None, **prompt_kwargs) -> tuple[Any, Any]:
+        """Build processor inputs and image embeddings for the tracker, encoding the image only on a cache miss."""
+        cached = self._tracker_cache.get(cache_key)
+        if cached is not None:
+            self._tracker_cache.move_to_end(cache_key)
+            embeddings, (height, width) = cached
+            inputs = self.tracker_processor(original_sizes=[[height, width]], return_tensors="pt", **prompt_kwargs)
+            return inputs.to(self.device), embeddings
+
+        if content is None:
+            raise ImageNotPreparedError
+        image = self._decode_image(content)
+        width, height = image.size
+        inputs = self.tracker_processor(images=image, return_tensors="pt", **prompt_kwargs).to(self.device)
+        with self._inference_ctx():
+            embeddings = self.tracker_model.get_image_embeddings(inputs["pixel_values"])
+        self._remember(self._tracker_cache, cache_key, (embeddings, (height, width)))
+        return inputs, embeddings
+
     # ------------------------------------------------------------------ point prompt
 
     async def inference_point(
         self,
-        image_file: UploadFile,
+        image_file: UploadFile | None,
         points: list[list[float]],
         point_labels: list[int],
         simplify_tolerance: float = 1.5,
+        image_key: str | None = None,
     ) -> dict:
         """Point-prompted instance segmentation.
 
         Parameters
         ----------
-        image_file : UploadFile
-            Image file
+        image_file : UploadFile | None
+            Image file; may be left out when ``image_key`` names a prepared image
         points : list[list[float]]
             Click points as [[x, y], ...]
         point_labels : list[int]
             1 for foreground, 0 for background
         simplify_tolerance : float
             Polygon simplification tolerance
+        image_key : str | None
+            Key returned by ``prepare``
 
         Returns
         -------
         dict
             Single best instance with box, score and mask polygons
         """
-        content = await self._read_upload(image_file)
-        return await self._run_on_gpu(self._inference_point_sync, content, points, point_labels, simplify_tolerance)
+        content, cache_key = await self._image_source(image_file, image_key)
+        return await self._run_on_gpu(
+            self._inference_point_sync, content, points, point_labels, simplify_tolerance, cache_key=cache_key
+        )
 
     def _inference_point_sync(
         self,
-        content: bytes,
+        content: bytes | None,
         points: list[list[float]],
         point_labels: list[int],
         simplify_tolerance: float,
@@ -343,28 +423,10 @@ class SAM3Inference:
         start_time = time.perf_counter()
         cache_key = cache_key or self._content_key(content)
 
-        cached = self._tracker_cache.get(cache_key)
-        if cached is not None:
-            self._tracker_cache.move_to_end(cache_key)
-            embeddings, (height, width) = cached
-            inputs = self.tracker_processor(
-                input_points=[[points]],
-                input_labels=[[point_labels]],
-                original_sizes=[[height, width]],
-                return_tensors="pt",
-            ).to(self.device)
-        else:
-            image = self._decode_image(content)
-            width, height = image.size
-            inputs = self.tracker_processor(
-                images=image,
-                input_points=[[points]],
-                input_labels=[[point_labels]],
-                return_tensors="pt",
-            ).to(self.device)
-            with self._inference_ctx():
-                embeddings = self.tracker_model.get_image_embeddings(inputs["pixel_values"])
-            self._remember(self._tracker_cache, cache_key, (embeddings, (height, width)))
+        cached = cache_key in self._tracker_cache
+        inputs, embeddings = self._tracker_inputs(
+            cache_key, content, input_points=[[points]], input_labels=[[point_labels]]
+        )
 
         with self._inference_ctx():
             outputs = self.tracker_model(
@@ -400,8 +462,7 @@ class SAM3Inference:
 
         processing_time_ms = (time.perf_counter() - start_time) * 1000
         logger.info(
-            f"Point inference completed - Score: {scores[best]:.3f}, Cached: {cached is not None}, "
-            f"Time: {processing_time_ms:.2f}ms"
+            f"Point inference completed - Score: {scores[best]:.3f}, Cached: {cached}, Time: {processing_time_ms:.2f}ms"
         )
 
         return {
@@ -417,19 +478,20 @@ class SAM3Inference:
 
     async def inference_text(
         self,
-        image_file: UploadFile,
+        image_file: UploadFile | None,
         text_prompt: str,
         threshold: float,
         mask_threshold: float,
         simplify_tolerance: float = 1.5,
         return_visualization: bool = False,
+        image_key: str | None = None,
     ) -> dict:
         """Text-based inference following docs/sam3.md pattern.
 
         Parameters
         ----------
-        image_file : UploadFile
-            Image file
+        image_file : UploadFile | None
+            Image file; may be left out when ``image_key`` names a prepared image
         text_prompt : str
             Text description
         threshold : float
@@ -440,13 +502,15 @@ class SAM3Inference:
             Polygon simplification tolerance
         return_visualization : bool
             Return visualization base64
+        image_key : str | None
+            Key returned by ``prepare``
 
         Returns
         -------
         dict
             Results with boxes, scores, processing time, optional visualization
         """
-        content = await self._read_upload(image_file)
+        content, cache_key = await self._image_source(image_file, image_key)
         return await self._run_on_gpu(
             self._inference_text_sync,
             content,
@@ -455,11 +519,12 @@ class SAM3Inference:
             mask_threshold,
             simplify_tolerance,
             return_visualization,
+            cache_key=cache_key,
         )
 
     def _inference_text_sync(
         self,
-        content: bytes,
+        content: bytes | None,
         text_prompt: str,
         threshold: float,
         mask_threshold: float,
@@ -493,20 +558,21 @@ class SAM3Inference:
 
     async def inference_bbox(
         self,
-        image_file: UploadFile,
+        image_file: UploadFile | None,
         bounding_boxes: list[list[int]],
         box_labels: list[int],
         threshold: float,
         mask_threshold: float,
         simplify_tolerance: float = 1.5,
         return_visualization: bool = False,
+        image_key: str | None = None,
     ) -> dict:
         """Bounding box inference following docs/sam3.md pattern.
 
         Parameters
         ----------
-        image_file : UploadFile
-            Image file
+        image_file : UploadFile | None
+            Image file; may be left out when ``image_key`` names a prepared image
         bounding_boxes : list[list[int]]
             Boxes in [x1, y1, x2, y2] format
         box_labels : list[int]
@@ -519,13 +585,15 @@ class SAM3Inference:
             Polygon simplification tolerance
         return_visualization : bool
             Return visualization base64
+        image_key : str | None
+            Key returned by ``prepare``
 
         Returns
         -------
         dict
             Results with boxes, scores, processing time, optional visualization
         """
-        content = await self._read_upload(image_file)
+        content, cache_key = await self._image_source(image_file, image_key)
         return await self._run_on_gpu(
             self._inference_bbox_sync,
             content,
@@ -535,20 +603,22 @@ class SAM3Inference:
             mask_threshold,
             simplify_tolerance,
             return_visualization,
+            cache_key=cache_key,
         )
 
     def _inference_bbox_sync(
         self,
-        content: bytes,
+        content: bytes | None,
         bounding_boxes: list[list[int]],
         box_labels: list[int],
         threshold: float,
         mask_threshold: float,
         simplify_tolerance: float,
         return_visualization: bool,
+        cache_key: bytes | None = None,
     ) -> dict:
         start_time = time.perf_counter()
-        cache_key = self._content_key(content)
+        cache_key = cache_key or self._content_key(content)
         cached = cache_key in self._vision_cache
 
         inputs, vision, size = self._detector_inputs(

@@ -19,7 +19,6 @@ from app.models.project import labels, projects
 from app.models.task import tasks
 from app.models.user import users
 from app.repositories.annotation import AnnotationSummaryRepository
-from tests.test_storage_access import db_engine  # noqa: F401
 
 #: Distinct polygon rings, so a capped subset can be told apart from a differently capped one.
 POLYGON_POINTS = 8
@@ -30,7 +29,7 @@ def _polygon(seed: int) -> list[list[float]]:
 
 
 @pytest.fixture
-async def pool(db_engine):  # noqa: F811 - imported pytest fixture
+async def pool(db_engine):
     """Three images: one below both caps, one far above them, one with no geometry at all.
 
     ``dense`` carries 12 detections and 9 segmentations (each segmentation has both a cached bbox
@@ -162,10 +161,10 @@ def _ids(pool) -> list[UUID]:
 # ============================================================================
 async def test_image_below_cap_returns_every_shape(pool):
     bboxes = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=100
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=100
     )
     polygons = await AnnotationSummaryRepository.get_polygons_for_images(
-        pool["conn"], _ids(pool), max_per_image=50
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=50
     )
 
     # sparse: 2 detections + 1 segmentation bbox, 1 polygon.
@@ -179,7 +178,7 @@ async def test_image_below_cap_returns_every_shape(pool):
 async def test_image_at_the_cap_returns_every_shape(pool):
     """21 shapes with the cap at exactly 21: the boundary returns all of them, not 20."""
     bboxes = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=21
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=21
     )
     assert len(bboxes[pool["shared"]["dense"]]) == 21
 
@@ -190,7 +189,7 @@ async def test_image_at_the_cap_returns_every_shape(pool):
 @pytest.mark.parametrize("cap", [1, 5, 13, 20])
 async def test_dense_image_returns_exactly_the_cap(pool, cap):
     bboxes = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=cap
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=cap
     )
     assert len(bboxes[pool["shared"]["dense"]]) == cap
     # The under-cap image is unaffected by the cap chosen for its neighbour.
@@ -200,7 +199,7 @@ async def test_dense_image_returns_exactly_the_cap(pool, cap):
 @pytest.mark.parametrize("cap", [1, 4, 9])
 async def test_dense_polygons_return_exactly_the_cap(pool, cap):
     polygons = await AnnotationSummaryRepository.get_polygons_for_images(
-        pool["conn"], _ids(pool), max_per_image=cap
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=cap
     )
     assert len(polygons[pool["shared"]["dense"]]) == cap
     assert len(polygons[pool["shared"]["sparse"]]) == 1
@@ -215,6 +214,7 @@ async def test_truncation_flags_match_the_returned_lengths(pool):
     bbox_limit, polygon_limit = 5, 4
     summaries = await AnnotationSummaryRepository.get_summary_for_images(
         pool["conn"],
+        pool["project_id"],
         _ids(pool),
         max_bboxes_per_image=bbox_limit,
         max_polygons_per_image=polygon_limit,
@@ -237,6 +237,7 @@ async def test_counts_stay_exact_under_any_cap(pool):
     for cap in (1, 5, 1000):
         summaries = await AnnotationSummaryRepository.get_summary_for_images(
             pool["conn"],
+            pool["project_id"],
             _ids(pool),
             max_bboxes_per_image=cap,
             max_polygons_per_image=cap,
@@ -246,14 +247,16 @@ async def test_counts_stay_exact_under_any_cap(pool):
             assert summary["detection_count"] == n_detections, (key, cap)
             assert summary["segmentation_count"] == n_segmentations, (key, cap)
 
-    counts = await AnnotationSummaryRepository.get_counts_for_images(pool["conn"], _ids(pool))
+    counts = await AnnotationSummaryRepository.get_counts_for_images(
+        pool["conn"], pool["project_id"], _ids(pool)
+    )
     assert counts[pool["shared"]["dense"]] == {"detection_count": 12, "segmentation_count": 9}
     assert counts[pool["shared"]["bare"]] == {"detection_count": 0, "segmentation_count": 0}
 
 
 async def test_counts_are_returned_with_geometry_switched_off(pool):
     summaries = await AnnotationSummaryRepository.get_summary_for_images(
-        pool["conn"], _ids(pool), include_bboxes=False, include_polygons=False
+        pool["conn"], pool["project_id"], _ids(pool), include_bboxes=False, include_polygons=False
     )
     dense = summaries[pool["shared"]["dense"]]
     assert dense["detection_count"] == 12
@@ -268,7 +271,7 @@ async def test_counts_are_returned_with_geometry_switched_off(pool):
 async def test_bbox_array_mixes_detections_and_segmentation_bboxes(pool):
     """The cap applies to the combined array, detections first — not once per source."""
     uncapped = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=1000
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=1000
     )
     dense = uncapped[pool["shared"]["dense"]]
     assert len(dense) == 21  # 12 detections + 9 segmentation bboxes in one array
@@ -276,13 +279,13 @@ async def test_bbox_array_mixes_detections_and_segmentation_bboxes(pool):
     # A cap that lands inside the detections leaves no room for any segmentation bbox, and a cap
     # above the detection count admits the rest from the segmentations.
     at_ten = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=10
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=10
     )
     assert len(at_ten[pool["shared"]["dense"]]) == 10
     assert at_ten[pool["shared"]["dense"]] == dense[:10]
 
     at_sixteen = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=16
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=16
     )
     assert at_sixteen[pool["shared"]["dense"]] == dense[:16]
     # Past the 12 detections, the tail of the array is segmentation bboxes.
@@ -299,10 +302,10 @@ async def test_segmentation_without_cached_bbox_is_excluded_from_bboxes_only(poo
         )
     )
     bboxes = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=100
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=100
     )
     polygons = await AnnotationSummaryRepository.get_polygons_for_images(
-        pool["conn"], _ids(pool), max_per_image=50
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=50
     )
     assert len(bboxes[pool["shared"]["sparse"]]) == 3
     assert len(polygons[pool["shared"]["sparse"]]) == 2
@@ -310,10 +313,10 @@ async def test_segmentation_without_cached_bbox_is_excluded_from_bboxes_only(poo
 
 async def test_shape_payload_is_unchanged(pool):
     bboxes = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=100
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=100
     )
     polygons = await AnnotationSummaryRepository.get_polygons_for_images(
-        pool["conn"], _ids(pool), max_per_image=50
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=50
     )
     bbox = bboxes[pool["shared"]["sparse"]][0]
     assert set(bbox) == {
@@ -347,7 +350,7 @@ async def test_shape_payload_is_unchanged(pool):
 async def test_dense_polygon_points_survive_the_simplifier(pool):
     """The point-count simplifier is independent of the row cap and still runs."""
     polygons = await AnnotationSummaryRepository.get_polygons_for_images(
-        pool["conn"], _ids(pool), max_per_image=50, max_points_per_polygon=4
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=50, max_points_per_polygon=4
     )
     points = polygons[pool["shared"]["sparse"]][0]["points"]
     assert len(points) <= POLYGON_POINTS // 2
@@ -359,18 +362,18 @@ async def test_dense_polygon_points_survive_the_simplifier(pool):
 async def test_capped_subset_is_stable_across_identical_calls(pool):
     """Two requests for the same dense image must return the same shapes in the same order."""
     first_b = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=7
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=7
     )
     second_b = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=7
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=7
     )
     assert first_b == second_b
 
     first_p = await AnnotationSummaryRepository.get_polygons_for_images(
-        pool["conn"], _ids(pool), max_per_image=3
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=3
     )
     second_p = await AnnotationSummaryRepository.get_polygons_for_images(
-        pool["conn"], _ids(pool), max_per_image=3
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=3
     )
     assert first_p == second_p
 
@@ -378,23 +381,38 @@ async def test_capped_subset_is_stable_across_identical_calls(pool):
 async def test_a_larger_cap_extends_the_smaller_one(pool):
     """The cap is a prefix of a stable order, so raising it only appends."""
     small = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=4
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=4
     )
     large = await AnnotationSummaryRepository.get_bboxes_for_images(
-        pool["conn"], _ids(pool), max_per_image=15
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=15
     )
     assert large[pool["shared"]["dense"]][:4] == small[pool["shared"]["dense"]]
 
     small_p = await AnnotationSummaryRepository.get_polygons_for_images(
-        pool["conn"], _ids(pool), max_per_image=2
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=2
     )
     large_p = await AnnotationSummaryRepository.get_polygons_for_images(
-        pool["conn"], _ids(pool), max_per_image=6
+        pool["conn"], pool["project_id"], _ids(pool), max_per_image=6
     )
     assert large_p[pool["shared"]["dense"]][:2] == small_p[pool["shared"]["dense"]]
 
 
 async def test_empty_input_short_circuits(pool):
-    assert await AnnotationSummaryRepository.get_bboxes_for_images(pool["conn"], []) == {}
-    assert await AnnotationSummaryRepository.get_polygons_for_images(pool["conn"], []) == {}
-    assert await AnnotationSummaryRepository.get_summary_for_images(pool["conn"], []) == {}
+    assert (
+        await AnnotationSummaryRepository.get_bboxes_for_images(
+            pool["conn"], pool["project_id"], []
+        )
+        == {}
+    )
+    assert (
+        await AnnotationSummaryRepository.get_polygons_for_images(
+            pool["conn"], pool["project_id"], []
+        )
+        == {}
+    )
+    assert (
+        await AnnotationSummaryRepository.get_summary_for_images(
+            pool["conn"], pool["project_id"], []
+        )
+        == {}
+    )

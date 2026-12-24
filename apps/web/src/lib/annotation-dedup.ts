@@ -1,4 +1,5 @@
-import type { Annotation } from '@/types/annotations'
+import type { Annotation } from '../types/annotations'
+import { outlineArea } from './detections.ts'
 
 export interface DedupOptions {
   iouThreshold: number // 0-1, boxes at or above this IoU are duplicates
@@ -149,3 +150,20 @@ export function findDuplicateAnnotations(
     removeIds: groups.flatMap(g => g.remove.map(a => a.id)),
   }
 }
+
+/** Outlines of one object by one model differ in a few pixels, those of two objects that fill the same box in much more. */
+const SAME_AREA = 0.8
+
+/** Whether two annotations mark the same thing in the same way: a mask may still be added to a box. */
+function isSameShape(a: Annotation, b: Annotation): boolean {
+  if (a.labelId !== b.labelId || a.type !== b.type) return false
+  const [boxA, boxB] = [getBox(a), getBox(b)]
+  if (!boxA || !boxB || boxIoU(boxA, boxB) < DEFAULT_DEDUP_OPTIONS.iouThreshold) return false
+  if (a.type !== 'polygon' || b.type !== 'polygon') return true
+  const [areaA, areaB] = [a, b].map(({ points }) => outlineArea(points.map(({ x, y }) => [x, y])))
+  return Math.min(areaA, areaB) >= SAME_AREA * Math.max(areaA, areaB)
+}
+
+/** What a model found that is not on the image yet, so that running it twice does not stack its results. */
+export const withoutKnown = (found: readonly Annotation[], known: readonly Annotation[]): Annotation[] =>
+  found.filter(annotation => !known.some(other => isSameShape(annotation, other)))

@@ -14,7 +14,9 @@ class ProjectActivityResponse(BaseModel):
     entity_type: str = Field(..., description="Type: task, job, label, member, project")
     entity_id: UUID
     entity_name: str | None = Field(None, description="Name of the entity at time of action")
-    action: str = Field(..., description="Action: created, updated, deleted, status_changed, assigned")
+    action: str = Field(
+        ..., description="Action: created, updated, deleted, status_changed, assigned"
+    )
     actor_id: UUID | None = None
     actor_name: str | None = Field(None, description="Denormalized actor name for display")
     previous_data: dict | None = None
@@ -28,7 +30,9 @@ class ProjectActivityCreate(BaseModel):
     entity_type: str = Field(..., description="Type: task, job, label, member, project")
     entity_id: UUID
     entity_name: str | None = None
-    action: str = Field(..., description="Action: created, updated, deleted, status_changed, assigned")
+    action: str = Field(
+        ..., description="Action: created, updated, deleted, status_changed, assigned"
+    )
     previous_data: dict | None = None
     new_data: dict | None = None
 
@@ -39,4 +43,3 @@ class ActivityListMeta(BaseModel):
     total: int = Field(..., description="Total number of activity entries")
     limit: int = Field(..., description="Maximum entries per request")
     offset: int = Field(..., description="Offset for pagination")
-

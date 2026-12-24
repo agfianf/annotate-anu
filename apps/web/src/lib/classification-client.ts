@@ -2,10 +2,7 @@
  * API client for batch classification endpoints
  */
 
-const API_URL =
-  import.meta.env.VITE_CORE_API_URL !== undefined
-    ? import.meta.env.VITE_CORE_API_URL
-    : 'http://localhost:18711'
+import apiClient from './api-client'
 
 /** Per-class config for uncategorized mode */
 export interface UncategorizedClassConfig {
@@ -65,54 +62,23 @@ export interface BatchClassifyProgress {
   results?: ClassificationResult[]
 }
 
-/**
- * Start a batch classification job
- */
-export async function startBatchClassification(
-  request: BatchClassifyRequest
-): Promise<BatchClassifyStartResponse> {
-  const formData = new FormData()
-  formData.append('project_id', request.projectId.toString())
-  formData.append('model_id', request.modelId)
-  formData.append('image_ids', JSON.stringify(request.imageIds))
-  formData.append('create_tags', (request.createTags ?? true).toString())
+/** Classify many images in the background. */
+export async function startBatchClassification(request: BatchClassifyRequest): Promise<BatchClassifyStartResponse> {
+  const form = new FormData()
+  form.append('project_id', String(request.projectId))
+  form.append('model_id', request.modelId)
+  form.append('image_ids', JSON.stringify(request.imageIds))
+  form.append('create_tags', String(request.createTags ?? true))
   if (request.labelMappingConfig) {
-    formData.append('label_mapping_config', JSON.stringify(request.labelMappingConfig))
+    form.append('label_mapping_config', JSON.stringify(request.labelMappingConfig))
   }
-
-  const response = await fetch(`${API_URL}/api/v1/inference/batch-classify/start`, {
-    method: 'POST',
-    body: formData,
+  const response = await apiClient.post<BatchClassifyStartResponse>('/api/v1/inference/batch-classify/start', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
   })
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Unknown error' }))
-    throw new Error(error.detail || `Failed to start batch classification: ${response.status}`)
-  }
-
-  return response.json()
+  return response.data
 }
 
-/**
- * Get batch classification job progress
- */
-export async function getBatchClassificationProgress(
-  jobId: string
-): Promise<BatchClassifyProgress> {
-  const response = await fetch(`${API_URL}/api/v1/inference/batch-classify/progress/${jobId}`)
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Unknown error' }))
-    throw new Error(error.detail || `Failed to get progress: ${response.status}`)
-  }
-
-  return response.json()
-}
-
-/**
- * Classification API client
- */
-export const classificationApi = {
-  startBatchJob: startBatchClassification,
-  getProgress: getBatchClassificationProgress,
+export async function getBatchClassificationProgress(jobId: string): Promise<BatchClassifyProgress> {
+  const response = await apiClient.get<BatchClassifyProgress>(`/api/v1/inference/batch-classify/progress/${jobId}`)
+  return response.data
 }

@@ -7,10 +7,11 @@ It deliberately carries no paging or display fields (`page`, `page_size`, `inclu
 This module also holds the request and response models built directly on top of the contract — the filter-scoped bulk-tag request, and the explore response with per-image geometry truncation flags.
 """
 
-from typing import Literal
+import re
+from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from app.schemas.data_management import (
     AnnotationSummary,
@@ -24,14 +25,42 @@ MatchMode = Literal["AND", "OR"]
 MAX_FILTER_RESOLVED_IMAGES = 50_000
 
 
+_LABEL_CONDITION = re.compile(
+    r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?::(0(?:\.\d+)?|1(?:\.0+)?):(0(?:\.\d+)?|1(?:\.0+)?))?",
+    re.IGNORECASE,
+)
+
+
+class LabelCondition(NamedTuple):
+    """An image matches when it has a box or an outline of this label, within the confidence range if there is one."""
+
+    label_id: UUID
+    confidence: tuple[float, float] | None
+
+
+def parse_label_condition(text: str) -> LabelCondition:
+    """Read ``<label id>`` or ``<label id>:<lowest>:<highest>``, with confidences from 0 to 1."""
+    match = _LABEL_CONDITION.fullmatch(text)
+    if not match:
+        raise ValueError("Give a label id, optionally followed by a range, as <id>:0.5:1")
+    label_id, low, high = match.groups()
+    return LabelCondition(UUID(label_id), None if low is None else (float(low), float(high)))
+
+
+def _label_condition_text(text: str) -> str:
+    parse_label_condition(text)
+    return text
+
+
 class ImageFilterParams(BaseModel):
     """Canonical set of image-membership filters, shared by gallery, export, and analytics.
 
     Every field is optional and defaults to "no constraint". An empty instance matches every image in the project pool. Semantics of the less obvious fields:
 
     - `include_match_mode` / `exclude_match_mode` apply to `tag_ids` / `excluded_tag_ids` respectively. `OR` means any of the tags, `AND` means all of them. Exclusion is applied before inclusion, and in `AND` mode only images carrying *all* the excluded tags are removed.
-    - `job_id` wins over `task_ids`: when a job is given, task ids are ignored. `is_annotated` is evaluated inside whichever scope applies — within that job, within those tasks, or across every job when neither is given.
+    - `job_id` wins over `task_ids`: when a job is given, task ids are ignored. `is_annotated` is evaluated inside whichever scope applies — within that job, within those tasks, or across every job of the project when neither is given. A job, task, tag or label of another project matches nothing.
     - `is_annotated` means **an annotation of any kind**: a tag (`image_tags`), a box (`detections`), a mask (`segmentations`), or a pose (`keypoints`). Those are exactly the four tables that maintain the `images.is_annotated` column, and the predicate is built from the same mapping the write path uses, so the filter and the column can never disagree. It is not a per-kind filter: an image carrying only a classification tag matches `is_annotated=True` even though it has no geometry, and `is_annotated=False` means no annotation of any kind.
+    - `labels` keeps images with a box (`detections`) or an outline (`segmentations`) of **any** of the labels, looked for in the same job or tasks as `is_annotated`. A label may carry a confidence range; a shape without a confidence was drawn by a person and counts as 1. Each entry is one string because a query string cannot carry nested objects.
     - `filepath_pattern` is a glob (`*`, `?`) matched case-insensitively against the whole path; `filepath_paths` are directory prefixes combined with OR.
     - Quality, RGB, and `issues` constraints only ever match images whose quality metrics finished computing; an image without completed metrics is excluded as soon as any of them is set.
     """
@@ -50,6 +79,12 @@ class ImageFilterParams(BaseModel):
         description="True matches images carrying an annotation of any kind — tag, box, mask, or keypoint; False matches images carrying none. Not per-annotation-kind: a classification-only image counts as annotated.",
     )
 
+    # Labels of boxes and outlines
+    labels: list[Annotated[str, AfterValidator(_label_condition_text)]] | None = Field(
+        default=None,
+        description="Images with a box or an outline of any of these labels. Each entry is a label id, or `<label id>:<lowest>:<highest>` to look only at shapes in that confidence range (0-1)",
+    )
+
     # Identity and path
     search: str | None = Field(default=None, max_length=255)
     filepath_pattern: str | None = Field(default=None, max_length=255)
@@ -63,39 +98,94 @@ class ImageFilterParams(BaseModel):
     height_max: int | None = Field(default=None, ge=0)
     file_size_min: int | None = Field(default=None, ge=0)
     file_size_max: int | None = Field(default=None, ge=0)
-    aspect_ratio_min: float | None = Field(default=None, ge=0)
-    aspect_ratio_max: float | None = Field(default=None, ge=0)
+    aspect_ratio_min: float | None = Field(
+        default=None, ge=0, description="Minimum aspect ratio (width/height)"
+    )
+    aspect_ratio_max: float | None = Field(
+        default=None, ge=0, description="Maximum aspect ratio (width/height)"
+    )
 
     # Annotation counts
-    object_count_min: int | None = Field(default=None, ge=0)
-    object_count_max: int | None = Field(default=None, ge=0)
-    bbox_count_min: int | None = Field(default=None, ge=0)
-    bbox_count_max: int | None = Field(default=None, ge=0)
-    polygon_count_min: int | None = Field(default=None, ge=0)
-    polygon_count_max: int | None = Field(default=None, ge=0)
+    object_count_min: int | None = Field(
+        default=None,
+        ge=0,
+        description="Minimum annotation count per image (detections + segmentations)",
+    )
+    object_count_max: int | None = Field(
+        default=None,
+        ge=0,
+        description="Maximum annotation count per image (detections + segmentations)",
+    )
+    bbox_count_min: int | None = Field(
+        default=None, ge=0, description="Minimum bbox (detection) count per image"
+    )
+    bbox_count_max: int | None = Field(
+        default=None, ge=0, description="Maximum bbox (detection) count per image"
+    )
+    polygon_count_min: int | None = Field(
+        default=None, ge=0, description="Minimum polygon (segmentation) count per image"
+    )
+    polygon_count_max: int | None = Field(
+        default=None, ge=0, description="Maximum polygon (segmentation) count per image"
+    )
 
     # Quality metrics
-    quality_min: float | None = Field(default=None, ge=0, le=1)
-    quality_max: float | None = Field(default=None, ge=0, le=1)
-    sharpness_min: float | None = Field(default=None, ge=0, le=1)
-    sharpness_max: float | None = Field(default=None, ge=0, le=1)
-    brightness_min: float | None = Field(default=None, ge=0, le=1)
-    brightness_max: float | None = Field(default=None, ge=0, le=1)
-    contrast_min: float | None = Field(default=None, ge=0, le=1)
-    contrast_max: float | None = Field(default=None, ge=0, le=1)
-    uniqueness_min: float | None = Field(default=None, ge=0, le=1)
-    uniqueness_max: float | None = Field(default=None, ge=0, le=1)
+    quality_min: float | None = Field(
+        default=None, ge=0, le=1, description="Minimum overall quality score (0-1)"
+    )
+    quality_max: float | None = Field(
+        default=None, ge=0, le=1, description="Maximum overall quality score (0-1)"
+    )
+    sharpness_min: float | None = Field(
+        default=None, ge=0, le=1, description="Minimum sharpness score (0-1)"
+    )
+    sharpness_max: float | None = Field(
+        default=None, ge=0, le=1, description="Maximum sharpness score (0-1)"
+    )
+    brightness_min: float | None = Field(
+        default=None, ge=0, le=1, description="Minimum brightness score (0-1)"
+    )
+    brightness_max: float | None = Field(
+        default=None, ge=0, le=1, description="Maximum brightness score (0-1)"
+    )
+    contrast_min: float | None = Field(
+        default=None, ge=0, le=1, description="Minimum contrast score (0-1)"
+    )
+    contrast_max: float | None = Field(
+        default=None, ge=0, le=1, description="Maximum contrast score (0-1)"
+    )
+    uniqueness_min: float | None = Field(
+        default=None, ge=0, le=1, description="Minimum uniqueness score (0-1)"
+    )
+    uniqueness_max: float | None = Field(
+        default=None, ge=0, le=1, description="Maximum uniqueness score (0-1)"
+    )
 
     # RGB channel averages
-    red_min: float | None = Field(default=None, ge=0, le=1)
-    red_max: float | None = Field(default=None, ge=0, le=1)
-    green_min: float | None = Field(default=None, ge=0, le=1)
-    green_max: float | None = Field(default=None, ge=0, le=1)
-    blue_min: float | None = Field(default=None, ge=0, le=1)
-    blue_max: float | None = Field(default=None, ge=0, le=1)
+    red_min: float | None = Field(
+        default=None, ge=0, le=1, description="Minimum red channel average (0-1)"
+    )
+    red_max: float | None = Field(
+        default=None, ge=0, le=1, description="Maximum red channel average (0-1)"
+    )
+    green_min: float | None = Field(
+        default=None, ge=0, le=1, description="Minimum green channel average (0-1)"
+    )
+    green_max: float | None = Field(
+        default=None, ge=0, le=1, description="Maximum green channel average (0-1)"
+    )
+    blue_min: float | None = Field(
+        default=None, ge=0, le=1, description="Minimum blue channel average (0-1)"
+    )
+    blue_max: float | None = Field(
+        default=None, ge=0, le=1, description="Maximum blue channel average (0-1)"
+    )
 
     # Quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate
-    issues: list[str] | None = None
+    issues: list[str] | None = Field(
+        default=None,
+        description="Filter by quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate",
+    )
 
     def is_empty(self) -> bool:
         """True when no constraint is set, i.e. the filter matches the whole project pool."""

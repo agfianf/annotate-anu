@@ -3,10 +3,10 @@
 from uuid import UUID
 
 from sqlalchemy import delete, func, insert, select, update
-from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.models.data_management import tag_categories, tags
+from app.models.data_management import shared_image_tags, tag_categories, tags
 
 
 class TagCategoryRepository:
@@ -26,9 +26,7 @@ class TagCategoryRepository:
         return dict(row._mapping) if row else None
 
     @staticmethod
-    async def get_by_name(
-        connection: AsyncConnection, name: str, project_id: int
-    ) -> dict | None:
+    async def get_by_name(connection: AsyncConnection, name: str, project_id: int) -> dict | None:
         """Get tag category by name within a project."""
         stmt = select(tag_categories).where(
             tag_categories.c.name == name,
@@ -55,11 +53,7 @@ class TagCategoryRepository:
 
         if include_tags:
             # Fetch all tags for the project
-            tags_stmt = (
-                select(tags)
-                .where(tags.c.project_id == project_id)
-                .order_by(tags.c.name)
-            )
+            tags_stmt = select(tags).where(tags.c.project_id == project_id).order_by(tags.c.name)
             tags_result = await connection.execute(tags_stmt)
             all_tags = [dict(row._mapping) for row in tags_result.fetchall()]
 
@@ -132,9 +126,7 @@ class TagCategoryRepository:
         return [dict(row._mapping) for row in result.fetchall()]
 
     @staticmethod
-    async def create(
-        connection: AsyncConnection, project_id: int, data: dict
-    ) -> dict:
+    async def create(connection: AsyncConnection, project_id: int, data: dict) -> dict:
         """Create a new tag category within a project."""
         data["project_id"] = project_id
         try:
@@ -143,9 +135,7 @@ class TagCategoryRepository:
             row = result.fetchone()
             return dict(row._mapping)
         except IntegrityError:
-            raise ValueError(
-                f"Tag category '{data.get('name')}' already exists in this project"
-            )
+            raise ValueError(f"Tag category '{data.get('name')}' already exists in this project")
 
     @staticmethod
     async def update(
@@ -169,13 +159,36 @@ class TagCategoryRepository:
         return dict(row._mapping) if row else None
 
     @staticmethod
-    async def delete(
+    async def move_children(
+        connection: AsyncConnection, category_id: UUID, target_id: UUID, project_id: int
+    ) -> None:
+        await connection.execute(
+            update(tags)
+            .where(tags.c.category_id == category_id, tags.c.project_id == project_id)
+            .values(category_id=target_id)
+        )
+        await connection.execute(
+            update(shared_image_tags)
+            .where(
+                shared_image_tags.c.category_id == category_id,
+                shared_image_tags.c.project_id == project_id,
+            )
+            .values(category_id=target_id)
+        )
+
+    @staticmethod
+    async def delete_children(
         connection: AsyncConnection, category_id: UUID, project_id: int
-    ) -> bool:
+    ) -> None:
+        await connection.execute(
+            delete(tags).where(tags.c.category_id == category_id, tags.c.project_id == project_id)
+        )
+
+    @staticmethod
+    async def delete(connection: AsyncConnection, category_id: UUID, project_id: int) -> bool:
         """Delete a tag category from a project.
 
-        Note: Tags with this category_id will have their category_id set to NULL
-        (due to ON DELETE SET NULL foreign key constraint).
+        Call through TagCategoryService to explicitly move or delete children first.
         """
         stmt = delete(tag_categories).where(
             tag_categories.c.id == category_id,
@@ -185,9 +198,7 @@ class TagCategoryRepository:
         return result.rowcount > 0
 
     @staticmethod
-    async def get_tag_count(
-        connection: AsyncConnection, category_id: UUID, project_id: int
-    ) -> int:
+    async def get_tag_count(connection: AsyncConnection, category_id: UUID, project_id: int) -> int:
         """Get the number of tags in this category."""
         stmt = (
             select(func.count())

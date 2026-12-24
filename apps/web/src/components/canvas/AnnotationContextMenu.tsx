@@ -1,303 +1,148 @@
-/**
- * AnnotationContextMenu Component
- * Right-click context menu for editing annotation attributes on canvas
- */
+import { useLayoutEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Check, Edit3, Trash2 } from '@/components/ui/icons'
+import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
+import { shortcutFor } from '@/lib/shortcuts'
+import type { Annotation, AttributeValue, Label, LabelAttributeDefinition } from '@/types/annotations'
+import type { Point } from './geometry'
+import { FALLBACK_COLOR } from './paint'
+import { keepInside } from './placement'
 
-import { Check, Edit3, Trash2, X } from '@/components/ui/icons';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import toast from 'react-hot-toast';
-import type { Annotation, Label } from '@/types/annotations';
-import type { LabelAttributeDefinition } from '@/lib/api-client';
+type Attributes = Record<string, AttributeValue>
 
 interface AnnotationContextMenuProps {
-  annotation: Annotation;
-  label: Label | undefined;
-  position: { x: number; y: number };
-  onClose: () => void;
-  onDelete?: (id: string) => void;
-  onLabelChange?: (annotationId: string, newLabelId: string) => void;
-  onAttributeChange?: (annotationId: string, attributes: Record<string, string | number | boolean>) => void;
-  labels: Label[];
-  attributeDefinitions?: LabelAttributeDefinition[];
+  annotation: Annotation
+  label: Label | undefined
+  labels: Label[]
+  /** Where it was asked for, in the window. */
+  position: Point
+  onClose: () => void
+  onDelete: (id: string) => void
+  onLabelChange: (id: string, labelId: string) => void
+  onAttributesChange: (id: string, attributes: Attributes) => void
 }
 
-interface AttributeEditorProps {
-  definitions: LabelAttributeDefinition[];
-  values: Record<string, string | number | boolean>;
-  onChange: (values: Record<string, string | number | boolean>) => void;
-  onSave: () => void;
-  onCancel: () => void;
-}
+const itemClass = 'w-full px-3 py-1.5 flex items-center gap-2 text-xs text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600'
 
-function AttributeEditor({ definitions, values, onChange, onSave, onCancel }: AttributeEditorProps) {
-  // Use attribute name as key (not id) for consistency with how attributes are stored
-  const [localValues, setLocalValues] = useState<Record<string, string | number | boolean>>(values);
+const Swatch = ({ color }: { color: string }) => <span className="w-3 h-3 rounded-sm shrink-0 border border-gray-400/50" style={{ backgroundColor: color }} />
 
-  const handleChange = (name: string, value: string | number | boolean) => {
-    const newValues = { ...localValues, [name]: value };
-    setLocalValues(newValues);
-  };
-
-  const handleSave = () => {
-    // Filter out empty values
-    const filteredValues: Record<string, string | number | boolean> = {};
-    for (const [key, value] of Object.entries(localValues)) {
-      if (value !== '' && value !== undefined && value !== null) {
-        filteredValues[key] = value;
-      }
-    }
-    onChange(filteredValues);
-    onSave();
-  };
-
-  return (
-    <div className="p-2 space-y-2">
-      <div className="flex items-center justify-between pb-1 border-b border-gray-200">
-        <span className="text-xs font-semibold text-gray-700">Edit Attributes</span>
-        <button type="button" onClick={onCancel} className="p-0.5 text-gray-400 hover:text-gray-600">
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {definitions.length === 0 ? (
-        <p className="text-xs text-gray-400 italic py-2">
-          No attributes configured for this label.
-        </p>
-      ) : (
-        <div className="space-y-2 max-h-48 overflow-y-auto">
-          {definitions.map((def) => (
-            <div key={def.id} className="space-y-0.5">
-              <label className="text-[10px] text-gray-600 font-medium">
-                {def.name}
-              </label>
-              <input
-                type="text"
-                value={(localValues[def.name] as string) || ''}
-                onChange={(e) => handleChange(def.name, e.target.value)}
-                placeholder={`Enter ${def.name}...`}
-                className="w-full px-2 py-1 text-xs border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="flex justify-end gap-1.5 pt-1.5 border-t border-gray-200">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-2 py-1 text-xs text-gray-600 hover:text-gray-800"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          className="px-2 py-1 text-xs bg-emerald-500 text-white rounded hover:bg-emerald-600"
-        >
-          Save
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function AnnotationContextMenu({
-  annotation,
-  label,
-  position,
-  onClose,
-  onDelete,
-  onLabelChange,
-  onAttributeChange,
-  labels,
-  attributeDefinitions = [],
-}: AnnotationContextMenuProps) {
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [menuPosition, setMenuPosition] = useState(position);
-  const [showAttributeEditor, setShowAttributeEditor] = useState(false);
-
-  // Position menu to stay within viewport
+/** What the right mouse button offers for an annotation. */
+export function AnnotationContextMenu({ annotation, label, labels, position, onClose, onDelete, onLabelChange, onAttributesChange }: AnnotationContextMenuProps) {
+  const [isEditing, setIsEditing] = useState(false)
+  const element = usePopover(isEditing ? () => setIsEditing(false) : onClose)
   useLayoutEffect(() => {
-    if (!menuRef.current) return;
+    const { style, offsetWidth, offsetHeight } = element.current!
+    const { x, y } = keepInside(position, { width: offsetWidth, height: offsetHeight }, { width: innerWidth, height: innerHeight })
+    style.setProperty('left', `${x}px`)
+    style.setProperty('top', `${y}px`)
+  }, [element, position, isEditing])
 
-    const rect = menuRef.current.getBoundingClientRect();
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
-
-    let x = position.x;
-    let y = position.y;
-
-    // Adjust horizontal position
-    if (x + rect.width > viewportWidth - 10) {
-      x = viewportWidth - rect.width - 10;
-    }
-
-    // Adjust vertical position
-    if (y + rect.height > viewportHeight - 10) {
-      y = viewportHeight - rect.height - 10;
-    }
-
-    setMenuPosition({ x: Math.max(10, x), y: Math.max(10, y) });
-  }, [position]);
-
-  // Close on click outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement
-      if (menuRef.current && !menuRef.current.contains(target)) {
-        onClose();
-      }
-    };
-
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (showAttributeEditor) {
-          setShowAttributeEditor(false);
-        } else {
-          onClose();
-        }
-      }
-    };
-
-    // Use setTimeout to prevent immediate close when menu opens
-    const timeoutId = setTimeout(() => {
-      document.addEventListener('mousedown', handleClickOutside);
-    }, 100);
-    document.addEventListener('keydown', handleEscape);
-
-    return () => {
-      clearTimeout(timeoutId);
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [onClose, showAttributeEditor]);
-
-  const handleDelete = () => {
-    onDelete?.(annotation.id);
-    onClose();
-  };
-
-  const handleLabelChange = (newLabelId: string) => {
-    const newLabel = labels.find(l => l.id === newLabelId);
-    onLabelChange?.(annotation.id, newLabelId);
-    toast.success(`Label changed to "${newLabel?.name || 'Unknown'}"`);
-    onClose();
-  };
-
-  const handleAttributeSave = () => {
-    setShowAttributeEditor(false);
-    onClose();
-  };
-
-  const handleAttributeChange = (values: Record<string, string | number | boolean>) => {
-    onAttributeChange?.(annotation.id, values);
-  };
-
+  const choose = (labelId: string) => {
+    if (labelId !== annotation.labelId) onLabelChange(annotation.id, labelId)
+    onClose()
+  }
+  const definitions = label?.attributeDefinitions ?? []
+  const attributeCount = Object.keys(annotation.attributes ?? {}).length
   return createPortal(
-    <div
-      ref={menuRef}
-      className="fixed z-[9999] min-w-[180px] rounded-lg shadow-xl border border-gray-200 overflow-hidden"
-      style={{
-        left: menuPosition.x,
-        top: menuPosition.y,
-        background: 'rgba(255, 255, 255, 0.95)',
-        backdropFilter: 'blur(12px)',
-      }}
-    >
-      {showAttributeEditor ? (
-        <AttributeEditor
-          definitions={attributeDefinitions}
-          values={annotation.attributes || {}}
-          onChange={handleAttributeChange}
-          onSave={handleAttributeSave}
-          onCancel={() => setShowAttributeEditor(false)}
+    <div ref={element} className="fixed z-[9999] w-56 rounded-lg shadow-xl border border-gray-200 bg-white overflow-hidden">
+      {isEditing ? (
+        <DefinedAttributes
+          definitions={definitions} attributes={annotation.attributes ?? {}} onCancel={() => setIsEditing(false)}
+          onSave={attributes => {
+            onAttributesChange(annotation.id, attributes)
+            onClose()
+          }}
         />
       ) : (
-        <div className="py-1">
-          {/* Header */}
-          <div className="px-3 py-1.5 border-b border-gray-100">
-            <div className="flex items-center gap-2">
-              <div
-                className="w-3 h-3 rounded-sm"
-                style={{ backgroundColor: label?.color || '#888' }}
-              />
-              <span className="text-xs font-medium text-gray-800 truncate">
-                {label?.name || 'Unknown'}
-              </span>
-            </div>
-          </div>
-
-          {/* Edit Attributes */}
-          {attributeDefinitions.length > 0 && (
-            <button
-              onClick={() => setShowAttributeEditor(true)}
-              className="w-full px-3 py-1.5 flex items-center gap-2 text-xs text-gray-700 hover:bg-gray-100 transition-colors"
-            >
+        <div role="menu" aria-label={`Annotation ${label?.name ?? ''}`} className="py-1"
+          onKeyDown={event => {
+            const digit = shortcutFor(event)
+            if (typeof digit !== 'number') return onMenuKeyDown(event)
+            event.stopPropagation()
+            if (labels[digit]) choose(labels[digit].id)
+          }}
+        >
+          <p className="px-3 py-1.5 flex items-center gap-2 text-xs font-medium text-gray-800 border-b border-gray-200">
+            <Swatch color={label?.color || FALLBACK_COLOR} />
+            <span className="truncate">{label?.name || 'Unknown'}</span>
+          </p>
+          {definitions.length > 0 && (
+            <button role="menuitem" onClick={() => setIsEditing(true)} className={`${itemClass} text-gray-700 hover:bg-gray-100`}>
               <Edit3 className="w-3.5 h-3.5" />
-              <span>Edit Attributes</span>
-              {Object.keys(annotation.attributes || {}).length > 0 && (
-                <span className="ml-auto px-1.5 py-0.5 bg-purple-100 text-purple-700 rounded text-[10px]">
-                  {Object.keys(annotation.attributes || {}).length}
-                </span>
-              )}
+              Edit Attributes
+              {attributeCount > 0 && <span className="ml-auto px-1.5 bg-purple-100 text-purple-800 rounded">{attributeCount}</span>}
             </button>
           )}
-
-          {/* Change Label - Inline Submenu */}
-          <div className="border-t border-gray-100 mt-1 pt-1">
-            <div className="px-3 py-1 text-[10px] text-gray-500 font-medium uppercase tracking-wide">
-              Change Label
-            </div>
-            <div className="max-h-32 overflow-y-auto">
-              {labels.map((l) => (
+          <p id="change-label" className="px-3 pt-2 pb-1 text-xs text-gray-600 font-medium">Change Label</p>
+          <div role="group" aria-labelledby="change-label" className="max-h-40 overflow-y-auto">
+            {labels.map(({ id, name, color }, i) => {
+              const isCurrent = id === annotation.labelId
+              return (
                 <button
-                  key={l.id}
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    handleLabelChange(l.id)
-                  }}
-                  className={`w-full px-3 py-1.5 flex items-center gap-2 text-xs transition-colors cursor-pointer ${
-                    l.id === annotation.labelId
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'text-gray-700 hover:bg-gray-100'
-                  }`}
+                  key={id} role="menuitemradio" aria-checked={isCurrent} className={`${itemClass} ${isCurrent ? 'bg-emerald-50 text-emerald-800' : 'text-gray-700 hover:bg-gray-100'}`}
+                  aria-label={name} aria-keyshortcuts={i < 9 ? `${i + 1}` : undefined} onClick={() => choose(id)}
                 >
-                  <div
-                    className="w-3 h-3 rounded-sm flex-shrink-0 border border-gray-300"
-                    style={{ backgroundColor: l.color }}
-                  />
-                  <span className="truncate">{l.name}</span>
-                  {l.id === annotation.labelId && (
-                    <Check className="w-3.5 h-3.5 ml-auto text-emerald-500 flex-shrink-0" />
-                  )}
+                  <Swatch color={color} />
+                  <span className="truncate">{name}</span>
+                  <span className="ml-auto shrink-0 flex items-center gap-1.5">
+                    {isCurrent && <Check className="w-3.5 h-3.5" />}
+                    {i < 9 && <kbd className="min-w-4 text-center font-sans text-gray-600">{i + 1}</kbd>}
+                  </span>
                 </button>
-              ))}
-            </div>
+              )
+            })}
           </div>
-
-          {/* Divider */}
-          <div className="my-1 border-t border-gray-100" />
-
-          {/* Delete */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              handleDelete()
-            }}
-            className="w-full px-3 py-1.5 flex items-center gap-2 text-xs text-red-600 hover:bg-red-50 transition-colors"
-          >
+          <button role="menuitem" onClick={() => { onDelete(annotation.id); onClose() }} className={`${itemClass} mt-1 border-t border-gray-200 text-red-700 hover:bg-red-50`}>
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Delete</span>
+            Delete
           </button>
         </div>
       )}
     </div>,
-    document.body
-  );
+    document.body,
+  )
+}
+
+const fieldClass = 'w-full px-2 py-1 text-xs bg-white border border-gray-300 rounded focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600'
+
+function AttributeField({ definition: { name, type, options, min, max }, value, onChange }: { definition: LabelAttributeDefinition; value: AttributeValue | undefined; onChange: (value: AttributeValue | undefined) => void }) {
+  const text = value === undefined ? '' : String(value)
+  if (type === 'number') {
+    return <input type="number" step="any" min={min} max={max} value={text} onChange={event => onChange(event.target.value === '' ? undefined : +event.target.value)} className={fieldClass} />
+  }
+  if (type === 'boolean' || (type === 'select' && options?.length)) {
+    const choices = type === 'boolean' ? [['true', 'Yes'], ['false', 'No']] : options!.map(option => [option, option])
+    // A value from before the options were changed stays until another is chosen
+    if (text && !choices.some(([value]) => value === text)) choices.push([text, text])
+    return (
+      <select value={text} onChange={({ target }) => onChange(target.value === '' ? undefined : type === 'boolean' && target.value !== text ? target.value === 'true' : target.value)} className={fieldClass}>
+        <option value="">Not set</option>
+        {choices.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select>
+    )
+  }
+  return <input type="text" value={text} placeholder={`Enter ${name}...`} onChange={event => onChange(event.target.value || undefined)} className={fieldClass} />
+}
+
+/** The attributes the label asks for. Others the annotation has are kept. */
+function DefinedAttributes({ definitions, attributes, onSave, onCancel }: { definitions: LabelAttributeDefinition[]; attributes: Attributes; onSave: (attributes: Attributes) => void; onCancel: () => void }) {
+  const [values, setValues] = useState<Record<string, AttributeValue | undefined>>(attributes)
+  const save = () => onSave(Object.fromEntries(Object.entries(values).filter((entry): entry is [string, AttributeValue] => entry[1] !== undefined && entry[1] !== '')))
+  return (
+    <form className="p-3 space-y-3" onSubmit={event => { event.preventDefault(); save() }}>
+      <h3 className="text-xs font-semibold text-gray-800">Edit Attributes</h3>
+      <div className="space-y-2 max-h-60 overflow-y-auto p-0.5 -m-0.5">
+        {definitions.map(definition => (
+          <label key={definition.id} className="block space-y-0.5 text-xs text-gray-700" title={definition.description}>
+            {definition.name}
+            <AttributeField definition={definition} value={values[definition.name]} onChange={value => setValues({ ...values, [definition.name]: value })} />
+          </label>
+        ))}
+      </div>
+      <div className="flex justify-end gap-1.5 text-xs">
+        <button type="button" onClick={onCancel} className="px-2 py-1 text-gray-700 hover:bg-gray-100 rounded">Cancel</button>
+        <button type="submit" className="px-2 py-1 bg-emerald-700 text-white rounded hover:bg-emerald-800">Save</button>
+      </div>
+    </form>
+  )
 }

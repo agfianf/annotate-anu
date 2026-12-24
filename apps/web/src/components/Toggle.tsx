@@ -1,85 +1,50 @@
-import { motion } from 'framer-motion';
+import { cn } from '@/lib/utils';
 
 interface ToggleProps {
     checked: boolean;
     onChange: (checked: boolean) => void;
     label?: string;
+    /** Names the switch when nothing next to it does. */
+    'aria-label'?: string;
     size?: 'sm' | 'md' | 'lg';
     disabled?: boolean;
 }
 
-export default function Toggle({ 
-    checked, 
-    onChange, 
-    label, 
-    size = 'md',
-    disabled = false 
-}: ToggleProps) {
-    const getSizeClasses = () => {
-        switch (size) {
-            case 'sm': return {
-                container: 'w-9 h-5',
-                knob: 'w-3.5 h-3.5',
-                translateX: 16
-            };
-            case 'lg': return {
-                container: 'w-14 h-8',
-                knob: 'w-6 h-6',
-                translateX: 24
-            };
-            default: return {
-                container: 'w-11 h-6',
-                knob: 'w-4 h-4',
-                translateX: 20
-            };
-        }
-    };
+const SIZES = {
+    sm: { track: 'h-5 w-9', knob: 'h-3.5 w-3.5 group-has-checked:translate-x-3.5', text: 'text-sm' },
+    md: { track: 'h-6 w-11', knob: 'h-4 w-4 group-has-checked:translate-x-5', text: 'text-sm' },
+    lg: { track: 'h-8 w-14', knob: 'h-6 w-6 group-has-checked:translate-x-6', text: 'text-base' },
+};
 
-    const sizes = getSizeClasses();
-
+export default function Toggle({ checked, onChange, label, 'aria-label': ariaLabel, size = 'md', disabled = false }: ToggleProps) {
+    const sizes = SIZES[size];
     return (
-        <label className={`flex items-center gap-3 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
-            <div className="relative flex items-center">
+        <label className={cn('group flex items-center gap-2.5', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')}>
+            <span className="relative flex items-center">
                 <input
                     type="checkbox"
                     role="switch"
-                    aria-checked={checked}
-                    className="sr-only peer"
+                    aria-label={ariaLabel}
+                    className="peer sr-only"
                     checked={checked}
-                    onChange={(e) => !disabled && onChange(e.target.checked)}
+                    onChange={(event) => onChange(event.target.checked)}
                     disabled={disabled}
                 />
-                <div
-                    className={`
-                        ${sizes.container}
-                        rounded-full shadow-inner transition-colors duration-300 ease-in-out
-                        ${checked ? 'bg-emerald-500' : 'bg-gray-200'}
-                        peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500 peer-focus-visible:ring-offset-2
-                    `}
-                ></div>
-                <motion.div
-                    className={`
-                        absolute left-1 bg-white rounded-full shadow-md
-                        ${sizes.knob}
-                    `}
-                    initial={false}
-                    animate={{
-                        x: checked ? sizes.translateX : 0
-                    }}
-                    transition={{
-                        type: "spring",
-                        stiffness: 500,
-                        damping: 30
-                    }}
+                <span
+                    className={cn(
+                        'rounded-full bg-gray-400 transition-colors duration-150 peer-checked:bg-emerald-600',
+                        'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-600',
+                        sizes.track
+                    )}
                 />
-            </div>
-            {label && (
-                <span className={`font-medium text-gray-700 select-none ${
-                    size === 'sm' ? 'text-xs' : size === 'lg' ? 'text-base' : 'text-sm'
-                }`}>
-                    {label}
-                </span>
-            )}
+                <span
+                    className={cn(
+                        'absolute left-1 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out motion-reduce:transition-none',
+                        sizes.knob
+                    )}
+                />
+            </span>
+            {label && <span className={cn('select-none font-medium text-gray-700', sizes.text)}>{label}</span>}
         </label>
     );
 }

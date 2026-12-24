@@ -96,8 +96,8 @@ export function VirtualizedImageGrid({
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (entry) {
-        // Subtract padding (3 * 4 = 12px on each side = 24px total)
-        setContainerWidth(entry.contentRect.width - 24);
+        // `contentRect` is the inside of the padding already.
+        setContainerWidth(entry.contentRect.width);
       }
     });
 
@@ -145,6 +145,7 @@ export function VirtualizedImageGrid({
   }, []);
 
   // TanStack Virtual with dynamic row heights
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual's functions cannot be memoized. The React Compiler is not part of this build, and nothing here hands them to a memoized child.
   const rowVirtualizer = useVirtualizer({
     count: layout.rows.length + (hasNextPage ? 1 : 0),
     getScrollElement: () => parentRef.current,

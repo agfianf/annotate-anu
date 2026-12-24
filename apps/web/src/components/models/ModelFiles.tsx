@@ -1,0 +1,195 @@
+/** YOLO files that this app runs itself. An uploaded file can be used for annotating straight away. */
+
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import toast from 'react-hot-toast'
+import ConfirmationModal from '@/components/ConfirmationModal'
+import { Button } from '@/components/ui/button'
+import { CheckCircle2, Loader2, Trash2, Upload } from '@/components/ui/icons'
+import { ErrorState } from '@/components/ui/PageState'
+import { getApiErrorMessage } from '@/lib/api-error'
+import { byomClient } from '@/lib/byom-client'
+import { modelEndpointUrl, modelServerClient, type ServerModel } from '@/lib/model-server-client'
+import { cn } from '@/lib/utils'
+import type { OutputType, RegisteredModel } from '@/types/byom'
+
+/** What a file can do follows from the kind of network in it. */
+const TASKS: Record<string, string> = {
+  detect: 'Finds objects as boxes',
+  segment: 'Finds objects with their outline',
+  classify: 'Sorts whole images into classes',
+}
+
+function capabilitiesOf(task: string, classes: string[]) {
+  const isClassifier = task === 'classify'
+  return {
+    supports_text_prompt: false,
+    supports_bbox_prompt: false,
+    supports_auto_detect: !isClassifier,
+    supports_class_filter: !isClassifier,
+    supports_classification: isClassifier,
+    output_types: (task === 'segment' ? ['polygon', 'bbox'] : ['bbox']) as OutputType[],
+    classes,
+  }
+}
+
+async function register({ name, task, classes }: Pick<ServerModel, 'name' | 'task' | 'classes'>): Promise<void> {
+  const info = task && classes ? { task, classes } : await modelServerClient.info(name)
+  await byomClient.registerModel({
+    name,
+    endpoint_url: modelEndpointUrl(name),
+    description: `${TASKS[info.task] ?? info.task}, ${info.classes.length} classes`,
+    capabilities: capabilitiesOf(info.task, info.classes),
+    endpoint_config: {
+      inference_path: '/inference',
+      response_mapping: {
+        boxes_field: 'boxes',
+        scores_field: 'scores',
+        masks_field: 'masks',
+        labels_field: 'labels',
+        num_objects_field: 'num_objects',
+      },
+    },
+  })
+}
+
+interface ModelFilesProps {
+  registered: RegisteredModel[]
+  onRegistered: () => void
+}
+
+export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
+  const files = useQuery({ queryKey: ['model-files'], queryFn: () => modelServerClient.listModels(), retry: false })
+  const [percent, setPercent] = useState<number | null>(null)
+  const [adding, setAdding] = useState<string | null>(null)
+  const [toDelete, setToDelete] = useState<string | null>(null)
+  const isInUse = (name: string) => registered.some((model) => model.endpoint_url === modelEndpointUrl(name))
+
+  const add = async (file: Pick<ServerModel, 'name' | 'task' | 'classes'>) => {
+    setAdding(file.name)
+    try {
+      await register(file)
+      toast.success(`${file.name} is ready. Choose it at the top of the annotation page.`)
+      onRegistered()
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, `${file.name} could not be registered`))
+    } finally {
+      setAdding(null)
+    }
+  }
+
+  const upload = async (file: File) => {
+    setPercent(0)
+    try {
+      const uploaded = await modelServerClient.uploadModel(file, setPercent)
+      void files.refetch()
+      if (isInUse(uploaded.name)) toast.success(`${uploaded.name} is replaced`)
+      else await add(uploaded)
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, `${file.name} could not be uploaded`))
+    } finally {
+      setPercent(null)
+    }
+  }
+
+  const remove = async (name: string) => {
+    try {
+      await modelServerClient.deleteModel(name)
+      toast.success(`${name} is deleted`)
+      void files.refetch()
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, `${name} could not be deleted`))
+      throw error
+    }
+  }
+
+  return (
+    <section aria-labelledby="model-files" className="surface p-5">
+      <h2 id="model-files" className="font-semibold text-gray-900">Your YOLO files</h2>
+      <p className="mb-4 mt-0.5 text-sm text-gray-600">
+        This app runs Ultralytics <code>.pt</code> files itself. Files with custom code inside are refused, but still only upload files you trust.
+      </p>
+
+      {files.error ? (
+        <ErrorState
+          title="The model server does not answer"
+          error={files.error}
+          onRetry={() => void files.refetch()}
+          isRetrying={files.isFetching}
+        />
+      ) : (
+        <>
+          <label
+            className={cn(
+              'flex flex-col items-center gap-1 rounded-xl border-2 border-dashed border-gray-300 p-6 text-center transition-colors focus-within:border-emerald-600',
+              percent === null ? 'cursor-pointer hover:border-emerald-600 hover:bg-emerald-50' : 'bg-gray-50'
+            )}
+          >
+            {percent === null ? <Upload className="h-6 w-6 text-gray-500" /> : <Loader2 className="h-6 w-6 animate-spin text-emerald-700" />}
+            <span className="text-sm font-medium text-gray-900" aria-live="polite">
+              {percent === null ? 'Upload a .pt file' : percent < 100 ? `Uploading, ${percent}%` : 'Reading the model'}
+            </span>
+            <span className="text-xs text-gray-600">For example yolo11n-seg.pt, or weights you trained</span>
+            <input
+              type="file"
+              accept=".pt"
+              className="sr-only"
+              disabled={percent !== null}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void upload(file)
+              }}
+            />
+          </label>
+
+          {files.isPending ? (
+            <div role="status" aria-label="Loading the files" className="skeleton mt-4 h-16" />
+          ) : (
+            files.data.length > 0 && (
+              <ul className="mt-4 divide-y divide-gray-200">
+                {files.data.map((file) => (
+                  <li key={file.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 last:pb-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-gray-900">{file.name}</p>
+                      <p className="text-sm text-gray-600">
+                        {[
+                          file.task && (TASKS[file.task] ?? file.task),
+                          file.classes && `${file.classes.length} classes`,
+                          `${(file.size_bytes / 1024 / 1024).toFixed(1)} MB`,
+                        ].filter(Boolean).join(', ')}
+                      </p>
+                    </div>
+                    {isInUse(file.name) ? (
+                      <span className="flex items-center gap-1.5 text-sm text-emerald-800">
+                        <CheckCircle2 className="h-4 w-4" />
+                        Ready to use
+                      </span>
+                    ) : (
+                      <Button variant="outline" size="sm" onClick={() => void add(file)} isLoading={adding === file.name}>
+                        Use for annotating
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="icon" onClick={() => setToDelete(file.name)} aria-label={`Delete the file ${file.name}`} title={`Delete the file ${file.name}`}>
+                      <Trash2 />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
+        </>
+      )}
+
+      <ConfirmationModal
+        isOpen={toDelete !== null}
+        onClose={() => setToDelete(null)}
+        onConfirm={() => (toDelete ? remove(toDelete) : undefined)}
+        title={`Delete the file ${toDelete ?? ''}?`}
+        message={toDelete && isInUse(toDelete) ? 'A registered model runs on this file and stops working. Annotations it made stay.' : 'Annotations it made stay.'}
+        confirmText="Delete file"
+        isDangerous
+      />
+    </section>
+  )
+}

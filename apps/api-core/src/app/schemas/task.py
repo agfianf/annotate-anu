@@ -5,9 +5,9 @@ from enum import Enum
 from typing import Literal
 from uuid import UUID
 
-from app.schemas.job import JobAssigneeInfo
-
 from pydantic import BaseModel, Field
+
+from app.schemas.job import JobAssigneeInfo
 
 
 class TaskSplit(str, Enum):
@@ -35,7 +35,9 @@ class TaskUpdate(BaseModel):
     name: str | None = Field(None, max_length=255)
     description: str | None = None
     assignee_id: UUID | None = None
-    status: str | None = Field(None, description="Status: pending, in_progress, completed, review, approved")
+    status: str | None = Field(
+        None, description="Status: pending, in_progress, completed, review, approved"
+    )
     split: Literal["train", "val", "test"] | None = Field(
         None, description="Dataset split: train, val, test, or null (none)"
     )
@@ -50,7 +52,10 @@ class TaskResponse(BaseModel):
     description: str | None
     assignee_id: UUID | None
     assignee: JobAssigneeInfo | None = None
-    status: str
+    job_assignees: list[JobAssigneeInfo] = Field(
+        default_factory=list, description="Everyone its jobs are assigned to; filled in lists only"
+    )
+    status: str = Field(..., description="Follows from the status of its jobs unless set by hand")
     is_archived: bool
     is_approved: bool
     approved_by: UUID | None

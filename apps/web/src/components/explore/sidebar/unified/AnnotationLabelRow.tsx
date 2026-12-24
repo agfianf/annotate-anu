@@ -1,116 +1,48 @@
-import { useState, useRef } from 'react';
-import { VisibilityToggleButton } from '@/components/ui/VisibilityToggleButton';
-import { ColorPickerPopup } from '@/components/ui/ColorPickerPopup';
+/** One label as a filter: on, only images with a box or an outline of it are shown, within a confidence range if one is set. */
+
+import { Check } from '@/components/ui/icons';
 import { ConfidenceRangeSlider } from './ConfidenceRangeSlider';
-import type { LabelConfidenceFilter } from '@/hooks/useAnnotationFilters';
-import type { Label } from '@/types/annotations';
 
 interface AnnotationLabelRowProps {
-  label: Label;
-  filter: LabelConfidenceFilter | undefined;
-  onConfidenceRangeChange: (min: number, max: number) => void;
-  onToggleVisibility: () => void;
-  onColorChange?: (color: string) => void;
+  label: { id: string; name: string; color: string };
+  /** How many of the images found have this label. */
+  count?: number;
+  /** In percent. Undefined while the label does not filter. */
+  range?: { min: number; max: number };
+  onToggle: () => void;
+  onRangeChange: (min: number, max: number) => void;
 }
 
-/**
- * Row component for annotation labels with confidence range slider
- */
-export function AnnotationLabelRow({
-  label,
-  filter,
-  onConfidenceRangeChange,
-  onToggleVisibility,
-  onColorChange,
-}: AnnotationLabelRowProps) {
-  const [isBorderHovered, setIsBorderHovered] = useState(false);
-  const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
-  const borderRef = useRef<HTMLDivElement>(null);
-
-  const isVisible = filter?.isVisible ?? true;
-  const minConfidence = filter?.minConfidence ?? 0;
-  const maxConfidence = filter?.maxConfidence ?? 100;
-  const isFiltered = minConfidence !== 0 || maxConfidence !== 100;
-
-  const handleBorderClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (onColorChange) {
-      setIsColorPickerOpen(true);
-    }
-  };
-
+export function AnnotationLabelRow({ label, count, range, onToggle, onRangeChange }: AnnotationLabelRowProps) {
+  const isOn = range !== undefined;
   return (
-    <div className="relative flex flex-col">
-      {/* Main row */}
-      <div className="flex items-center gap-2 py-1.5 px-2 hover:bg-gray-50 transition-colors">
-        {/* Color border indicator */}
-        <div
-          ref={borderRef}
-          className="relative flex-shrink-0 h-8 cursor-pointer transition-all duration-150"
-          style={{
-            width: isBorderHovered || isColorPickerOpen ? '8px' : '3px',
-            backgroundColor: label.color,
-            borderRadius: '2px',
-          }}
-          onMouseEnter={() => setIsBorderHovered(true)}
-          onMouseLeave={() => setIsBorderHovered(false)}
-          onClick={handleBorderClick}
-          title={onColorChange ? 'Click to change color' : undefined}
-        />
-
-        {/* Label name and confidence slider */}
-        <div className="flex-1 min-w-0 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`text-xs font-medium truncate ${
-                isVisible ? 'text-gray-700' : 'text-gray-400'
-              }`}
-              title={label.name}
-            >
-              {label.name}
-            </span>
-
-            {/* Filter indicator */}
-            {isFiltered && (
-              <span className="text-[10px] text-cyan-600 font-medium flex-shrink-0">
-                {minConfidence}-{maxConfidence}%
-              </span>
-            )}
-          </div>
-
-          {/* Confidence range slider */}
-          <ConfidenceRangeSlider
-            min={minConfidence}
-            max={maxConfidence}
-            onChange={onConfidenceRangeChange}
-            disabled={!isVisible}
-            accentColor={label.color}
-          />
+    <div className={isOn ? 'rounded-md bg-emerald-50' : undefined}>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={isOn}
+        aria-label={`Only images with ${label.name}`}
+        onClick={onToggle}
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-gray-100"
+      >
+        <span
+          aria-hidden="true"
+          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 transition-colors ${
+            isOn ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-gray-400 bg-white'
+          }`}
+        >
+          {isOn && <Check className="h-3 w-3" strokeWidth={3} />}
+        </span>
+        <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: label.color }} />
+        <span className="min-w-0 flex-1 truncate text-sm text-slate-700" title={label.name}>
+          {label.name}
+        </span>
+        {count !== undefined && <span className="text-xs tabular-nums text-gray-600">{count.toLocaleString()}</span>}
+      </button>
+      {range && (
+        <div className="px-3 pb-2" role="group" aria-label={`Confidence of ${label.name}`}>
+          <ConfidenceRangeSlider min={range.min} max={range.max} onChange={onRangeChange} accentColor="#059669" />
         </div>
-
-        {/* Visibility toggle */}
-        <div className="flex-shrink-0">
-          <VisibilityToggleButton
-            isVisible={isVisible}
-            onToggle={onToggleVisibility}
-            size="sm"
-            colorTheme="cyan"
-          />
-        </div>
-      </div>
-
-      {/* Color picker popup */}
-      {onColorChange && (
-        <ColorPickerPopup
-          selectedColor={label.color}
-          onColorChange={(newColor) => {
-            onColorChange(newColor);
-            setIsColorPickerOpen(false);
-          }}
-          isOpen={isColorPickerOpen}
-          onClose={() => setIsColorPickerOpen(false)}
-          anchorEl={borderRef.current}
-        />
       )}
     </div>
   );

@@ -21,7 +21,8 @@ interface UnifiedSidebarRowProps {
   /** Optional usage count */
   count?: number;
   /** Filter mode (tri-state: idle, include, exclude) */
-  filterMode?: 'idle' | 'include' | 'exclude';
+  /** 'mixed' is for a group whose tags have different filters. */
+  filterMode?: 'idle' | 'include' | 'exclude' | 'mixed';
   /** Whether visible (eye state) */
   isVisible: boolean;
   /** Filter toggle callback (undefined = no filter checkbox) */
@@ -73,8 +74,8 @@ export function UnifiedSidebarRow({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const [isBorderHovered, setIsBorderHovered] = useState(false);
-  const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
-  const borderRef = useRef<HTMLDivElement>(null);
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null);
+  const isColorPickerOpen = pickerAnchor !== null;
 
   const handleFilterClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -144,10 +145,10 @@ export function UnifiedSidebarRow({
     }
   };
 
-  const handleBorderClick = (e: React.MouseEvent) => {
+  const handleBorderClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
     if (onColorChange) {
-      setIsColorPickerOpen(true);
+      setPickerAnchor(e.currentTarget);
     }
   };
 
@@ -156,8 +157,7 @@ export function UnifiedSidebarRow({
       {/* Clickable color border */}
       {onColorChange && (
         <div
-          ref={borderRef}
-          className="absolute left-0 top-0 bottom-0 cursor-pointer transition-all duration-150 rounded-l-sm z-10"
+          className="absolute left-0 top-0 bottom-0 cursor-pointer transition-colors duration-150 rounded-l-sm z-10"
           style={{
             width: isBorderHovered || isColorPickerOpen ? '8px' : '3px',
             backgroundColor: color,
@@ -170,32 +170,36 @@ export function UnifiedSidebarRow({
         />
       )}
       <div
-        className={`flex items-center gap-2 cursor-pointer hover:bg-orange-50/40 py-1.5 pr-2 rounded-r transition-colors group relative ${!onColorChange ? 'border-l-[3px]' : ''}`}
+        className={`flex items-center gap-2 cursor-pointer hover:bg-gray-100 py-1.5 pr-2 rounded-r transition-colors group relative ${!onColorChange ? 'border-l-[3px]' : ''}`}
         style={{
           paddingLeft: `${(onColorChange ? (isBorderHovered || isColorPickerOpen ? 12 : 7) : 8) + indent * 16}px`,
           ...(!onColorChange ? { borderLeftColor: color } : {}),
         }}
-        onClick={expandable ? handleExpandClick : undefined}
+        onClick={expandable ? handleExpandClick : onToggleFilter}
         onMouseEnter={() => setShowActions(true)}
         onMouseLeave={() => setShowActions(false)}
       >
         {/* Filter Checkbox (tri-state: idle, include, exclude) */}
         {onToggleFilter && (
           <button
+            type="button"
+            aria-label={`Filter by ${name}: ${{ idle: 'off', include: 'only images with it', exclude: 'images with it left out', mixed: 'some of its tags' }[filterMode]}`}
             onClick={handleFilterClick}
-            className={`w-3.5 h-3.5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+            className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
               filterMode === 'include'
-                ? 'bg-orange-500 border-orange-500'
+                ? 'bg-emerald-600 border-emerald-600'
                 : filterMode === 'exclude'
                 ? 'bg-red-500 border-red-500'
-                : 'bg-white border-orange-200 hover:border-orange-400'
+                : filterMode === 'mixed'
+                ? 'bg-white border-emerald-600'
+                : 'bg-white border-gray-400 hover:border-emerald-600'
             }`}
             title={
               filterMode === 'include'
-                ? 'Filter: show only with this tag'
+                ? 'Only images with this tag. Click to leave them out instead.'
                 : filterMode === 'exclude'
-                ? 'Filter: hide images with this tag'
-                : 'No filter'
+                ? 'Images with this tag are left out. Click to stop filtering.'
+                : 'Click to show only images with this tag'
             }
           >
             {filterMode === 'include' && (
@@ -209,6 +213,7 @@ export function UnifiedSidebarRow({
                 />
               </svg>
             )}
+            {filterMode === 'mixed' && <span className="h-1.5 w-1.5 rounded-sm bg-emerald-600" />}
             {filterMode === 'exclude' && (
               <Minus className="w-2.5 h-2.5 text-white" strokeWidth={3} />
             )}
@@ -235,8 +240,8 @@ export function UnifiedSidebarRow({
 
         {/* Name */}
         <span
-          className={`flex-1 text-sm truncate transition-colors font-medium ${
-            isVisible ? 'text-slate-700' : 'text-slate-400'
+          className={`flex-1 text-sm truncate transition-colors ${
+            isVisible ? 'text-slate-700' : 'text-slate-500'
           }`}
         >
           {name}
@@ -244,21 +249,21 @@ export function UnifiedSidebarRow({
 
         {/* Count */}
         {count !== undefined && (
-          <span className="text-xs text-orange-500/60 font-mono font-bold">{count}</span>
+          <span className="text-xs text-gray-600 tabular-nums">{count}</span>
         )}
 
         {/* Add Button (Plus Icon) */}
         {showAddButton && onAddClick && (
           <button
             onClick={handleAddClick}
-            className={`p-1 rounded transition-all ${
+            className={`p-1 rounded transition-colors ${
               showActions
-                ? 'opacity-100 hover:bg-orange-100'
-                : 'opacity-0 group-hover:opacity-100'
+                ? 'opacity-100 hover:bg-gray-200'
+                : 'sr-only group-focus-within:not-sr-only'
             }`}
-            title="Add tag to category"
+            title="Add a tag to this group" aria-label={`Add a tag to ${name}`}
           >
-            <Plus className="w-3.5 h-3.5 text-orange-400" />
+            <Plus className="w-3.5 h-3.5 text-gray-600" />
           </button>
         )}
 
@@ -266,14 +271,14 @@ export function UnifiedSidebarRow({
         {showConfigButton && onConfigClick && (
           <button
             onClick={handleConfigClick}
-            className={`p-1 rounded transition-all ${
+            className={`p-1 rounded transition-colors ${
               showActions
-                ? 'opacity-100 hover:bg-orange-100'
-                : 'opacity-0 group-hover:opacity-100'
+                ? 'opacity-100 hover:bg-gray-200'
+                : 'sr-only group-focus-within:not-sr-only'
             }`}
-            title="Category configuration"
+            title="Settings of this group" aria-label={`Settings of ${name}`}
           >
-            <Settings className="w-3.5 h-3.5 text-orange-400" />
+            <Settings className="w-3.5 h-3.5 text-gray-600" />
           </button>
         )}
 
@@ -282,14 +287,17 @@ export function UnifiedSidebarRow({
           <div className="relative">
             <button
               ref={menuButtonRef}
+              type="button"
+              aria-label={`More actions for ${name}`}
+              aria-expanded={isMenuOpen}
               onClick={handleMenuToggle}
-              className={`p-1 rounded transition-all ${
+              className={`p-1 rounded transition-colors ${
                 showActions || isMenuOpen
-                  ? 'opacity-100 hover:bg-orange-100'
-                  : 'opacity-0 group-hover:opacity-100'
+                  ? 'opacity-100 hover:bg-gray-200'
+                  : 'sr-only group-focus-within:not-sr-only'
               }`}
             >
-              <MoreVertical className="w-3.5 h-3.5 text-orange-400" />
+              <MoreVertical className="w-3.5 h-3.5 text-gray-600" />
             </button>
           </div>
         )}
@@ -297,6 +305,9 @@ export function UnifiedSidebarRow({
         {/* Expand Chevron */}
         {expandable && (
           <button
+            type="button"
+            aria-label={`Tags of ${name}`}
+            aria-expanded={isExpanded}
             onClick={(e) => {
               e.stopPropagation();
               setIsExpanded(!isExpanded);
@@ -304,9 +315,9 @@ export function UnifiedSidebarRow({
             className="p-0.5 hover:bg-orange-100 rounded transition-colors"
           >
             {isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-orange-400" />
+              <ChevronDown className="w-3.5 h-3.5 text-gray-600" />
             ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-orange-400" />
+              <ChevronRight className="w-3.5 h-3.5 text-gray-600" />
             )}
           </button>
         )}
@@ -366,8 +377,8 @@ export function UnifiedSidebarRow({
           selectedColor={color}
           onColorChange={onColorChange}
           isOpen={isColorPickerOpen}
-          onClose={() => setIsColorPickerOpen(false)}
-          anchorEl={borderRef.current}
+          onClose={() => setPickerAnchor(null)}
+          anchorEl={pickerAnchor}
           title={name}
         />
       )}

@@ -33,29 +33,6 @@ export function isChildOf(childPath: string, parentPath: string): boolean {
 }
 
 /**
- * Check if childPath is a direct child (one level down) of parentPath
- * @param childPath - The potential child path
- * @param parentPath - The potential parent path
- * @returns true if childPath is exactly one level below parentPath
- */
-export function isDirectChildOf(
-  childPath: string,
-  parentPath: string
-): boolean {
-  const normalizedChild = normalizePath(childPath)
-  const normalizedParent = normalizePath(parentPath)
-
-  const childParts = normalizedChild.split('/')
-  const parentParts = normalizedParent === '' ? [] : normalizedParent.split('/')
-
-  // Direct child must be exactly one level deeper
-  return (
-    childParts.length === parentParts.length + 1 &&
-    childParts.slice(0, -1).join('/') === parentParts.join('/')
-  )
-}
-
-/**
  * Get the parent path of a given path
  * @param path - The path to get the parent of
  * @returns Parent path, or null if path is root

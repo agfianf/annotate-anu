@@ -18,6 +18,8 @@ docker compose -f docker/docker-compose.yml up -d model-server
 Drop `.pt` files into `apps/model-server/models/`, or upload them from
 Model Configuration in the app.
 
+A `.pt` file is a pickle, which can run code when it is opened. The server therefore opens files with `ULTRALYTICS_SAFE_LOAD` on: only Ultralytics' and PyTorch's own model classes are accepted, and a model with custom classes is refused. Set `ULTRALYTICS_SAFE_LOAD=0` only for such a model that you trust. This is a second line of defence, not a reason to publish the port or to accept files from strangers.
+
 It uses the host GPU through the NVIDIA container runtime. The image is `python:3.12-slim`;
 no CUDA toolkit is installed because torch's cu128 wheels carry their own runtime and the
 runtime injects the host driver.

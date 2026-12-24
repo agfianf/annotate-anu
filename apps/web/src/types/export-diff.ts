@@ -12,8 +12,6 @@ import type {
 // Diff Item Types
 // ============================================================================
 
-export type DiffStatus = 'added' | 'removed' | 'unchanged';
-
 export interface TagDiff {
   added: ResolvedTagInfo[];
   removed: ResolvedTagInfo[];
@@ -98,5 +96,3 @@ export const DIFF_COLORS = {
     badge: 'bg-gray-100 text-gray-700',
   },
 } as const;
-
-export type DiffColorKey = keyof typeof DIFF_COLORS;

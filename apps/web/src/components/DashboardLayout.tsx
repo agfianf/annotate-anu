@@ -18,7 +18,7 @@ import {
     Users,
     X,
 } from '@/components/ui/icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useAuth } from '../contexts/AuthContext';
@@ -39,7 +39,7 @@ const navItems: NavItem[] = [
   { path: '/dashboard/files', label: 'File Share', icon: <HardDrive className="w-4 h-4" /> },
   { path: '/dashboard/qc', label: 'Quality Control', icon: <ClipboardCheck className="w-4 h-4" /> },
   { path: '/dashboard/storage', label: 'Storage', icon: <Database className="w-4 h-4" /> },
-  { path: '/dashboard/models', label: 'Model Management', icon: <Sparkles className="w-4 h-4" /> },
+  { path: '/dashboard/models', label: 'Models', icon: <Sparkles className="w-4 h-4" /> },
 ];
 
 export default function DashboardLayout() {
@@ -55,17 +55,25 @@ export default function DashboardLayout() {
 
   const handleLogout = async () => {
     try {
-      await logout();
-      toast.success('Logged out successfully');
-      navigate({ to: '/' });
+      if (await logout()) navigate({ to: '/' });
     } catch {
-      toast.error('Failed to logout');
+      toast.error('Signing out failed');
     }
   };
 
   const filteredNavItems = navItems.filter(
     (item) => !item.adminOnly || user?.role === 'admin'
   );
+
+  // The menu covers the page, so Escape has to close it.
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMobileMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isMobileMenuOpen]);
 
   const isActive = (path: string) => {
     if (path === '/dashboard') {
@@ -75,9 +83,15 @@ export default function DashboardLayout() {
   };
 
   return (
-    <div className="min-h-screen max-w-full overflow-x-hidden bg-gradient-to-br from-emerald-50 via-white to-emerald-50">
+    <div className="min-h-screen max-w-full overflow-x-clip bg-gradient-to-br from-emerald-50 via-white to-emerald-50">
+      <a
+        href="#main"
+        className="sr-only z-[60] rounded-lg bg-white px-4 py-2 font-medium text-emerald-700 shadow-lg focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to the page
+      </a>
       {/* Mobile Header */}
-      <header className="lg:hidden sticky top-0 z-50 glass border-b border-gray-200">
+      <header className="lg:hidden sticky top-0 z-40 glass-strong border-b border-gray-200">
         <div className="flex items-center justify-between px-4 py-3">
           <Link to="/" className="flex items-center gap-2">
             <img src="/logo.png" alt="Logo" className="h-10 w-10" />
@@ -86,6 +100,8 @@ export default function DashboardLayout() {
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             className="p-2 text-gray-600 hover:text-emerald-600"
+            aria-label={isMobileMenuOpen ? 'Close the menu' : 'Open the menu'}
+            aria-expanded={isMobileMenuOpen}
           >
             {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
@@ -93,7 +109,7 @@ export default function DashboardLayout() {
 
         {/* Mobile Menu */}
         {isMobileMenuOpen && (
-          <nav className="px-4 py-4 border-t border-gray-200 glass-strong">
+          <nav aria-label="Main" className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-gray-200 bg-white px-4 py-4 shadow-lg">
             {filteredNavItems.map((item) => (
               <Link
                 key={item.path}
@@ -114,7 +130,7 @@ export default function DashboardLayout() {
               className="flex items-center gap-3 px-4 py-3 rounded-xl w-full text-left text-gray-600 hover:bg-red-50 hover:text-red-600 transition-all mt-4"
             >
               <LogOut className="w-4 h-4" />
-              Logout
+              Sign out
             </button>
           </nav>
         )}
@@ -122,13 +138,15 @@ export default function DashboardLayout() {
 
       <div className="flex">
         {/* Desktop Sidebar */}
-        <aside className={`hidden lg:flex flex-col min-h-screen glass border-r border-gray-200 sticky top-0 transition-all duration-300 ${effectiveCollapsed ? 'w-20' : 'w-72'}`}>
+        <aside className={`hidden lg:flex flex-col shrink-0 glass border-r border-gray-200 sticky top-0 h-screen overflow-y-auto transition-[width] duration-200 ease-out motion-reduce:transition-none ${effectiveCollapsed ? 'w-20' : 'w-72'}`}>
           {/* Logo */}
           <div className={`border-b border-gray-200 transition-all ${effectiveCollapsed ? 'p-4' : 'p-6'}`}>
             <button
               onClick={() => !isFullView && setIsSidebarCollapsed(!isSidebarCollapsed)}
               className="flex items-center gap-3 group w-full relative"
               title={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-label={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!effectiveCollapsed}
             >
               {!effectiveCollapsed && (
                 <>
@@ -185,14 +203,16 @@ export default function DashboardLayout() {
           </div>
 
           {/* Navigation */}
-          <nav className={`flex-1 transition-all ${effectiveCollapsed ? 'p-2' : 'p-4'}`}>
+          <nav aria-label="Main" className={`flex-1 transition-all ${effectiveCollapsed ? 'p-2' : 'p-4'}`}>
             {filteredNavItems.map((item) => (
               <Link
                 key={item.path}
                 to={item.path}
-                title={effectiveCollapsed ? item.label : ''}
-                className={`flex items-center rounded-lg mb-2 transition-all group ${
-                  effectiveCollapsed ? 'w-12 h-12 justify-center' : 'gap-3 px-4 py-3'
+                title={effectiveCollapsed ? item.label : undefined}
+                aria-label={item.label}
+                aria-current={isActive(item.path) ? 'page' : undefined}
+                className={`flex items-center rounded-lg mb-1 transition-colors group ${
+                  effectiveCollapsed ? 'w-12 h-12 justify-center' : 'gap-3 px-4 py-2.5'
                 } ${
                   isActive(item.path)
                     ? 'bg-emerald-100 text-emerald-700 shadow-sm'
@@ -218,20 +238,21 @@ export default function DashboardLayout() {
           <div className={`border-t border-gray-200 transition-all ${effectiveCollapsed ? 'p-2' : 'p-4'}`}>
             <button
               onClick={handleLogout}
-              title={effectiveCollapsed ? "Logout" : ''}
+              title={effectiveCollapsed ? "Sign out" : undefined}
+              aria-label="Sign out"
               className={`flex items-center rounded-lg text-left text-gray-600 hover:bg-red-50 hover:text-red-600 transition-all ${
                 effectiveCollapsed ? 'w-12 h-12 justify-center' : 'w-full gap-3 px-4 py-3'
               }`}
             >
               <LogOut className="w-4 h-4 flex-shrink-0" />
-              {!effectiveCollapsed && <span>Logout</span>}
+              {!effectiveCollapsed && <span>Sign out</span>}
             </button>
           </div>
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0 min-h-screen overflow-x-hidden">
-          <div className="p-6 lg:p-8 max-w-full">
+        <main id="main" tabIndex={-1} className="flex-1 min-w-0 min-h-screen overflow-x-clip outline-none">
+          <div className="p-4 sm:p-6 lg:p-8 max-w-full">
             <Outlet />
           </div>
         </main>

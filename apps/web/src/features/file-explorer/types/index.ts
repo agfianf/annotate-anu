@@ -35,15 +35,6 @@ export interface FileSelection {
 }
 
 // Upload types
-export interface UploadFile {
-  id: string
-  file: File
-  relativePath: string
-  progress: number
-  status: 'pending' | 'uploading' | 'success' | 'error'
-  error?: string
-}
-
 export interface UploadFailure {
   filename: string
   reason: string
@@ -68,9 +59,9 @@ export interface ImageInfo {
 
 // Component props
 export interface FileExplorerProps {
-  onSelect?: (paths: string[]) => void
   selectionMode?: 'single' | 'multiple'
-  showUpload?: boolean
+  /** Only choose files: no uploading, deleting or making folders. The selection is read from the store. */
+  isPicker?: boolean
   initialPath?: string
   className?: string
 }

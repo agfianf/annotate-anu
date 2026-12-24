@@ -1,60 +1,36 @@
-/**
- * MetadataBadge - Display metadata fields as emerald-themed badges
- * Positioned on image thumbnails at top-left
- */
-
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
+import { getTextColorForBackground } from '@/lib/colors';
 
 export type MetadataField = 'filename' | 'width' | 'height' | 'fileSize' | 'imageId' | 'filepath';
 
+/** Characters at the end of a file name that stay in view: numbered files differ only there. */
+const TAIL_LENGTH = 9;
+
 interface MetadataBadgeProps {
   field: MetadataField;
-  value: string | number;
+  value: string;
   scaleFactor: number;
-  color?: string; // Custom background color (defaults to emerald-500)
+  color?: string;
 }
 
-export const MetadataBadge = memo(function MetadataBadge({
-  field,
-  value,
-  scaleFactor,
-  color,
-}: MetadataBadgeProps) {
-  // Calculate scaled styles
-  const badgeStyles = useMemo(() => ({
-    fontSize: Math.round(9 * scaleFactor), // Base: 9px
-    paddingY: Math.round(2 * scaleFactor), // Base: 2px
-    paddingX: Math.round(6 * scaleFactor), // Base: 6px
-    maxWidth: Math.round(120 * scaleFactor), // Base: 120px
-  }), [scaleFactor]);
-
-  // Format display value
-  const displayValue = useMemo(() => {
-    if (typeof value === 'string') {
-      // Truncate long filenames
-      if (field === 'filename' && value.length > 20) {
-        return value.slice(0, 17) + '...';
-      }
-      return value;
-    }
-    return String(value);
-  }, [value, field]);
-
-  // Use custom color or default to emerald-500
-  const backgroundColor = color || '#10B981';
-
+/** One fact about the image on its tile. Long names are shortened in the middle, never at the end. */
+export const MetadataBadge = memo(function MetadataBadge({ field, value, scaleFactor, color = '#10B981' }: MetadataBadgeProps) {
+  const isPath = field === 'filename' || field === 'filepath';
+  const split = isPath ? Math.max(0, value.length - TAIL_LENGTH) : value.length;
   return (
     <div
-      className="text-white font-mono rounded backdrop-blur-sm shadow-sm whitespace-nowrap overflow-hidden text-ellipsis"
+      className="flex max-w-full overflow-hidden whitespace-nowrap rounded font-medium tabular-nums shadow-sm"
       style={{
-        backgroundColor: `${backgroundColor}E6`, // Add E6 for 90% opacity
-        fontSize: `${badgeStyles.fontSize}px`,
-        padding: `${badgeStyles.paddingY}px ${badgeStyles.paddingX}px`,
-        maxWidth: `${badgeStyles.maxWidth}px`,
+        backgroundColor: color,
+        color: getTextColorForBackground(color),
+        fontSize: Math.max(10, Math.round(9.5 * scaleFactor)),
+        lineHeight: 1.3,
+        padding: `${Math.round(2 * scaleFactor)}px ${Math.round(5 * scaleFactor)}px`,
       }}
-      title={typeof value === 'string' ? value : undefined} // Full value on hover
+      title={value}
     >
-      {displayValue}
+      <span className="truncate">{value.slice(0, split)}</span>
+      {split < value.length && <span className="shrink-0">{value.slice(split)}</span>}
     </div>
   );
 });

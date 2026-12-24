@@ -5,16 +5,22 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
-import { StrictMode } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Toaster } from 'react-hot-toast'
+// Fonts are bundled so the app makes no third-party requests and works offline.
+import '@fontsource-variable/inter'
+import '@fontsource-variable/source-sans-3'
 import './index.css'
 
 // Router
 import { router } from './router'
 
 // Auth
-import { AuthProvider, useAuth } from './contexts/AuthContext'
+import { useAuth } from './contexts/AuthContext'
+import { AuthProvider } from './contexts/AuthProvider'
+
+// React Grab (copy a UI element's source location for a coding agent) is a development aid only.
+if (import.meta.env.DEV) void import('react-grab')
 
 // Create a client for TanStack Query
 const queryClient = new QueryClient({
@@ -32,8 +38,16 @@ const queryClient = new QueryClient({
  * Inner App Component
  * Uses auth context to provide router context
  */
+// eslint-disable-next-line react-refresh/only-export-components -- the entry file: it renders and nothing imports it
 function InnerApp() {
   const auth = useAuth()
+  const session = `${auth.user?.id}:${auth.user?.role}`
+
+  // Route guards run on navigation. When the server ends the session or changes the role while a
+  // page is open, run them again.
+  useEffect(() => {
+    void router.invalidate()
+  }, [session])
 
   return (
     <RouterProvider
@@ -52,29 +66,6 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <InnerApp />
-        <Toaster
-          position="top-right"
-          toastOptions={{
-            duration: 2500,
-            style: {
-              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 253, 244, 0.98) 100%)',
-              backdropFilter: 'blur(16px)',
-              WebkitBackdropFilter: 'blur(16px)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
-              boxShadow: '0 8px 32px rgba(16, 185, 129, 0.15), 0 0 0 1px rgba(255, 255, 255, 0.5) inset',
-              color: '#065f46',
-              fontWeight: 500,
-              padding: '12px 16px',
-              borderRadius: '12px',
-            },
-            success: {
-              iconTheme: {
-                primary: '#10b981',
-                secondary: '#ecfdf5',
-              },
-            },
-          }}
-        />
       </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,

@@ -22,6 +22,7 @@ export function FilterTabs({ filterMode, onFilterChange, counts }: FilterTabsPro
         return (
           <button
             key={mode}
+            aria-pressed={isActive}
             onClick={() => onFilterChange(mode)}
             className={`
               flex-1 px-2 py-1.5 text-xs font-medium rounded-md transition-all
@@ -36,7 +37,7 @@ export function FilterTabs({ filterMode, onFilterChange, counts }: FilterTabsPro
             {icon}
             <span>{label}</span>
             <span className={`
-              ml-1 px-1.5 py-0.5 text-[10px] rounded-full
+              ml-1 px-1.5 text-xs rounded-full
               ${isActive
                 ? 'bg-emerald-100 text-emerald-700'
                 : 'bg-gray-200 text-gray-600'

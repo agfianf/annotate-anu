@@ -1,8 +1,6 @@
 # Architecture
 
-AnnotateANU is a full-stack system for image annotation with AI-assisted segmentation.
-It combines a React/Konva UI, a core API for collaboration and data management, and a
-separate inference service for SAM3.
+AnnotateANU is a full-stack system for image annotation with AI-assisted segmentation. It combines a React/Konva UI, a core API for collaboration and data management, and a separate inference service for SAM3.
 
 ## Components
 
@@ -10,6 +8,7 @@ separate inference service for SAM3.
 - API Core (FastAPI, SQLAlchemy, Alembic)
 - API Core Worker (Celery)
 - SAM3 Inference API (FastAPI + HF Transformers)
+- Model server (runs uploaded `.pt` models for BYOM; reachable only inside the compose network, through API Core's authenticated proxy)
 - PostgreSQL (primary data store)
 - Redis (cache, queue)
 - File share storage (`/data/share`) and export storage (`/data/exports`)
@@ -23,9 +22,9 @@ with the services listed above.
 
 ### Inference
 
-1. UI selects a model (SAM3 or BYOM).
-2. UI calls API Core `/api/v1/inference/*`.
-3. API Core proxies to SAM3 or the BYOM endpoint and normalizes the response.
+1. The user selects a model (SAM3 or BYOM).
+2. For SAM3 the UI calls the SAM3 service directly at `/api/v1/sam3/*` (`VITE_SAM3_API_URL`).
+3. For a BYOM model the UI calls API Core at `/api/v1/inference/*`, which calls the registered endpoint and normalizes the response.
 
 ### Annotation Sync (job mode)
 
@@ -83,8 +82,7 @@ See `docs/architecture/database-schema.dbml` for the full schema.
 ## Related Docs
 
 - Annotation sync: `docs/architecture/annotation-sync.md`
-- Canvas architecture: `docs/architecture/hybrid-canvas.md`
-- Pixi experiments: `docs/architecture/pixi-performance.md`
+- Canvas architecture: `docs/architecture/canvas.md`
 - Database schema: `docs/architecture/database-schema.dbml`
 
 ## Diagrams
