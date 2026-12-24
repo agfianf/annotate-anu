@@ -32,7 +32,7 @@ class ImageUpdate(BaseModel):
     """Schema for updating an image."""
 
     metadata: dict | None = None
-    sequence_number: int | None = None
+    sequence_number: int | None = Field(None, ge=0)
 
 
 class ImageResponse(BaseModel):

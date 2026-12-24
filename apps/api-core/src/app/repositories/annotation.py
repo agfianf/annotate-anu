@@ -3,7 +3,18 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, func, insert, literal, select, union_all, update
+from sqlalchemy import (
+    Column,
+    ColumnElement,
+    and_,
+    delete,
+    func,
+    insert,
+    literal,
+    select,
+    union_all,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.annotation import detections, image_tags, keypoints, segmentations
@@ -254,6 +265,17 @@ def _box_area(columns, prefix: str = ""):
     return (x_max - x_min) * (y_max - y_min)
 
 
+def _shown_on(
+    project_id: int | None, ids: list[UUID], membership: dict | None
+) -> tuple[Column, ColumnElement[bool]]:
+    """Which column of the job images has the wanted ids, and the condition for the job images that count."""
+    if project_id is None:
+        return images.c.id, images.c.id.in_(ids)
+    return images.c.shared_image_id, and_(
+        images.c.shared_image_id.in_(ids), in_project(project_id, membership)
+    )
+
+
 class AnnotationSummaryRepository:
     """Repository for annotation summary queries (for gallery overlay).
 
@@ -264,13 +286,15 @@ class AnnotationSummaryRepository:
 
     A shared image can also be in several jobs of one project. With the `membership` of a member limited to some tasks or jobs, only annotations from jobs that member may open are read.
 
+    Without a project the ids are those of job images instead, and only what is drawn on exactly these is read: in a review that is the work under review, also when the picture is in other jobs. The caller answers for who may see them.
+
     With `largest_first` a cap keeps the largest shapes instead of the first ones, and every shape is listed once: one with an outline is among the polygons and takes its place in the ranking of the boxes without being listed there.
     """
 
     @staticmethod
     async def get_counts_for_images(
         connection: AsyncConnection,
-        project_id: int,
+        project_id: int | None,
         shared_image_ids: list[UUID],
         membership: dict | None = None,
     ) -> dict[UUID, dict]:
@@ -284,6 +308,8 @@ class AnnotationSummaryRepository:
         if not shared_image_ids:
             return {}
 
+        key, counts_here = _shown_on(project_id, shared_image_ids, membership)
+
         # One index lookup per job image and table, instead of joining either table as a whole
         def rows_of(table):
             count = select(func.count()).select_from(table).where(table.c.image_id == images.c.id)
@@ -291,13 +317,12 @@ class AnnotationSummaryRepository:
 
         stmt = (
             select(
-                images.c.shared_image_id,
+                key.label("shared_image_id"),
                 rows_of(detections).label("detection_count"),
                 rows_of(segmentations).label("segmentation_count"),
             )
-            .where(images.c.shared_image_id.in_(shared_image_ids))
-            .where(in_project(project_id, membership))
-            .group_by(images.c.shared_image_id)
+            .where(counts_here)
+            .group_by(key)
         )
         result = {
             shared_image_id: {"detection_count": 0, "segmentation_count": 0}
@@ -313,7 +338,7 @@ class AnnotationSummaryRepository:
     @staticmethod
     async def get_bboxes_for_images(
         connection: AsyncConnection,
-        project_id: int,
+        project_id: int | None,
         shared_image_ids: list[UUID],
         max_per_image: int = 100,
         membership: dict | None = None,
@@ -339,10 +364,12 @@ class AnnotationSummaryRepository:
         if not shared_image_ids:
             return {}
 
+        key, counts_here = _shown_on(project_id, shared_image_ids, membership)
+
         # Detections with label info, confidence, and source (join with images and labels tables)
         det_stmt = (
             select(
-                images.c.shared_image_id.label("shared_image_id"),
+                key.label("shared_image_id"),
                 literal(0).label("source_rank"),
                 detections.c.id.label("annotation_id"),
                 detections.c.x_min.label("x_min"),
@@ -360,14 +387,13 @@ class AnnotationSummaryRepository:
                     labels, detections.c.label_id == labels.c.id
                 )
             )
-            .where(images.c.shared_image_id.in_(shared_image_ids))
-            .where(in_project(project_id, membership))
+            .where(counts_here)
         )
 
         # Segmentations contribute their cached bbox, ranked after the detections
         seg_stmt = (
             select(
-                images.c.shared_image_id.label("shared_image_id"),
+                key.label("shared_image_id"),
                 literal(1).label("source_rank"),
                 segmentations.c.id.label("annotation_id"),
                 segmentations.c.bbox_x_min.label("x_min"),
@@ -385,8 +411,7 @@ class AnnotationSummaryRepository:
                     labels, segmentations.c.label_id == labels.c.id
                 )
             )
-            .where(images.c.shared_image_id.in_(shared_image_ids))
-            .where(in_project(project_id, membership))
+            .where(counts_here)
             .where(segmentations.c.bbox_x_min.isnot(None))  # Only include if bbox is cached
         )
 
@@ -440,7 +465,7 @@ class AnnotationSummaryRepository:
     @staticmethod
     async def get_polygons_for_images(
         connection: AsyncConnection,
-        project_id: int,
+        project_id: int | None,
         shared_image_ids: list[UUID],
         max_per_image: int = 50,
         max_points_per_polygon: int = 100,
@@ -465,23 +490,23 @@ class AnnotationSummaryRepository:
         if not shared_image_ids:
             return {}
 
+        key, counts_here = _shown_on(project_id, shared_image_ids, membership)
         order = (segmentations.c.id,)
         if largest_first:
             order = (_box_area(segmentations.c, "bbox_").desc().nulls_last(), segmentations.c.id)
         ranked = (
             select(
-                images.c.shared_image_id.label("shared_image_id"),
+                key.label("shared_image_id"),
                 segmentations.c.id.label("annotation_id"),
                 func.row_number()
                 .over(
-                    partition_by=images.c.shared_image_id,
+                    partition_by=key,
                     order_by=order,
                 )
                 .label("row_num"),
             )
             .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(shared_image_ids))
-            .where(in_project(project_id, membership))
+            .where(counts_here)
             .where(segmentations.c.polygon.isnot(None))
             .subquery("ranked_polygons")
         )
@@ -537,7 +562,7 @@ class AnnotationSummaryRepository:
     @staticmethod
     async def get_summary_for_images(
         connection: AsyncConnection,
-        project_id: int,
+        project_id: int | None,
         shared_image_ids: list[UUID],
         include_bboxes: bool = True,
         include_polygons: bool = True,

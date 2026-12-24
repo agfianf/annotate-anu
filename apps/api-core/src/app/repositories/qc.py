@@ -1,18 +1,39 @@
 """Repository layer for QC review: sessions, verdicts, consolidation and the rows under review."""
 
+from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import String, and_, any_, cast, delete, func, insert, or_, select, update
+from sqlalchemy import (
+    Column,
+    Row,
+    String,
+    and_,
+    any_,
+    case,
+    cast,
+    delete,
+    func,
+    insert,
+    or_,
+    select,
+    true,
+    union_all,
+    update,
+)
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.rbac import ROLE_HIERARCHY
 from app.models.annotation import detections, segmentations
+from app.models.data_management import shared_images
 from app.models.image import images
 from app.models.job import jobs
 from app.models.project import labels, project_members, projects
 from app.models.qc import qc_consolidated, qc_sessions, qc_verdicts
 from app.models.task import tasks
+from app.models.user import users
+from app.repositories.preview import PICTURE
 
 
 def _is_annotated():
@@ -76,7 +97,7 @@ def _visible_to(query, user_id: UUID):
     )
 
 
-def _reviewed_by(session_id: UUID, reviewer_id: UUID, item_key):
+def _reviewed_by(session_id: UUID | Column, reviewer_id: UUID, item_key):
     """EXISTS clause: this reviewer already has a verdict for ``item_key`` in this session.
 
     It stays in SQL so the queues can filter and LIMIT in one statement instead of materialising every row.
@@ -88,6 +109,8 @@ def _reviewed_by(session_id: UUID, reviewer_id: UUID, item_key):
             qc_verdicts.c.reviewer_id == reviewer_id,
             qc_verdicts.c.item_key == item_key,
         )
+        # The session can also be a column of a query further out, which would else be read as any session
+        .correlate_except(qc_verdicts)
         .exists()
     )
 
@@ -147,14 +170,19 @@ class QCSessionRepository:
 
     @staticmethod
     async def list_newest_first(
-        connection: AsyncConnection, project_id: int | None = None, visible_to: UUID | None = None
+        connection: AsyncConnection,
+        project_id: int | None = None,
+        visible_to: UUID | None = None,
+        session_ids: Collection[UUID] | None = None,
     ) -> list[dict]:
-        """Every session, or with `visible_to` only those that user may read."""
+        """Every session, or with `visible_to` only those that user may read, and with `session_ids` only those of them."""
         query = select(qc_sessions).order_by(qc_sessions.c.created_at.desc(), qc_sessions.c.id)
         if visible_to is not None:
             query = _visible_to(query, visible_to)
         if project_id is not None:
             query = query.where(qc_sessions.c.project_id == project_id)
+        if session_ids is not None:
+            query = query.where(qc_sessions.c.id.in_(session_ids))
         result = await connection.execute(query)
         return [dict(r) for r in result.mappings().all()]
 
@@ -187,10 +215,11 @@ class QCVerdictRepository:
     async def list_for_items(
         connection: AsyncConnection, session_id: UUID, item_keys: list[str]
     ) -> list[dict]:
+        """Every vote on these items, the first cast first. A vote that is replaced keeps its place, which matters because the first of two equal sides counts."""
         result = await connection.execute(
-            select(qc_verdicts).where(
-                qc_verdicts.c.session_id == session_id, qc_verdicts.c.item_key.in_(item_keys)
-            )
+            select(qc_verdicts)
+            .where(qc_verdicts.c.session_id == session_id, qc_verdicts.c.item_key.in_(item_keys))
+            .order_by(qc_verdicts.c.created_at, qc_verdicts.c.id)
         )
         return [dict(r) for r in result.mappings().all()]
 
@@ -275,22 +304,47 @@ class QCVerdictRepository:
 
     @staticmethod
     async def page_by_verdict(
-        connection: AsyncConnection, session_id: UUID, verdict: str, limit: int, offset: int
+        connection: AsyncConnection,
+        session_id: UUID,
+        verdicts: Collection[str],
+        tag: str | None,
+        limit: int,
+        offset: int,
     ) -> tuple[int, list[dict]]:
-        """How many items were consolidated to `verdict`, and one page of them, the first judged first."""
+        """How many items were consolidated to one of `verdicts`, and with a `tag` to that too, and one page of them, the first judged first."""
+        chosen = [
+            qc_consolidated.c.session_id == session_id,
+            qc_consolidated.c.verdict.in_(verdicts),
+        ]
+        if tag is not None:
+            chosen.append(qc_consolidated.c.tag == tag)
         query = (
             select(qc_consolidated)
-            .where(qc_consolidated.c.session_id == session_id, qc_consolidated.c.verdict == verdict)
+            .where(*chosen)
             .order_by(qc_consolidated.c.updated_at, qc_consolidated.c.id)
             .offset(offset)
         )
-        total = await connection.execute(
-            select(func.count()).where(
-                qc_consolidated.c.session_id == session_id, qc_consolidated.c.verdict == verdict
-            )
-        )
+        total = await connection.execute(select(func.count()).where(*chosen))
         result = await connection.execute(query.limit(limit))
         return int(total.scalar() or 0), [dict(r) for r in result.mappings().all()]
+
+    @staticmethod
+    async def count_by_tag(
+        connection: AsyncConnection, session_id: UUID, verdicts: Collection[str]
+    ) -> list[dict]:
+        """The tags of the items consolidated to one of `verdicts` with their numbers, the most frequent first. Items without one are left out."""
+        tag, count = qc_consolidated.c.tag, func.count().label("count")
+        result = await connection.execute(
+            select(tag, count)
+            .where(
+                qc_consolidated.c.session_id == session_id,
+                qc_consolidated.c.verdict.in_(verdicts),
+                tag.is_not(None),
+            )
+            .group_by(tag)
+            .order_by(count.desc(), tag)
+        )
+        return [dict(row) for row in result.mappings()]
 
     @staticmethod
     async def list_refine(connection: AsyncConnection, session: dict) -> list[dict]:
@@ -320,6 +374,131 @@ class QCVerdictRepository:
 
 class QCItemRepository:
     """The images and annotations under review."""
+
+    @staticmethod
+    async def first_images(
+        connection: AsyncConnection,
+        session_ids: Collection[UUID],
+        limit: int,
+        waiting_for: UUID | None = None,
+    ) -> dict[UUID, list[Row]]:
+        """The first images of each of these sessions that carry something to judge, in the order of the queue, at most `limit` a session and each picture of the shared pool once. With `waiting_for` only those on which this reviewer has not judged everything.
+
+        Job images outside the shared pool are left out: nothing tells whether a file belongs to them.
+        """
+        outline = segmentations.c.image_id == images.c.id
+        crop, frame = select(segmentations.c.id).where(outline), _is_annotated()
+        if waiting_for is not None:
+
+            def judged(item):
+                return _reviewed_by(qc_sessions.c.id, waiting_for, cast(item, String))
+
+            crop = crop.where(~judged(segmentations.c.id))
+            frame = and_(frame, ~judged(images.c.id))
+        # The first ones of each job are enough to find the first ones of a session over many jobs. A picture could be in a job twice, so there are some to spare.
+        first = (
+            select(
+                images.c.id,
+                images.c.shared_image_id,
+                images.c.sequence_number,
+                images.c.created_at,
+            )
+            .where(
+                images.c.job_id == jobs.c.id,
+                images.c.shared_image_id.is_not(None),
+                case((qc_sessions.c.mode == "roi", crop.exists()), else_=frame),
+            )
+            .order_by(images.c.sequence_number)
+            .limit(2 * limit)
+            .lateral()
+        )
+        found = (
+            select(
+                qc_sessions.c.id.label("session_id"),
+                first,
+                func.row_number()
+                .over(
+                    partition_by=(qc_sessions.c.id, first.c.shared_image_id),
+                    order_by=(first.c.sequence_number, first.c.created_at, first.c.id),
+                )
+                .label("copy"),
+            )
+            .select_from(
+                qc_sessions.join(tasks, tasks.c.project_id == qc_sessions.c.project_id)
+                .join(
+                    jobs,
+                    and_(
+                        jobs.c.task_id == tasks.c.id,
+                        or_(
+                            qc_sessions.c.job_id.is_(None),
+                            qc_sessions.c.job_id == jobs.c.id,
+                        ),
+                    ),
+                )
+                .join(first, true())
+            )
+            .where(qc_sessions.c.id.in_(session_ids))
+            .subquery()
+        )
+        ranked = (
+            select(
+                found.c.session_id,
+                found.c.id,
+                found.c.shared_image_id,
+                func.row_number()
+                .over(
+                    partition_by=found.c.session_id,
+                    order_by=(found.c.sequence_number, found.c.created_at, found.c.id),
+                )
+                .label("position"),
+            )
+            .where(found.c.copy == 1)
+            .subquery()
+        )
+        stmt = (
+            select(ranked.c.session_id, ranked.c.id.label("image_id"), *PICTURE)
+            .join(shared_images, shared_images.c.id == ranked.c.shared_image_id)
+            .where(ranked.c.position <= limit)
+            .order_by(ranked.c.session_id, ranked.c.position)
+        )
+        first_of: dict[UUID, list[Row]] = {}
+        for row in await connection.execute(stmt):
+            first_of.setdefault(row.session_id, []).append(row)
+        return first_of
+
+    @staticmethod
+    async def pictures_of(
+        connection: AsyncConnection, image_ids: Collection[UUID]
+    ) -> dict[UUID, Row]:
+        """The pictures in the shared pool behind these job images, without those that have none."""
+        result = await connection.execute(
+            select(images.c.id.label("image_id"), *PICTURE)
+            .join(shared_images, shared_images.c.id == images.c.shared_image_id)
+            .where(images.c.id.in_(image_ids))
+        )
+        return {row.image_id: row for row in result}
+
+    @staticmethod
+    async def annotators_of(
+        connection: AsyncConnection, image_ids: Collection[UUID]
+    ) -> dict[UUID, dict]:
+        """The account that made most of the boxes and outlines on each of these images, where that is known. The job can be somebody else's by now."""
+        made = union_all(
+            *(
+                select(shapes.c.image_id, shapes.c.created_by).where(
+                    shapes.c.image_id.in_(image_ids), shapes.c.created_by.is_not(None)
+                )
+                for shapes in (detections, segmentations)
+            )
+        ).subquery()
+        result = await connection.execute(
+            select(made.c.image_id, users.c.username, users.c.full_name)
+            .ext(distinct_on(made.c.image_id))
+            .join(users, users.c.id == made.c.created_by)
+            .group_by(made.c.image_id, users.c.id)
+            .order_by(made.c.image_id, func.count().desc(), users.c.id)
+        )
+        return {row["image_id"]: dict(row) for row in result.mappings()}
 
     @staticmethod
     async def count_reviewable_by_project(
@@ -356,6 +535,23 @@ class QCItemRepository:
         return {(row.project_id, row.job_id): row.n for row in result.all()}
 
     @staticmethod
+    async def count_crops(
+        connection: AsyncConnection, project_ids: Collection[int], job_ids: Collection[int]
+    ) -> dict[tuple[int, int], int]:
+        """The crops in every job of these projects and in these jobs that has any, keyed by (project id, job id)."""
+        result = await connection.execute(
+            select(tasks.c.project_id, images.c.job_id, func.count().label("n"))
+            .select_from(
+                segmentations.join(images, segmentations.c.image_id == images.c.id)
+                .join(jobs, images.c.job_id == jobs.c.id)
+                .join(tasks, jobs.c.task_id == tasks.c.id)
+            )
+            .where(or_(tasks.c.project_id.in_(project_ids), jobs.c.id.in_(job_ids)))
+            .group_by(tasks.c.project_id, images.c.job_id)
+        )
+        return {(row.project_id, row.job_id): row.n for row in result}
+
+    @staticmethod
     async def image_queue(
         connection: AsyncConnection,
         session: dict,
@@ -363,12 +559,16 @@ class QCItemRepository:
         limit: int,
         include_reviewed: bool,
         annotated_only: bool,
+        only: Collection[UUID] | None = None,
     ) -> tuple[int, list[dict]]:
+        """How many images there are to review, and the first of them. With `only` just those of these images that the session covers."""
         query = (
             select(images)
             .where(_in_scope(session))
             .order_by(images.c.sequence_number, images.c.created_at, images.c.id)
         )
+        if only is not None:
+            query = query.where(images.c.id.in_(only))
         # QC is about judging annotations, so unannotated frames are not reviewable
         if annotated_only:
             query = query.where(_is_annotated())
@@ -422,8 +622,9 @@ class QCItemRepository:
         limit: int,
         label_id: UUID | None,
         include_reviewed: bool,
+        only: Collection[UUID] | None = None,
     ) -> tuple[int, list[dict]]:
-        """Segmentations to review as crops, most confident first."""
+        """Segmentations to review as crops, most confident first. With `only` just those of these that the session covers."""
         query = (
             select(
                 segmentations.c.id,
@@ -443,6 +644,8 @@ class QCItemRepository:
             .where(_in_scope(session))
             .order_by(segmentations.c.confidence.desc().nullslast(), segmentations.c.id)
         )
+        if only is not None:
+            query = query.where(segmentations.c.id.in_(only))
         if label_id is not None:
             query = query.where(segmentations.c.label_id == label_id)
         if not include_reviewed:

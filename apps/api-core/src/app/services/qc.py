@@ -5,7 +5,7 @@ good/bad vote to good/refine/bad.
 """
 
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -25,8 +25,12 @@ from app.dependencies.rbac import (
 from app.helpers.logger import logger
 from app.repositories.qc import QCItemRepository, QCSessionRepository, QCVerdictRepository
 from app.schemas.auth import UserBase
+from app.schemas.preview import PreviewPicture
 from app.services import job_status as statuses
 from app.services.job_status import JobStatusService
+from app.services.preview import previews_of_job_images
+from app.services.project import name_of
+from app.services.project_image import thumbnail_url
 from app.services.roi_crop import bbox_of, roi_crop_service
 from app.services.storage_connection import StorageConnectionService
 from app.services.storage_s3 import S3Service
@@ -71,7 +75,8 @@ def consolidate_votes(votes: list[dict], config: dict) -> dict:
     consensus = agreement >= threshold
     settled = n >= replicas and (consensus or n >= max_votes)
 
-    tags = [v["tag"] for v in votes if v.get("tag")]
+    # The reason of somebody who was outvoted is no reason for the verdict
+    tags = [v["tag"] for v in votes if v.get("tag") and (not consensus or v["verdict"] == majority)]
     tag = Counter(tags).most_common(1)[0][0] if tags else None
 
     return {
@@ -141,6 +146,11 @@ def _as_uuid(value: str) -> UUID | None:
         return UUID(value)
     except ValueError:
         return None
+
+
+def _ids_in(item_keys: list[str]) -> set[UUID]:
+    """The ids among these item keys: a client may make up a key, and nothing has such an id."""
+    return {item_id for key in item_keys if (item_id := _as_uuid(key))}
 
 
 def _label_fields(row: dict) -> dict:
@@ -246,7 +256,7 @@ class QCService:
 
     @staticmethod
     async def _with_progress(connection: AsyncConnection, sessions: list[dict]) -> list[dict]:
-        """Add each session's verdict stats and how many annotated images it can serve."""
+        """Add each session's verdict stats, how many annotated images it can serve and, where crops are judged, how many of those."""
         if not sessions:
             return sessions
         stats = await QCService.stats_by_session(connection, [s["id"] for s in sessions])
@@ -262,6 +272,17 @@ class QCService:
             else {}
         )
 
+        crops: dict[tuple[int, int], int] = {}
+        crops_of_project: dict[int, int] = defaultdict(int)
+        if of_crops := [s for s in sessions if s["mode"] == "roi"]:
+            crops = await QCItemRepository.count_crops(
+                connection,
+                {s["project_id"] for s in of_crops if s["job_id"] is None},
+                {s["job_id"] for s in of_crops if s["job_id"] is not None},
+            )
+            for (project_id, _), count in crops.items():
+                crops_of_project[project_id] += count
+
         for session in sessions:
             session["stats"] = stats[session["id"]]
             job_id = session["job_id"]
@@ -270,6 +291,13 @@ class QCService:
                 if job_id is None
                 else per_job.get((session["project_id"], job_id), 0)
             )
+            session["total_crops"] = None
+            if session["mode"] == "roi":
+                session["total_crops"] = (
+                    crops_of_project[session["project_id"]]
+                    if job_id is None
+                    else crops.get((session["project_id"], job_id), 0)
+                )
         return sessions
 
     @staticmethod
@@ -279,6 +307,50 @@ class QCService:
         visible_to = None if current_user.role == "admin" else current_user.id
         sessions = await QCSessionRepository.list_newest_first(connection, project_id, visible_to)
         return await QCService._with_progress(connection, sessions)
+
+    @staticmethod
+    async def list_previews(
+        connection: AsyncConnection, session_ids: list[UUID], limit: int, current_user: UserBase
+    ) -> dict[UUID, list[PreviewPicture]]:
+        """At most `limit` pictures for each session, those the caller still has to judge first, in the order of the queue.
+
+        An id is left out when it has no pictures, does not exist or is closed to the caller, and the answer does not tell which.
+        """
+        visible_to = None if current_user.role == "admin" else current_user.id
+        ids = [
+            session["id"]
+            for session in await QCSessionRepository.list_newest_first(
+                connection, visible_to=visible_to, session_ids=session_ids
+            )
+        ]
+        if not ids:
+            return {}
+        waiting = await QCItemRepository.first_images(
+            connection, ids, limit, waiting_for=current_user.id
+        )
+        chosen = {
+            session_id: {picture.id: picture for picture in waiting.get(session_id, ())}
+            for session_id in ids
+        }
+        short = [session_id for session_id in ids if len(chosen[session_id]) < limit]
+        if short:
+            # Twice as many, as they can be the ones that are chosen already
+            for session_id, found in (
+                await QCItemRepository.first_images(connection, short, 2 * limit)
+            ).items():
+                for picture in found:
+                    if len(chosen[session_id]) < limit:
+                        chosen[session_id].setdefault(picture.id, picture)
+
+        previews = await previews_of_job_images(
+            connection,
+            {picture.image_id: picture for found in chosen.values() for picture in found.values()},
+        )
+        return {
+            session_id: [previews[picture.image_id] for picture in found.values()]
+            for session_id, found in chosen.items()
+            if found
+        }
 
     @staticmethod
     async def describe_session(
@@ -340,11 +412,18 @@ class QCService:
         limit: int,
         include_reviewed: bool,
         annotated_only: bool,
+        item_key: str | None = None,
     ) -> dict:
-        """Next images for one reviewer, each with its shapes (polygons first, then boxes)."""
+        """Next images for one reviewer, each with its shapes (polygons first, then boxes).
+
+        With an `item_key` only that image, if the session covers it, also when it is judged already or has lost its annotations since.
+        """
         session = await QCService.require_session(connection, session_id, current_user)
+        only = None
+        if item_key is not None:
+            only, include_reviewed, annotated_only = _ids_in([item_key]), True, False
         remaining, page = await QCItemRepository.image_queue(
-            connection, session, current_user.id, limit, include_reviewed, annotated_only
+            connection, session, current_user.id, limit, include_reviewed, annotated_only, only
         )
         image_ids = [img["id"] for img in page]
 
@@ -371,6 +450,10 @@ class QCService:
                     }
                 )
 
+        pictures, people = {}, {}
+        if page:
+            pictures = await QCItemRepository.pictures_of(connection, image_ids)
+            people = await QCItemRepository.annotators_of(connection, image_ids)
         items = [
             {
                 "item_key": str(img["id"]),
@@ -380,6 +463,10 @@ class QCService:
                 "s3_key": img["s3_key"],
                 "width": img["width"],
                 "height": img["height"],
+                "thumbnail_url": (
+                    thumbnail_url(pictures[img["id"]].file_path) if img["id"] in pictures else None
+                ),
+                "annotated_by": (name_of(people[img["id"]]) if img["id"] in people else None),
                 "shapes": shapes[str(img["id"])],
             }
             for img in page
@@ -394,11 +481,18 @@ class QCService:
         limit: int,
         label_id: UUID | None,
         include_reviewed: bool,
+        item_keys: list[str] | None = None,
     ) -> dict:
-        """Crops for one reviewer, each with a signed URL, plus the session's class counts."""
+        """Crops for one reviewer, each with a signed URL, plus the session's class counts.
+
+        With `item_keys` only those crops, as far as the session covers them, also when they are judged already, and all of them whatever the limit.
+        """
         session = await QCService.require_session(connection, session_id, current_user)
+        only = None
+        if item_keys is not None:
+            only, include_reviewed, limit = _ids_in(item_keys), True, len(item_keys)
         remaining, rows = await QCItemRepository.roi_queue(
-            connection, session, current_user.id, limit, label_id, include_reviewed
+            connection, session, current_user.id, limit, label_id, include_reviewed, only
         )
         tiles = [
             {
@@ -465,23 +559,33 @@ class QCService:
         connection: AsyncConnection,
         session_id: UUID,
         current_user: UserBase,
-        verdict: str,
+        verdicts: list[str],
         limit: int,
         offset: int,
+        tag: str | None = None,
     ) -> dict:
-        """The images, or in roi mode the crops, that ended up with one verdict.
+        """The images, or in roi mode the crops, that ended up with one of these verdicts, and how often each reason was given for these verdicts.
+
+        A `tag` narrows the items and their total to one reason, but not the reasons, so that another one can be chosen. Each picture has what is drawn on that image and not in another job on the same picture.
 
         An item whose image is gone, or no longer in the session's scope, stays in the list without an image, so that the list always holds as many items as the session's statistics count.
         """
         session = await QCService.require_session(connection, session_id, current_user)
         total, rows = await QCVerdictRepository.page_by_verdict(
-            connection, session_id, verdict, limit, offset
+            connection, session_id, verdicts, tag, limit, offset
         )
+        reasons = await QCVerdictRepository.count_by_tag(connection, session_id, verdicts)
         # Clients choose the item key, so not every key is an id
         ids = {row["item_key"]: item_id for row in rows if (item_id := _as_uuid(row["item_key"]))}
         found = (
             await QCItemRepository.images_of(connection, session, list(ids.values())) if ids else {}
         )
+        pictures = {}
+        if found:
+            image_ids = {image["image_id"] for image in found.values()}
+            pictures = await previews_of_job_images(
+                connection, await QCItemRepository.pictures_of(connection, image_ids)
+            )
         items = []
         for row in rows:
             image = found.get(ids.get(row["item_key"]))
@@ -493,14 +597,16 @@ class QCService:
                 {
                     "item_key": row["item_key"],
                     "verdict": row["verdict"],
+                    "tag": row["tag"],
                     "image_id": str(image["image_id"]) if image else None,
                     "job_id": image["job_id"] if image else None,
                     "filename": image["filename"] if image else None,
                     "s3_key": image["s3_key"] if image else None,
                     "crop_url": crop_url,
+                    "picture": pictures.get(image["image_id"]) if image else None,
                 }
             )
-        return {"items": items, "total": total}
+        return {"items": items, "total": total, "reasons": reasons}
 
     # ------------------------------------------------------------------ verdicts
 

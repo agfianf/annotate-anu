@@ -39,11 +39,13 @@ Base URL: `http://localhost:18711/api/v1`
 - `DELETE /projects/{project_id}`
 
 - `GET /projects/{project_id}/labels`
+- `GET /projects/{project_id}/labels/overview` (how many images and annotations use each label, with up to `examples` pictures of it, 0 to 8)
 - `POST /projects/{project_id}/labels`
 - `PATCH /projects/{project_id}/labels/{label_id}`
 - `DELETE /projects/{project_id}/labels/{label_id}`
 
 - `GET /projects/{project_id}/members`
+- `GET /projects/{project_id}/members/overview` (the open jobs of each member and how far they are)
 - `GET /projects/{project_id}/available-users`
 - `POST /projects/{project_id}/members`
 - `PATCH /projects/{project_id}/members/{member_id}`
@@ -51,6 +53,15 @@ Base URL: `http://localhost:18711/api/v1`
 
 - `GET /projects/{project_id}/activity`
 - `POST /projects/{project_id}/activity`
+
+### Quality Review
+
+- `GET /qc/sessions` (with `total_items` in images and, for reviews of crops, `total_crops`)
+- `GET /qc/sessions/previews` (a few pictures of each session, those you still have to judge first; `ids` up to 24, `limit` 1 to 6)
+- `GET /qc/sessions/{session_id}/queue` (the next images to judge, or with `item_key` one image, also when it is judged already)
+- `GET /qc/sessions/{session_id}/roi-tiles` (the next crops to judge, or with `item_key`, up to 200 times, just these)
+- `POST /qc/sessions/{session_id}/verdict` (sending it again replaces your earlier verdict; `tag` is the reason, at most 255 characters)
+- `GET /qc/sessions/{session_id}/items` (judged images with their pictures; `verdict` can be given several times, `tag` picks one reason)
 
 ### Tasks and Jobs
 

@@ -20,11 +20,14 @@ from app.repositories.tag_category import TagCategoryRepository
 from app.repositories.task import TaskRepository
 from app.repositories.user import UserAsyncRepository
 from app.schemas.auth import UserBase, UserRole
+from app.services.job_status import OPEN_STATUSES
 
 PROJECT_CREATOR_ROLES = (UserRole.ADMIN, UserRole.MEMBER)
 ACTIVITY_KEPT_PER_PROJECT = 365
 #: People an overview names; the rest are only counted
 OVERVIEW_MEMBERS = 4
+#: Open jobs an overview lists for one member; the rest are only counted
+OVERVIEW_JOBS = 20
 
 
 def _not_found(what: str) -> HTTPException:
@@ -57,8 +60,13 @@ def _require_known_role(role: str) -> None:
         raise _unprocessable(f"role: must be one of {', '.join(ROLE_HIERARCHY)}")
 
 
+def name_of(account: dict) -> str:
+    """The name to show for an account."""
+    return account["full_name"] or account["username"]
+
+
 def _person(account: dict) -> dict:
-    return {"id": account["id"], "name": account["full_name"] or account["username"]}
+    return {"id": account["id"], "name": name_of(account)}
 
 
 class ProjectService:
@@ -265,6 +273,32 @@ class ProjectService:
     @staticmethod
     async def list_members(connection: AsyncConnection, project_id: int) -> list[dict]:
         return await ProjectMemberRepository.list_with_users(connection, project_id)
+
+    @staticmethod
+    async def list_member_overviews(
+        connection: AsyncConnection, project_id: int, membership: dict | None
+    ) -> list[dict]:
+        """The open jobs of every member in the order of `list_members`, as far as a caller with this membership may open them."""
+        overviews = {
+            member["user_id"]: {
+                "user_id": member["user_id"],
+                "open_job_count": 0,
+                "total_images": 0,
+                "annotated_images": 0,
+                "jobs": [],
+            }
+            for member in await ProjectMemberRepository.list_for_project(connection, project_id)
+        }
+        for job in await JobRepository.list_assigned(
+            connection, project_id, membership, OPEN_STATUSES, OVERVIEW_JOBS
+        ):
+            # A job can still be assigned to somebody who left the project
+            if overview := overviews.get(job["assignee_id"]):
+                overview["open_job_count"] = job["job_count"]
+                overview["total_images"] = job["images_in_all"]
+                overview["annotated_images"] = job["annotated_in_all"]
+                overview["jobs"].append(job)
+        return list(overviews.values())
 
     @staticmethod
     async def list_available_users(connection: AsyncConnection, project_id: int) -> list[dict]:

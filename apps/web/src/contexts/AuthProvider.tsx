@@ -21,11 +21,14 @@ import {
 } from '../lib/api-client';
 import { describeServiceError } from '../lib/api-error';
 import { forgetEditsOf, saveEditsOf, unsavedEdits } from '../lib/job-savers';
+import { forgetVerdictsOf, retryVerdictsOf, saveVerdictsOf, unsavedVerdicts } from '../lib/verdict-savers';
 import { AuthContext } from './AuthContext';
 
 /** Work that could not be saved, while the user is asked whether to sign out all the same. */
 interface SignOutQuestion {
-  unsaved: number;
+  /** Changes to annotations. */
+  edits: number;
+  verdicts: number;
   reason: string;
   answer: (signOut: boolean) => void;
 }
@@ -84,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setTokens(response.access_token, response.refresh_token, response.user, response.expires_in);
     setUser(response.user);
     setHasExpired(false);
+    retryVerdictsOf(response.user.id);
   }, [queryClient]);
 
   const register = useCallback(async (data: {
@@ -104,18 +108,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return response.user;
   }, [queryClient]);
 
-  /** Saves the user's annotations as long as there is a session to do it with. Resolves to false when that fails and the user would rather stay. */
+  /** Saves the user's annotations and verdicts as long as there is a session to do it with. Resolves to false when that fails and the user would rather stay. */
   const finishWork = useCallback(async (userId: string): Promise<boolean> => {
-    if (unsavedEdits(userId) === 0) return true;
-    const notice = toast.loading('Saving your annotations before signing out...');
+    if (unsavedEdits(userId) + unsavedVerdicts(userId) === 0) return true;
+    const notice = toast.loading(`Saving your ${unsavedEdits(userId) > 0 ? 'annotations' : 'verdicts'} before signing out...`);
     try {
-      await saveEditsOf(userId);
+      // Both get their chance, so that the question counts only what is really left.
+      const results = await Promise.allSettled([saveEditsOf(userId), saveVerdictsOf(userId)]);
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure) throw failure.reason;
       return true;
     } catch (error) {
       toast.dismiss(notice);
       return await new Promise<boolean>((resolve) => {
         setQuestion({
-          unsaved: unsavedEdits(userId),
+          edits: unsavedEdits(userId),
+          verdicts: unsavedVerdicts(userId),
           reason: describeServiceError(error),
           answer: (signOut) => {
             setQuestion(null);
@@ -137,7 +145,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       isLeaving.current = false;
     }
-    if (userId) forgetEditsOf(userId);
+    if (userId) {
+      forgetEditsOf(userId);
+      forgetVerdictsOf(userId);
+    }
     const refreshToken = getRefreshToken();
     if (refreshToken) {
       try {
@@ -166,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-      {question && <SignOutDialog unsaved={question.unsaved} reason={question.reason} onStay={() => question.answer(false)} onSignOut={() => question.answer(true)} />}
+      {question && <SignOutDialog edits={question.edits} verdicts={question.verdicts} reason={question.reason} onStay={() => question.answer(false)} onSignOut={() => question.answer(true)} />}
     </AuthContext.Provider>
   );
 }

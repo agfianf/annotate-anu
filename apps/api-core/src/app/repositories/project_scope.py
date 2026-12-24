@@ -12,7 +12,8 @@ from app.models.job import jobs
 from app.models.task import tasks
 
 
-def _project_jobs(project_id: int, membership: dict | None = None) -> Select:
+def project_jobs(project_id: int, membership: dict | None = None) -> Select:
+    """The ids of the project's jobs, with a `membership` only of those that this member may open."""
     query = (
         select(jobs.c.id)
         .join(tasks, jobs.c.task_id == tasks.c.id)
@@ -34,7 +35,7 @@ def in_project(project_id: int, membership: dict | None = None) -> ColumnElement
 
     The ``IS TRUE`` changes no result, but it keeps Postgres from turning the subquery into a join. The project's job ids are then collected once into a hash table and every job image is looked up in it, on top of the plan the query would have without this rule. As a join, Postgres guesses the number of jobs from the average project, and for a large one that made it start from the jobs and read every image of the project to find the hundred on a page.
     """
-    return images.c.job_id.in_(_project_jobs(project_id, membership)).is_(True)
+    return images.c.job_id.in_(project_jobs(project_id, membership)).is_(True)
 
 
 def in_project_tasks(project_id: int, task_ids: Sequence[int]) -> ColumnElement[bool]:
@@ -42,4 +43,4 @@ def in_project_tasks(project_id: int, task_ids: Sequence[int]) -> ColumnElement[
 
     A join here, unlike `in_project`: a few named tasks are few jobs, and starting from those is the quick way.
     """
-    return images.c.job_id.in_(_project_jobs(project_id).where(tasks.c.id.in_(task_ids)))
+    return images.c.job_id.in_(project_jobs(project_id).where(tasks.c.id.in_(task_ids)))

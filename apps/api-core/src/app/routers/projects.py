@@ -16,8 +16,10 @@ from app.schemas.auth import UserBase
 from app.schemas.preview import PreviewPicture
 from app.schemas.project import (
     LabelCreate,
+    LabelOverview,
     LabelResponse,
     LabelUpdate,
+    MemberOverview,
     ProjectCreate,
     ProjectDetailResponse,
     ProjectMemberCreate,
@@ -27,6 +29,7 @@ from app.schemas.project import (
     ProjectResponse,
     ProjectUpdate,
 )
+from app.services.label_overview import MAX_LABEL_EXAMPLES, list_label_overviews
 from app.services.preview import list_previews
 from app.services.project import ProjectService
 
@@ -250,6 +253,25 @@ async def delete_label(
     )
 
 
+@router.get("/{project_id}/labels/overview", response_model=JsonResponse[list[LabelOverview], None])
+async def list_label_uses(
+    project: Annotated[dict, Depends(ProjectPermission("viewer"))],
+    connection: TransactionConn,
+    examples: int = Query(
+        default=5, ge=0, le=MAX_LABEL_EXAMPLES, description="Examples for each label"
+    ),
+):
+    """How often each label is used and what it looks like, in the order of the label list. A member limited to some tasks or jobs gets what is in those."""
+    overviews = await list_label_overviews(
+        connection, project["id"], project.get("_membership"), examples
+    )
+    return JsonResponse(
+        data=overviews,
+        message=f"Found {len(overviews)} label(s)",
+        status_code=status.HTTP_200_OK,
+    )
+
+
 # ============================================================================
 # Members
 # ============================================================================
@@ -263,6 +285,24 @@ async def list_members(
     return JsonResponse(
         data=[ProjectMemberResponse(**m) for m in members],
         message=f"Found {len(members)} member(s)",
+        status_code=status.HTTP_200_OK,
+    )
+
+
+@router.get(
+    "/{project_id}/members/overview", response_model=JsonResponse[list[MemberOverview], None]
+)
+async def list_member_overviews(
+    project: Annotated[dict, Depends(ProjectPermission("viewer"))],
+    connection: TransactionConn,
+):
+    """The open jobs of every member, in the order of the member list. A member limited to some tasks or jobs gets those among them."""
+    overviews = await ProjectService.list_member_overviews(
+        connection, project["id"], project.get("_membership")
+    )
+    return JsonResponse(
+        data=[MemberOverview(**overview) for overview in overviews],
+        message=f"Found {len(overviews)} member(s)",
         status_code=status.HTTP_200_OK,
     )
 

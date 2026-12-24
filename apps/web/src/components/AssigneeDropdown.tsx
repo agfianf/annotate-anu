@@ -89,7 +89,7 @@ export default function AssigneeDropdown({
   });
 
   const { data: project } = useQuery({ ...projectQuery(projectId), enabled: isOpen && !!addMember });
-  const mayAddMembers = !!addMember && hasProjectRole(project?.user_role, 'maintainer');
+  const mayAddMembers = !!addMember && hasProjectRole(project?.user_role, 'owner');
   const navigate = useNavigate();
   const router = useRouter();
 

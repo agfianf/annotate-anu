@@ -243,6 +243,9 @@ async def test_queue_serves_unreviewed_annotated_images_with_their_shapes(api, w
         "s3_key": first["s3_key"],
         "width": 100,
         "height": 80,
+        # These images are not in the shared pool, and nobody has the job
+        "thumbnail_url": None,
+        "annotated_by": None,
         "shapes": [
             {
                 "id": str(data["polygons"][0]["id"]),
@@ -664,6 +667,7 @@ async def test_items_by_verdict_name_the_image_to_open(api, world):
 
     frame = data["images"][0]
     nothing = {"image_id": None, "job_id": None, "filename": None, "s3_key": None}
+    unexplained = {"tag": None, "picture": None}
     assert bad == {
         "items": [
             {
@@ -674,16 +678,22 @@ async def test_items_by_verdict_name_the_image_to_open(api, world):
                 "filename": frame["filename"],
                 "s3_key": frame["s3_key"],
                 "crop_url": None,
-            },
-            {"item_key": "not-an-id", "verdict": "bad", "crop_url": None} | nothing,
+            }
+            | unexplained,
+            {"item_key": "not-an-id", "verdict": "bad", "crop_url": None} | nothing | unexplained,
         ],
         "total": 2,
+        "reasons": [],
     }
     assert [i["item_key"] for i in page["items"]] == ["not-an-id"]
     assert page["total"] == 2
     refine = await items_of(api, session, data["owner"], "refine")
     assert [i["image_id"] for i in refine["items"]] == [second]
-    assert await items_of(api, session, data["owner"], "disputed") == {"items": [], "total": 0}
+    assert await items_of(api, session, data["owner"], "disputed") == {
+        "items": [],
+        "total": 0,
+        "reasons": [],
+    }
 
 
 async def test_items_by_verdict_of_a_crop_review_carry_the_crop_and_its_image(api, world):

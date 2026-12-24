@@ -12,6 +12,9 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Projects** show a cover made of their own annotated pictures, with labels, people and progress. They can be put in order by last change, name or progress.
 - **Tasks:** search and filters, pictures on every task, and a panel with the details and jobs of the task you click. A double click opens its jobs page.
 - **Files** shows the images of a folder as a gallery. Drag across images to select them, or click the lower half of one to open it at full size with its details.
+- **Configuration** shows one part at a time: Labels, Members or Settings. Every label comes with its number key, examples cut out of your images, and the number of images it is on, with a search and a filter for labels nobody has used yet. The details open in a panel on the right.
+- **Members:** you see everybody's open jobs and how far they are, and an owner can change a role in the list.
+- **Quality:** the list shows pictures and the results of every review so far. While you judge, a film strip shows the last and the next images, labels can be hidden, and after Refine or Bad you can say what needs work with the keys 1 to 4. When all is judged, a gallery shows what needs work, by verdict and reason.
 - **Annotation page:** the labels are buttons above the image, each with its number key. When there are too many, the rest are in a list with a search. The size of the image is shown when you point at its name.
 - **Dark theme** for every page, the landing page included. Choose light, dark or like your device in the menu behind your initials, or in the main menu on a phone. It starts light, and each browser keeps its own choice.
 - **Sign in:** a click on a field, and signing in, draw detection boxes on the form. They appear at once, without movement, for people who asked their system for less motion.
@@ -19,6 +22,9 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Changed
 
 - **New frame:** a narrow menu with icons on the left and one bar on top of every page. A project's sections are in that bar, which leaves more room for the images in Explore. Your profile, signing out and the version number are in the menu behind your initials at the bottom left.
+- **Deleting a label** now tells you how many annotations in how many images go with it.
+- **Quality:** a verdict shows the next image at once and is saved behind it. If saving fails, the page says so and tries again when you ask, and it warns before you leave or sign out with verdicts that are not saved.
+- **Members** are added, changed and removed by the owner of a project or an admin. Maintainers no longer see buttons for it, which the server always refused.
 - **Labels and tags** have soft colours with dark text instead of full ones, and the other way round in the dark theme. Outlines on the images keep the full colour.
 - **Explore:** the filter panel is quieter, and folds to a strip that opens it again at any section.
 - **Annotation list:** rows with a warning keep the warning sign but have no red or yellow background any more.
@@ -26,6 +32,11 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Tasks:** the split of a task is changed in its menu or in the details, and the number of jobs is in the details and on the board. Its last change is now also the last annotation in it.
 - **Files:** selecting every image in a folder no longer selects the folder itself, so deleting them leaves the folder.
 - **Crystal logo:** it now runs smoothly on computers without a graphics card, and also turns in browsers without 3D support, where it used to be a still picture.
+
+### Fixed
+
+- **Quality:** when reviewers disagree evenly, sending the same verdict again could change the combined result. It no longer does.
+- **Quality:** the reason of a reviewer who was outvoted is no longer shown as the reason for the result.
 
 ## [0.1.0] - 2026-12-24
 

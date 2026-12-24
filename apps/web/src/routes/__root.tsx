@@ -78,6 +78,9 @@ const projectDetailSearchSchema = z
     fullview: z.coerce.boolean().optional(),
     /** The task whose details are open next to the list. */
     task: z.coerce.number().int().optional().catch(undefined),
+    /** The open part of the configuration, and the label or member whose details are open there. */
+    part: z.enum(['labels', 'members', 'settings']).optional().catch(undefined),
+    item: z.coerce.string().optional().catch(undefined),
   })
   .extend(exploreViewSearchSchema.shape)
 
