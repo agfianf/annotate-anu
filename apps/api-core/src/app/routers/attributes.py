@@ -115,7 +115,7 @@ async def create_attribute_schema(
 async def update_attribute_schema(
     schema_id: UUID,
     payload: AttributeSchemaUpdate,
-    project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
+    project: Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))],
     connection: TransactionConn,
 ):
     """Update an attribute schema."""

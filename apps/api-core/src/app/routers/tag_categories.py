@@ -121,7 +121,7 @@ async def create_tag_category(
 async def update_tag_category(
     category_id: UUID,
     payload: TagCategoryUpdate,
-    project: Annotated[dict, Depends(ProjectPermission("annotator"))],
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
     connection: TransactionConn,
 ):
     """Update a tag category in a project."""
@@ -203,7 +203,7 @@ async def delete_tag_category(
 )
 async def reorder_tag_categories(
     payload: TagCategoryReorderRequest,
-    project: Annotated[dict, Depends(ProjectPermission("annotator"))],
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
     connection: TransactionConn,
 ):
     """Update sidebar order for multiple tag categories."""

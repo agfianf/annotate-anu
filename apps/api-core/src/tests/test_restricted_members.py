@@ -96,8 +96,12 @@ async def test_a_project_wide_read_is_refused_to_a_restricted_member(client, wor
         ("POST", "/images/bulk-attributes"),
         ("DELETE", f"/labels/{uuid.uuid4()}"),
         ("PATCH", f"/labels/{uuid.uuid4()}"),
+        ("PATCH", f"/tags/{uuid.uuid4()}"),
         ("DELETE", f"/tags/{uuid.uuid4()}"),
+        ("PATCH", f"/tag-categories/{uuid.uuid4()}"),
+        ("POST", "/tag-categories/reorder"),
         ("DELETE", f"/tag-categories/{uuid.uuid4()}"),
+        ("PATCH", f"/attributes/schemas/{uuid.uuid4()}"),
         ("DELETE", f"/attributes/schemas/{uuid.uuid4()}"),
     ],
 )
