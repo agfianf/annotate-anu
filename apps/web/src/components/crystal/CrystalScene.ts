@@ -1,0 +1,259 @@
+/** The live crystal: it turns with the pointer, answers a press, and rests when nobody can see it. */
+import { GLSL3, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, RawShaderMaterial, Scene, WebGLRenderer } from 'three'
+import { light, pose, RIGHT, setup, symbolTexture, UP, type Ground, type Setup } from './model'
+import { fragment, GLASS, VERTEX } from './shader'
+
+/** The sheet of light stands edge on to the viewer, so it is seen as a band. It enters at the lower left and leaves at the upper right. */
+const BEAM = RIGHT.clone().multiplyScalar(0.86).addScaledVector(UP, 0.5).normalize()
+const BEAM_FAR = 1.75, BEAM_TIME = 0.95
+/** Seconds without a pointer until it stops moving, and the page stops drawing. */
+const PATIENCE = 40
+
+/** Moves to a goal like something with weight. A new goal keeps the speed it has. */
+class Spring {
+  speed = 0
+  now: number
+  goal: number
+  private stiff: number
+  private damping: number
+  constructor(now: number, stiff: number, damping: number) {
+    this.now = this.goal = now
+    this.stiff = stiff
+    this.damping = damping
+  }
+  step(dt: number) {
+    this.speed += (this.stiff * (this.goal - this.now) - 2 * this.damping * Math.sqrt(this.stiff) * this.speed) * dt
+    this.now += this.speed * dt
+  }
+  get still() { return Math.abs(this.goal - this.now) + Math.abs(this.speed) < 0.002 }
+}
+
+interface CrystalEvents {
+  /** The first picture is there. */
+  ready: () => void
+  /** This device cannot draw it, or not fast enough. */
+  fail: () => void
+}
+
+export class CrystalScene {
+  private canvas: HTMLCanvasElement
+  private events: CrystalEvents
+  private renderer: WebGLRenderer
+  private scene = new Scene()
+  private camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private mesh: Mesh<PlaneGeometry, RawShaderMaterial>
+  private at: Setup
+  private yaw = new Spring(0, 42, 0.72)
+  private pitch = new Spring(0, 60, 0.72)
+  private size = new Spring(1, 380, 0.5)
+  private sway = new Spring(0, 14, 1)
+  private night: Spring
+  private pointer = { x: 0, y: 0, near: false }
+  private pressed = false
+  private drag: { x: number; from: number; far: boolean; last: number; time: number; speed: number } | null = null
+  private turns = 0
+  private sweep = -1
+  private flash = 0
+  private clock = 0
+  private quiet = 0
+  private last = 0
+  private raf = 0
+  private isReady = false
+  private isSeen = false
+  private isDisposed = false
+  private css = 1
+  private quality = 1
+  private frames: number[] = []
+  private before = 0
+  private isMeasured = false
+
+  constructor(canvas: HTMLCanvasElement, ground: Ground, events: CrystalEvents) {
+    this.canvas = canvas
+    this.events = events
+    this.night = new Spring(ground === 'black' ? 1 : 0, 40, 1)
+    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: true })
+    this.renderer.setClearColor(0, 0)
+    this.at = setup(symbolTexture(384, 0.9), [0.125, 0.375, 0.625, 0.875])
+    this.mesh = new Mesh(new PlaneGeometry(2, 2), new RawShaderMaterial({
+      glslVersion: GLSL3, vertexShader: VERTEX, fragmentShader: fragment({ waves: 4, walls: 7, layers: 3, still: false }),
+      depthTest: false, depthWrite: false, blending: NoBlending, uniforms: this.at,
+    }))
+    this.mesh.frustumCulled = false
+    this.scene.add(this.mesh)
+    canvas.addEventListener('webglcontextlost', this.lost)
+    // Compiles beside the page's own work where the browser can, so that typing in a form next to it does not stop.
+    this.renderer.compileAsync(this.scene, this.camera).then(() => {
+      if (this.isDisposed) return
+      this.isReady = true
+      this.draw()
+      events.ready()
+      this.wake()
+    }, () => this.lost())
+  }
+
+  private lost = () => {
+    if (!this.isDisposed) this.events.fail()
+  }
+
+  setGround(ground: Ground) {
+    this.night.goal = ground === 'black' ? 1 : 0
+    this.wake()
+  }
+
+  setSize(css: number) {
+    this.css = Math.max(1, css)
+    this.fit()
+    if (this.isReady) this.draw()
+  }
+  /** Edges are smoothed by drawing at twice the size, up to a number of pixels that a laptop still draws in time. */
+  private fit() {
+    const ratio = Math.min(Math.max(window.devicePixelRatio || 1, 2), Math.sqrt(1.1e6) / this.css) * this.quality
+    this.renderer.setPixelRatio(ratio)
+    this.renderer.setSize(this.css, this.css, false)
+    this.renderer.getDrawingBufferSize(this.at.size.value)
+  }
+
+  /** Where the pointer is, from the middle of the crystal, in parts of half its size. */
+  point(x: number, y: number, near: boolean) {
+    this.pointer = { x, y, near }
+    this.wake()
+    if (!this.drag) return
+    const now = performance.now(), moved = x - this.drag.x
+    if (Math.abs(moved) > 0.06) this.drag.far = true
+    if (this.drag.far) {
+      this.yaw.now = this.yaw.goal = this.drag.from + moved * 1.25
+      const dt = Math.max(1, now - this.drag.time) / 1000
+      this.drag.speed += (((x - this.drag.last) * 1.25) / dt - this.drag.speed) * 0.4
+      this.yaw.speed = 0
+    }
+    this.drag.last = x
+    this.drag.time = now
+  }
+  /** A sheet of light goes through once. While it is on its way, asking again changes nothing. */
+  shine() {
+    if (this.sweep < 0) this.sweep = 0
+    this.wake()
+  }
+  press() {
+    this.pressed = true
+    this.drag = { x: this.pointer.x, from: this.yaw.now, far: false, last: this.pointer.x, time: performance.now(), speed: 0 }
+    this.wake()
+  }
+  release() {
+    if (!this.pressed) return
+    this.pressed = false
+    const { drag } = this
+    this.drag = null
+    if (drag?.far) {
+      if (performance.now() - drag.time > 90) drag.speed = 0
+      this.yaw.speed = drag.speed
+      this.turns = Math.round((this.yaw.now + drag.speed * 0.32) / (Math.PI * 2))
+      this.wake()
+    } else this.spin()
+  }
+  /** Lets go without a turn: the browser took the finger for scrolling. */
+  cancel() {
+    this.pressed = false
+    this.drag = null
+    this.wake()
+  }
+  spin() {
+    this.turns += this.pointer.x < 0 ? -1 : 1
+    this.flash = 1
+    this.shine()
+  }
+
+  /** Whether anybody can see it. */
+  setSeen(isSeen: boolean) {
+    this.isSeen = isSeen
+    if (isSeen) this.wake()
+    else this.rest()
+  }
+  private wake() {
+    this.quiet = 0
+    if (this.raf || !this.isReady || !this.isSeen || this.isDisposed) return
+    this.last = performance.now()
+    this.raf = requestAnimationFrame(this.loop)
+  }
+  private rest() {
+    cancelAnimationFrame(this.raf)
+    this.raf = 0
+  }
+
+  private loop = (now: number) => {
+    this.raf = requestAnimationFrame(this.loop)
+    const passed = now - this.last
+    this.last = now
+    this.watch(passed)
+    this.step(Math.min(0.05, passed / 1000))
+    this.draw()
+    const { yaw, pitch, size, sway, night } = this
+    if (this.quiet > PATIENCE && this.sweep < 0 && [yaw, pitch, size, sway, night].every(spring => spring.still)) this.rest()
+  }
+
+  /**
+   * A device that cannot keep up gets fewer pixels, not fewer frames. If fewer pixels change nothing, something else sets the pace
+   * (a phone that saves power, a slow monitor), and it gets them back. If even that is not enough, the still picture is better.
+   */
+  private watch(ms: number) {
+    if (this.isMeasured || ms > 400) return
+    this.frames.push(ms)
+    if (this.frames.length < 40) return
+    const typical = this.frames.sort((a, b) => a - b)[20]
+    this.frames = []
+    if (typical < 24) return
+    if (this.quality === 1) this.before = typical
+    if (this.quality > 0.5) {
+      this.quality = Math.max(0.5, this.quality * 0.75)
+      this.fit()
+      return
+    }
+    this.isMeasured = true
+    if (typical > 50) this.events.fail()
+    else if (typical > this.before * 0.9) {
+      this.quality = 1
+      this.fit()
+    }
+  }
+
+  private step(dt: number) {
+    const { x, y, near } = this.pointer
+    const reach = (value: number) => Math.tanh(value * 0.8)
+    const firm = this.pressed ? 1.4 : 1
+    this.clock += dt
+    this.quiet = near || this.pressed ? 0 : this.quiet + dt
+    this.sway.goal = near || this.pressed || this.quiet > PATIENCE ? 0 : 1
+    if (!this.drag?.far) this.yaw.goal = this.turns * Math.PI * 2 + (near ? reach(x) * 0.46 * firm : 0)
+    this.pitch.goal = near ? reach(y) * 0.27 * firm : 0
+    this.size.goal = this.pressed ? 0.93 : 1
+    const steps = Math.max(1, Math.ceil(dt * 240))
+    for (let i = 0; i < steps; i++) {
+      if (!this.drag?.far) this.yaw.step(dt / steps)
+      for (const spring of [this.pitch, this.size, this.sway, this.night]) spring.step(dt / steps)
+    }
+    if (this.sweep >= 0 && (this.sweep += dt / BEAM_TIME) >= 1) this.sweep = -1
+    this.flash *= Math.exp(-dt * 2.6)
+  }
+
+  private draw() {
+    const { at } = this, sway = this.sway.now
+    light(at, Math.min(1, Math.max(0, this.night.now)))
+    const turn = pose(at, this.yaw.now + Math.sin(this.clock * 0.6) * 0.075 * sway, this.pitch.now + Math.sin(this.clock * 0.47) * 0.03 * sway, this.size.now)
+    at.spread.value = GLASS.spread * (1 + this.flash * 2.2)
+    const s = Math.max(0, this.sweep), beam = BEAM.clone().applyQuaternion(turn.invert())
+    at.beam.value.set(beam.x, beam.y, beam.z, BEAM_FAR * (2 * s * s * (3 - 2 * s) - 1))
+    at.beamOn.value = this.sweep < 0 ? 0 : Math.min(1, Math.sin(Math.PI * s) * 1.6)
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  dispose() {
+    this.isDisposed = true
+    this.rest()
+    this.canvas.removeEventListener('webglcontextlost', this.lost)
+    this.at.symbols.value.dispose()
+    this.mesh.geometry.dispose()
+    this.mesh.material.dispose()
+    this.renderer.dispose()
+    this.renderer.forceContextLoss()
+  }
+}
