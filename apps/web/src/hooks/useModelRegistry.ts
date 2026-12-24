@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import toast from 'react-hot-toast'
 import { describeError } from '../lib/api-error'
 import { byomClient } from '../lib/byom-client'
+import { detectProvider } from '../lib/vision-models'
 import type { AvailableModel, RegisteredModel } from '../types/byom'
 
 const STORAGE_KEY = 'selected_model_id'
@@ -33,27 +34,6 @@ const SAM3_BUILTIN: AvailableModel = {
   },
   is_healthy: true,
   description: 'Segment Anything Model 3 - General purpose segmentation',
-}
-
-/**
- * Detect provider type from model configuration
- */
-function detectProvider(model: RegisteredModel): 'sam3' | 'byom' | 'moondream' {
-  // Check for Moondream by endpoint URL pattern
-  if (model.endpoint_url.includes('moondream.ai') ||
-      model.endpoint_url.includes('moondream')) {
-    return 'moondream'
-  }
-
-  // Check for Moondream-specific capabilities
-  const caps = model.capabilities
-  if (caps && (caps.supports_query || caps.supports_detect || caps.supports_segment ||
-      caps.supports_ocr || caps.supports_caption || caps.supports_point)) {
-    return 'moondream'
-  }
-
-  // Default to BYOM for external models
-  return 'byom'
 }
 
 // Note: Mock Classifier is no longer built-in. Users must register it via Model Configuration

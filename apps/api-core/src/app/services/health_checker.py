@@ -1,6 +1,7 @@
 """Health check service for external models."""
 
 import time
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -8,6 +9,11 @@ from app.config import settings
 from app.helpers.errors import unexpected_message
 from app.helpers.logger import logger
 from app.schemas.models.response import ExternalHealthResponse
+
+
+def _is_openrouter(endpoint_url: str) -> bool:
+    host = urlsplit(endpoint_url).hostname or ""
+    return host == "openrouter.ai" or host.endswith(".openrouter.ai")
 
 
 class HealthChecker:
@@ -63,6 +69,9 @@ class HealthChecker:
         if endpoint_url.startswith("internal://"):
             return True, "Internal model (always healthy)", 0.0
 
+        if health_path == "/models" and _is_openrouter(endpoint_url):
+            # It lists its models to anybody, so a wrong key would look healthy
+            health_path = "/key"
         health_url = f"{endpoint_url.rstrip('/')}{health_path}"
         headers = {}
         if auth_token:

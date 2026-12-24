@@ -7,7 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.helpers.logger import logger
 from app.integrations.redis import RedisClient
 from app.repositories.models import ModelAsyncRepositories
-from app.schemas.models import ModelBase, ModelCreatePayload, ModelUpdatePayload
+from app.schemas.models import (
+    ModelBase,
+    ModelCapabilities,
+    ModelCreatePayload,
+    ModelUpdatePayload,
+)
 from app.schemas.models.response import ModelHealthResponse, ModelResponse
 from app.services.health_checker import HealthChecker
 
@@ -70,7 +75,8 @@ class ModelService:
         ModelResponse
             Public model response
         """
-        return ModelResponse(**model.model_dump(exclude={"auth_token"}))
+        api_format = (model.endpoint_config or {}).get("api_format", "multipart")
+        return ModelResponse(**model.model_dump(exclude={"auth_token"}), api_format=api_format)
 
     async def get_all(
         self, connection: AsyncConnection, include_inactive: bool = False
@@ -170,8 +176,15 @@ class ModelService:
         data["is_healthy"] = is_healthy
         data["last_health_check"] = datetime.now(timezone.utc)
 
+        config = payload.endpoint_config
+        if payload.capabilities is None and config and config.api_format == "openai_chat":
+            # Its API has no address that tells them, and every vision LLM can do these
+            data["capabilities"] = ModelCapabilities(
+                supports_text_prompt=True, supports_query=True
+            ).model_dump()
+
         # Fetch capabilities if not provided
-        if payload.capabilities is None:
+        elif payload.capabilities is None:
             logger.info(f"Fetching capabilities from {endpoint_url}")
             capabilities = await self.health_checker.fetch_capabilities(
                 endpoint_url, payload.auth_token

@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Sparkles } from '@/components/ui/icons'
 import { promptImage } from '@/hooks/usePreparedImage'
+import { takesNoMoreRequests } from '@/lib/api-error'
 import { describeOutcome, type Outcome } from '@/lib/detections'
 import { inferenceClient } from '@/lib/inference-client'
+import { givesOnlyBoxes } from '@/lib/vision-models'
 import type { Annotation, ImageData, PromptMode } from '@/types/annotations'
 import { Choices, LabelField, MaskSettings, Panel, RunButton, TextField } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
@@ -34,7 +36,11 @@ export function TextPromptPanel({
 }: TextPromptPanelProps) {
   const [text, setText] = useState(() => localStorage.getItem('textPrompt') ?? '')
   const [labelId, setLabelId] = useDetectionLabel(labels, selectedLabelId)
-  const [kind, setKind] = useState<ShapeKind>('polygon')
+  const [chosenKind, setKind] = useState<ShapeKind>('polygon')
+  const onlyBoxes = givesOnlyBoxes(selectedModel)
+  const kind = onlyBoxes ? 'bbox' : chosenKind
+  // It does not say how sure it is, so there is no threshold to set
+  const isVisionLlm = selectedModel.provider === 'vision-llm'
   const mask = useMaskSettings(0.25)
   const { field, selectAgain } = usePromptField()
   const [isRunning, setIsRunning] = useState(false)
@@ -69,7 +75,7 @@ export function TextPromptPanel({
     try {
       const outcome = await detect(currentImage)
       if (outcome.found === 0) {
-        toast.error(`Nothing found for "${text}". Try other words or a lower detection threshold.`)
+        toast.error(`Nothing found for "${text}". Try other words${isVisionLlm ? '' : ' or a lower detection threshold'}.`)
         return
       }
       announce(outcome)
@@ -129,7 +135,14 @@ export function TextPromptPanel({
         show(i, found > 0 ? { status: 'success', count: found } : { status: 'error', error: 'No objects detected' })
       } catch (error) {
         if (isCancelled.current) break
-        show(i, { status: 'error', error: failure(error, selectedModel) })
+        const reason = failure(error, selectedModel)
+        show(i, { status: 'error', error: reason })
+        if (takesNoMoreRequests(error)) {
+          // The server has waited already as long as it makes sense to
+          for (let rest = i + 1; rest < items.length; rest++) show(rest, { status: 'error', error: 'Not asked, because the model takes no more requests' })
+          toast.error(`Stopped at "${image.name}". ${reason}`)
+          return
+        }
       }
     }
     if (isCancelled.current) {
@@ -154,14 +167,14 @@ export function TextPromptPanel({
     <>
       <Panel
         color="purple" icon={Sparkles} title="Text-Prompt" onClose={onClose}
-        intro="Describe what objects you want to detect in natural language. The AI will automatically find and segment them."
+        intro={`Describe what objects you want to detect in natural language. The AI will automatically ${onlyBoxes ? 'find them and draw a box around each' : 'find and segment them'}.`}
         footer={<RunButton color="purple" icon={Sparkles} busy={isRunning && 'Processing...'} blocked={blocked} onClick={start}>{isBatch ? 'Select Images & Process' : 'Run Auto-Annotate'}</RunButton>}
       >
         <TextField {...common} field={field} name="Text Prompt" placeholder="e.g., truck plate, person, car" value={text} onChange={changeText} onEnter={start} />
         <LabelField {...common} name="Assign Label" labels={labels} value={labelId} onChange={setLabelId} />
-        <Choices {...common} name="Annotation Type" options={SHAPE_KINDS} value={kind} onChange={setKind} />
+        <Choices {...common} name="Annotation Type" options={SHAPE_KINDS.filter(({ value }) => value === 'bbox' || !onlyBoxes)} value={kind} onChange={setKind} />
         <Choices {...common} name="Apply Mode" options={MODES} value={promptMode} onChange={changeMode} />
-        <MaskSettings {...common} {...mask} />
+        {!isVisionLlm && <MaskSettings {...common} {...mask} />}
       </Panel>
       <ImageSelectorModal isOpen={isChoosing} onClose={() => setIsChoosing(false)} images={images} onConfirm={ids => void runBatch(ids)} />
       <BatchProgressModal

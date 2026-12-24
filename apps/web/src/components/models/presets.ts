@@ -1,6 +1,6 @@
 /** Settings of known model types, so that registering one needs only a name and an address. */
 
-import type { ModelRegistrationRequest, OutputType } from '@/types/byom'
+import type { ApiFormat, CoordinateFormat, ModelRegistrationRequest, OutputType } from '@/types/byom'
 
 export const EMPTY_MODEL: ModelRegistrationRequest = {
   name: '',
@@ -190,6 +190,26 @@ export const PRESETS = {
         labels_field: 'detections.classes',
         num_objects_field: 'detections.count',
       },
+    },
+  },
+  visionLlm: {
+    capabilities: {
+      supports_text_prompt: true,
+      supports_bbox_prompt: false,
+      supports_auto_detect: false,
+      supports_class_filter: false,
+      supports_classification: false,
+      supports_query: true,
+      output_types: ['bbox'] as OutputType[],
+      classes: undefined,
+    },
+    endpoint_config: {
+      api_format: 'openai_chat' as ApiFormat,
+      inference_path: '/chat/completions',
+      health_path: '/models', // There is no other address that all of them have
+      model_name: '',
+      coordinate_format: 'xyxy_1000' as CoordinateFormat,
+      max_image_side: 1536,
     },
   },
   moondream: {

@@ -25,6 +25,9 @@ class ModelCapabilities(BaseModel):
         default=False,
         description="Whether model supports image classification (whole-image labels)",
     )
+    supports_query: bool = Field(
+        default=False, description="Whether model answers questions about an image"
+    )
     output_types: list[str] = Field(
         default=["bbox"], description="Output types supported (bbox, polygon, mask)"
     )

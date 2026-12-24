@@ -1,10 +1,16 @@
 """Payload schemas for creating and updating models."""
 
-from typing import Annotated
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, Field, HttpUrl
+from pydantic import AfterValidator, BaseModel, Field, HttpUrl, model_validator
 
 from app.schemas.models.base import ModelCapabilities
+
+#: How to talk to a model: `multipart` posts the image as a form, `openai_chat` asks a vision LLM through the OpenAI chat completions format
+ApiFormat = Literal["multipart", "openai_chat"]
+
+#: How a vision LLM gives the corners of a box: their order, and what they are measured in
+CoordinateFormat = Literal["xyxy_1000", "yxyx_1000", "xyxy_1", "xyxy_pixels"]
 
 
 def validate_endpoint_url(v: str) -> str:
@@ -28,6 +34,19 @@ def validate_endpoint_path(v: str) -> str:
 
 
 EndpointPath = Annotated[str, AfterValidator(validate_endpoint_path)]
+
+
+def validate_auth_token(v: str) -> str:
+    """The token without what was pasted around it. One that no header can hold would fail each request with an error that quotes it."""
+    v = v.strip()
+    if not all("!" <= character <= "~" for character in v):
+        raise ValueError(
+            "The access token holds a space or a character that no token can have. Copy it again"
+        )
+    return v
+
+
+AuthToken = Annotated[str, AfterValidator(validate_auth_token)]
 
 
 class ResponseMapping(BaseModel):
@@ -122,6 +141,41 @@ class EndpointConfig(BaseModel):
         description="Custom response field mapping (uses defaults if null)",
     )
 
+    # --- vision LLMs ---
+    api_format: ApiFormat = Field(
+        default="multipart",
+        description="'multipart' posts the image as a form; 'openai_chat' is for vision LLMs that speak the OpenAI chat completions format",
+    )
+    model_name: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Name the provider knows the model by. Required for 'openai_chat'",
+    )
+    coordinate_format: CoordinateFormat = Field(
+        default="xyxy_1000",
+        description="How the vision LLM gives boxes: x or y first, from 0 to 1000, from 0 to 1, or in pixels of the image it was sent",
+    )
+    max_image_side: int = Field(
+        default=1536,
+        ge=256,
+        le=8192,
+        description="Images are made smaller for a vision LLM until their longest side has this many pixels",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _paths_of_the_chat_format(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("api_format") == "openai_chat":
+            return {"inference_path": "/chat/completions", "health_path": "/models"} | data
+        return data
+
+    @model_validator(mode="after")
+    def _chat_needs_a_model_name(self) -> Self:
+        self.model_name = (self.model_name or "").strip() or None
+        if self.api_format == "openai_chat" and not self.model_name:
+            raise ValueError("A vision LLM needs the name of its model")
+        return self
+
 
 class ModelCreatePayload(BaseModel):
     """Payload for creating a new model."""
@@ -132,7 +186,7 @@ class ModelCreatePayload(BaseModel):
     endpoint_url: EndpointUrl = Field(
         ..., description="Base URL of the external model API (or internal:// for mock models)"
     )
-    auth_token: str | None = Field(
+    auth_token: AuthToken | None = Field(
         default=None, description="Bearer token for authentication (optional)"
     )
     description: str | None = Field(
@@ -198,7 +252,7 @@ class ModelUpdatePayload(BaseModel):
         default=None,
         description="New base URL. The stored token is removed unless this request brings one",
     )
-    auth_token: str | None = Field(default=None)
+    auth_token: AuthToken | None = Field(default=None)
     description: str | None = Field(default=None, max_length=500)
     capabilities: ModelCapabilities | None = Field(default=None)
     endpoint_config: EndpointConfig | None = Field(default=None)
