@@ -113,7 +113,8 @@ services:
               capabilities: [gpu]
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.api-inference.rule=PathPrefix(`/api/v1/inference`)"
+      # Only SAM3's own paths. /api/v1/inference belongs to api-core, which asks the registered models. Traefik tries the longest rule first.
+      - "traefik.http.routers.api-inference.rule=PathPrefix(`/api/v1/sam3`)"
       - "traefik.http.services.api-inference.loadbalancer.server.port=8000"
 
   # Backend - Core API (placeholder for future implementation)
@@ -169,8 +170,9 @@ services:
       dockerfile: Dockerfile
       target: production
       args:
-        - VITE_SAM3_API_URL=http://localhost:8000
-        - VITE_CORE_API_URL=http://localhost:8001
+        # Empty on purpose: the browser then calls the address the page came from, and Traefik passes /api/v1 on. That works from any machine and needs no CORS_ORIGINS.
+        - VITE_SAM3_API_URL=
+        - VITE_CORE_API_URL=
         - VITE_ENV=production
     container_name: anu-frontend-team
     environment:
