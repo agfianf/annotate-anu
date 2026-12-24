@@ -172,7 +172,8 @@ export class CrystalScene {
     this.wake()
   }
   spin() {
-    this.stand = (this.front() + (this.pointer.x < 0 ? -1 : 1)) * ROUND
+    // It may be in the middle of a turn. Either way it goes round nearly once, or more.
+    this.stand = (this.pointer.x < 0 ? Math.floor(this.stand / ROUND + 0.2) - 1 : this.front() + 1) * ROUND
     this.flash = 1
     this.shine()
   }
@@ -208,7 +209,8 @@ export class CrystalScene {
     const passed = now - this.last
     this.last = now
     this.watch(passed)
-    this.step(Math.min(0.05, passed / 1000))
+    // While it is leaving, slow frames count in full: it has to be at the front in time.
+    this.step(Math.min(this.leaving ? 0.5 : 0.05, passed / 1000))
     this.draw()
     const { yaw, pitch, size, sway, night } = this
     if (this.leaving) {
@@ -256,7 +258,7 @@ export class CrystalScene {
     const isFree = !near && !this.pressed && !this.hush && !this.leaving && this.quiet < PATIENCE
     this.sway.goal = isFree ? 1 : 0
     if (isFree) this.stand += (SLOW + (FAST - SLOW) * (0.5 - 0.5 * Math.cos(this.stand))) * this.sway.now * dt
-    else {
+    else if (!this.pressed || this.leaving) {
       const left = this.front() * ROUND - this.stand
       this.stand += Math.sign(left) * Math.min(Math.abs(left), COME * dt)
     }
