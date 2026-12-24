@@ -22,6 +22,8 @@ dependencies = [
     # Upper bound matches what kombu (celery's transport layer) declares for its redis extra: `redis>=6.4.0,<9.0.0`. Do not widen until kombu does.
     "redis>=8.2.1,<9",
     "celery>=5.7.0",
+    # kombu 5.7.0 imports this for its Redis transport without declaring it; without it neither the worker nor the API can reach the queue
+    "packaging>=26.0",
     "cryptography>=51.0.1",
     "python-multipart>=0.0.34",
     "alembic>=1.20.1",
