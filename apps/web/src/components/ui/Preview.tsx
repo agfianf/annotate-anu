@@ -24,7 +24,8 @@ export function Preview({ picture, size = '2x', isPlain, className }: PreviewPro
   const height = picture?.height || 3
   const summary = isPlain ? null : picture?.annotation_summary
   const polygons = summary?.polygons ?? []
-  const boxes = polygons.length > 0 ? [] : (summary?.bboxes ?? [])
+  // Without those of the outlines, which the server leaves out.
+  const boxes = summary?.bboxes ?? []
 
   return (
     <span className={cn('relative block overflow-hidden bg-gray-200', (picture === undefined || isLoading) && 'animate-pulse motion-reduce:animate-none', className)}>
