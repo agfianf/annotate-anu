@@ -11,13 +11,15 @@ interface SidePanelProps {
   badge?: ReactNode
   onClose?: () => void
   children: ReactNode
+  /** Buttons that stay at the lower edge, however long the content is. */
+  footer?: ReactNode
   className?: string
 }
 
 /**
  * The details of the chosen row, 380 px on the right. Put it next to the list in a `flex` box: from 1024 px on it stands beside the list and scrolls by itself, below that it covers the page.
  */
-export function SidePanel({ title, label, badge, onClose, children, className }: SidePanelProps) {
+export function SidePanel({ title, label, badge, onClose, children, footer, className }: SidePanelProps) {
   useEffect(() => {
     if (!onClose) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -33,10 +35,11 @@ export function SidePanel({ title, label, badge, onClose, children, className }:
       aria-label={label}
       className={cn(
         'overflow-y-auto bg-white max-lg:fixed max-lg:inset-0 max-lg:z-50 lg:sticky lg:top-[69px] lg:h-[calc(100dvh-69px)] lg:w-[380px] lg:shrink-0 lg:border-l lg:border-gray-200',
+        footer && 'flex flex-col',
         className
       )}
     >
-      <header className="sticky top-0 z-10 flex min-h-[52px] items-center gap-2 border-b border-gray-200 bg-white px-[18px] py-2">
+      <header className="sticky top-0 z-10 flex min-h-[52px] shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-[18px] py-2">
         <h2 className="min-w-0 truncate text-base font-semibold text-gray-900">{title}</h2>
         {badge}
         {onClose && (
@@ -45,7 +48,8 @@ export function SidePanel({ title, label, badge, onClose, children, className }:
           </Button>
         )}
       </header>
-      {children}
+      {footer ? <div className="flex-1">{children}</div> : children}
+      {footer && <footer className="sticky bottom-0 z-10 flex min-h-[60px] shrink-0 items-center gap-2 border-t border-gray-200 bg-white py-2 pl-3 pr-[18px]">{footer}</footer>}
     </aside>
   )
 }

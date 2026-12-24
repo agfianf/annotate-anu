@@ -11,13 +11,15 @@ interface PreviewProps {
   size?: '1x' | '2x' | '3x' | '4x'
   /** Draws no outlines, for very small pictures. */
   isPlain?: boolean
+  /** Of the outlines, in pixels. */
+  strokeWidth?: number
   className?: string
 }
 
 const withSize = (url: string, size: string) => `${url}${url.includes('?') ? '&' : '?'}size=${size}`
 
 /** A picture that fills its box, cut at the edges, with the outlines of its annotations. Give the box a size with `className`. */
-export function Preview({ picture, size = '2x', isPlain, className }: PreviewProps) {
+export function Preview({ picture, size = '2x', isPlain, strokeWidth = 1.75, className }: PreviewProps) {
   const url = getAbsoluteThumbnailUrl(picture?.thumbnail_url ?? null)
   const { blobUrl, isLoading, error } = useAuthenticatedImage(url && withSize(url, size))
   const width = picture?.width || 4
@@ -32,7 +34,7 @@ export function Preview({ picture, size = '2x', isPlain, className }: PreviewPro
       {picture && blobUrl && (
         <svg role="img" aria-label={picture.filename} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full">
           <image href={blobUrl} width={width} height={height} preserveAspectRatio="none" />
-          <g transform={`scale(${width} ${height})`} strokeWidth={1.75} strokeLinejoin="round">
+          <g transform={`scale(${width} ${height})`} strokeWidth={strokeWidth} strokeLinejoin="round">
             {polygons.map(({ points, label_color }, index) => (
               <polygon key={index} points={points.join(' ')} stroke={label_color} fill={label_color} fillOpacity={0.22} vectorEffect="non-scaling-stroke" />
             ))}

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Suspense } from 'react';
 import ProjectTabs, { type ProjectTabId } from '@/components/ProjectTabs';
+import { ConfigSkeleton } from '@/components/project-config/ConfigSkeleton';
 import { TableSkeleton } from '@/components/table/DataTable';
 import { Boxes, ArrowLeft } from '@/components/ui/icons';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
@@ -24,8 +25,9 @@ import {
   ProjectTasksTab,
 } from './projectTabs';
 
-function TabFallback({ isTasks }: { isTasks?: boolean }) {
-  if (isTasks) return <TasksSkeleton />;
+function TabFallback({ tab }: { tab: ProjectTabId }) {
+  if (tab === 'tasks') return <TasksSkeleton />;
+  if (tab === 'configuration') return <ConfigSkeleton />;
   return (
     <div className="surface overflow-hidden">
       <TableSkeleton />
@@ -44,7 +46,7 @@ function Facts({ project }: { project: ProjectDetail }) {
       <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: 'configuration' }} className={link}>
         {plural(project.labels.length, 'label')}
       </Link>
-      <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: 'configuration' }} hash="members" className={link}>
+      <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: 'configuration', part: 'members' }} className={link}>
         {plural(project.member_count, 'member')}
       </Link>
     </p>
@@ -95,8 +97,9 @@ export default function ProjectDetailPage() {
     );
   }
 
-  // Explore and the tasks fill the window up to its edges, the other sections are pages with room around them.
-  const isFlush = isExplore || activeTab === 'tasks';
+  // Explore, the tasks and the configuration fill the window up to its edges, the other sections are pages with room around them.
+  const hasOwnActions = activeTab === 'tasks' || activeTab === 'configuration';
+  const isFlush = isExplore || hasOwnActions;
 
   return (
     <div className={cn(isExplore && 'flex h-[calc(100dvh-4rem)] min-h-[34rem] flex-col lg:h-dvh')}>
@@ -111,20 +114,20 @@ export default function ProjectDetailPage() {
           title={project ? project.name : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}
           tabs={<ProjectTabs projectId={projectId} activeTab={activeTab} onIntent={(tab) => void preloadProjectTab(tab)} />}
         >
-          {/* The tasks have their own action in this place. */}
+          {/* The tasks, the labels and the members have their own action in this place. */}
           <div id={PROJECT_ACTIONS_ID} className="flex items-center gap-2 empty:hidden" />
-          {project && activeTab !== 'tasks' && <Facts project={project} />}
+          {project && !hasOwnActions && <Facts project={project} />}
         </PageHeader>
       )}
       <div className={cn(isExplore ? 'min-h-0 flex-1 p-2' : !isFlush && 'p-4 sm:p-6')}>
         {project?.description && activeTab === 'readme' && <p className="mb-4 max-w-3xl text-sm text-gray-700">{project.description}</p>}
-        <Suspense fallback={isExplore ? null : <TabFallback isTasks={activeTab === 'tasks'} />}>
+        <Suspense fallback={isExplore ? null : <TabFallback tab={activeTab} />}>
           {isExplore ? (
             <ProjectExploreTab projectId={projectId} />
           ) : activeTab === 'history' ? (
             <ProjectHistoryTab projectId={projectId} />
           ) : !project ? (
-            <TabFallback isTasks={activeTab === 'tasks'} />
+            <TabFallback tab={activeTab} />
           ) : activeTab === 'readme' ? (
             <ProjectReadmeTab key={project.id} project={project} />
           ) : activeTab === 'configuration' ? (

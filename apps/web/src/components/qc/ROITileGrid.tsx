@@ -1,69 +1,71 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
 import { CheckCircle2 } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
-import toast from 'react-hot-toast'
+import { SoftTag } from '@/components/ui/SoftTag'
+import { API_BASE_URL } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { plural } from '@/lib/format'
 import { qcClient, type QCStats, type ROIClass, type ROITile } from '@/lib/qc-client'
+import { cn } from '@/lib/utils'
+import { COLUMNS, STAGE } from './JudgeView'
 import { LookOnlyNote } from './LookOnly'
-
-interface ROITileGridProps {
-  sessionId: string
-  mayOnlyLook?: boolean
-  onStats?: (stats: QCStats) => void
-  /** Filled with what takes a verdict back and shows that crop by itself. */
-  judgeAgainRef?: React.RefObject<((itemKey: string) => Promise<void>) | null>
-}
-
-const API_BASE = import.meta.env.VITE_CORE_API_URL !== undefined
-  ? import.meta.env.VITE_CORE_API_URL
-  : 'http://localhost:18711'
 
 /** The most the API gives at once. */
 const MOST_AT_ONCE = 500
+/** So many crops are judged together. */
+const PAGE = 120
+const RENEW_AFTER_MS = 60_000
+/** An object without a label still needs a colour for its tag. */
+const NO_LABEL_COLOR = '#6b7280'
+const nameOf = (label: ROIClass | undefined) => label?.label_name ?? 'No label'
+
+interface ROITileGridProps {
+  sessionId: string
+  mayOnlyLook: boolean
+  onStats: (stats: QCStats) => void
+  /** Crops whose verdict was taken back. They are shown by themselves first, because the buttons judge every crop in the grid. */
+  again: string[]
+  /** Nothing is left in any label. */
+  onDone: () => void
+}
 
 /**
- * Odd-one-out review: tiles of one predicted class, click the ones that do not
- * belong, then confirm the rest or reassign the wrong ones to a real class.
+ * Odd-one-out review: crops of one label, click the ones that do not belong, then confirm the rest or give the wrong ones their real label.
  */
-export function ROITileGrid({ sessionId, mayOnlyLook = false, onStats, judgeAgainRef }: ROITileGridProps) {
+export function ROITileGrid({ sessionId, mayOnlyLook, onStats, again, onDone }: ROITileGridProps) {
   const [classes, setClasses] = useState<ROIClass[]>([])
   const [activeClass, setActiveClass] = useState<string | null>(null)
   const [tiles, setTiles] = useState<ROITile[]>([])
   const [remaining, setRemaining] = useState(0)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [reassignTo, setReassignTo] = useState<string>('')
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [reassignTo, setReassignTo] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [isBusy, setIsBusy] = useState(false)
   const [loadError, setLoadError] = useState<unknown>(null)
+  /** Another label with crops left, once this one has none. */
+  const [nextClass, setNextClass] = useState<string | null>(null)
 
-  // Crop URLs carry a short-lived signed token minted when the list was fetched. The grid
-  // lazy-loads, so a tile scrolled into view long after that will 403 on an expired token
-  // and render broken with no way back. Refetching the list re-mints every token. Guarded
-  // to once per list so a crop that is genuinely missing cannot spin.
-  const staleTokenRetryRef = useRef(false)
+  // The link to a crop holds only for a while, and the grid loads a crop when it scrolls into sight. Reading the list again makes new links, at most once a minute, so that a crop that is really gone cannot do it for ever.
+  const lastRenewed = useRef(0)
 
-  // Another session starts from the loading state, like the first one.
-  const [shownSession, setShownSession] = useState(sessionId)
-  if (shownSession !== sessionId) {
-    setShownSession(sessionId)
-    setLoading(true)
-    setLoadError(null)
-    setTiles([])
-    setSelected(new Set())
-  }
-
-  /** The crop to judge again. It is shown alone, because the buttons judge every crop in the grid. */
-  const wanted = useRef<ROITile | null>(null)
-  const [isAlone, setIsAlone] = useState(false)
+  /** The crops to judge again that have no new verdict yet. They are shown one label after the other. */
+  const wanted = useRef<ROITile[]>([])
+  const [isByItself, setIsByItself] = useState(false)
 
   const lastLoad = useRef(0)
-  /** The class on screen, for what goes on after a request: another one may have been chosen meanwhile. */
+  /** The label on screen, for what goes on after a request: another one may have been chosen meanwhile. */
   const shownClass = useRef(activeClass)
-  useEffect(() => { shownClass.current = activeClass })
+  useEffect(() => {
+    shownClass.current = activeClass
+  })
+  const done = useRef(onDone)
+  useEffect(() => {
+    done.current = onDone
+  })
 
-  /** The buttons judge every crop in the grid, so none may stay that are not shown or are of another class. */
+  /** The buttons judge every crop in the grid, so none may stay that are not shown or are of another label. */
   const clearTiles = () => {
     setTiles([])
     setSelected(new Set())
@@ -71,248 +73,269 @@ export function ROITileGrid({ sessionId, mayOnlyLook = false, onStats, judgeAgai
 
   // Whoever asks for a load sets the loading state first; the effect below runs when it already is.
   const load = useCallback(
-    (labelId: string | null) => {
+    async (labelId: string | null, keepsMarks = false) => {
       const thisLoad = ++lastLoad.current
-      return qcClient.getROITiles(sessionId, labelId, 120).then(
-        (result) => {
-          if (thisLoad !== lastLoad.current) return
-          staleTokenRetryRef.current = false
-          // The first answer names the class to show, which is then loaded in turn.
-          const isSwitching = labelId === null && result.classes.length > 0 && result.classes[0].label_id !== null
-          if (isSwitching) setActiveClass(result.classes[0].label_id)
-          setTiles(isSwitching ? [] : wanted.current ? [wanted.current] : result.tiles)
-          setIsAlone(wanted.current !== null)
-          setRemaining(result.remaining)
-          setClasses(result.classes)
-          setSelected(new Set())
-          if (!isSwitching) setLoading(false)
-        },
-        (error: unknown) => {
-          if (thisLoad !== lastLoad.current) return
-          clearTiles()
-          setLoadError(error)
-          setLoading(false)
+      try {
+        const result = await qcClient.getROITiles(sessionId, labelId, PAGE)
+        if (thisLoad !== lastLoad.current) return
+        // The first answer names the label to show, which is then loaded in turn: one with crops left, if there is any.
+        const first = labelId === null && wanted.current.length === 0 ? (result.tiles[0]?.label_id ?? result.classes[0]?.label_id ?? null) : null
+        if (wanted.current.length > 0) {
+          const label = wanted.current[0].label_id
+          if (label !== labelId) {
+            clearTiles()
+            setReassignTo('')
+            return setActiveClass(label)
+          }
         }
-      )
+        const again = wanted.current.filter((tile) => tile.label_id === labelId)
+        if (labelId === null && result.remaining === 0 && again.length === 0 && !mayOnlyLook && result.classes.length > 0) return done.current()
+        let next: string | null = null
+        if (labelId !== null && result.remaining === 0 && !mayOnlyLook && wanted.current.length === 0) {
+          const all = await qcClient.getROITiles(sessionId, null, 1)
+          if (thisLoad !== lastLoad.current) return
+          if (all.remaining === 0) return done.current()
+          next = all.tiles[0]?.label_id ?? null
+        }
+        const isSwitching = first !== null
+        if (isSwitching) setActiveClass(first)
+        setTiles(isSwitching ? [] : again.length > 0 ? again : result.tiles)
+        setIsByItself(again.length > 0)
+        setRemaining(result.remaining)
+        setClasses(result.classes)
+        setNextClass(next)
+        if (!keepsMarks) setSelected(new Set())
+        if (!isSwitching) setIsLoading(false)
+      } catch (error) {
+        if (thisLoad !== lastLoad.current) return
+        clearTiles()
+        setLoadError(error)
+        setIsLoading(false)
+      }
+    },
+    [sessionId, mayOnlyLook]
+  )
+
+  /** These crops with new links. An older server only has them when they are among the first ones left. */
+  const findCrops = useCallback(
+    async (keys: string[]) => {
+      const crops = await qcClient.findCrops(sessionId, keys)
+      if (crops) return { crops, isOld: false }
+      const { tiles: open } = await qcClient.getROITiles(sessionId, null, MOST_AT_ONCE)
+      return { crops: open.filter((tile) => keys.includes(tile.item_key)), isOld: true }
     },
     [sessionId]
   )
 
-  useEffect(() => { void load(activeClass) }, [activeClass, load])
+  const findAgain = useRef(again)
+  useEffect(() => {
+    const keys = findAgain.current
+    if (keys.length === 0) return void load(activeClass)
+    findAgain.current = []
+    void findCrops(keys)
+      .then(({ crops, isOld }) => {
+        const missing = keys.length - crops.length
+        const verdicts = keys.length === 1 ? 'Your verdict was' : 'Your verdicts were'
+        const which = missing === keys.length ? (missing === 1 ? 'The crop' : 'The crops') : plural(missing, 'crop')
+        if (missing > 0) toast(`${verdicts} taken back. ${which} ${isOld ? `${missing === 1 ? 'is' : 'are'} among those left to judge` : `${missing === 1 ? 'is' : 'are'} not in this review any more`}.`)
+        wanted.current = crops
+        const label = crops[0]?.label_id ?? null
+        if (label === null) return load(null)
+        shownClass.current = label
+        setActiveClass(label)
+      })
+      .catch(() => load(null))
+  }, [activeClass, load, findCrops])
 
-  const reload = useCallback(() => {
-    setLoading(true)
-    setLoadError(null)
-    return load(shownClass.current)
-  }, [load])
-  const chooseClass = (labelId: string | null) => {
-    if (wanted.current && labelId === activeClass) {
-      wanted.current = null
-      return void reload()
-    }
-    wanted.current = null
-    if (labelId !== activeClass) {
-      clearTiles()
-      setLoading(true)
+  const reload = useCallback(
+    (keepsMarks = false) => {
+      setIsLoading(true)
       setLoadError(null)
-    }
+      return load(shownClass.current, keepsMarks)
+    },
+    [load]
+  )
+
+  const chooseClass = (labelId: string | null) => {
+    const wasByItself = wanted.current.length > 0
+    wanted.current = []
+    if (labelId === activeClass) return wasByItself ? void reload() : undefined
+    clearTiles()
+    setReassignTo('')
+    setIsLoading(true)
+    setLoadError(null)
     setActiveClass(labelId)
   }
 
-  const judgeAgain = useCallback(
-    async (itemKey: string) => {
-      try {
-        onStats?.((await qcClient.undo(sessionId, itemKey)).stats)
-        const { tiles: open } = await qcClient.getROITiles(sessionId, null, MOST_AT_ONCE)
-        const tile = open.find((candidate) => candidate.item_key === itemKey)
-        if (!tile) toast('Your verdict was taken back. The crop is among those left to review.')
-        wanted.current = tile ?? null
-        setLoading(true)
-        setLoadError(null)
-        if (tile && tile.label_id !== shownClass.current) {
-          clearTiles()
-          setActiveClass(tile.label_id)
-        } else await load(shownClass.current)
-      } catch (error) {
-        toast.error(getApiErrorMessage(error, 'The verdict could not be taken back'))
-      }
-    },
-    [sessionId, load, onStats]
-  )
-  useEffect(() => {
-    if (judgeAgainRef) judgeAgainRef.current = judgeAgain
-  }, [judgeAgainRef, judgeAgain])
+  const onCropError = useCallback(() => {
+    if (Date.now() - lastRenewed.current < RENEW_AFTER_MS) return
+    lastRenewed.current = Date.now()
+    const old = wanted.current
+    if (old.length === 0) return void reload(true)
+    void findCrops(old.map(({ item_key }) => item_key)).then(
+      ({ crops }) => {
+        // Meanwhile they can have been judged, or another label chosen.
+        if (wanted.current !== old) return
+        wanted.current = crops
+        void reload(true)
+      },
+      () => undefined
+    )
+  }, [reload, findCrops])
 
-  const handleTileError = useCallback(() => {
-    if (staleTokenRetryRef.current) return
-    staleTokenRetryRef.current = true
-    void reload()
-  }, [reload])
+  const active = useMemo(() => classes.find(({ label_id }) => label_id === activeClass), [classes, activeClass])
+  const activeName = nameOf(active)
 
-  const activeClassName = useMemo(
-    () => classes.find((c) => c.label_id === activeClass)?.label_name ?? 'all',
-    [classes, activeClass]
-  )
-
-  const toggle = (key: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
+  const toggle = (key: string) =>
+    setSelected((before) => {
+      const next = new Set(before)
+      if (!next.delete(key)) next.add(key)
       return next
     })
-  }
 
   const submit = async (mode: 'confirm-rest' | 'reject-selected') => {
-    if (busy || tiles.length === 0) return
-    setBusy(true)
+    if (isBusy || isLoading || tiles.length === 0) return
+    const items =
+      mode === 'reject-selected'
+        ? [...selected].map((item_key) => ({ item_key, verdict: 'bad' as const, corrected_label_id: reassignTo || null }))
+        : tiles.filter(({ item_key }) => !selected.has(item_key)).map(({ item_key }) => ({ item_key, verdict: 'good' as const }))
+    if (items.length === 0) return
+    setIsBusy(true)
     try {
-      const items =
-        mode === 'reject-selected'
-          ? Array.from(selected).map((key) => ({
-              item_key: key,
-              verdict: 'bad' as const,
-              corrected_label_id: reassignTo || null,
-            }))
-          : tiles
-              .filter((t) => !selected.has(t.item_key))
-              .map((t) => ({ item_key: t.item_key, verdict: 'good' as const }))
-
-      if (items.length === 0) {
-        toast.error(mode === 'reject-selected' ? 'Mark the wrong crops first' : 'Every crop is marked as wrong')
-        return
-      }
-
       const result = await qcClient.recordBulk(sessionId, items)
-      wanted.current = null
-      onStats?.(result.stats)
+      const judged = new Set(items.map(({ item_key }) => item_key))
+      // Those of a set to judge again that have no verdict yet stay by themselves.
+      wanted.current = wanted.current.filter(({ item_key }) => !judged.has(item_key))
+      onStats(result.stats)
       toast.success(`Saved ${plural(result.recorded, 'verdict')}`)
       await reload()
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'The verdicts were not saved. Try again.'))
     } finally {
-      setBusy(false)
+      setIsBusy(false)
     }
   }
 
+  const rest = tiles.length - selected.size
   return (
-    <div className="flex flex-col h-full min-h-0">
-      <div className="flex-shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 border-b border-gray-200 bg-white">
-        {classes.map((c) => (
-          <button
-            key={c.label_id ?? 'none'}
-            type="button"
-            onClick={() => chooseClass(c.label_id)}
-            aria-pressed={activeClass === c.label_id}
-            className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
-              activeClass === c.label_id
-                ? 'bg-brand-600 text-white border-brand-600'
-                : 'bg-white text-gray-800 border-gray-300 hover:bg-gray-100'
-            }`}
-          >
-            <span
-              className="inline-block w-2.5 h-2.5 rounded-sm mr-1.5 align-middle"
-              style={{ backgroundColor: c.label_color || '#9ca3af' }}
-            />
-            {c.label_name ?? 'unlabelled'}
-            <span className="ml-1.5 tabular-nums opacity-80">{c.count}</span>
-          </button>
-        ))}
-        <span className="ml-auto text-sm tabular-nums text-gray-600">{remaining.toLocaleString()} left</span>
-      </div>
+    <div className={cn(COLUMNS, 'max-lg:grid-rows-[auto_minmax(0,1fr)_auto]')}>
+      <section aria-label="Labels" className="flex min-h-0 min-w-0 flex-col border-gray-200 bg-white max-lg:border-b lg:col-start-2 lg:border-l">
+        <h2 className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-gray-200 bg-gray-100 px-4 text-[13px] font-semibold text-gray-900 max-lg:hidden">
+          Label
+          <span className="text-xs font-normal text-gray-600">Crops</span>
+        </h2>
+        <ul className="min-h-0 lg:overflow-y-auto max-lg:flex max-lg:gap-1.5 max-lg:overflow-x-auto max-lg:p-2">
+          {classes.length === 0 && isLoading && [0, 1, 2].map((row) => <li key={row} className="skeleton m-2 h-7 max-lg:m-0 max-lg:w-24 max-lg:shrink-0" />)}
+          {classes.map((label) => {
+            const isActive = label.label_id === activeClass
+            return (
+              <li key={label.label_id ?? 'none'} className="lg:border-b lg:border-gray-200 max-lg:shrink-0">
+                <button
+                  type="button"
+                  onClick={() => chooseClass(label.label_id)}
+                  aria-pressed={isActive}
+                  className={cn(
+                    'flex h-10 w-full items-center gap-2 text-sm focus-visible:-outline-offset-2 max-lg:max-w-60 max-lg:rounded-lg max-lg:border max-lg:px-2.5 lg:border-l-[3px] lg:pl-[13px] lg:pr-4',
+                    isActive ? 'border-brand-500 bg-brand-50' : 'border-transparent hover:bg-gray-50 max-lg:border-gray-200'
+                  )}
+                >
+                  <SoftTag name={nameOf(label)} color={label.label_color || NO_LABEL_COLOR} title={nameOf(label)} className="min-w-0" />
+                  <span className="ml-auto tabular-nums text-gray-900">{label.count.toLocaleString()}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 bg-gray-50">
+      <section aria-label={`Crops of ${activeName}`} className={cn(STAGE, 'min-h-0 overflow-y-auto p-2 lg:col-start-1 lg:row-start-1')}>
         {loadError ? (
           <ErrorState title="Could not load the crops" error={loadError} onRetry={() => void reload()} />
-        ) : loading && tiles.length === 0 ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2" role="status" aria-label="Loading the crops">
-            {Array.from({ length: 24 }, (_, index) => (
-              <div key={index} className="skeleton aspect-square" />
+        ) : isLoading && tiles.length === 0 ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1.5" role="status" aria-label="Loading the crops">
+            {Array.from({ length: 40 }, (_, index) => (
+              <div key={index} className="skeleton aspect-square rounded-[5px]" />
             ))}
           </div>
         ) : tiles.length === 0 ? (
-          <EmptyState icon={CheckCircle2} title={`Nothing left to review in ${activeClassName}`} />
+          <EmptyState
+            icon={CheckCircle2}
+            title={classes.length === 0 ? 'No crops yet' : `Nothing left to judge in ${activeName}`}
+            action={nextClass !== null && <Button onClick={() => chooseClass(nextClass)}>Go on with {nameOf(classes.find(({ label_id }) => label_id === nextClass))}</Button>}
+          >
+            {classes.length === 0 && 'They appear here as soon as somebody annotates an image.'}
+          </EmptyState>
         ) : (
-          <div className={`grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2 transition-opacity ${loading ? 'opacity-50' : ''}`}>
+          <ul className={cn('grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1.5', isLoading && 'opacity-50')}>
             {tiles.map((tile) => {
               const isSelected = selected.has(tile.item_key)
+              const confidence = tile.confidence == null ? null : `${(tile.confidence * 100).toFixed(0)}%`
               return (
-                <button
-                  key={tile.item_key}
-                  type="button"
-                  onClick={() => toggle(tile.item_key)}
-                  disabled={mayOnlyLook}
-                  aria-pressed={mayOnlyLook ? undefined : isSelected}
-                  aria-label={mayOnlyLook ? tile.filename : `${tile.filename}, not ${activeClassName}`}
-                  className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-[border-color,transform] duration-150 ${
-                    isSelected ? 'border-red-500 ring-2 ring-red-300 scale-95' : 'border-transparent enabled:hover:border-brand-400'
-                  }`}
-                  title={`${tile.filename}${tile.confidence ? `, ${(tile.confidence * 100).toFixed(0)}%` : ''}`}
-                >
-                  <img
-                    src={`${API_BASE}${tile.crop_url}`}
-                    alt={tile.filename}
-                    loading="lazy"
-                    onError={handleTileError}
-                    className="w-full h-full object-cover bg-gray-900"
-                  />
-                  {isSelected && (
-                    <div className="absolute inset-0 bg-red-500/30 flex items-center justify-center">
-                      <span className="text-white text-xs font-semibold px-1.5 py-0.5 bg-red-600 rounded">
-                        not {activeClassName}
+                <li key={tile.item_key} className="[contain-intrinsic-size:120px] [content-visibility:auto]">
+                  <button
+                    type="button"
+                    onClick={() => toggle(tile.item_key)}
+                    disabled={mayOnlyLook}
+                    aria-pressed={mayOnlyLook ? undefined : isSelected}
+                    aria-label={mayOnlyLook ? tile.filename : `${tile.filename}, not ${activeName}`}
+                    title={confidence ? `${tile.filename}, ${confidence}` : tile.filename}
+                    className={cn(
+                      'relative block aspect-square w-full overflow-hidden rounded-[5px] border-2 bg-gray-200 focus-visible:-outline-offset-2',
+                      isSelected ? 'border-red-500' : 'border-transparent enabled:hover:border-brand-400'
+                    )}
+                  >
+                    <img src={`${API_BASE_URL}${tile.crop_url}`} alt="" loading="lazy" onError={onCropError} className="size-full object-cover" />
+                    {isSelected && (
+                      <span className="absolute inset-0 flex items-end bg-red-500/25 p-1">
+                        <span className="truncate rounded-full bg-red-100 px-2 text-xs font-medium leading-5 text-red-800">Not {activeName}</span>
                       </span>
-                    </div>
-                  )}
-                  {tile.confidence != null && (
-                    <span className="absolute bottom-0 right-0 text-[0.6875rem] text-white bg-black/70 px-1 rounded-tl">
-                      {(tile.confidence * 100).toFixed(0)}%
-                    </span>
-                  )}
-                </button>
+                    )}
+                    {confidence && <span className="absolute right-1 top-1 rounded bg-gray-950/65 px-1 text-[11px] leading-4 tabular-nums text-white">{confidence}</span>}
+                  </button>
+                </li>
               )
             })}
+          </ul>
+        )}
+      </section>
+
+      <div className="min-w-0 border-t border-gray-200 bg-white px-4 pb-4 pt-3 lg:col-start-2 lg:border-l max-lg:px-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <p className="text-sm tabular-nums text-gray-900" aria-live="polite">
+          {isByItself ? plural(tiles.length, 'crop') + ' to judge again' : `${remaining.toLocaleString()} left`}
+          {tiles.length > 0 && !isByItself && remaining > tiles.length && <span className="text-gray-600">, {tiles.length.toLocaleString()} shown</span>}
+        </p>
+        {mayOnlyLook ? (
+          <div className="mt-1.5">
+            <LookOnlyNote />
           </div>
+        ) : (
+          tiles.length > 0 && (
+            <div className="mt-1 grid gap-2 max-lg:grid-cols-2">
+              <p className="text-[13px] leading-5 text-gray-600 max-lg:col-span-2">{selected.size === 0 ? `Click the crops that are not ${activeName}.` : `${selected.size.toLocaleString()} marked as not ${activeName}`}</p>
+              {selected.size > 0 && (
+                <>
+                  <select value={reassignTo} onChange={(event) => setReassignTo(event.target.value)} aria-label="What the marked crops are instead" className="field h-9 !py-0 text-sm">
+                    <option value="">They are something else</option>
+                    {classes
+                      .filter(({ label_id }) => label_id && label_id !== activeClass)
+                      .map(({ label_id, label_name }) => (
+                        <option key={label_id} value={label_id!}>
+                          {label_name}
+                        </option>
+                      ))}
+                  </select>
+                  <Button variant="ghost" className="h-9 bg-red-100 text-red-800 hover:bg-red-200 hover:text-red-800" onClick={() => void submit('reject-selected')} disabled={isBusy || isLoading}>
+                    Reject {plural(selected.size, 'crop')}
+                  </Button>
+                </>
+              )}
+              <Button className="h-10 max-lg:col-span-2" onClick={() => void submit('confirm-rest')} disabled={rest === 0 || isLoading} isLoading={isBusy}>
+                {isByItself && tiles.length === 1 ? 'It is right' : selected.size === 0 ? `All ${rest.toLocaleString()} are right` : `The other ${rest.toLocaleString()} are right`}
+              </Button>
+            </div>
+          )
         )}
       </div>
-
-      {mayOnlyLook ? (
-        <LookOnlyNote />
-      ) : (
-        <div className="flex-shrink-0 border-t border-gray-200 bg-white px-3 py-3 flex flex-wrap items-center gap-3">
-          <span className="text-sm text-gray-700">
-            <span className="font-semibold">{selected.size}</span> marked as not {activeClassName}
-          </span>
-
-          <select
-            value={reassignTo}
-            onChange={(e) => setReassignTo(e.target.value)}
-            aria-label="What the marked crops are instead"
-            className="field !w-auto !py-1.5 text-sm"
-          >
-            <option value="">They are something else</option>
-            {classes
-              .filter((c) => c.label_id && c.label_id !== activeClass)
-              .map((c) => (
-                <option key={c.label_id} value={c.label_id as string}>
-                  {c.label_name}
-                </option>
-              ))}
-          </select>
-
-          <Button variant="destructive" onClick={() => void submit('reject-selected')} disabled={busy || selected.size === 0}>
-            Reject {plural(selected.size, 'crop')}
-          </Button>
-
-          <Button
-            className="ml-auto"
-            onClick={() => void submit('confirm-rest')}
-            disabled={tiles.length === selected.size}
-            isLoading={busy}
-          >
-            {isAlone ? 'It is right' : `The other ${tiles.length - selected.size} are right`}
-          </Button>
-        </div>
-      )}
     </div>
   )
 }

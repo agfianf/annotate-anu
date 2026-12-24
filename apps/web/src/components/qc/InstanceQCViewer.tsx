@@ -1,125 +1,116 @@
-import { useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { ImageOff } from '@/components/ui/icons'
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage'
-import { getTextColorForBackground } from '@/lib/colors'
-import { plural } from '@/lib/format'
 import type { QCItem } from '@/lib/qc-client'
+import { labelKey } from '@/lib/review-list'
+import { cn } from '@/lib/utils'
+import { fullUrl, smallUrl } from './pictures'
 
-interface InstanceQCViewerProps {
+/** Without a label the outline still needs a colour. */
+const NO_LABEL_COLOR = '#6b7280'
+
+interface ViewerProps {
   item: QCItem
-  imageUrl: string
-  fillOpacity?: number
+  /** The others wait behind it, loaded and drawn, so that they can take its place at once. */
+  isShown: boolean
+  /** Whether the full image may load now. Once it has started, it goes on. */
+  mayLoad: boolean
+  /** Labels whose objects are not drawn. */
+  hidden: ReadonlySet<string>
+  /** The image is there, or it never will be. */
+  onReady: (itemKey: string) => void
 }
 
 /**
- * Frame plus translucent shape overlays. The image uses object-contain and the
- * SVG uses xMidYMid meet, so both letterbox identically and the overlay lines up.
+ * One image to judge, as large as its box, with its outlines. The image uses object-contain and the SVG xMidYMid meet, so both are placed alike and the outlines fit. Until the full image is there, the small one of the film strip stands in for it.
  */
-export function InstanceQCViewer({ item, imageUrl, fillOpacity = 0.3 }: InstanceQCViewerProps) {
-  const { width, height } = item
-  const { blobUrl, error } = useAuthenticatedImage(imageUrl)
-  const [failed, setFailed] = useState(false)
+export const InstanceQCViewer = memo(function InstanceQCViewer({ item, isShown, mayLoad, hidden, onReady }: ViewerProps) {
+  const [attempt, setAttempt] = useState(0)
+  return <Layer key={attempt} item={item} isShown={isShown} mayLoad={mayLoad} hidden={hidden} onReady={onReady} onRetry={() => setAttempt(attempt + 1)} />
+})
 
-  // Polygons arrive normalized (0-1); scale into the viewBox
-  const shapes = useMemo(
-    () =>
-      item.shapes.map((shape) => {
-        const color = shape.label_color || '#10b981'
-        if (shape.type === 'polygon' && shape.polygon?.length) {
-          return {
-            id: shape.id,
-            color,
-            points: shape.polygon.map(([x, y]) => `${x * width},${y * height}`).join(' '),
-            rect: null as null | { x: number; y: number; w: number; h: number },
-          }
-        }
-        if (shape.type === 'bbox' && shape.bbox) {
-          const [x0, y0, x1, y1] = shape.bbox
-          return {
-            id: shape.id,
-            color,
-            points: null,
-            rect: { x: x0 * width, y: y0 * height, w: (x1 - x0) * width, h: (y1 - y0) * height },
-          }
-        }
-        return { id: shape.id, color, points: null, rect: null }
-      }),
-    [item, width, height]
-  )
+function Layer({ item, isShown, mayLoad, hidden, onReady, onRetry }: ViewerProps & { onRetry: () => void }) {
+  const [hasStarted, setHasStarted] = useState(mayLoad)
+  if (mayLoad && !hasStarted) setHasStarted(true)
+  const full = useAuthenticatedImage(hasStarted ? fullUrl(item) : null)
+  const small = useAuthenticatedImage(smallUrl(item))
+  const image = useRef<HTMLImageElement>(null)
+  const [isDrawn, setIsDrawn] = useState(false)
+  const [isBroken, setIsBroken] = useState(false)
+  // Only for an image whose size the server does not know.
+  const [ownSize, setOwnSize] = useState<{ width: number; height: number } | null>(null)
+  const { width, height } = item.width && item.height ? item : (ownSize ?? { width: 4, height: 3 })
+  const hasFailed = isBroken || full.error !== null
 
-  const strokeWidth = Math.max(1.5, width / 350)
-  const labelNames = Array.from(new Set(item.shapes.map((s) => s.label_name || 'unlabelled')))
+  useEffect(() => {
+    if (isDrawn || hasFailed) onReady(item.item_key)
+  }, [isDrawn, hasFailed, onReady, item.item_key])
+
+  const measure = (element: HTMLImageElement) => {
+    if (!item.width || !item.height) setOwnSize({ width: element.naturalWidth, height: element.naturalHeight })
+  }
 
   return (
-    <div className="relative w-full h-full bg-gray-950 rounded-lg overflow-hidden">
-      {failed || error ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-300 dark:text-gray-200 gap-2">
-          <ImageOff className="w-8 h-8" />
-          <p className="text-sm">This image file could not be loaded. You can still judge the annotations.</p>
-          <p className="text-xs text-gray-300 dark:text-gray-200">{item.s3_key}</p>
-        </div>
-      ) : (
-        <>
-          <img
-            src={blobUrl ?? undefined}
-            alt={item.filename}
-            onError={() => setFailed(true)}
-            className="absolute inset-0 w-full h-full object-contain"
-          />
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            preserveAspectRatio="xMidYMid meet"
-            className="absolute inset-0 w-full h-full pointer-events-none"
-          >
-            {shapes.map((shape) =>
-              shape.points ? (
-                <polygon
-                  key={shape.id}
-                  points={shape.points}
-                  fill={shape.color}
-                  fillOpacity={fillOpacity}
-                  stroke={shape.color}
-                  strokeWidth={strokeWidth}
-                  strokeLinejoin="round"
-                />
-              ) : shape.rect ? (
-                <rect
-                  key={shape.id}
-                  x={shape.rect.x}
-                  y={shape.rect.y}
-                  width={shape.rect.w}
-                  height={shape.rect.h}
-                  fill={shape.color}
-                  fillOpacity={fillOpacity}
-                  stroke={shape.color}
-                  strokeWidth={strokeWidth}
-                />
-              ) : null
-            )}
-          </svg>
-        </>
-      )}
-
-      {labelNames.length > 0 && (
-        <div className="absolute top-2 left-2 flex flex-wrap gap-1.5">
-          {labelNames.map((name) => {
-            const color = item.shapes.find((s) => (s.label_name || 'unlabelled') === name)?.label_color || '#10b981'
-            return (
-              <span
-                key={name}
-                className="px-2 py-0.5 rounded text-xs font-medium shadow"
-                style={{ backgroundColor: color, color: getTextColorForBackground(color) }}
-              >
-                {name}
-              </span>
+    <div className={cn('absolute inset-0', !isShown && 'invisible')} aria-hidden={!isShown}>
+      {!isDrawn && small.blobUrl && <img src={small.blobUrl} alt="" onLoad={(event) => measure(event.currentTarget)} className="absolute inset-0 size-full object-contain" />}
+      {full.blobUrl && !isBroken && (
+        <img
+          ref={image}
+          src={full.blobUrl}
+          alt={item.filename}
+          // Drawn together with the outlines on top of it, never a moment later.
+          decoding="sync"
+          onLoad={({ currentTarget }) => {
+            measure(currentTarget)
+            currentTarget.decode().then(
+              () => setIsDrawn(true),
+              () => setIsDrawn(true)
             )
-          })}
-        </div>
+          }}
+          onError={() => setIsBroken(true)}
+          className="absolute inset-0 size-full object-contain"
+        />
       )}
-
-      <div className="absolute bottom-2 left-2 text-xs text-white bg-black/60 px-2 py-0.5 rounded">
-        {item.filename}, {plural(item.shapes.length, 'annotation')}
-      </div>
+      <Outlines item={item} width={width} height={height} hidden={hidden} isBare={!isDrawn && !small.blobUrl} />
+      {hasFailed && isShown && (
+        <p role="status" className="absolute inset-x-2 top-2 mx-auto flex w-fit max-w-full items-center gap-2.5 rounded-lg border border-gray-200 bg-white py-1.5 pl-3 pr-1.5 text-sm text-gray-800 shadow-lg">
+          <ImageOff className="size-4 shrink-0" />
+          <span className="min-w-0">{small.blobUrl ? 'Only a small copy of this image could be loaded.' : 'This image could not be loaded. You can still judge its outlines.'}</span>
+          <Button variant="ghost" size="sm" className="h-8 px-2.5 text-brand-700" onClick={onRetry}>
+            Try again
+          </Button>
+        </p>
+      )}
     </div>
   )
 }
+
+const Outlines = memo(function Outlines({ item, width, height, hidden, isBare }: { item: QCItem; width: number; height: number; hidden: ReadonlySet<string>; isBare: boolean }) {
+  // They arrive in shares of the image, from 0 to 1.
+  const shapes = useMemo(
+    () =>
+      item.shapes.flatMap((shape): { id: string; color: string; label: string; points: string | null; box: [number, number, number, number] | null }[] => {
+        const color = shape.label_color ?? NO_LABEL_COLOR
+        const label = labelKey(shape)
+        if (shape.type === 'polygon' && shape.polygon?.length) return [{ id: shape.id, color, label, points: shape.polygon.join(' '), box: null }]
+        if (shape.type === 'bbox' && shape.bbox) return [{ id: shape.id, color, label, points: null, box: shape.bbox }]
+        return []
+      }),
+    [item]
+  )
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" className="pointer-events-none absolute inset-0 size-full">
+      {isBare && <rect width={width} height={height} className="fill-gray-300" />}
+      <g transform={`scale(${width} ${height})`} strokeWidth={2} strokeLinejoin="round" fillOpacity={0.16}>
+        {shapes.map(({ id, color, label, points, box }) =>
+          hidden.has(label) ? null : !box ? (
+            <polygon key={id} points={points ?? ''} fill={color} stroke={color} vectorEffect="non-scaling-stroke" />
+          ) : (
+            <rect key={id} x={box[0]} y={box[1]} width={box[2] - box[0]} height={box[3] - box[1]} fill={color} stroke={color} vectorEffect="non-scaling-stroke" />
+          )
+        )}
+      </g>
+    </svg>
+  )
+})
