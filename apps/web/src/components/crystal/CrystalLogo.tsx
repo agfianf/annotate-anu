@@ -3,10 +3,13 @@
  *
  * It is a picture of the 3D model, drawn for its size by `scripts/logo/render.mjs`. With `live` it becomes the model itself, which
  * turns and glints by itself, leans towards the pointer, spins on a press and can be dragged round. Without WebGL, or on a device that
- * is too slow even for the cheapest version, a video of one turn takes its place. The picture stays with reduced motion, below 96
- * pixels, and when the page has a live one already.
+ * is too slow even for the cheapest version, a video of one turn takes its place. The picture stays with reduced motion, and when the
+ * page has two live ones already.
+ *
+ * A small live one is part of the link or button around it. It has no press of its own, spins when that is clicked, and looks at a
+ * pointer from further away, because there is so little of it to point at.
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import type { CrystalScene } from './CrystalScene'
 import type { Ground } from './model'
@@ -36,7 +39,7 @@ export function CrystalLogo({ size, ground = 'white', live = false, turning = tr
   const [isFilm, setIsFilm] = useState(false)
   const kind = size <= SMALL ? 'small' : 'large'
   const file = (width: number) => `/logo/${kind}-${ground}-${width}.webp`
-  const canMove = live && !isCalm && size >= 96
+  const canMove = live && !isCalm
   return (
     <span
       className={`crystal ${className}`}
@@ -44,7 +47,7 @@ export function CrystalLogo({ size, ground = 'white', live = false, turning = tr
       style={{ '--side': `${size}px`, '--crystal': `url(${file(WIDTHS[kind][1])})` } as CSSProperties}
     >
       <img src={file(WIDTHS[kind][1])} srcSet={WIDTHS[kind].map(width => `${file(width)} ${width}w`).join(', ')} sizes={`${size}px`} width={size} height={size} alt="" draggable={false} />
-      {canMove && !isFilm && <Live ground={ground} turning={turning} hidden={hidden} shineOn={shineOn} onMoving={setIsMoving} onFail={() => setIsFilm(CAN_FILM && ground === 'white')} />}
+      {canMove && !isFilm && <Live isSmall={kind === 'small'} ground={ground} turning={turning} hidden={hidden} shineOn={shineOn} onMoving={setIsMoving} onFail={() => setIsFilm(CAN_FILM && ground === 'white')} />}
       {canMove && isFilm && <Film isPlaying={turning && !hidden} onMoving={setIsMoving} />}
     </span>
   )
@@ -64,18 +67,22 @@ function Film({ isPlaying, onMoving }: { isPlaying: boolean; onMoving: (isMoving
   return <video ref={video} className="crystal-film" src="/logo/turn-white.webm" muted loop playsInline disablePictureInPicture aria-hidden="true" onPlaying={() => onMoving(true)} />
 }
 
-/** Browsers allow few WebGL contexts, and drop the oldest without a word. So a page has one live crystal. */
-let isTaken = false
+/** Browsers allow few WebGL contexts, and drop the oldest without a word. So a page has few live crystals, and only those that were seen. */
+const MOST = 2
+let taken = 0
+/** How far from the middle a pointer is noticed, in halves of the side. */
+const NOTICE = { small: 18, large: 2.2 }
 
 interface LiveProps extends Required<Pick<CrystalLogoProps, 'ground' | 'turning' | 'hidden'>> {
+  isSmall: boolean
   shineOn: string | null
   onMoving: (isMoving: boolean) => void
   /** This device cannot draw it, or not fast enough. */
   onFail: () => void
 }
 
-function Live({ ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps) {
-  const host = useRef<HTMLButtonElement>(null)
+function Live({ isSmall, ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps) {
+  const host = useRef<HTMLElement>(null)
   const scene = useRef<CrystalScene>(null)
   const first = useRef(ground)
   /** For the moment when the scene has loaded, and later for whether it can be seen. */
@@ -83,8 +90,8 @@ function Live({ ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps)
 
   useEffect(() => {
     const button = host.current
-    if (!button || isTaken) return
-    isTaken = true
+    if (!button) return
+    let hasTaken = false
     const off = new AbortController(), { signal } = off
     let crystal: CrystalScene | null = null
     const stop = () => {
@@ -94,7 +101,7 @@ function Live({ ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps)
       crystal = scene.current = null
       button.replaceChildren()
       onMoving(false)
-      isTaken = false
+      if (hasTaken) taken--
     }
 
     const fail = () => {
@@ -103,11 +110,12 @@ function Live({ ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps)
       now.current.onFail()
     }
 
-    void import('./CrystalScene').then(({ CrystalScene }) => {
+    let isOnScreen = false
+    const load = () => import('./CrystalScene').then(({ CrystalScene }) => {
       if (signal.aborted) return
       // Its own canvas each time: one that has lost its context never gets another.
       const canvas = button.appendChild(document.createElement('canvas'))
-      const made = new CrystalScene(canvas, first.current, {
+      const made = new CrystalScene(canvas, first.current, isSmall, {
         ready: () => {
           onMoving(true)
           made.shine()
@@ -118,20 +126,12 @@ function Live({ ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps)
       made.setSize(canvas.clientWidth)
 
       const sized = new ResizeObserver(() => made.setSize(canvas.clientWidth))
-      let isOnScreen = false
       const seen = () => made.setSeen(isOnScreen && !document.hidden && !now.current.hidden)
       now.current.seen = seen
       made.setTurning(now.current.turning)
-      const watched = new IntersectionObserver(([entry]) => {
-        isOnScreen = entry.isIntersecting
-        seen()
-      })
+      seen()
       sized.observe(canvas)
-      watched.observe(canvas)
-      signal.addEventListener('abort', () => {
-        sized.disconnect()
-        watched.disconnect()
-      })
+      signal.addEventListener('abort', () => sized.disconnect())
       document.addEventListener('visibilitychange', seen, { signal })
       document.addEventListener('input', () => made.hold(), { passive: true, signal })
 
@@ -139,13 +139,17 @@ function Live({ ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps)
       const move = (event: PointerEvent) => {
         const box = canvas.getBoundingClientRect(), half = box.width / 2
         const x = (event.clientX - box.left - half) / half, y = (event.clientY - box.top - half) / half
-        const isMouse = event.pointerType !== 'touch', away = Math.hypot(x, y)
-        made.point(x, y, away < 2.2 && (isMouse || event.buttons > 0))
+        const isMouse = event.pointerType !== 'touch', away = Math.hypot(x, y), part = isSmall ? 0.25 : 1
+        made.point(x * part, y * part, away < NOTICE[isSmall ? 'small' : 'large'] && (isMouse || event.buttons > 0))
         if (isMouse && away < 0.92 && !isOver) made.shine()
         isOver = away < 0.92
       }
       window.addEventListener('pointermove', move, { passive: true, signal })
       document.documentElement.addEventListener('pointerleave', () => made.point(0, 0, false), { signal })
+      if (isSmall) {
+        button.closest('a, button')?.addEventListener('click', () => made.spin(), { signal })
+        return
+      }
       button.addEventListener('pointerdown', event => {
         if (event.button !== 0) return
         move(event)
@@ -165,8 +169,19 @@ function Live({ ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps)
         if (event.detail === 0) made.spin()
       }, { signal })
     }).catch(fail)
+    const watched = new IntersectionObserver(([entry]) => {
+      isOnScreen = entry.isIntersecting
+      if (isOnScreen && !hasTaken && taken < MOST) {
+        hasTaken = true
+        taken++
+        void load()
+      }
+      now.current.seen()
+    })
+    watched.observe(button)
+    signal.addEventListener('abort', () => watched.disconnect())
     return stop
-  }, [onMoving])
+  }, [isSmall, onMoving])
 
   useEffect(() => scene.current?.setGround(ground), [ground])
   useEffect(() => {
@@ -181,5 +196,6 @@ function Live({ ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps)
     if (shineOn !== null) scene.current?.shine()
   }, [shineOn])
 
-  return <button ref={host} type="button" className="crystal-live" aria-label="Spin the AnnotateANU logo" />
+  if (isSmall) return <span ref={host} className="crystal-live" aria-hidden="true" />
+  return <button ref={host as RefObject<HTMLButtonElement>} type="button" className="crystal-live" aria-label="Spin the AnnotateANU logo" />
 }

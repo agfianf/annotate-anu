@@ -11,6 +11,8 @@ const PATIENCE = 120
 /** How fast it comes round to face somebody. Then the seconds until it turns again: after a key was pressed in a form, and with a pointer that lies still. */
 const COME = 5, HUSH = 2.5, BORED = 2.5
 const ROUND = Math.PI * 2
+/** The small logo fills its square, as its picture does, and is drawn thirty times a second: it is on screen all day. */
+const SMALL_ZOOM = 1.05, SMALL_PAUSE = 25
 /**
  * How it is drawn, from the best to the cheapest. `lean` follows one colour of light instead of three, and four walls instead of six.
  * It costs a fifth, and in motion only the thin colour fringes are missing. So it comes before fewer pixels, which everybody sees.
@@ -74,13 +76,17 @@ export class CrystalScene {
   private clock = 0
   private quiet = 0
   private last = 0
+  private tick = 0
   private raf = 0
   private isReady = false
   private isSeen = false
   private isDisposed = false
   private isTurning = true
   private css = 1
-  private level = 0
+  private isSmall: boolean
+  /** The first of the levels that it uses. On the small one nobody can see what the best adds. */
+  private best: number
+  private level: number
   private frames: number[] = []
   private before = 0
   private isMeasured = false
@@ -88,14 +94,17 @@ export class CrystalScene {
   /** Seconds since it gave up on this device. The picture shows the front, so it comes round before the picture takes its place. */
   private leaving = 0
 
-  constructor(canvas: HTMLCanvasElement, ground: Ground, events: CrystalEvents) {
+  constructor(canvas: HTMLCanvasElement, ground: Ground, isSmall: boolean, events: CrystalEvents) {
     this.canvas = canvas
     this.events = events
+    this.isSmall = isSmall
+    this.level = this.best = isSmall ? 1 : 0
+    const kind = isSmall ? LEAN : FULL
     this.night = new Spring(ground === 'black' ? 1 : 0, 40, 1)
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: true })
     this.renderer.setClearColor(0, 0)
-    this.at = setup(symbolTexture(384, 0.9), places(FULL.waves))
-    this.mesh = new Mesh(new PlaneGeometry(2, 2), this.glass(FULL))
+    this.at = setup(isSmall ? symbolTexture(256, 0.95, true) : symbolTexture(384, 0.9), places(kind.waves))
+    this.mesh = new Mesh(new PlaneGeometry(2, 2), this.glass(kind))
     this.mesh.frustumCulled = false
     this.scene.add(this.mesh)
     canvas.addEventListener('webglcontextlost', this.lost)
@@ -130,9 +139,10 @@ export class CrystalScene {
     this.fit()
     if (this.isReady) this.draw()
   }
-  /** Edges are smoothed by drawing at twice the size, up to a number of pixels that a laptop still draws in time. */
+  /** Edges are smoothed by drawing at twice the size, up to a number of pixels that a laptop still draws in time. The small one is always smoothed. */
   private fit() {
-    const ratio = Math.min(Math.max(window.devicePixelRatio || 1, 2), Math.sqrt(1.1e6) / this.css) * LEVELS[this.level].pixels
+    const screen = window.devicePixelRatio || 1
+    const ratio = Math.min(this.isSmall ? screen * 2 : Math.max(screen, 2), Math.sqrt(1.1e6) / this.css) * LEVELS[this.level].pixels
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(this.css, this.css, false)
     this.renderer.getDrawingBufferSize(this.at.size.value)
@@ -216,7 +226,7 @@ export class CrystalScene {
   private wake() {
     this.quiet = 0
     if (this.raf || !this.isReady || !this.isSeen || this.isDisposed) return
-    this.last = performance.now()
+    this.last = this.tick = performance.now()
     this.raf = requestAnimationFrame(this.loop)
   }
   private rest() {
@@ -226,9 +236,11 @@ export class CrystalScene {
 
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop)
+    this.watch(now - this.tick)
+    this.tick = now
     const passed = now - this.last
+    if (this.isSmall && passed < SMALL_PAUSE) return
     this.last = now
-    this.watch(passed)
     // While it is leaving, slow frames count in full: it has to be at the front in time.
     this.step(Math.min(this.leaving ? 0.5 : 0.1, passed / 1000))
     this.draw()
@@ -254,11 +266,11 @@ export class CrystalScene {
     const typical = this.frames.sort((a, b) => a - b)[length >> 1]
     this.frames = []
     if (typical < (this.level ? GOOD : SMOOTH)) return
-    if (this.level === 0) this.before = typical
+    if (this.level === this.best) this.before = typical
     if (this.level < LEVELS.length - 1) return this.change(this.level + 1)
     this.isMeasured = true
     if (typical > HOPELESS) this.leaving = 0.001
-    else if (typical > this.before * 0.9) this.change(0)
+    else if (typical > this.before * 0.9) this.change(this.best)
   }
   private change(level: number) {
     const { lean } = LEVELS[level], old = this.mesh.material
@@ -311,7 +323,7 @@ export class CrystalScene {
   private draw() {
     const { at } = this, sway = this.sway.now
     light(at, Math.min(1, Math.max(0, this.night.now)))
-    const turn = pose(at, this.yaw.now, this.pitch.now + Math.sin(this.clock * 0.8) * 0.07 * sway, this.size.now)
+    const turn = pose(at, this.yaw.now, this.pitch.now + Math.sin(this.clock * 0.8) * 0.07 * sway, this.size.now * (this.isSmall ? SMALL_ZOOM : 1))
     glint(at, turn)
     at.spread.value = GLASS.spread * (1 + this.flash * 2.2)
     const s = Math.max(0, this.sweep), beam = BEAM.clone().applyQuaternion(turn.invert())

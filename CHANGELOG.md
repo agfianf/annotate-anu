@@ -7,6 +7,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Added
 
 - **Landing page:** the crystal logo turns above the headline, lights up when the search finds something, and can be spun and dragged. The pause button stops it together with the photos.
+- **Sidebar and mobile menu:** the logo in the app turns too, and looks at the pointer when it comes near. It stays visible when you point at it; the arrow that closes the sidebar is now on the right.
 
 ### Changed
 
