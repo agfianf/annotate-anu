@@ -49,6 +49,8 @@ def _ping_idle_connections(engine: AsyncEngine) -> None:
 def get_async_engine() -> AsyncEngine:
     """Create and configure async PostgreSQL database engine.
 
+    Debug mode logs every statement. The values that go with it stay out of the log and out of error messages, because the tokens of registered models and password hashes are among them.
+
     Returns
     -------
     AsyncEngine
@@ -57,6 +59,7 @@ def get_async_engine() -> AsyncEngine:
     engine = create_async_engine(
         settings.DATABASE_URL,
         echo=settings.API_CORE_DEBUG,
+        hide_parameters=True,
         json_deserializer=from_json,
         pool_size=20,
         max_overflow=30,
@@ -78,4 +81,5 @@ def get_sync_engine():
     return create_engine(
         settings.DATABASE_URL_SYNC,
         echo=settings.API_CORE_DEBUG,
+        hide_parameters=True,
     )
