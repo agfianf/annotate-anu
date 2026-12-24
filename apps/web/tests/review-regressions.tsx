@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 import type { ReactNode } from 'react'
 import { Toaster } from 'react-hot-toast'
+import { NoModel } from '../src/components/explore/ai/AiDialogParts'
 import { ModelFiles } from '../src/components/models/ModelFiles'
 import { ReviewScreen } from '../src/components/qc/ReviewScreen'
 import { ROITileGrid } from '../src/components/qc/ROITileGrid'
@@ -191,6 +192,12 @@ async function checkModelFiles({ passed, assert, until }: Tools) {
   }
   assert((await offers(auth)).every(Boolean), 'An admin can add and delete models and files')
   assert(!(await offers(asAnnotator)).some(Boolean), 'Nobody else is offered to add or delete a model or file')
+  for (const [value, says] of [[auth, 'Register one first.Go to Models'], [asAnnotator, 'Ask an admin to add one.']] as const) {
+    const page = show(<NoModel title="No model">Register one first.</NoModel>, value)
+    await until(() => page.host.textContent!.includes(`No model${says}`))
+    assert(!!page.host.querySelector('a') === (value === auth), 'Only an admin is sent to the page to register a model')
+    page.close()
+  }
   passed.push('people who are not admins see and check the models, but are not offered to add or delete them')
 }
 

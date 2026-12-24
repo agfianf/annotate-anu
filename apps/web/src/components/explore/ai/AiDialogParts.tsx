@@ -2,23 +2,27 @@ import { Link } from '@tanstack/react-router';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Cpu } from '@/components/ui/icons';
 import { EmptyState } from '@/components/ui/PageState';
+import { useAuth } from '@/contexts/AuthContext';
 import { percent } from '@/lib/format';
 import type { AvailableModel } from '@/types/byom';
 
-/** Shown instead of the settings when nobody has registered a model that can do the job. */
+/** Shown instead of the settings when no registered model can do the job. The text says how to add one, which only admins can. */
 export function NoModel({ title, children }: { title: string; children: string }) {
+  const isAdmin = useAuth().user?.role === 'admin';
   return (
     <EmptyState
       icon={Cpu}
       title={title}
       className="py-6"
       action={
-        <Link to="/dashboard/models" className={buttonVariants()}>
-          Go to Models
-        </Link>
+        isAdmin && (
+          <Link to="/dashboard/models" className={buttonVariants()}>
+            Go to Models
+          </Link>
+        )
       }
     >
-      {children}
+      {isAdmin ? children : 'Ask an admin to add one.'}
     </EmptyState>
   );
 }
