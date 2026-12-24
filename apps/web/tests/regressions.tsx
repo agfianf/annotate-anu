@@ -8,6 +8,7 @@ import { sharedImagesApi, type JobAssociation, type SharedImage } from '../src/l
 import { ImageDetailDialog } from '../src/components/explore/ImageDetailDialog'
 import { VirtualizedImageGrid } from '../src/components/explore/VirtualizedImageGrid'
 import { GRID_SIZE_CONFIGS } from '../src/components/explore/toolbar/GridSlider'
+import { checkSlowAndFailing } from './review-regressions'
 
 declare global {
   interface Window { regressionResult?: { passed: string[]; error?: string } }
@@ -394,6 +395,8 @@ async function run() {
     await until(() => rangeCommits.length > 0)
     assert(rangeCommits.at(-1)!.min === 0 && rangeCommits.at(-1)!.max === 49, 'A half-open integer bin excludes the next bin boundary')
     passed.push('numeric reset and external restoration synchronize drafts; histogram commits integer half-open bounds')
+
+    await checkSlowAndFailing({ passed, assert, until })
 
     window.regressionResult = { passed }
   } catch (error) {

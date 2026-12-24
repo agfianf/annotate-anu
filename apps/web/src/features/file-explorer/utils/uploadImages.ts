@@ -17,12 +17,13 @@ export interface UploadResult {
   failed: { name: string; reason: string }[];
 }
 
+/** Files of one name go into different requests: the answer names the ones that failed, and two would be mixed up. */
 function toBatches(files: File[]): File[][] {
   const batches: File[][] = [];
   let bytes = 0;
   for (const file of files) {
     const current = batches.at(-1);
-    if (!current || current.length === FILES_PER_REQUEST || bytes + file.size > BYTES_PER_REQUEST) {
+    if (!current || current.length === FILES_PER_REQUEST || bytes + file.size > BYTES_PER_REQUEST || current.some(({ name }) => name === file.name)) {
       batches.push([file]);
       bytes = file.size;
     } else {

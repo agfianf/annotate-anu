@@ -33,12 +33,21 @@ function capabilitiesOf(task: string, classes: string[]) {
   }
 }
 
-async function register({ name, task, classes }: Pick<ServerModel, 'name' | 'task' | 'classes'>): Promise<void> {
-  const info = task && classes ? { task, classes } : await modelServerClient.info(name)
+type FileInfo = Pick<ServerModel, 'name' | 'task' | 'classes'>
+
+const describe = (task: string, classes: string[]) => `${TASKS[task] ?? task}, ${classes.length} classes`
+/** Written by this page, now or before, rather than by a person. */
+const isOwnDescription = (description?: string | null) => !description || /\d+ classes\)?$/.test(description)
+
+const read = async ({ name, task, classes }: FileInfo) => (task && classes ? { task, classes } : modelServerClient.info(name))
+
+async function register(file: FileInfo): Promise<void> {
+  const { name } = file
+  const info = await read(file)
   await byomClient.registerModel({
     name,
     endpoint_url: modelEndpointUrl(name),
-    description: `${TASKS[info.task] ?? info.task}, ${info.classes.length} classes`,
+    description: describe(info.task, info.classes),
     capabilities: capabilitiesOf(info.task, info.classes),
     endpoint_config: {
       inference_path: '/inference',
@@ -53,6 +62,17 @@ async function register({ name, task, classes }: Pick<ServerModel, 'name' | 'tas
   })
 }
 
+/** A new file under the same name can have other classes, or do something else altogether. */
+async function updateRegistered(models: RegisteredModel[], file: FileInfo): Promise<void> {
+  const { task, classes } = await read(file)
+  for (const model of models) {
+    await byomClient.updateModel(model.id, {
+      capabilities: { ...model.capabilities, ...capabilitiesOf(task, classes) },
+      ...(isOwnDescription(model.description) ? { description: describe(task, classes) } : {}),
+    })
+  }
+}
+
 interface ModelFilesProps {
   registered: RegisteredModel[]
   onRegistered: () => void
@@ -63,9 +83,10 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
   const [percent, setPercent] = useState<number | null>(null)
   const [adding, setAdding] = useState<string | null>(null)
   const [toDelete, setToDelete] = useState<string | null>(null)
-  const isInUse = (name: string) => registered.some((model) => model.endpoint_url === modelEndpointUrl(name))
+  const modelsOn = (name: string) => registered.filter((model) => model.endpoint_url === modelEndpointUrl(name))
+  const isInUse = (name: string) => modelsOn(name).length > 0
 
-  const add = async (file: Pick<ServerModel, 'name' | 'task' | 'classes'>) => {
+  const add = async (file: FileInfo) => {
     setAdding(file.name)
     try {
       await register(file)
@@ -78,12 +99,22 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
     }
   }
 
+  const replace = async (file: FileInfo) => {
+    try {
+      await updateRegistered(modelsOn(file.name), file)
+      toast.success(`${file.name} is replaced`)
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, `${file.name} is replaced, but its classes could not be updated. Upload it again.`))
+    }
+    onRegistered()
+  }
+
   const upload = async (file: File) => {
     setPercent(0)
     try {
       const uploaded = await modelServerClient.uploadModel(file, setPercent)
       void files.refetch()
-      if (isInUse(uploaded.name)) toast.success(`${uploaded.name} is replaced`)
+      if (isInUse(uploaded.name)) await replace(uploaded)
       else await add(uploaded)
     } catch (error) {
       toast.error(getApiErrorMessage(error, `${file.name} could not be uploaded`))

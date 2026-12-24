@@ -91,6 +91,7 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
   const [queue, setQueue] = useState<QCItem[] | null>(null)
   const [remaining, setRemaining] = useState(0)
   const [loadError, setLoadError] = useState<unknown>(null)
+  const [isLoading, setIsLoading] = useState(true)
   const [isBusy, setIsBusy] = useState(false)
   const judged = useRef<string[]>([])
   /** The image to judge again. It stays first however often the queue loads. */
@@ -100,12 +101,13 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
   const current = queue?.[position]
   const upcoming = queue?.[position + 1]
 
+  /** Resolves to false when the images could not be loaded. */
   const load = useCallback(
-    () => {
+    (): Promise<boolean> => {
       const thisLoad = ++lastLoad.current
       return qcClient.getQueue(sessionId, mayOnlyLook || wanted.current ? MOST_AT_ONCE : PAGE).then(
         (result) => {
-          if (thisLoad !== lastLoad.current) return
+          if (thisLoad !== lastLoad.current) return true
           // An answer can be older than the last verdict; do not bring a judged image back.
           const items = result.items.filter((item) => !judged.current.includes(item.item_key))
           const first = items.findIndex((item) => item.item_key === wanted.current)
@@ -117,8 +119,15 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
           setQueue(items)
           setRemaining(result.remaining - (result.items.length - items.length))
           setLoadError(null)
+          setIsLoading(false)
+          return true
         },
-        (error: unknown) => setLoadError(error)
+        (error: unknown) => {
+          if (thisLoad !== lastLoad.current) return true
+          setLoadError(error)
+          setIsLoading(false)
+          return false
+        }
       )
     },
     [sessionId, mayOnlyLook]
@@ -126,6 +135,11 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
 
   useEffect(() => {
     void load()
+  }, [load])
+
+  const reload = useCallback(() => {
+    setIsLoading(true)
+    return load()
   }, [load])
 
   const submit = useCallback(
@@ -142,17 +156,24 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
         if (wanted.current === current.item_key) wanted.current = null
         onUndoCount(judged.current.length)
         onStats(result.stats)
-        setQueue(queue.slice(1))
+        // More images can have arrived while the verdict was being saved
+        setQueue((latest) => latest && latest.filter((item) => item.item_key !== current.item_key))
         setRemaining((count) => Math.max(0, count - 1))
-        if (queue.length <= 5) void load()
+        if (queue.length <= 5) void reload()
       } catch (error) {
         toast.error(getApiErrorMessage(error, 'The verdict was not saved. Try again.'))
       } finally {
         setIsBusy(false)
       }
     },
-    [current, queue, isBusy, sessionId, load, onStats, onUndoCount]
+    [current, queue, isBusy, sessionId, reload, onStats, onUndoCount]
   )
+
+  /** Brings an image back whose verdict was taken back. */
+  const bringBack = useCallback(async () => {
+    setRemaining((count) => count + 1)
+    if (!(await reload())) toast.error('Your verdict was taken back, but the image could not be loaded. It comes back with the next images.')
+  }, [reload])
 
   const undo = useCallback(async () => {
     const [last, ...rest] = judged.current
@@ -163,13 +184,13 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
       judged.current = rest
       onUndoCount(rest.length)
       onStats(result.stats)
-      await load()
+      await bringBack()
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'The verdict could not be taken back'))
     } finally {
       setIsBusy(false)
     }
-  }, [isBusy, sessionId, load, onStats, onUndoCount])
+  }, [isBusy, sessionId, bringBack, onStats, onUndoCount])
 
   const judgeAgain = useCallback<JudgeAgain>(
     async (itemKey) => {
@@ -181,14 +202,14 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
         wanted.current = itemKey
         onUndoCount(judged.current.length)
         onStats(result.stats)
-        await load()
+        await bringBack()
       } catch (error) {
         toast.error(getApiErrorMessage(error, 'The verdict could not be taken back'))
       } finally {
         setIsBusy(false)
       }
     },
-    [isBusy, sessionId, load, onStats, onUndoCount]
+    [isBusy, sessionId, bringBack, onStats, onUndoCount]
   )
 
   useEffect(() => {
@@ -219,13 +240,9 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
     return () => window.removeEventListener('keydown', handler)
   }, [submit, undo, mayOnlyLook, position, queue])
 
-  if (!queue) {
-    return loadError ? (
-      <ErrorState title="Could not load the images" error={loadError} onRetry={() => void load()} />
-    ) : (
-      <div className="skeleton m-3 flex-1" role="status" aria-label="Loading the images" />
-    )
-  }
+  // An empty queue says nothing about what is left until the last load has answered
+  if (!current && isLoading) return <div className="skeleton m-3 flex-1" role="status" aria-label="Loading the images" />
+  if (!current && loadError) return <ErrorState title="Could not load the images" error={loadError} onRetry={() => void reload()} />
   if (!current) {
     const isDone = !mayOnlyLook && countOf(stats, 'bad') + countOf(stats, 'refine') > 0
     return (
@@ -263,7 +280,7 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
       </div>
       {mayOnlyLook ? (
         <LookOnlyNote>
-          <LookOnlyPager position={position} count={queue.length} hasMore={remaining > queue.length} onMove={setPosition} />
+          <LookOnlyPager position={position} count={queue?.length ?? 0} hasMore={remaining > (queue?.length ?? 0)} onMove={setPosition} />
         </LookOnlyNote>
       ) : (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-gray-200 bg-white px-4 py-3 sm:gap-3">

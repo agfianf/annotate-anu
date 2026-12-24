@@ -50,35 +50,51 @@ export function ROITileGrid({ sessionId, mayOnlyLook = false, onStats, judgeAgai
     setShownSession(sessionId)
     setLoading(true)
     setLoadError(null)
+    setTiles([])
+    setSelected(new Set())
   }
 
   /** The crop to judge again. It is shown alone, because the buttons judge every crop in the grid. */
   const wanted = useRef<ROITile | null>(null)
   const [isAlone, setIsAlone] = useState(false)
 
+  const lastLoad = useRef(0)
+  /** The class on screen, for what goes on after a request: another one may have been chosen meanwhile. */
+  const shownClass = useRef(activeClass)
+  useEffect(() => { shownClass.current = activeClass })
+
+  /** The buttons judge every crop in the grid, so none may stay that are not shown or are of another class. */
+  const clearTiles = () => {
+    setTiles([])
+    setSelected(new Set())
+  }
+
   // Whoever asks for a load sets the loading state first; the effect below runs when it already is.
   const load = useCallback(
-    (labelId: string | null) => qcClient.getROITiles(sessionId, labelId, 120).then(
-      (result) => {
-        staleTokenRetryRef.current = false
-        setTiles(wanted.current ? [wanted.current] : result.tiles)
-        setIsAlone(wanted.current !== null)
-        setRemaining(result.remaining)
-        setClasses(result.classes)
-        setSelected(new Set())
-        // The first answer names the class to show, which is then loaded in turn.
-        let switching = false
-        if (labelId === null && result.classes.length > 0) {
-          setActiveClass(result.classes[0].label_id)
-          switching = result.classes[0].label_id !== null
+    (labelId: string | null) => {
+      const thisLoad = ++lastLoad.current
+      return qcClient.getROITiles(sessionId, labelId, 120).then(
+        (result) => {
+          if (thisLoad !== lastLoad.current) return
+          staleTokenRetryRef.current = false
+          // The first answer names the class to show, which is then loaded in turn.
+          const isSwitching = labelId === null && result.classes.length > 0 && result.classes[0].label_id !== null
+          if (isSwitching) setActiveClass(result.classes[0].label_id)
+          setTiles(isSwitching ? [] : wanted.current ? [wanted.current] : result.tiles)
+          setIsAlone(wanted.current !== null)
+          setRemaining(result.remaining)
+          setClasses(result.classes)
+          setSelected(new Set())
+          if (!isSwitching) setLoading(false)
+        },
+        (error: unknown) => {
+          if (thisLoad !== lastLoad.current) return
+          clearTiles()
+          setLoadError(error)
+          setLoading(false)
         }
-        if (!switching) setLoading(false)
-      },
-      (error: unknown) => {
-        setLoadError(error)
-        setLoading(false)
-      }
-    ),
+      )
+    },
     [sessionId]
   )
 
@@ -87,8 +103,8 @@ export function ROITileGrid({ sessionId, mayOnlyLook = false, onStats, judgeAgai
   const reload = useCallback(() => {
     setLoading(true)
     setLoadError(null)
-    return load(activeClass)
-  }, [activeClass, load])
+    return load(shownClass.current)
+  }, [load])
   const chooseClass = (labelId: string | null) => {
     if (wanted.current && labelId === activeClass) {
       wanted.current = null
@@ -96,6 +112,7 @@ export function ROITileGrid({ sessionId, mayOnlyLook = false, onStats, judgeAgai
     }
     wanted.current = null
     if (labelId !== activeClass) {
+      clearTiles()
       setLoading(true)
       setLoadError(null)
     }
@@ -112,13 +129,15 @@ export function ROITileGrid({ sessionId, mayOnlyLook = false, onStats, judgeAgai
         wanted.current = tile ?? null
         setLoading(true)
         setLoadError(null)
-        if (tile && tile.label_id !== activeClass) setActiveClass(tile.label_id)
-        else await load(activeClass)
+        if (tile && tile.label_id !== shownClass.current) {
+          clearTiles()
+          setActiveClass(tile.label_id)
+        } else await load(shownClass.current)
       } catch (error) {
         toast.error(getApiErrorMessage(error, 'The verdict could not be taken back'))
       }
     },
-    [sessionId, activeClass, load, onStats]
+    [sessionId, load, onStats]
   )
   useEffect(() => {
     if (judgeAgainRef) judgeAgainRef.current = judgeAgain
