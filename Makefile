@@ -217,7 +217,7 @@ docker-up-team:
 	@echo "✓ TEAM MODE Services started:"
 	@echo "  Traefik Dashboard: http://localhost:8080"
 	@echo "  Frontend: http://localhost"
-	@echo "  API Inference: http://localhost/api/v1/inference"
+	@echo "  API Inference (SAM3): http://localhost/api/v1/sam3"
 	@echo "  API Core: http://localhost/api/v1"
 	@echo "  MinIO Console: http://localhost:9001"
 	@echo "  PostgreSQL: localhost:5432"
