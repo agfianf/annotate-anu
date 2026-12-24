@@ -44,6 +44,11 @@
   visibility: hidden;
 }
 
+/* A small one is part of the link or button around it. */
+span.crystal-live {
+  pointer-events: none;
+}
+
 /* A picture in a link or a button answers too: light passes over the glass, and it gives a little when pressed. */
 @media (prefers-reduced-motion: no-preference) {
   .crystal {
@@ -59,6 +64,9 @@
     background: linear-gradient(115deg, transparent 42%, rgb(255 255 255 / 0.85) 50%, transparent 58%) 100% 0 / 300% 100% no-repeat;
     mask: var(--crystal) center / 100% 100% no-repeat;
     pointer-events: none;
+  }
+  .crystal[data-moving='true']::after {
+    display: none;
   }
   :is(a, button):hover > .crystal::after {
     background-position: 0 0;

@@ -96,7 +96,7 @@ export default function DashboardLayout() {
       <header className="lg:hidden sticky top-0 z-40 glass-strong border-b border-gray-200">
         <div className="flex items-center justify-between px-4 py-3">
           <Link to="/" className="flex items-center gap-2">
-            <CrystalLogo size={40} />
+            <CrystalLogo size={40} live />
             <span className="font-bold text-foreground text-xl">AnnotateANU</span>
           </Link>
           <button
@@ -146,26 +146,19 @@ export default function DashboardLayout() {
           <div className={`border-b border-gray-200 transition-all ${effectiveCollapsed ? 'p-4' : 'p-6'}`}>
             <button
               onClick={() => !isFullView && setIsSidebarCollapsed(!isSidebarCollapsed)}
-              className="flex items-center gap-3 group w-full relative"
+              className={`flex items-center gap-3 group w-full relative ${effectiveCollapsed ? 'justify-center' : ''}`}
               title={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-label={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-expanded={!effectiveCollapsed}
             >
-              {!effectiveCollapsed && (
+              {/* One logo for both widths, so that it keeps turning while the sidebar opens and closes. */}
+              <CrystalLogo size={36} live className={effectiveCollapsed ? 'transition-opacity group-hover:opacity-0' : ''} />
+              {effectiveCollapsed ? (
+                <ChevronRight className="absolute left-1/2 -translate-x-1/2 w-7 h-7 text-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+              ) : (
                 <>
-                  <CrystalLogo size={28} className="transition-opacity group-hover:opacity-0" />
-                  <span className="font-bold text-foreground text-xl transition-opacity">AnnotateANU</span>
-                  <ChevronLeft
-                    className="absolute left-0 w-7 h-7 text-foreground opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
-                  />
-                </>
-              )}
-              {effectiveCollapsed && (
-                <>
-                  <CrystalLogo size={28} className="transition-opacity group-hover:opacity-0" />
-                  <ChevronRight
-                    className="absolute left-1/2 -translate-x-1/2 w-7 h-7 text-foreground opacity-0 group-hover:opacity-100 transition-opacity"
-                  />
+                  <span className="font-bold text-foreground text-xl">AnnotateANU</span>
+                  <ChevronLeft className="ml-auto w-5 h-5 text-gray-600 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" />
                 </>
               )}
             </button>
