@@ -40,7 +40,7 @@ Use `apps/web/src/components/crystal/CrystalLogo.tsx`, never an `<img>`:
 <CrystalLogo size={216} live />           // the 3D version, 96 px and larger
 ```
 
-The live version leans towards the pointer, lets a band of light pass on hover, and spins when it is pressed or dragged. It loads three.js only when it is shown. A page gets one live logo; any other one stays a still. It is also a still with reduced motion, without WebGL, and on a device that is too slow for it.
+The live version turns by itself, about once in ten seconds, and its edges glint as they catch the light. It leans towards the pointer, lets a band of light pass on hover, and spins when it is pressed or dragged. While somebody types it faces the front and waits, and after two minutes without a pointer it rests. It loads three.js only when it is shown. A page gets one live logo; any other one stays a still. It is also a still with reduced motion, without WebGL, and on a device that is too slow for it.
 
 The stills, the favicons, the share image and the pictures in the README are drawn from the same 3D model. After a change in `src/components/crystal/`, draw them again from `apps/web`:
 
