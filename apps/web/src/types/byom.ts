@@ -24,7 +24,8 @@ export interface ModelCapabilities {
   supports_caption?: boolean    // Image captioning
   supports_point?: boolean      // Object center coordinates
   output_types: OutputType[]
-  classes?: string[]
+  /** `null` from the server when nobody filled them in. */
+  classes?: string[] | null
   model_type?: ModelType  // For easy UI logic
   is_mock?: boolean  // Indicates locally-mocked model (no external API)
 }

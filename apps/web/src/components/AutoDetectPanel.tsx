@@ -26,7 +26,8 @@ function readMapping(key: string, classes: string[], labels: Label[]): Detection
 }
 
 export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images, loadAllAnnotations, onAnnotationsCreated, onClose, selectedModel }: PanelProps & { loadAllAnnotations: () => Promise<Annotation[]> }) {
-  const { classes = NO_CLASSES, output_types: outputs, supports_class_filter: canFilter } = selectedModel.capabilities
+  const { output_types: outputs, supports_class_filter: canFilter } = selectedModel.capabilities
+  const classes = selectedModel.capabilities.classes ?? NO_CLASSES
   const [threshold, setThreshold] = useState(0.5)
   const [filter, setFilter] = useState<string[]>([])
   const [kind, setKind] = useState<ShapeKind>(outputs.includes('polygon') ? 'polygon' : 'bbox')

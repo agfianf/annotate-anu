@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Edit3, Trash2 } from '@/components/ui/icons'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
@@ -36,9 +36,20 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
     style.setProperty('left', `${x}px`)
     style.setProperty('top', `${y}px`)
   }, [element, position, isEditing])
+  // Back from the attributes the field that had the focus is gone, and keys would go to the shape that is selected on the canvas
+  const editItem = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(false)
+  useLayoutEffect(() => {
+    if (wasEditing.current && !isEditing) editItem.current?.focus({ preventScroll: true })
+    wasEditing.current = isEditing
+  }, [isEditing])
 
   const choose = (labelId: string) => {
     if (labelId !== annotation.labelId) onLabelChange(annotation.id, labelId)
+    onClose()
+  }
+  const remove = () => {
+    onDelete(annotation.id)
     onClose()
   }
   const definitions = label?.attributeDefinitions ?? []
@@ -56,10 +67,12 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
       ) : (
         <div role="menu" aria-label={`Annotation ${label?.name ?? ''}`} className="py-1"
           onKeyDown={event => {
-            const digit = shortcutFor(event)
-            if (typeof digit !== 'number') return onMenuKeyDown(event)
+            const shortcut = shortcutFor(event)
+            if (typeof shortcut !== 'number' && shortcut !== 'delete') return onMenuKeyDown(event)
+            // They are about the annotation of this menu, which need not be the selected one
             event.stopPropagation()
-            if (labels[digit]) choose(labels[digit].id)
+            if (shortcut === 'delete') remove()
+            else if (labels[shortcut]) choose(labels[shortcut].id)
           }}
         >
           <p className="px-3 py-1.5 flex items-center gap-2 text-xs font-medium text-gray-800 border-b border-gray-200">
@@ -67,7 +80,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
             <span className="truncate">{label?.name || 'Unknown'}</span>
           </p>
           {definitions.length > 0 && (
-            <button role="menuitem" onClick={() => setIsEditing(true)} className={`${itemClass} text-gray-700 hover:bg-gray-100`}>
+            <button ref={editItem} role="menuitem" onClick={() => setIsEditing(true)} className={`${itemClass} text-gray-700 hover:bg-gray-100`}>
               <Edit3 className="w-3.5 h-3.5" />
               Edit Attributes
               {attributeCount > 0 && <span className="ml-auto px-1.5 bg-purple-100 text-purple-800 rounded">{attributeCount}</span>}
@@ -92,7 +105,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
               )
             })}
           </div>
-          <button role="menuitem" onClick={() => { onDelete(annotation.id); onClose() }} className={`${itemClass} mt-1 border-t border-gray-200 text-red-700 hover:bg-red-50`}>
+          <button role="menuitem" onClick={remove} className={`${itemClass} mt-1 border-t border-gray-200 text-red-700 hover:bg-red-50`}>
             <Trash2 className="w-3.5 h-3.5" />
             Delete
           </button>
@@ -128,8 +141,11 @@ function AttributeField({ definition: { name, type, options, min, max }, value, 
 function DefinedAttributes({ definitions, attributes, onSave, onCancel }: { definitions: LabelAttributeDefinition[]; attributes: Attributes; onSave: (attributes: Attributes) => void; onCancel: () => void }) {
   const [values, setValues] = useState<Record<string, AttributeValue | undefined>>(attributes)
   const save = () => onSave(Object.fromEntries(Object.entries(values).filter((entry): entry is [string, AttributeValue] => entry[1] !== undefined && entry[1] !== '')))
+  // The menu item that opened this is gone, and without the focus here what is typed would go to the canvas
+  const form = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => form.current!.querySelector<HTMLElement>('input, select, button')?.focus({ preventScroll: true }), [])
   return (
-    <form className="p-3 space-y-3" onSubmit={event => { event.preventDefault(); save() }}>
+    <form ref={form} role="dialog" aria-label="Edit Attributes" className="p-3 space-y-3" onSubmit={event => { event.preventDefault(); save() }}>
       <h3 className="text-xs font-semibold text-gray-800">Edit Attributes</h3>
       <div className="space-y-2 max-h-60 overflow-y-auto p-0.5 -m-0.5">
         {definitions.map(definition => (

@@ -126,13 +126,15 @@ export function TextPromptPanel({
       items[current] = { ...items[current], ...change }
       setBatch({ items: [...items], current })
     }
+    let empty = 0
     isCancelled.current = false
     for (const [i, image] of queue.entries()) {
       show(i, { status: 'processing' })
       try {
-        const { found } = await detect(image)
+        const outcome = await detect(image)
         if (isCancelled.current) break
-        show(i, found > 0 ? { status: 'success', count: found } : { status: 'error', error: 'No objects detected' })
+        if (outcome.found === 0) empty++
+        show(i, { status: 'success', result: outcome.found > 0 ? describeOutcome(outcome) : 'Nothing found' })
       } catch (error) {
         if (isCancelled.current) break
         const reason = failure(error, selectedModel)
@@ -150,7 +152,7 @@ export function TextPromptPanel({
       return
     }
     const succeeded = items.filter(item => item.status === 'success').length
-    toast.success(`Batch complete: ${succeeded} succeeded, ${items.length - succeeded} failed`)
+    toast.success(`Batch complete: ${succeeded} succeeded${empty > 0 ? ` (nothing found in ${empty})` : ''}, ${items.length - succeeded} failed`)
   }
   useEffect(() => () => { isCancelled.current = true }, [])
 

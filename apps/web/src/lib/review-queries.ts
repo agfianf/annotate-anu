@@ -56,7 +56,7 @@ export const reviewResultsQuery = (sessionId: string, verdicts: ListedVerdict[],
     queryFn: ({ pageParam }) => readResults((asked, offset) => qcClient.listItems(sessionId, asked, RESULTS_AT_ONCE, offset, tag || undefined), verdicts, pageParam),
     initialPageParam: FIRST_RESULTS,
     getNextPageParam: (last) => last.next,
-    // Coming back from the annotation page finds the list as it was, without reading every page of it again.
+    // Coming back from the annotation page finds the list as it was, without reading every page of it again, unless annotations were saved in between.
     staleTime: 60_000,
   })
 

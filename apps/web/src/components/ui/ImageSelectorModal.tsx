@@ -1,7 +1,25 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Modal } from './Modal'
 import type { ImageData } from '@/types/annotations'
 import { Check } from '@/components/ui/icons'
+import { useThumbnail } from '@/hooks/useThumbnail'
+
+/** A job can have hundreds of images, so each picture is loaded when its row comes into view. */
+function Picture({ image }: { image: ImageData }) {
+  const element = useRef<HTMLSpanElement>(null)
+  const [isSeen, setIsSeen] = useState(false)
+  useEffect(() => {
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(({ isIntersecting }) => isIntersecting)) return
+      setIsSeen(true)
+      observer.disconnect()
+    })
+    observer.observe(element.current!)
+    return () => observer.disconnect()
+  }, [])
+  const url = useThumbnail(isSeen ? image : null)
+  return <span ref={element} className="w-12 h-12 shrink-0 overflow-hidden rounded bg-gray-300">{url && <img src={url} alt="" className="w-full h-full object-cover" />}</span>
+}
 
 interface ImageSelectorModalProps {
   isOpen: boolean
@@ -71,7 +89,6 @@ export function ImageSelectorModal({
         <div className="max-h-96 overflow-y-auto space-y-2 border border-gray-200/50 rounded p-3 bg-white/30">
           {images.map((image) => {
             const isSelected = selectedIds.has(image.id)
-            const imageUrl = URL.createObjectURL(image.blob)
 
             return (
               <div
@@ -88,12 +105,7 @@ export function ImageSelectorModal({
                 }`}>
                   {isSelected && <Check className="w-3 h-3 text-white" />}
                 </div>
-                <img
-                  src={imageUrl}
-                  alt={image.name}
-                  className="w-12 h-12 object-cover rounded bg-gray-900"
-                  onLoad={() => URL.revokeObjectURL(imageUrl)}
-                />
+                <Picture image={image} />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium text-gray-900 truncate">{image.name}</div>
                   <div className="text-xs text-gray-700">

@@ -1,27 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { Trash2 } from '@/components/ui/icons'
 import type { ImageSaveState } from '@/hooks/useAutoSave'
-import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage'
+import { useThumbnail } from '@/hooks/useThumbnail'
 import type { AnnotationStore } from '@/lib/annotation-store'
-import { imagesApi } from '@/lib/api-client'
 import type { ImageData } from '@/types/annotations'
 import { plural } from '@/lib/plural'
-
-/** Address of the small picture: from the API for a job, from the stored file otherwise. */
-function useThumbnail(image: ImageData): string | null {
-  const { blob, s3Key, jobId, jobImageId } = image
-  const remote = s3Key && jobId && jobImageId ? imagesApi.getImageUrl(s3Key, `${jobId}`, jobImageId) : null
-  const { blobUrl } = useAuthenticatedImage(remote)
-  const [local, setLocal] = useState<string | null>(null)
-  useEffect(() => {
-    if (remote || !blob?.size) return
-    const url = URL.createObjectURL(blob)
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address exists only as long as this effect
-    setLocal(url)
-    return () => URL.revokeObjectURL(url)
-  }, [remote, blob])
-  return remote ? blobUrl : local
-}
 
 function UnsavedBadge({ count, hasError }: ImageSaveState) {
   const text = `${count} unsaved change${count === 1 ? '' : 's'}`
