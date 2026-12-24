@@ -71,6 +71,16 @@ def refuses(status, message="No", headers=None, **details) -> httpx.Response:
     return httpx.Response(status, headers=headers, json={"error": {"message": message} | details})
 
 
+def fails_late(code, is_in_choice=False) -> httpx.Response:
+    """How OpenRouter tells of a failure after the model began: with the status of a success."""
+    error = {"code": code, "message": "Provider returned error"}
+    if not is_in_choice:
+        return httpx.Response(200, json={"error": error})
+    answer = {"role": "assistant", "content": '{"objects": []}'}
+    choice = {"index": 0, "message": answer, "finish_reason": "error", "error": error}
+    return httpx.Response(200, json={"choices": [choice]})
+
+
 @pytest.fixture
 def provider():
     return Provider()
@@ -228,6 +238,33 @@ async def test_what_was_pasted_around_a_key_is_left_out(client, db_engine, provi
             assert answer.status_code == 422, answer.text
             assert "Copy it again" in answer.json()["message"]
     assert world.row(registered_models, model["id"])["auth_token"] == "sk-new"
+
+
+@pytest.mark.parametrize(
+    "address, asked",
+    [
+        ("https://openrouter.ai/api/v1", "https://openrouter.ai/api/v1/key"),
+        ("https://eu.openrouter.ai/api/v1/", "https://eu.openrouter.ai/api/v1/key"),
+        ("https://notopenrouter.ai/v1", "https://notopenrouter.ai/v1/models"),
+        ("http://proxy.test/openrouter.ai/v1", "http://proxy.test/openrouter.ai/v1/models"),
+    ],
+)
+async def test_a_wrong_key_for_openrouter_is_noticed(client, db_engine, provider, address, asked):
+    """It lists its models to anybody, so there the check asks about the key."""
+    admin = World(db_engine).user("admin")["headers"]
+    provider.answers = [refuses(401, "Missing Authentication header")]
+    payload = {
+        "name": f"Seer {uuid.uuid4().hex[:8]}",
+        "endpoint_url": address,
+        "auth_token": KEY,
+        "endpoint_config": {"api_format": "openai_chat", "model_name": "google/seer-1"},
+    }
+    added = await client.post("/api/v1/models", json=payload, headers=admin)
+    assert added.is_success and added.json()["data"]["is_healthy"] is False, added.text
+    provider.answers = [httpx.Response(200, json={"data": {"label": "sk-or-v1-au7...890"}})]
+    checked = await client.post(f"/api/v1/models/{added.json()['data']['id']}/health")
+    assert checked.json()["data"]["is_healthy"] is True and "sk-or" not in checked.text
+    assert [str(request.url) for request in provider.requests] == [asked, asked]
 
 
 @pytest.mark.parametrize("name", [None, " "])
@@ -489,9 +526,32 @@ async def test_an_answer_that_is_none(client, provider, register, answer, messag
         (httpx.Response(400, json={"error": "Odd"}), 502, "the request: Odd"),
         (httpx.Response(500, text="Traceback /srv/llm"), 502, "answered with HTTP 500"),
         (refuses(503), 503, "is overloaded"),
-        (refuses(429, code="insufficient_quota"), 502, "no credit or quota left"),
+        (refuses(429, code="insufficient_quota"), 402, "no credit or quota left"),
         (refuses(429, headers={"Retry-After": "7"}), 429, "Try again in 7 seconds"),
         (refuses(429, headers={"Retry-After": "soon"}), 429, "Try again in a minute"),
+        # As OpenRouter says it
+        (refuses(402, "Insufficient credits"), 402, "no credit or quota left"),
+        (
+            refuses(403, metadata={"limit_source": "openrouter_key_limit"}),
+            402,
+            "no credit or quota left",
+        ),
+        (refuses(402, headers={"Retry-After": "7"}), 429, "Try again in 7 seconds"),
+        (refuses(403, metadata={"reasons": ["violence"]}), 502, "declined to answer"),
+        (
+            refuses(403, metadata={"error_type": "content_policy_violation"}),
+            502,
+            "declined to answer",
+        ),
+        (refuses(403, metadata={"error_type": "permission_denied"}), 502, "refused its access"),
+        (refuses(404, "No endpoints found that support image input"), 502, "cannot take images"),
+        (fails_late(429), 429, "Try again in a minute"),
+        (fails_late(402), 402, "no credit or quota left"),
+        (fails_late(502), 502, "answered with HTTP 502"),
+        (fails_late("odd"), 502, "answered with HTTP 502"),
+        (fails_late(429, is_in_choice=True), 429, "Try again in a minute"),
+        (fails_late(502, is_in_choice=True), 502, "answered with HTTP 502"),
+        (httpx.Response(200, json={"error": "Odd"}), 502, "answered with HTTP 502"),
         (httpx.ReadTimeout("slow"), 504, "took too long to answer"),
         (httpx.ConnectTimeout("away"), 502, "could not be reached"),
         (httpx.ConnectError(f"{BASE} is away"), 502, "could not be reached"),
@@ -530,7 +590,12 @@ async def test_a_short_pause_is_waited_for(client, provider, register, pauses):
     [
         (refuses(429, headers={"Retry-After": "3600"}), 1),
         (refuses(429, type="insufficient_quota"), 1),
+        (refuses(402), 1),
+        (refuses(403, metadata={"limit_source": "openrouter_key_limit"}), 1),
+        (fails_late(402), 1),
+        (refuses(402, headers={"Retry-After": "2"}), 3),
         (refuses(429), 3),
+        (fails_late(429), 3),
     ],
 )
 async def test_there_is_an_end_to_waiting(client, provider, register, pauses, answer, requests):

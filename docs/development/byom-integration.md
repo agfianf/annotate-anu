@@ -130,7 +130,7 @@ curl -X POST http://localhost:18711/api/v1/models \
 | `coordinate_format` | How the model gives boxes, see below. | `xyxy_1000` |
 | `max_image_side` | Larger images are made smaller until their longest side has this many pixels, from 256 to 8192. More pixels show small objects better, but take longer and cost more. | `1536` |
 | `inference_path` | Added to the address for each question. | `/chat/completions` |
-| `health_path` | Added to the address for the health check, which expects HTTP 200. | `/models` |
+| `health_path` | Added to the address for the health check, which expects HTTP 200. | `/models`, asked as `/key` at OpenRouter |
 
 Without `capabilities`, both uses are switched on (`supports_text_prompt` and `supports_query`).
 
@@ -143,12 +143,21 @@ Without `capabilities`, both uses are switched on (`supports_text_prompt` and `s
 | OpenAI | `https://api.openai.com/v1` |
 | Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
 | Claude | `https://api.anthropic.com/v1` |
+| OpenRouter | `https://openrouter.ai/api/v1` |
 | vLLM | `http://<host>:8000/v1` |
 | Ollama | `http://<host>:11434/v1` |
 
 API Core dials the address, so it has to be reachable from the `api-core` container. There, `localhost` is the container itself: use the address of the machine, or the service name when the model runs on the same compose network.
 
 Anthropic describes its OpenAI-compatible layer as meant mainly for testing and comparing models. If a provider has no `/models` route, or it does not accept the key as a bearer token, the health check says that the model does not answer although questions work; point `health_path` to a route that does.
+
+### OpenRouter
+
+One key gives access to the models of many providers. `model_name` is the name OpenRouter uses, with the maker in front, such as `google/gemini-4-carbon`. Not all of its models take images: https://openrouter.ai/models can be filtered by input. The coordinate format is that of the model behind the name.
+
+- OpenRouter lists its models without looking at the key, so the health check asks `/key` in place of `/models` there and a wrong key shows at once. It does not tell whether the account has credit, or whether the model exists.
+- When a model fails after it began, OpenRouter answers 200 and puts the error in the body. API Core reads it there and treats it like any other failure.
+- Images go to OpenRouter and from there to a provider it chooses. Which ones it may use is set in the account at OpenRouter.
 
 ### Coordinate formats
 
@@ -198,7 +207,7 @@ The first returns the same `InferenceResponse` as every other model, with boxes 
 | What happens | What the user is told |
 | --- | --- |
 | Rate limit (429) or overload (503) | API Core asks up to two more times, after the pause that `Retry-After` names or a few seconds without one. It does not wait for a pause of more than 20 seconds. Then it answers 429 or 503 and says when to try again. On a rate limit, "Tag with AI" stops and shows the tags found so far, and "Apply to All" on the canvas stops and lists the images that were not asked. |
-| No credit or quota left | Said at once, without asking again. |
+| No credit or quota left | Said at once, without asking again (402). Runs over many images stop as they do on a rate limit. |
 | No answer within 110 seconds, waiting included | The model took too long (504). |
 | Key refused, unknown model name, wrong address | What an admin has to check (502). |
 | The answer is not JSON, is empty, is cut off, or the model declines | Said in words (502). The start of an answer that could not be read is in the log of API Core. |

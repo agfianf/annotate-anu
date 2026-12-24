@@ -203,9 +203,13 @@ class VisionLlmService:
         url = f"{model.endpoint_url.rstrip('/')}{config.inference_path}"
         headers = {"Authorization": f"Bearer {model.auth_token}"} if model.auth_token else {}
         for attempt in range(RETRIES + 1):
-            response = await self._get_client().post(url, json=body, headers=headers)
+            response = _with_its_error(
+                await self._get_client().post(url, json=body, headers=headers)
+            )
             pause = _requested_pause(response) or 2.0 ** (attempt + 1)
-            is_temporary = response.status_code in (429, 503) and not _is_out_of_quota(response)
+            is_temporary = response.status_code in (402, 429, 503) and not _is_out_of_quota(
+                response
+            )
             if not is_temporary or pause > LONGEST_WAIT or attempt == RETRIES:
                 break
             await asyncio.sleep(pause)
@@ -362,10 +366,51 @@ def _error_of(response: httpx.Response) -> dict:
     return error if isinstance(error, dict) else {"message": error}
 
 
+def _with_its_error(response: httpx.Response) -> httpx.Response:
+    """The response with the status it should have had: OpenRouter answers 200 when a model fails after it began, and says so in the body or in the choice."""
+    if not response.is_success:
+        return response
+    try:
+        body = response.json()
+    except ValueError:
+        return response
+    if not isinstance(body, dict):
+        return response
+    choices = body.get("choices")
+    choice = choices[0] if isinstance(choices, list) and choices else None
+    error = body.get("error") or (choice.get("error") if isinstance(choice, dict) else None)
+    if not error:
+        return response
+    code = error.get("code") if isinstance(error, dict) else None
+    status = code if isinstance(code, int) and 400 <= code < 600 else 502
+    pause = {name: response.headers[name] for name in ["retry-after"] if name in response.headers}
+    return httpx.Response(status, headers=pause, json={"error": error})
+
+
+def _details_of(response: httpx.Response) -> dict:
+    """What OpenRouter adds to an error, such as which limit was reached."""
+    details = _error_of(response).get("metadata")
+    return details if isinstance(details, dict) else {}
+
+
 def _is_out_of_quota(response: httpx.Response) -> bool:
-    """Whether waiting does not help: OpenAI answers 429 to an account without credit, too."""
+    """Whether waiting does not help, because the account has no credit left or the key has reached its limit."""
+    if response.status_code == 402:
+        # With a pause, OpenRouter only holds back until the requests before this one are paid
+        return "retry-after" not in response.headers
+    if response.status_code == 403:
+        return "limit_source" in _details_of(response)
     error = _error_of(response)
     return "insufficient_quota" in (error.get("code"), error.get("type"))
+
+
+def _is_about_content(response: httpx.Response) -> bool:
+    """Whether a filter in front of the model stopped the image or the question."""
+    details = _details_of(response)
+    return "reasons" in details or details.get("error_type") in (
+        "content_policy_violation",
+        "refusal",
+    )
 
 
 def _requested_pause(response: httpx.Response) -> float | None:
@@ -377,18 +422,24 @@ def _refusal(model: ModelBase, config: EndpointConfig, response: httpx.Response)
     """Why the provider did not answer, in our own words: theirs can hold part of the key."""
     status, name = response.status_code, f"Model {model.name}"
     logger.error(f"{name} answered with HTTP {status}")
+    if status in (402, 403, 429) and _is_out_of_quota(response):
+        return VisionLlmError(
+            f"{name}: the account at the provider has no credit or quota left", 402
+        )
+    if status == 403 and _is_about_content(response):
+        return VisionLlmError(f"{name} declined to answer about this image")
     if status in (401, 403):
         # Not passed on as 401, which would sign the user out
         return VisionLlmError(f"{name} refused its access token. An admin has to check it")
+    if status == 404 and "image input" in str(_error_of(response).get("message")):
+        return VisionLlmError(f"{name} cannot take images. An admin has to choose another model")
     if status == 404:
         return VisionLlmError(
             f'{name}: the provider does not know "{config.model_name}", or the address is wrong. An admin has to check both'
         )
     if status == 413:
         return VisionLlmError(f"{name} refused the image because it is too large")
-    if status == 429 and _is_out_of_quota(response):
-        return VisionLlmError(f"{name}: the account at the provider has no credit or quota left")
-    if status == 429:
+    if status in (402, 429):
         pause = _requested_pause(response)
         again = f"in {pause:.0f} second{'' if pause == 1 else 's'}" if pause else "in a minute"
         return VisionLlmError(f"{name} takes no more requests for now. Try again {again}", 429)
