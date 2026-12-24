@@ -25,14 +25,14 @@ const auth = { user: { id: 'u', role: 'admin' }, isAuthenticated: true } as neve
 const stats: QCStats = { by_verdict: {}, reviewed: 0, settled: 0, disputed: 0, avg_agreement: 1 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
 
-function show(children: ReactNode) {
+function show(children: ReactNode, value = auth) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   const rootRoute = createRootRoute({ component: () => <>{children}<Toaster /></> })
   const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })
   root.render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthContext.Provider value={auth}><RouterProvider router={router as never} /></AuthContext.Provider>
+      <AuthContext.Provider value={value}><RouterProvider router={router as never} /></AuthContext.Provider>
     </QueryClientProvider>
   )
   const button = (text: string) => [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(text))
@@ -177,6 +177,13 @@ async function checkModelFiles({ passed, assert, until }: Tools) {
   assert(update.description === 'Finds objects with their outline, 2 classes' && refreshed === 1, 'Its description and the list on the page follow')
   close()
   passed.push('replacing a model file updates the classes of the registered model')
+
+  const asAnnotator = { user: { id: 'v', role: 'annotator' }, isAuthenticated: true } as never
+  const page = show(<ModelFiles registered={[]} onRegistered={() => {}} />, asAnnotator)
+  await until(() => !!page.button('Use for annotating'))
+  assert(!page.host.querySelector('input[type=file]') && !page.host.querySelector('[aria-label^="Delete the file"]'), 'Only an admin is offered to add or delete a file')
+  page.close()
+  passed.push('people who are not admins can use model files, but are not offered to add or delete them')
 }
 
 export async function checkSlowAndFailing(tools: Tools) {

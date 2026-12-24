@@ -2,7 +2,8 @@
 
 Authenticated proxy in front of the local model server, which serves Ultralytics/YOLO
 .pt weights and has no authentication of its own. Uploaded weights are unpickled by
-Ultralytics, so reaching these endpoints must require a logged-in user.
+Ultralytics, so reaching these endpoints must require a logged-in user. The files are shared by
+all projects, so only admins add, replace or delete them.
 
 Inference is not proxied here: api-core calls the model server directly through the
 BYOM registry, using the endpoint URL recorded when the model was registered.
@@ -13,7 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel, Field
 
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import get_admin_user, get_current_active_user
 from app.helpers.response_api import JsonResponse
 from app.schemas.auth import UserBase
 from app.services.model_server import ModelServerService
@@ -104,10 +105,10 @@ async def list_models(
 
 @router.post("/models/upload", response_model=JsonResponse[UploadedModelData, None])
 async def upload_model(
-    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    current_user: Annotated[UserBase, Depends(get_admin_user)],
     file: Annotated[UploadFile, File(description="Ultralytics/YOLO .pt weight file")],
 ) -> JsonResponse[UploadedModelData, None]:
-    """Upload a .pt weight file to the model server.
+    """Upload a .pt weight file to the model server. Admins only.
 
     The upstream rejects anything that is not a .pt file and loads the weights to
     report the task and class names.
@@ -141,9 +142,9 @@ async def model_info(
 @router.delete("/models/{name}", response_model=JsonResponse[DeletedModelData, None])
 async def delete_model(
     name: str,
-    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    current_user: Annotated[UserBase, Depends(get_admin_user)],
 ) -> JsonResponse[DeletedModelData, None]:
-    """Delete one model's weights from the model server."""
+    """Delete one model's weights from the model server. Admins only."""
     result = await model_server_service.delete_model(name)
 
     return JsonResponse(
