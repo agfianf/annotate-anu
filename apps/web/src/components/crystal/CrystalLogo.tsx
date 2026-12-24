@@ -2,7 +2,7 @@
  * The AnnotateANU logo, a cube of cobalt crystal. Everywhere the app shows its logo, it shows this.
  *
  * It is a picture of the 3D model, drawn for its size by `scripts/logo/render.mjs`. With `live` it becomes the model itself, which
- * leans towards the pointer, spins on a press and can be dragged round. The picture stays where that is not possible: with reduced
+ * turns and glints by itself, leans towards the pointer, spins on a press and can be dragged round. The picture stays where that is not possible: with reduced
  * motion, without WebGL, on a device that is too slow, below 96 pixels, and when the page has a live one already.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
@@ -93,6 +93,7 @@ function Live({ ground, onMoving }: { ground: Ground; onMoving: (isMoving: boole
         watched.disconnect()
       })
       document.addEventListener('visibilitychange', seen, { signal })
+      document.addEventListener('input', () => made.hold(), { passive: true, signal })
 
       let isOver = false
       const move = (event: PointerEvent) => {

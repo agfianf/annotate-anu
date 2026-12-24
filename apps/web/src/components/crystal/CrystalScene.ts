@@ -1,13 +1,18 @@
-/** The live crystal: it turns with the pointer, answers a press, and rests when nobody can see it. */
+/** The live crystal: it turns by itself, follows the pointer, answers a press, and rests when nobody can see it. */
 import { GLSL3, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, RawShaderMaterial, Scene, WebGLRenderer } from 'three'
-import { light, pose, RIGHT, setup, symbolTexture, UP, type Ground, type Setup } from './model'
+import { glint, light, pose, RIGHT, setup, symbolTexture, UP, type Ground, type Setup } from './model'
 import { fragment, GLASS, VERTEX } from './shader'
 
 /** The sheet of light stands edge on to the viewer, so it is seen as a band. It enters at the lower left and leaves at the upper right. */
 const BEAM = RIGHT.clone().multiplyScalar(0.86).addScaledVector(UP, 0.5).normalize()
 const BEAM_FAR = 1.75, BEAM_TIME = 0.95
 /** Seconds without a pointer until it stops moving, and the page stops drawing. */
-const PATIENCE = 40
+const PATIENCE = 120
+/** Its own turning, in radians a second: slow while the symbols face the viewer, faster round the back. A turn takes about ten seconds. */
+const SLOW = 0.28, FAST = 1.5
+/** How fast it comes round to face somebody. Then the seconds until it turns again: after a key was pressed in a form, and with a pointer that lies still. */
+const COME = 5, HUSH = 2.5, BORED = 2.5
+const ROUND = Math.PI * 2
 
 /** Moves to a goal like something with weight. A new goal keeps the speed it has. */
 class Spring {
@@ -46,12 +51,15 @@ export class CrystalScene {
   private yaw = new Spring(0, 42, 0.72)
   private pitch = new Spring(0, 60, 0.72)
   private size = new Spring(1, 380, 0.5)
-  private sway = new Spring(0, 14, 1)
+  /** How much it moves by itself, from 0 to 1. */
+  private sway = new Spring(0, 5, 1)
   private night: Spring
-  private pointer = { x: 0, y: 0, near: false }
+  private pointer = { x: 0, y: 0, near: false, idle: 0 }
   private pressed = false
   private drag: { x: number; from: number; far: boolean; last: number; time: number; speed: number } | null = null
-  private turns = 0
+  /** Where it stands without anybody leaning it. Whole turns face the viewer. */
+  private stand = 0
+  private hush = 0
   private sweep = -1
   private flash = 0
   private clock = 0
@@ -66,6 +74,8 @@ export class CrystalScene {
   private frames: number[] = []
   private before = 0
   private isMeasured = false
+  /** Seconds since it gave up on this device. The picture shows the front, so it comes round before the picture takes its place. */
+  private leaving = 0
 
   constructor(canvas: HTMLCanvasElement, ground: Ground, events: CrystalEvents) {
     this.canvas = canvas
@@ -115,11 +125,15 @@ export class CrystalScene {
 
   /** Where the pointer is, from the middle of the crystal, in parts of half its size. */
   point(x: number, y: number, near: boolean) {
-    this.pointer = { x, y, near }
+    this.pointer = { x, y, near, idle: 0 }
     this.wake()
     if (!this.drag) return
     const now = performance.now(), moved = x - this.drag.x
-    if (Math.abs(moved) > 0.06) this.drag.far = true
+    if (!this.drag.far && Math.abs(moved) > 0.06) {
+      this.drag.far = true
+      // It was still coming round. The hand takes it from where it is now.
+      this.drag.from = this.yaw.now - moved * 1.25
+    }
     if (this.drag.far) {
       this.yaw.now = this.yaw.goal = this.drag.from + moved * 1.25
       const dt = Math.max(1, now - this.drag.time) / 1000
@@ -147,7 +161,7 @@ export class CrystalScene {
     if (drag?.far) {
       if (performance.now() - drag.time > 90) drag.speed = 0
       this.yaw.speed = drag.speed
-      this.turns = Math.round((this.yaw.now + drag.speed * 0.32) / (Math.PI * 2))
+      this.stand = Math.round((this.yaw.now + drag.speed * 0.32) / ROUND) * ROUND
       this.wake()
     } else this.spin()
   }
@@ -158,9 +172,18 @@ export class CrystalScene {
     this.wake()
   }
   spin() {
-    this.turns += this.pointer.x < 0 ? -1 : 1
+    this.stand = (this.front() + (this.pointer.x < 0 ? -1 : 1)) * ROUND
     this.flash = 1
     this.shine()
+  }
+
+  /** Somebody is typing next to it. It faces the front and waits. */
+  hold() {
+    this.hush = HUSH
+  }
+  /** The turn in which it faces the viewer next. If it has only just turned away, that is the one it comes from. */
+  private front() {
+    return Math.ceil(this.stand / ROUND - 0.2)
   }
 
   /** Whether anybody can see it. */
@@ -188,6 +211,12 @@ export class CrystalScene {
     this.step(Math.min(0.05, passed / 1000))
     this.draw()
     const { yaw, pitch, size, sway, night } = this
+    if (this.leaving) {
+      this.leaving += passed / 1000
+      const away = Math.abs(yaw.now - this.front() * ROUND) + Math.abs(yaw.speed) * 0.1 + Math.abs(pitch.now) + sway.now * 0.07
+      if (away < 0.02 || this.leaving > 4) this.events.fail()
+      return
+    }
     if (this.quiet > PATIENCE && this.sweep < 0 && [yaw, pitch, size, sway, night].every(spring => spring.still)) this.rest()
   }
 
@@ -209,7 +238,7 @@ export class CrystalScene {
       return
     }
     this.isMeasured = true
-    if (typical > 50) this.events.fail()
+    if (typical > 50) this.leaving = 0.001
     else if (typical > this.before * 0.9) {
       this.quality = 1
       this.fit()
@@ -217,13 +246,21 @@ export class CrystalScene {
   }
 
   private step(dt: number) {
-    const { x, y, near } = this.pointer
+    const { x, y } = this.pointer, near = !this.leaving && this.pointer.near && (this.pressed || this.pointer.idle < BORED)
     const reach = (value: number) => Math.tanh(value * 0.8)
     const firm = this.pressed ? 1.4 : 1
     this.clock += dt
+    this.pointer.idle += dt
     this.quiet = near || this.pressed ? 0 : this.quiet + dt
-    this.sway.goal = near || this.pressed || this.quiet > PATIENCE ? 0 : 1
-    if (!this.drag?.far) this.yaw.goal = this.turns * Math.PI * 2 + (near ? reach(x) * 0.46 * firm : 0)
+    this.hush = Math.max(0, this.hush - dt)
+    const isFree = !near && !this.pressed && !this.hush && !this.leaving && this.quiet < PATIENCE
+    this.sway.goal = isFree ? 1 : 0
+    if (isFree) this.stand += (SLOW + (FAST - SLOW) * (0.5 - 0.5 * Math.cos(this.stand))) * this.sway.now * dt
+    else {
+      const left = this.front() * ROUND - this.stand
+      this.stand += Math.sign(left) * Math.min(Math.abs(left), COME * dt)
+    }
+    if (!this.drag?.far) this.yaw.goal = this.stand + (near ? reach(x) * 0.46 * firm : 0)
     this.pitch.goal = near ? reach(y) * 0.27 * firm : 0
     this.size.goal = this.pressed ? 0.93 : 1
     const steps = Math.max(1, Math.ceil(dt * 240))
@@ -238,7 +275,8 @@ export class CrystalScene {
   private draw() {
     const { at } = this, sway = this.sway.now
     light(at, Math.min(1, Math.max(0, this.night.now)))
-    const turn = pose(at, this.yaw.now + Math.sin(this.clock * 0.6) * 0.075 * sway, this.pitch.now + Math.sin(this.clock * 0.47) * 0.03 * sway, this.size.now)
+    const turn = pose(at, this.yaw.now, this.pitch.now + Math.sin(this.clock * 0.8) * 0.07 * sway, this.size.now)
+    glint(at, turn)
     at.spread.value = GLASS.spread * (1 + this.flash * 2.2)
     const s = Math.max(0, this.sweep), beam = BEAM.clone().applyQuaternion(turn.invert())
     at.beam.value.set(beam.x, beam.y, beam.z, BEAM_FAR * (2 * s * s * (3 - 2 * s) - 1))

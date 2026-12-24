@@ -1,6 +1,6 @@
 /** The crystal in front of its camera. The live version and the still pictures share it, so that one can take the place of the other. */
 import { Color, DataTexture, LinearFilter, Matrix3, Matrix4, Quaternion, RGBAFormat, Vector2, Vector3, Vector4 } from 'three'
-import { GLASS } from './shader'
+import { GLASS, GLINTS } from './shader'
 import { symbolField } from './symbols'
 
 export type Ground = 'white' | 'black'
@@ -54,6 +54,7 @@ export function setup(symbols: DataTexture, places: number[]) {
     beamOn: { value: 0 },
     spectrum: { value: spectrum(places) },
     symbols: { value: symbols },
+    glints: { value: Array.from({ length: GLINTS }, () => new Vector4()) },
   }
 }
 export type Setup = ReturnType<typeof setup>
@@ -64,6 +65,36 @@ export function pose(to: Setup, yaw = 0, pitch = 0, size = 1): Quaternion {
   to.turn.value.setFromMatrix4(new Matrix4().makeRotationFromQuaternion(turn))
   to.lens.value = LENS / size
   return turn
+}
+
+/**
+ * The places that can glint: the cut corners and edges of the upper half. Each has the angles from which it throws a lamp at the
+ * viewer, sideways from where it faces. None is lit while the crystal stands as in the pictures.
+ */
+const SPOTS = [0, 1, 2, 3].flatMap(k => {
+  const spot = (around: number, high: number, away: number, y: number, lamps: number[]) => {
+    const a = around + (k * Math.PI) / 2
+    return { at: new Vector3(Math.sin(a) * away, y, Math.cos(a) * away), out: new Vector3(Math.sin(a) * Math.cos(high), Math.sin(high), Math.cos(a) * Math.cos(high)), lamps }
+  }
+  return [
+    spot(Math.PI / 4, 0.62, 1.31, 0.93, [-0.46, 0.62]),
+    spot(0, 0.785, 0.96, 0.96, [0.3, -0.24]),
+    spot(Math.PI / 4, 0, 1.33, 0.2, [0.3]),
+  ]
+})
+const seen = new Vector3(), faced = new Vector3()
+
+/** Finds what glints at this angle, for the way that `pose` has turned the crystal. */
+export function glint(to: Setup, turn: Quaternion) {
+  const lens = to.lens.value, found = SPOTS.map(({ at, out, lamps }) => {
+    faced.copy(out).applyQuaternion(turn)
+    const facing = faced.dot(AT), aside = Math.atan2(faced.x, faced.z)
+    const bright = facing < 0.2 ? 0 : Math.max(...lamps.map(lamp => Math.exp(-(((aside - lamp) / 0.085) ** 2))))
+    seen.copy(at).applyQuaternion(turn).sub(to.eye.value)
+    const far = seen.dot(to.ahead.value) * lens
+    return [seen.dot(RIGHT) / far, seen.dot(UP) / far, bright, 0.2 + 0.34 * bright] as const
+  }).sort((a, b) => b[2] - a[2])
+  to.glints.value.forEach((value, i) => value.set(...found[i]))
 }
 
 /** From a white page (0) to a black one (1). */

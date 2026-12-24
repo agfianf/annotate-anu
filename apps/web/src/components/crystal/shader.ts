@@ -17,6 +17,8 @@ export const GLASS = {
   /** The symbols: how solid, how far below the face, how deep they go, and how much of them is left in reflections. */
   solid: 0.96, depth: 0.1, thin: 0.05, ghost: 0.22,
 }
+/** How many glints can shine at once. */
+export const GLINTS = 4
 const number = (n: number) => n.toFixed(4)
 
 export const VERTEX = /* glsl */`
@@ -61,6 +63,7 @@ uniform vec3 page;                    // linear
 uniform vec3 gelA, gelB;              // the colour of the lights at the sides
 uniform vec4 spectrum[WAVES];
 uniform sampler2D symbols;
+uniform vec4 glints[${GLINTS}];         // where on the picture, how bright, how large
 out vec4 colour;
 
 const float R2 = 0.70710678, R3 = 0.57735027;
@@ -242,6 +245,15 @@ void follow(vec3 p, vec3 d, vec3 wall, vec4 wave, inout vec3 light, inout vec3 t
   light += wave.rgb * left_ * mix(vec3(0.30, 0.31, 0.34), vec3(0.035, 0.04, 0.055), night);
 }
 
+/** A cut edge that throws a lamp straight at the viewer: a white point with four thin rays. */
+float glint(vec2 from, float reach) {
+  vec2 d = abs(mat2(0.9781, 0.2079, -0.2079, 0.9781) * from) / reach;
+  // On a white page there is less dark around it to stand out from, so everything is thicker.
+  float thick = mix(26.0, 34.0, night);
+  float rays = exp(-d.x * 3.2 - d.y * thick) + exp(-d.y * 3.2 - d.x * thick);
+  return mix(1.6, 1.0, night) * rays + exp(-dot(d, d) * mix(70.0, 90.0, night)) + 0.22 * exp(-length(d) * mix(9.0, 6.0, night));
+}
+
 ${FINISH}
 void main() {
   vec2 at = (gl_FragCoord.xy + jitter - size * 0.5) / min(size.x, size.y) * 2.0;
@@ -276,6 +288,12 @@ void main() {
   colour = sum;
   #else
   colour = finish(sum);
+  float shine = 0.0;
+  for (int i = 0; i < ${GLINTS}; i++) if (glints[i].z > 0.004) shine += glints[i].z * glint(at - glints[i].xy, glints[i].w * mix(1.35, 1.0, night));
+  shine = min(shine, 1.0) * smoothstep(1.0, 0.86, max(abs(at.x), abs(at.y)));
+  // White cannot shine on a white page, so rays that reach past the glass are blue there.
+  vec3 star = mix(vec3(0.36, 0.55, 1.0), vec3(1.0), hit ? 1.0 : night);
+  colour = mix(colour, vec4(star, 1.0), shine);
   #endif
 }`
 
