@@ -36,6 +36,19 @@ def validate_endpoint_path(v: str) -> str:
 EndpointPath = Annotated[str, AfterValidator(validate_endpoint_path)]
 
 
+def validate_auth_token(v: str) -> str:
+    """The token without what was pasted around it. One that no header can hold would fail each request with an error that quotes it."""
+    v = v.strip()
+    if not all("!" <= character <= "~" for character in v):
+        raise ValueError(
+            "The access token holds a space or a character that no token can have. Copy it again"
+        )
+    return v
+
+
+AuthToken = Annotated[str, AfterValidator(validate_auth_token)]
+
+
 class ResponseMapping(BaseModel):
     """Map external API response fields to standard format.
 
@@ -173,7 +186,7 @@ class ModelCreatePayload(BaseModel):
     endpoint_url: EndpointUrl = Field(
         ..., description="Base URL of the external model API (or internal:// for mock models)"
     )
-    auth_token: str | None = Field(
+    auth_token: AuthToken | None = Field(
         default=None, description="Bearer token for authentication (optional)"
     )
     description: str | None = Field(
@@ -239,7 +252,7 @@ class ModelUpdatePayload(BaseModel):
         default=None,
         description="New base URL. The stored token is removed unless this request brings one",
     )
-    auth_token: str | None = Field(default=None)
+    auth_token: AuthToken | None = Field(default=None)
     description: str | None = Field(default=None, max_length=500)
     capabilities: ModelCapabilities | None = Field(default=None)
     endpoint_config: EndpointConfig | None = Field(default=None)

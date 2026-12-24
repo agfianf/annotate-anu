@@ -238,19 +238,32 @@ def prepare(image_bytes: bytes, longest_side: int, most_pixels: int | None = Non
 def read_list(answer: str, name: str, kind: type) -> list | None:
     """The list in an answer, alone or as `name` in an object; None when there is none.
 
-    Models without a schema put it in a code block, behind their thoughts or after a friendly sentence.
+    Models without a schema put it in a code block, behind their thoughts or after a friendly sentence. An empty list under another name says that there is nothing only when the answer holds nothing else: it can also belong to a single object, or to an answer that was cut off.
     """
     text = answer.rsplit("</think>", 1)[-1]
     decoder = json.JSONDecoder()
+    is_empty, holds_more, read_until = False, False, 0
     for bracket in re.finditer(r"[\[{]", text):
         try:
-            value, _ = decoder.raw_decode(text, bracket.start())
+            value, end = decoder.raw_decode(text, bracket.start())
         except (ValueError, RecursionError):
+            holds_more = True
             continue
-        found = value.get(name) if isinstance(value, dict) else value
+        is_object = isinstance(value, dict)
+        found = value.get(name) if is_object else value
         if isinstance(found, list) and all(isinstance(entry, kind) for entry in found):
-            return found
-    return None
+            if found or is_object:
+                return found
+        if bracket.start() < read_until:
+            continue  # Part of what was looked at as a whole
+        read_until = end
+        while isinstance(value, dict) and len(value) == 1:
+            value = next(iter(value.values()))
+        if value == []:
+            is_empty = True
+        else:
+            holds_more = True
+    return [] if is_empty and not holds_more else None
 
 
 def read_boxes(

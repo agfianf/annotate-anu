@@ -199,6 +199,37 @@ async def test_an_admin_corrects_how_it_gives_positions(client, db_engine, provi
     assert await boxes_after() == [[200, 20, 400, 40]]
 
 
+async def test_what_was_pasted_around_a_key_is_left_out(client, db_engine, provider, register):
+    """A header cannot hold it, and the error about that quotes the key in the log."""
+    world = World(db_engine)
+    admin = world.user("admin")["headers"]
+    payload = {
+        "name": f"Seer {uuid.uuid4().hex[:8]}",
+        "endpoint_url": BASE,
+        "auth_token": f" {KEY}\n",
+        "endpoint_config": {"api_format": "openai_chat", "model_name": "seer-1"},
+    }
+    added = await client.post("/api/v1/models", json=payload, headers=admin)
+    assert added.is_success, added.text
+    assert world.row(registered_models, added.json()["data"]["id"])["auth_token"] == KEY
+    assert provider.requests[0].headers["Authorization"] == f"Bearer {KEY}"
+
+    model = register()
+    path = f"/api/v1/models/{model['id']}"
+    assert (await client.patch(path, json={"auth_token": "sk-new "}, headers=admin)).is_success
+    assert world.row(registered_models, model["id"])["auth_token"] == "sk-new"
+
+    for key in ["sk-one\nsk-two", "sk-one sk-two", "sk-s\u00e9cret"]:
+        refused = [
+            await client.post("/api/v1/models", json=payload | {"auth_token": key}, headers=admin),
+            await client.patch(path, json={"auth_token": key}, headers=admin),
+        ]
+        for answer in refused:
+            assert answer.status_code == 422, answer.text
+            assert "Copy it again" in answer.json()["message"]
+    assert world.row(registered_models, model["id"])["auth_token"] == "sk-new"
+
+
 @pytest.mark.parametrize("name", [None, " "])
 async def test_it_needs_the_name_of_the_model(client, db_engine, name):
     payload = {
@@ -323,9 +354,28 @@ async def test_odd_boxes_are_put_right_or_left_out(client, provider, register):
     assert found["labels"] == ["swapped", "over the edge", "cat"]
 
 
-async def test_nothing_found_is_not_an_error(client, register):
+@pytest.mark.parametrize(
+    "content",
+    [
+        '{"objects": []}',
+        "[]",
+        "```json\n[]\n```",
+        '{"detections": []}',
+        '{"result": {"detections": []}}',
+        '{"result": {"objects": []}, "count": 0}',
+        'There is none [as far as I see]: {"objects": []}',
+    ],
+)
+async def test_nothing_found_is_not_an_error(client, provider, register, content):
+    provider.answers = [says(content)]
     answer = await find(client, register())
-    assert answer.is_success and answer.json()["data"]["num_objects"] == 0
+    assert answer.is_success and answer.json()["data"]["num_objects"] == 0, answer.text
+
+
+async def test_an_empty_list_in_front_does_not_hide_what_was_found(client, provider, register):
+    provider.answers = [says(f'I looked at [] first. {{"objects": [{CAT}]}}')]
+    answer = await find(client, register())
+    assert answer.json()["data"]["boxes"] == [[0, 0, 200, 100]], answer.text
 
 
 @pytest.mark.parametrize(
@@ -400,6 +450,11 @@ async def test_only_what_it_can_do_is_asked_of_it(client, db_engine, provider, r
     [
         (says("I see a cat on a mat."), "gave an answer that could not be read"),
         (says('{"objects": [{"label": "cat", "bbox_2d": [1, 2'), "could not be read"),
+        # Empty lists that do not say that nothing was found
+        (says('{"label": "cat", "bbox_2d": [1, 2, 3, 4], "attributes": []}'), "could not be read"),
+        (says('{"objects": [{"label": "cat", "tags": []}, {"label": "d'), "could not be read"),
+        (says('{"objects": [{"label": "cat", "tags": [], "bbox_2d": [1, 2'), "could not be read"),
+        (says('I looked at [] first. {"objects": [{"label": "c'), "could not be read"),
         (says('{"objects": [{"label": "cat"}]}'), "gave an answer that could not be read"),
         (says('{"objects": [', finish_reason="length"), "was cut off because it got too long"),
         (says(""), "gave an empty answer"),
