@@ -474,9 +474,11 @@ async def test_the_queue_names_the_annotator_and_the_thumbnail(api, world):
     people = [world.user(full_name="Ann Otator"), world.user(full_name="", username="no-name")]
     expected = [(data["images"][0], None)]
     for number, person in enumerate(people, start=1):
-        job = world.job(world.task(data["project"]), assignee_id=person["id"])
+        # The job went to somebody else afterwards, who added one box
+        job = world.job(world.task(data["project"]), assignee_id=data["owner"]["id"])
         image = frame(world, job, number)
-        world.box(image, data["label"])
+        for maker in (person, person, data["owner"]):
+            world.box(image, data["label"], created_by=maker["id"])
         expected.append((image, person["full_name"] or person["username"]))
     outside = world.image(data["job"], sequence_number=9)
     world.box(outside, data["label"])
@@ -733,3 +735,20 @@ async def test_at_most_200_crops_can_be_named(api, world):
         headers=data["owner"]["headers"],
     )
     assert response.status_code == 422, response.text
+
+
+def test_the_reason_of_an_outvoted_reviewer_is_left_out():
+    # Not above: importing it settles the folder for crops, which `router_support` changes for the tests
+    from app.services.qc import consolidate_votes
+
+    def consolidated(*votes):
+        votes = [
+            {"reviewer_id": number, "verdict": verdict, "tag": tag}
+            for number, (verdict, tag) in enumerate(votes)
+        ]
+        return consolidate_votes(votes, {"replicas": 3, "agreement_threshold": 0.66})
+
+    outvoted = consolidated(("refine", None), ("refine", None), ("bad", "Wrong label"))
+    assert (outvoted["verdict"], outvoted["tag"]) == ("refine", None)
+    disputed = consolidated(("good", None), ("refine", None), ("bad", "Wrong label"))
+    assert (disputed["verdict"], disputed["tag"]) == ("disputed", "Wrong label")

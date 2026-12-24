@@ -22,10 +22,17 @@ def world(db_engine):
     return World(db_engine)
 
 
-@pytest.fixture(params=[128, 2], ids=["small blocks", "large blocks"])
+@pytest.fixture(
+    params=[(128, False), (2, False), (128, True), (2, True)],
+    ids=["small blocks", "large blocks", "small blocks closed up", "large blocks closed up"],
+)
 def blocks(request, monkeypatch):
-    """With 128 blocks every picture here has its own; with two most labels are in fewer blocks than the examples need."""
-    monkeypatch.setattr(label_overview, "MOST_BLOCKS", request.param)
+    """With 128 blocks every picture here has its own; with two most labels are in fewer blocks than the examples need. The answers are the same when the gaps between the sequence numbers are closed up first."""
+    most, is_closed_up = request.param
+    monkeypatch.setattr(label_overview, "MOST_BLOCKS", most)
+    if is_closed_up:
+        monkeypatch.setattr(label_overview, "FEW_NUMBERS", 0)
+        monkeypatch.setattr(label_overview, "MOST_NUMBERS_PER_IMAGE", 0)
 
 
 def picture(world, project: dict | None = None, name: str | None = None) -> dict:
@@ -186,6 +193,40 @@ async def test_a_picture_in_several_jobs_counts_once(client, world, blocks):
     assert (overview["image_count"], overview["annotation_count"]) == (1, 3)
     [example] = overview["examples"]
     assert example["box"]["x_max"] == 0.3
+
+
+@pytest.mark.parametrize(
+    "numbers",
+    [
+        pytest.param([-1, 0, 1], id="negative"),
+        pytest.param([1_700_000_000, 1_700_000_060, 1_700_000_120], id="times"),
+        pytest.param([0, 1, 2_147_483_647], id="the highest there is"),
+    ],
+)
+async def test_any_sequence_numbers_do(client, world, numbers):
+    owner = world.user("member")
+    project = world.project(owner)
+    label, task = world.label(project), world.task(project)
+    for job_number in range(6):
+        job = world.job(task, sequence_number=job_number)
+        for place, number in enumerate(numbers):
+            shared = picture(world, project, f"{job_number}-{place}.jpg")
+            size = 0.7 if (job_number, place) == (4, 1) else 0.1
+            box(world, frame(world, job, number, shared), label, size)
+    [overview] = await ask(client, owner, project)
+    assert (overview["image_count"], overview["annotation_count"]) == (18, 18)
+    assert names(overview)[0] == "4-1.jpg"
+    assert len(set(names(overview))) == len(names(overview)) > 1
+
+
+async def test_an_image_cannot_be_given_a_negative_place(client, world):
+    data = world.reviewable(1)
+    url = f"/api/v1/images/{data['images'][0]['id']}"
+    for number, status in ((-1, 422), (7, 200)):
+        response = await client.patch(
+            url, json={"sequence_number": number}, headers=data["owner"]["headers"]
+        )
+        assert response.status_code == status
 
 
 async def test_an_image_outside_the_shared_pool_counts_but_is_not_shown(client, world, blocks):

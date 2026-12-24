@@ -36,6 +36,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Fixed
 
 - **Quality:** when reviewers disagree evenly, sending the same verdict again could change the combined result. It no longer does.
+- **Quality:** the reason of a reviewer who was outvoted is no longer shown as the reason for the result.
 
 ## [0.1.0] - 2026-12-24
 

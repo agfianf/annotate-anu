@@ -75,7 +75,8 @@ def consolidate_votes(votes: list[dict], config: dict) -> dict:
     consensus = agreement >= threshold
     settled = n >= replicas and (consensus or n >= max_votes)
 
-    tags = [v["tag"] for v in votes if v.get("tag")]
+    # The reason of somebody who was outvoted is no reason for the verdict
+    tags = [v["tag"] for v in votes if v.get("tag") and (not consensus or v["verdict"] == majority)]
     tag = Counter(tags).most_common(1)[0][0] if tags else None
 
     return {
@@ -452,9 +453,7 @@ class QCService:
         pictures, people = {}, {}
         if page:
             pictures = await QCItemRepository.pictures_of(connection, image_ids)
-            people = await QCItemRepository.annotators_of(
-                connection, {img["job_id"] for img in page}
-            )
+            people = await QCItemRepository.annotators_of(connection, image_ids)
         items = [
             {
                 "item_key": str(img["id"]),
@@ -467,9 +466,7 @@ class QCService:
                 "thumbnail_url": (
                     thumbnail_url(pictures[img["id"]].file_path) if img["id"] in pictures else None
                 ),
-                "annotated_by": (
-                    name_of(people[img["job_id"]]) if img["job_id"] in people else None
-                ),
+                "annotated_by": (name_of(people[img["id"]]) if img["id"] in people else None),
                 "shapes": shapes[str(img["id"])],
             }
             for img in page

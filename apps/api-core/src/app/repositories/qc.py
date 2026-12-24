@@ -17,8 +17,10 @@ from sqlalchemy import (
     or_,
     select,
     true,
+    union_all,
     update,
 )
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -478,15 +480,25 @@ class QCItemRepository:
 
     @staticmethod
     async def annotators_of(
-        connection: AsyncConnection, job_ids: Collection[int]
-    ) -> dict[int, dict]:
-        """The account each of these jobs is assigned to, if there is one."""
+        connection: AsyncConnection, image_ids: Collection[UUID]
+    ) -> dict[UUID, dict]:
+        """The account that made most of the boxes and outlines on each of these images, where that is known. The job can be somebody else's by now."""
+        made = union_all(
+            *(
+                select(shapes.c.image_id, shapes.c.created_by).where(
+                    shapes.c.image_id.in_(image_ids), shapes.c.created_by.is_not(None)
+                )
+                for shapes in (detections, segmentations)
+            )
+        ).subquery()
         result = await connection.execute(
-            select(jobs.c.id.label("job_id"), users.c.username, users.c.full_name)
-            .join(users, users.c.id == jobs.c.assignee_id)
-            .where(jobs.c.id.in_(job_ids))
+            select(made.c.image_id, users.c.username, users.c.full_name)
+            .ext(distinct_on(made.c.image_id))
+            .join(users, users.c.id == made.c.created_by)
+            .group_by(made.c.image_id, users.c.id)
+            .order_by(made.c.image_id, func.count().desc(), users.c.id)
         )
-        return {row["job_id"]: dict(row) for row in result.mappings()}
+        return {row["image_id"]: dict(row) for row in result.mappings()}
 
     @staticmethod
     async def count_reviewable_by_project(

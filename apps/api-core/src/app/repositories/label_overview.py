@@ -13,7 +13,6 @@ from sqlalchemy import (
     ARRAY,
     BigInteger,
     ColumnElement,
-    FromClause,
     Integer,
     Row,
     Subquery,
@@ -36,32 +35,51 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.models.annotation import detections, segmentations
 from app.models.data_management import shared_images
 from app.models.image import images
-from app.models.job import jobs
 from app.repositories.project_scope import project_jobs
 
 #: The pictures are divided into 65 to 128 blocks, or into blocks of one when there are fewer
 MOST_BLOCKS = 128
+#: Numbers with more gaps than this are closed up first: every bit takes room, whether it stands for a picture or not
+MOST_NUMBERS_PER_IMAGE = 4
+#: So few numbers take no room worth saving
+FEW_NUMBERS = 1 << 17
 #: A shape that covers more than this shows the whole picture rather than an object, so it comes last among the examples
 MOST_OF_THE_PICTURE = 0.8
 _SIZE_STEPS = 1_000_000
 _SIDES = ("x_min", "y_min", "x_max", "y_max")
 
 
-class Numbering:
-    """Numbers for the images of some jobs, without gaps between the jobs: where each job starts plus the place in it."""
+class JobImages(NamedTuple):
+    """The images of one job: the lowest and the highest sequence number, and how many there are."""
 
-    def __init__(self, last_places: dict[int, int]):
-        """`last_places` has the highest sequence number of every job with images."""
-        self.job_ids = list(last_places)
+    job_id: int
+    first: int
+    last: int
+    count: int
+
+
+class Numbering:
+    """Numbers for the images of some jobs, without gaps between the jobs: where each job starts plus the place in it.
+
+    The place is the sequence number, which can be found quickly. Sequence numbers can be anything though, such as the time a picture was taken. When they are negative or far apart, `is_closed_up` is set and the place is the rank in the job.
+    """
+
+    def __init__(self, found: list[JobImages]):
+        """`found` has every job with images."""
+        self.job_ids = [job.job_id for job in found]
+        numbers, count = sum(job.last + 1 for job in found), sum(job.count for job in found)
+        self.is_closed_up = any(job.first < 0 for job in found) or numbers > max(
+            FEW_NUMBERS, count * MOST_NUMBERS_PER_IMAGE
+        )
         *self.starts, self.total = accumulate(
-            (last + 1 for last in last_places.values()), initial=0
+            (job.count if self.is_closed_up else job.last + 1 for job in found), initial=0
         )
         self.block = 1
         while self.total > self.block * MOST_BLOCKS:
             self.block *= 2
 
     def place_of(self, number: int) -> tuple[int, int]:
-        """The job and the sequence number behind a number."""
+        """The job and the sequence number behind a number, unless they are closed up."""
         at = bisect_right(self.starts, number) - 1
         return self.job_ids[at], number - self.starts[at]
 
@@ -87,40 +105,49 @@ def _size(shapes) -> ColumnElement:
     return case((area.between(0, MOST_OF_THE_PICTURE), area), else_=0.0)
 
 
-def _pictures(numbering: Numbering) -> Subquery:
-    """The images of these jobs, each with the number of its picture. One that is there several times has its lowest number everywhere, and so counts once."""
-
-    def numbered(*columns: ColumnElement) -> tuple[list[ColumnElement], FromClause]:
-        job = (
-            func.unnest(
-                literal(numbering.job_ids, ARRAY(Integer)),
-                literal(numbering.starts, ARRAY(BigInteger)),
-            )
-            .table_valued("id", "start")
-            .render_derived()
+def _numbered(numbering: Numbering) -> Subquery:
+    """The images of these jobs, each with its own number."""
+    job = (
+        func.unnest(
+            literal(numbering.job_ids, ARRAY(Integer)),
+            literal(numbering.starts, ARRAY(BigInteger)),
         )
-        return [*columns, job.c.start + images.c.sequence_number], images.join(
-            job, job.c.id == images.c.job_id
-        )
-
-    # An image outside the shared pool is a picture of its own
-    picture = func.coalesce(images.c.shared_image_id, images.c.id)
-    (key, number), source = numbered(picture)
-    first = (
-        select(key.label("picture"), func.min(number).label("number"))
-        .select_from(source)
-        .group_by(key)
-        .subquery()
+        .table_valued("id", "start")
+        .render_derived()
     )
-    (image_id, _), source = numbered(images.c.id)
+    place = images.c.sequence_number
+    if numbering.is_closed_up:
+        place = (
+            func.row_number().over(
+                partition_by=images.c.job_id, order_by=(images.c.sequence_number, images.c.id)
+            )
+            - 1
+        )
     return (
         select(
-            image_id,
-            first.c.number,
-            # Nothing tells whose file an image outside the pool is, so it is counted but not shown
+            images.c.id,
+            # An image outside the shared pool is a picture of its own
+            func.coalesce(images.c.shared_image_id, images.c.id).label("picture"),
+            # Nothing tells whose file such an image is, so it is counted but not shown
             images.c.shared_image_id.is_not(None).label("can_be_shown"),
+            (job.c.start + place).label("number"),
         )
-        .select_from(source.join(first, first.c.picture == picture))
+        .select_from(images.join(job, job.c.id == images.c.job_id))
+        .subquery()
+    )
+
+
+def _pictures(numbering: Numbering) -> Subquery:
+    """The images of these jobs, each with the number of its picture. One that is there several times has its lowest number everywhere, and so counts once."""
+    image, copy = _numbered(numbering), _numbered(numbering)
+    first = (
+        select(copy.c.picture, func.min(copy.c.number).label("number"))
+        .group_by(copy.c.picture)
+        .subquery()
+    )
+    return (
+        select(image.c.id, first.c.number, image.c.can_be_shown)
+        .join(first, first.c.picture == image.c.picture)
         .subquery()
     )
 
@@ -157,19 +184,14 @@ class LabelOverviewRepository:
 
         Every method below looks at the jobs of the numbering and at nothing else.
         """
-        last = (
-            select(func.max(images.c.sequence_number))
-            .where(images.c.job_id == jobs.c.id)
-            .correlate(jobs)
-            .scalar_subquery()
-        )
+        number = images.c.sequence_number
         stmt = (
-            select(jobs.c.id, last.label("last"))
-            .where(jobs.c.id.in_(project_jobs(project_id, membership)))
-            .order_by(jobs.c.id)
+            select(images.c.job_id, func.min(number), func.max(number), func.count())
+            .where(images.c.job_id.in_(project_jobs(project_id, membership)))
+            .group_by(images.c.job_id)
+            .order_by(images.c.job_id)
         )
-        rows = await connection.execute(stmt)
-        return Numbering({row.id: row.last for row in rows if row.last is not None})
+        return Numbering([JobImages(*row) for row in await connection.execute(stmt)])
 
     @staticmethod
     async def prepare(connection: AsyncConnection) -> None:
@@ -273,17 +295,34 @@ class LabelOverviewRepository:
         connection: AsyncConnection, numbering: Numbering, wanted: list[tuple[UUID, int]]
     ) -> list[Row]:
         """For each label and number of a picture the largest shape of that label on it, with the picture and the outline if there is one, in the order they were asked for."""
-        places = [numbering.place_of(number) for _, number in wanted]
-        pick = (
-            func.unnest(
-                literal([label_id for label_id, _ in wanted], ARRAY(Uuid)),
-                literal([job_id for job_id, _ in places], ARRAY(Integer)),
-                literal([place for _, place in places], ARRAY(Integer)),
-            )
-            .table_valued("label_id", "job_id", "place", with_ordinality="position")
-            .render_derived()
-        )
+        label_ids = literal([label_id for label_id, _ in wanted], ARRAY(Uuid))
         picked = images.alias("picked")
+        if numbering.is_closed_up:
+            numbers = literal([number for _, number in wanted], ARRAY(BigInteger))
+            pick = (
+                func.unnest(label_ids, numbers)
+                .table_valued("label_id", "number", with_ordinality="position")
+                .render_derived()
+            )
+            image = _numbered(numbering)
+            source = pick.join(image, image.c.number == pick.c.number).join(
+                picked, picked.c.id == image.c.id
+            )
+        else:
+            places = [numbering.place_of(number) for _, number in wanted]
+            pick = (
+                func.unnest(
+                    label_ids,
+                    literal([job_id for job_id, _ in places], ARRAY(Integer)),
+                    literal([place for _, place in places], ARRAY(Integer)),
+                )
+                .table_valued("label_id", "job_id", "place", with_ordinality="position")
+                .render_derived()
+            )
+            source = pick.join(
+                picked,
+                and_(picked.c.job_id == pick.c.job_id, picked.c.sequence_number == pick.c.place),
+            )
 
         def largest(shapes):
             """One lookup for each of the picks: Postgres would rather read the whole table. The picture can be in several jobs, and the shape in any of them."""
@@ -324,14 +363,7 @@ class LabelOverviewRepository:
                 segmentations.c.polygon,
             )
             .select_from(
-                pick.join(
-                    picked,
-                    and_(
-                        picked.c.job_id == pick.c.job_id,
-                        picked.c.sequence_number == pick.c.place,
-                    ),
-                )
-                .join(shared_images, shared_images.c.id == picked.c.shared_image_id)
+                source.join(shared_images, shared_images.c.id == picked.c.shared_image_id)
                 .outerjoin(box, true())
                 .outerjoin(outline, true())
                 .outerjoin(segmentations, and_(segmentations.c.id == outline.c.id, is_outline))
