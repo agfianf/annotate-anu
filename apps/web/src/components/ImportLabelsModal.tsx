@@ -184,7 +184,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
           <Button
             onClick={handleImport}
             disabled={!result || result.annotations.length === 0 || isImporting}
-            className="bg-primary hover:bg-primary-hover text-white"
+            className="bg-primary hover:bg-primary-hover text-primary-foreground"
           >
             {isImporting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             Import {result?.annotations.length ?? 0} Annotations

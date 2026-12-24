@@ -479,7 +479,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
           </div>
 
           {/* Bottom half - Fullscreen zone */}
-          <div className="absolute inset-0 top-1/2 bg-gradient-to-t from-white/0 via-white/8 to-white/15 flex items-center justify-center">
+          <div className="absolute inset-0 top-1/2 bg-gradient-to-t from-knob/0 via-knob/8 to-knob/15 flex items-center justify-center">
             <Maximize2 className="w-5 h-5 text-white drop-shadow-lg" />
           </div>
         </div>
@@ -516,7 +516,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
             className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-brand-600 peer-focus-visible:ring-offset-1 ${
               isSelected
                 ? 'bg-brand-500 border-brand-500'
-                : 'bg-white/80 border-gray-400'
+                : 'bg-white/80 border-gray-400 dark:border-white/80!'
             }`}
           >
             {isSelected && <Check className="w-3 h-3 text-white" />}
@@ -527,7 +527,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
           className={`absolute top-1 left-1 z-30 w-5 h-5 rounded border-2 flex items-center justify-center transition-all ${
             isSelected
               ? 'bg-brand-500 border-brand-500'
-              : 'bg-white/80 border-gray-300 opacity-0 group-hover:opacity-100'
+              : 'bg-white/80 border-gray-300 dark:border-white/80! opacity-0 group-hover:opacity-100'
           }`}
         >
           {isSelected && <Check className="w-3 h-3 text-white" />}

@@ -67,7 +67,7 @@ export default function ProjectDetailPage() {
     const backToProjects = (
       <Link
         to="/dashboard/projects"
-        className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+        className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
       >
         Go to your projects
       </Link>
@@ -103,7 +103,7 @@ export default function ProjectDetailPage() {
       {showHeader && (
         <PageHeader
           back={
-            <Link to="/dashboard/projects" aria-label="All projects" title="All projects" className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-gray-900/5 hover:text-gray-900">
+            <Link to="/dashboard/projects" aria-label="All projects" title="All projects" className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
               <ArrowLeft className="size-[18px]" />
             </Link>
           }

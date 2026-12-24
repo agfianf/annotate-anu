@@ -73,16 +73,14 @@ export function getTextColorForBackground(backgroundColor: string): string {
   return onWhite >= onDark ? '#FFFFFF' : DARK_TEXT
 }
 
-const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
-
-const mix = (color: number[], other: number[], share: number) =>
-  `#${color.map((value, i) => Math.round(value * share + other[i] * (1 - share)).toString(16).padStart(2, '0')).join('')}`
-
 /**
- * The soft look of a label or tag colour: a pale ground, and dark text of the same hue on it.
- * Every preset reaches 7 to 1. Marks and outlines keep the colour itself.
+ * The soft look of a label or tag colour: a pale ground with dark text of the same hue on it, or a dark ground with light text in
+ * the dark theme. How much of the colour goes into each is in index.css. Marks and outlines keep the colour itself.
  */
 export function softColors(color: string): { ground: string; text: string } {
-  const base = /^#[0-9a-f]{6}$/i.test(color) ? channels(color) : channels(DEFAULT_TAG_COLOR)
-  return { ground: mix(base, [255, 255, 255], 0.2), text: mix(base, [14, 14, 24], 0.38) }
+  const base = /^#[0-9a-f]{6}$/i.test(color) ? color : DEFAULT_TAG_COLOR
+  return {
+    ground: `color-mix(in srgb, ${base} var(--soft-ground-share), var(--soft-ground))`,
+    text: `color-mix(in srgb, ${base} var(--soft-text-share), var(--soft-text))`,
+  }
 }

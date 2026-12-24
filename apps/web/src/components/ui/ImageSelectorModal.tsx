@@ -84,7 +84,7 @@ export function ImageSelectorModal({
                 }`}
               >
                 <div className={`flex-shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center ${
-                  isSelected ? 'bg-brand-600 border-brand-600' : 'border-gray-400'
+                  isSelected ? 'bg-brand-600 border-brand-600' : 'border-gray-400 dark:border-control'
                 }`}>
                   {isSelected && <Check className="w-3 h-3 text-white" />}
                 </div>
@@ -116,7 +116,7 @@ export function ImageSelectorModal({
           <button
             onClick={handleConfirm}
             disabled={selectedIds.size === 0}
-            className="px-4 py-2 bg-primary hover:bg-primary-hover disabled:bg-gray-400 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded transition-colors"
+            className="px-4 py-2 bg-primary hover:bg-primary-hover disabled:bg-gray-400 disabled:opacity-50 disabled:cursor-not-allowed text-primary-foreground rounded transition-colors"
           >
             Process {selectedIds.size} Image{selectedIds.size !== 1 ? 's' : ''}
           </button>

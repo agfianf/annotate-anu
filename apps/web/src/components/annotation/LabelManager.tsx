@@ -145,7 +145,7 @@ function LabelForm({ label, newColor, onSave, onCancel }: { label: Label | null;
         />
       </div>
       {anchor && <ColorPickerPopup selectedColor={color} onColorChange={setChosenColor} isOpen onClose={() => setAnchor(null)} anchorEl={anchor} />}
-      <button type="submit" className="w-full px-3 py-1.5 text-sm bg-primary hover:bg-primary-hover text-white rounded transition-colors">{label ? 'Update' : 'Add Label'}</button>
+      <button type="submit" className="w-full px-3 py-1.5 text-sm bg-primary hover:bg-primary-hover text-primary-foreground rounded transition-colors">{label ? 'Update' : 'Add Label'}</button>
       {label && <button type="button" onClick={onCancel} className="w-full px-3 py-1.5 text-sm glass hover:glass-strong text-gray-900 rounded transition-colors border border-gray-300">Cancel</button>}
     </form>
   )

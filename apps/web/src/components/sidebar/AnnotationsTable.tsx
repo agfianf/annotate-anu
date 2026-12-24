@@ -32,7 +32,7 @@ const threshold = (tiny: TinyThresholdSettings, level: 'Critical' | 'Warning') =
 
 function Checkbox({ checked }: { checked: boolean | 'some' }) {
   return (
-    <span className={`w-3.5 h-3.5 border-2 rounded flex items-center justify-center ${checked ? `border-brand-500 ${checked === 'some' ? 'bg-brand-500/50' : 'bg-brand-500'}` : 'border-gray-400'}`}>
+    <span className={`w-3.5 h-3.5 border-2 rounded flex items-center justify-center ${checked ? `border-brand-500 ${checked === 'some' ? 'bg-brand-500/50' : 'bg-brand-500'}` : 'border-gray-400 dark:border-control!'}`}>
       {checked && <Check className="w-2.5 h-2.5 text-white" strokeWidth={4} />}
     </span>
   )

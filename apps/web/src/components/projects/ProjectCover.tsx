@@ -43,7 +43,7 @@ export function ProjectCover({ pictures, labels, imageCount, isNear, isArchived,
           )
         )}
         {!!imageCount && (
-          <span className="absolute right-1.5 top-1.5 flex h-[18px] items-center rounded-full bg-primary px-2 text-[11px] font-semibold tabular-nums text-white">{imageCount.toLocaleString()}</span>
+          <span className="absolute right-1.5 top-1.5 flex h-[18px] items-center rounded-full bg-chip px-2 text-[11px] font-semibold tabular-nums text-white">{imageCount.toLocaleString()}</span>
         )}
       </div>
       {isArchived && <span className="absolute left-1.5 top-1.5 flex h-5 items-center rounded bg-white px-1.5 text-[11px] font-medium text-gray-800 shadow-sm">Archived</span>}

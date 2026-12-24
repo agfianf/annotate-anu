@@ -164,7 +164,7 @@ export function UnifiedSidebarRow({
                 ? 'bg-red-500 border-red-500'
                 : filterMode === 'mixed'
                 ? 'bg-white border-brand-600'
-                : 'bg-white border-gray-400 hover:border-brand-600'
+                : 'bg-white border-gray-400 hover:border-brand-600 dark:border-control!'
             }`}
             title={
               filterMode === 'include'

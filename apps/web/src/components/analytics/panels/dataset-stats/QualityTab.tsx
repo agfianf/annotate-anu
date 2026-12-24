@@ -264,7 +264,7 @@ export function QualityTab({
                 onClick={handleProcessQuality}
                 disabled={!needsProcessing}
                 className="flex items-center gap-1 px-2 py-1.5 bg-primary hover:bg-primary-hover
-                           text-white text-xs font-medium rounded transition-colors
+                           text-primary-foreground text-xs font-medium rounded transition-colors
                            focus:outline-none focus:ring-2 focus:ring-brand-500
                            disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Process pending quality metrics"

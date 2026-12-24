@@ -8,7 +8,7 @@ import type { FileItem } from '../types'
 import { isChosen } from '../utils/selection'
 
 const Hint = ({ icon: Icon, children }: { icon: ComponentType<{ className?: string }>; children: ReactNode }) => (
-  <span className="inline-flex max-w-full items-center gap-1.5 rounded-[3px] bg-primary/90 px-2 text-xs font-medium leading-5 text-white">
+  <span className="inline-flex max-w-full items-center gap-1.5 rounded-[3px] bg-chip/90 px-2 text-xs font-medium leading-5 text-white">
     <Icon className="size-[13px] shrink-0" />
     <span className="truncate">{children}</span>
   </span>
@@ -43,7 +43,7 @@ export const FileTile = memo(function FileTile({ item, index, count, isTabStop, 
       data-index={index}
       style={{ flex: `${weight} 1 0%` }}
       className={cn(
-        'group/tile relative min-w-0 cursor-pointer overflow-hidden rounded bg-gray-200 ring-1 ring-gray-200 focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-gray-900',
+        'group/tile relative min-w-0 cursor-pointer overflow-hidden rounded bg-gray-200 ring-1 ring-gray-200 focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-tint',
         isSelected && 'ring-[3px] ring-brand-500'
       )}
     >
@@ -91,10 +91,10 @@ export const FileTile = memo(function FileTile({ item, index, count, isTabStop, 
       </span>
 
       <span aria-hidden="true" className="pointer-events-none absolute inset-x-1.5 top-1.5 flex items-center gap-1.5">
-        <span className={cn('grid size-[18px] shrink-0 place-items-center rounded border', isSelected ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-300 bg-white/85')}>
+        <span className={cn('grid size-[18px] shrink-0 place-items-center rounded border', isSelected ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-300 bg-white/85 dark:border-white/80')}>
           {isSelected && <Check className="size-3" />}
         </span>
-        <span title={item.name} className="pointer-events-auto truncate rounded-[3px] bg-primary/90 px-2 text-xs font-medium leading-5 text-white">
+        <span title={item.name} className="pointer-events-auto truncate rounded-[3px] bg-chip/90 px-2 text-xs font-medium leading-5 text-white">
           {item.name}
         </span>
       </span>

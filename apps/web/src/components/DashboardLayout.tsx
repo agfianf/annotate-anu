@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { Avatar } from '@/components/ui/Avatar';
 import { Boxes, ClipboardCheck, Database, HardDrive, Home, LogOut, Menu, Sparkles, User, Users, X } from '@/components/ui/icons';
+import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { VersionBadge } from '@/components/ui/VersionBadge';
 import { useAuth } from '@/contexts/AuthContext';
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover';
@@ -52,7 +53,7 @@ function AccountMenu({ user, anchor, onClose, onProfile, onLogout }: { user: Acc
           {user?.email} <span className="capitalize">({user?.role})</span>
         </p>
       </div>
-      <button type="button" role="menuitem" className={cn(menuItemClass, 'text-gray-800 hover:bg-gray-100')} onClick={onProfile}>
+      <button type="button" role="menuitem" data-start className={cn(menuItemClass, 'text-gray-800 hover:bg-gray-100')} onClick={onProfile}>
         <User />
         Profile
       </button>
@@ -60,7 +61,13 @@ function AccountMenu({ user, anchor, onClose, onProfile, onLogout }: { user: Acc
         <LogOut />
         Sign out
       </button>
-      <div className="mt-1 border-t border-gray-200 px-3 pb-1 pt-2">
+      <div className="mt-1 border-t border-gray-200 px-3 py-2.5">
+        <p aria-hidden="true" className="mb-1.5 text-xs text-gray-600">
+          Theme
+        </p>
+        <ThemeSwitch isInMenu />
+      </div>
+      <div className="border-t border-gray-200 px-3 pb-1 pt-2">
         <VersionBadge />
       </div>
     </div>,
@@ -135,7 +142,7 @@ export default function DashboardLayout() {
                 aria-current={isActive(path) ? 'page' : undefined}
                 className={cn(
                   'mb-1 flex items-center gap-3 rounded-lg px-4 py-3 transition-colors',
-                  isActive(path) ? 'bg-primary text-white' : 'text-gray-700 hover:bg-gray-100 hover:text-foreground'
+                  isActive(path) ? 'bg-primary text-primary-foreground' : 'text-gray-700 hover:bg-gray-100 hover:text-foreground'
                 )}
               >
                 <Icon className="h-4 w-4" />
@@ -150,6 +157,7 @@ export default function DashboardLayout() {
               <LogOut className="h-4 w-4" />
               Sign out
             </button>
+            <ThemeSwitch className="mx-4 mt-3" />
             <VersionBadge className="ml-4 mt-3" />
           </nav>
         )}
@@ -173,7 +181,7 @@ export default function DashboardLayout() {
                     active ? 'font-semibold text-gray-900' : 'font-medium text-gray-600 hover:text-gray-900'
                   )}
                 >
-                  <span className={cn('grid size-10 place-items-center rounded-lg transition-colors', active ? 'bg-primary text-white' : 'group-hover:bg-gray-100')}>
+                  <span className={cn('grid size-10 place-items-center rounded-lg transition-colors', active ? 'bg-primary text-primary-foreground' : 'group-hover:bg-gray-100')}>
                     <Icon className="size-[18px]" />
                   </span>
                   {label}
@@ -191,7 +199,7 @@ export default function DashboardLayout() {
             title={nameOf(user)}
             className="my-4 shrink-0 rounded-full"
           >
-            <Avatar name={nameOf(user)} className={cn('size-9 bg-gray-200 text-xs text-gray-900 transition-colors hover:bg-gray-300', isProfile && 'bg-primary text-white hover:bg-primary-hover')} />
+            <Avatar name={nameOf(user)} className={cn('size-9 bg-gray-200 text-xs text-gray-900 transition-colors hover:bg-gray-300', isProfile && 'bg-primary text-primary-foreground hover:bg-primary-hover')} />
           </button>
         </aside>
 

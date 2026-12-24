@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { type FocusEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { useTheme } from '../../hooks/useTheme'
 import { CrystalLogo } from '../crystal/CrystalLogo'
 import { type Box, clamp, smooth } from './scene/field'
 import { PHOTOS } from './scene/photos'
@@ -26,6 +27,7 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
  */
 function Story() {
   const still = useReducedMotion()
+  const dark = useTheme().theme === 'dark'
   const section = useRef<HTMLElement>(null)
   const window_ = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -147,7 +149,7 @@ function Story() {
       if (gone) return
       let current: Stage
       try {
-        current = new PhotoStage(canvas.current!, events, { still, light })
+        current = new PhotoStage(canvas.current!, events, { still, light, dark })
       } catch {
         // No WebGL, or none left to give.
         return fallBack()
@@ -159,7 +161,7 @@ function Story() {
       gone = true
       stop()
     }
-  }, [still])
+  }, [still, dark])
 
   const toggle = () => {
     stage.current?.setPlaying(!playing)

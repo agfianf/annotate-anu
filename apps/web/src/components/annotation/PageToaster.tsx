@@ -1,10 +1,10 @@
 import { Toaster } from 'react-hot-toast'
 
 const glass = (border: string) => ({
-  background: 'rgba(255, 255, 255, 0.9)',
+  background: 'hsl(var(--background) / 0.9)',
   backdropFilter: 'blur(12px)',
   WebkitBackdropFilter: 'blur(12px)',
-  color: '#111827',
+  color: 'var(--text-1, #111827)',
   border: `1px solid ${border}`,
   boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.1)',
 })

@@ -46,7 +46,7 @@ function Stage({ item }: { item: FileItem }) {
   return (
     <>
       <img src={url} alt={item.name} draggable={false} onError={() => setIsUnreadable(true)} className="absolute inset-0 size-full object-contain" />
-      {isMissing && <p className="absolute inset-x-0 bottom-3 mx-auto w-fit rounded-md bg-primary/90 px-2.5 py-1 text-xs text-white">Smaller copy. The full size could not be loaded.</p>}
+      {isMissing && <p className="absolute inset-x-0 bottom-3 mx-auto w-fit rounded-md bg-chip/90 px-2.5 py-1 text-xs text-white">Smaller copy. The full size could not be loaded.</p>}
     </>
   )
 }
@@ -127,7 +127,7 @@ export function FileViewer({ items, index, onMove, onClose, onToggle, onDelete }
           </h2>
         </div>
         <Button variant="outline" size="sm" aria-pressed={isSelected} onClick={() => onToggle(item)} className="mr-1">
-          <span className={cn('grid size-[18px] place-items-center rounded border', isSelected ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-400 bg-white')}>
+          <span className={cn('grid size-[18px] place-items-center rounded border', isSelected ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-400 bg-white dark:border-control')}>
             {isSelected && <Check className="!size-3" />}
           </span>
           {isSelected ? 'Selected' : 'Select'}
@@ -143,7 +143,7 @@ export function FileViewer({ items, index, onMove, onClose, onToggle, onDelete }
         </Button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="relative grid min-h-0 min-w-0 flex-1 place-items-center bg-primary">
+        <div className="relative grid min-h-0 min-w-0 flex-1 place-items-center bg-chip">
           <Stage key={item.path} item={item} />
           {!isFirst && <Ahead item={items[index - 1]} />}
           {!isLast && <Ahead item={items[index + 1]} />}

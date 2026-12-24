@@ -55,7 +55,7 @@ const JobTitle = ({ id, taskName, status, readme, onBack, isFromReview }: JobInf
   <>
     {/* On a phone the status is above the number, where the name of the task would be */}
     <div className="min-w-0 flex items-center gap-1 max-sm:flex-col-reverse max-sm:items-start max-sm:gap-0">
-      <button onClick={onBack} title={isFromReview ? 'Back to the review' : 'Back to the job list'} aria-label={isFromReview ? 'Back to the review' : `Back to the jobs of ${taskName ?? 'the task'}`} className="group min-w-0 flex items-center gap-2 rounded-lg py-0.5 pr-2 text-left hover:bg-gray-900/5 transition-colors">
+      <button onClick={onBack} title={isFromReview ? 'Back to the review' : 'Back to the job list'} aria-label={isFromReview ? 'Back to the review' : `Back to the jobs of ${taskName ?? 'the task'}`} className="group min-w-0 flex items-center gap-2 rounded-lg py-0.5 pr-2 text-left hover:bg-tint/5 transition-colors">
         <ArrowLeft className="w-5 h-5 ml-1 shrink-0 text-gray-600 group-hover:text-gray-900" />
         <CrystalLogo size={40} className="max-sm:hidden" />
         <span className="min-w-0 leading-tight">

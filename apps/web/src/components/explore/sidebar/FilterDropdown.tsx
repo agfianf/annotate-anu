@@ -143,7 +143,7 @@ export function FilterDropdown<Item>({
                           style={{ height: row.size, transform: `translateY(${row.start}px)` }}
                         >
                           <span
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isChecked ? 'border-brand-600 bg-brand-600' : 'border-gray-400 bg-white'}`}
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isChecked ? 'border-brand-600 bg-brand-600' : 'border-gray-400 bg-white dark:border-control!'}`}
                           >
                             {isChecked && <Check className="h-3 w-3 text-white" />}
                           </span>

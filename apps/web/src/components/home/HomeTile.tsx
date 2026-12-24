@@ -35,7 +35,7 @@ function Face({ picture, size, name, detail, progress, children, action }: FaceP
         {picture === null && <Image className="absolute left-1/2 top-1/2 size-8 -translate-x-1/2 -translate-y-1/2 text-gray-400" />}
       </span>
       <span className="absolute inset-x-1.5 top-1.5 flex items-start justify-between gap-2">
-        <span className="min-w-0 rounded-[3px] bg-primary/90 px-2 py-0.5 text-white">
+        <span className="min-w-0 rounded-[3px] bg-chip/90 px-2 py-0.5 text-white">
           <span title={name} className="block truncate text-[13px] font-medium leading-5">
             {name}
           </span>
@@ -46,7 +46,7 @@ function Face({ picture, size, name, detail, progress, children, action }: FaceP
           )}
         </span>
         {progress && (
-          <span className="shrink-0 rounded-full bg-primary px-2 py-px text-[11px] font-semibold leading-[18px] tabular-nums text-white">
+          <span className="shrink-0 rounded-full bg-chip px-2 py-px text-[11px] font-semibold leading-[18px] tabular-nums text-white">
             {progress.done.toLocaleString()} / {progress.total.toLocaleString()}
             <span className="sr-only"> images done</span>
           </span>
@@ -87,7 +87,7 @@ export function JobTile({ item: { job, task, project }, picture, isLead, isWide 
             className={cn(
               buttonVariants({ variant: 'outline', size: 'sm' }),
               'h-8 shrink-0 border-gray-200 group-hover:border-brand-300 group-hover:bg-accent group-hover:text-accent-foreground',
-              isLead && 'max-sm:border-primary max-sm:bg-primary max-sm:text-white'
+              isLead && 'max-sm:border-primary max-sm:bg-primary max-sm:text-primary-foreground'
             )}
           >
             {nextStep(job)}
@@ -95,7 +95,7 @@ export function JobTile({ item: { job, task, project }, picture, isLead, isWide 
         }
       >
         {returned && (
-          <span title={job.rejection_reason ?? undefined} className={cn('rounded-[3px] bg-primary/90 px-2 py-0.5 text-xs font-medium leading-5 text-white [overflow-wrap:anywhere]', isLead ? 'line-clamp-3' : 'line-clamp-2')}>
+          <span title={job.rejection_reason ?? undefined} className={cn('rounded-[3px] bg-chip/90 px-2 py-0.5 text-xs font-medium leading-5 text-white [overflow-wrap:anywhere]', isLead ? 'line-clamp-3' : 'line-clamp-2')}>
             Reviewer: “{job.rejection_reason}”
           </span>
         )}

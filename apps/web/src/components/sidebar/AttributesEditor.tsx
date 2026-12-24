@@ -96,7 +96,7 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
         </div>
         <div className="flex gap-2 px-3 py-2 border-t border-gray-200 text-xs font-medium">
           <button type="button" onClick={onClose} className="flex-1 py-1.5 rounded transition-colors text-gray-700 hover:bg-gray-100">Cancel</button>
-          <button type="submit" disabled={isRepeated} className="flex-1 py-1.5 rounded transition-colors bg-primary hover:bg-primary-hover disabled:bg-gray-400 text-white flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" />Save</button>
+          <button type="submit" disabled={isRepeated} className="flex-1 py-1.5 rounded transition-colors bg-primary hover:bg-primary-hover disabled:bg-gray-400 text-primary-foreground flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" />Save</button>
         </div>
       </form>
     </div>,

@@ -105,7 +105,7 @@ export function TasksBar({ tasks, shown, userId, filter, onFilterChange, sort, o
           </div>
         )}
         <Toggle checked={includeArchived} onChange={onIncludeArchivedChange} label="Show archived" size="sm" />
-        <div className="flex rounded-lg bg-gray-900/5 p-[3px]" role="group" aria-label="View">
+        <div className="flex rounded-lg bg-tint/5 p-[3px] dark:bg-canvas" role="group" aria-label="View">
           {VIEWS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -114,7 +114,7 @@ export function TasksBar({ tasks, shown, userId, filter, onFilterChange, sort, o
               aria-pressed={view === id}
               className={cn(
                 'flex h-[30px] items-center gap-1.5 rounded-md px-2 text-[13px] @min-[480px]:px-2.5 font-medium transition-colors focus-visible:-outline-offset-2',
-                view === id ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                view === id ? 'bg-white dark:bg-gray-200 text-brand-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
               )}
             >
               <Icon className="size-4" />

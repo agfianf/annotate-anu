@@ -8,7 +8,7 @@ interface SoftTagProps {
   className?: string
 }
 
-/** A label or a tag: a pale ground, dark text of the same hue, and a small square in the colour itself. */
+/** A label or a tag: a soft ground, text of the same hue, and a small square in the colour itself. */
 export function SoftTag({ name, color, title, className }: SoftTagProps) {
   const { ground, text } = softColors(color)
   return (

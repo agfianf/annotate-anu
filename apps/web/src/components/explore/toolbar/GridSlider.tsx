@@ -171,7 +171,7 @@ export function GridSlider({ value, onChange, className = '' }: GridSliderProps)
 
         {/* Thumb */}
         <div
-          className={`absolute w-4 h-4 bg-white rounded-full shadow-md border-2 -translate-x-1/2 transition-all duration-150 ${
+          className={`absolute w-4 h-4 bg-knob rounded-full shadow-md border-2 -translate-x-1/2 transition-all duration-150 ${
             isDragging
               ? 'border-brand-600 scale-110 shadow-lg'
               : 'border-brand-500 hover:border-brand-600 hover:scale-105'

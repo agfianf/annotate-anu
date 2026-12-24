@@ -50,6 +50,7 @@ import {
   CloudOffIcon,
   CloudUploadIcon,
   CodeIcon,
+  ComputerIcon,
   ContrastIcon,
   CopyIcon,
   CpuIcon,
@@ -110,6 +111,7 @@ import {
   LogOutIcon,
   Menu01Icon,
   MinusSignIcon,
+  Moon02Icon,
   MoreVerticalIcon,
   PaintBrush01Icon,
   PaletteIcon,
@@ -291,6 +293,8 @@ export const Sparkles = icon(SparklesIcon, 'Sparkles', 'pop');
 export const SplitSquareVertical = icon(SquareSplitVerticalIcon, 'SplitSquareVertical');
 export const Square = icon(SquareIcon, 'Square');
 export const Sun = icon(Sun01Icon, 'Sun');
+export const Moon = icon(Moon02Icon, 'Moon');
+export const Monitor = icon(ComputerIcon, 'Monitor');
 export const Table2 = icon(Table01Icon, 'Table2');
 export const Tags = icon(TagsIcon, 'Tags');
 export const Tag = icon(Tag01Icon, 'Tag');

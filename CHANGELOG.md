@@ -13,12 +13,13 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Tasks:** search and filters, pictures on every task, and a panel with the details and jobs of the task you click. A double click opens its jobs page.
 - **Files** shows the images of a folder as a gallery. Drag across images to select them, or click the lower half of one to open it at full size with its details.
 - **Annotation page:** the labels are buttons above the image, each with its number key. When there are too many, the rest are in a list with a search. The size of the image is shown when you point at its name.
+- **Dark theme** for every page, the landing page included. Choose light, dark or like your device in the menu behind your initials, or in the main menu on a phone. It starts light, and each browser keeps its own choice.
 - **Sign in:** a click on a field, and signing in, draw detection boxes on the form. They appear at once, without movement, for people who asked their system for less motion.
 
 ### Changed
 
 - **New frame:** a narrow menu with icons on the left and one bar on top of every page. A project's sections are in that bar, which leaves more room for the images in Explore. Your profile, signing out and the version number are in the menu behind your initials at the bottom left.
-- **Labels and tags** have soft colours with dark text instead of full ones. Outlines on the images keep the full colour.
+- **Labels and tags** have soft colours with dark text instead of full ones, and the other way round in the dark theme. Outlines on the images keep the full colour.
 - **Explore:** the filter panel is quieter, and folds to a strip that opens it again at any section.
 - **Annotation list:** rows with a warning keep the warning sign but have no red or yellow background any more.
 - **Annotation page:** the two scroll bars round the page are gone.

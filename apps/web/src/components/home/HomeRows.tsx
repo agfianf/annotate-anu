@@ -78,7 +78,7 @@ export function JobRow({ item: { job, task, project }, pictures, isLead }: { ite
           </span>
           <ProgressBar done={job.annotated_images} total={job.total_images} className="mt-1.5" />
         </span>
-        <span className={cn(actionClass, 'w-20', isLead ? 'max-sm:border-primary max-sm:bg-primary max-sm:text-white' : 'max-sm:hidden')}>{nextStep(job)}</span>
+        <span className={cn(actionClass, 'w-20', isLead ? 'max-sm:border-primary max-sm:bg-primary max-sm:text-primary-foreground' : 'max-sm:hidden')}>{nextStep(job)}</span>
       </Link>
     </li>
   );

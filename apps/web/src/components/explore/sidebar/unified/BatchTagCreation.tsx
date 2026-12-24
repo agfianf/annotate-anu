@@ -188,7 +188,7 @@ export function BatchTagCreation({
             type="button"
             onClick={handleSubmit}
             disabled={validTagCount === 0 || isSubmitting}
-            className="px-3 py-1 text-xs font-medium text-white bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors flex items-center gap-1"
+            className="px-3 py-1 text-xs font-medium text-primary-foreground bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors flex items-center gap-1"
           >
             <Check className="w-3 h-3" />
             {isSubmitting ? 'Creating...' : `Create ${validTagCount} Tag${validTagCount !== 1 ? 's' : ''}`}

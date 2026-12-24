@@ -437,7 +437,7 @@ export default function TagSelectorDropdown({
               <button
                 onClick={handleAddTags}
                 disabled={selectedTagIds.length === 0}
-                className="flex-1 px-3 py-1.5 bg-primary hover:bg-primary-hover disabled:bg-gray-300 text-white text-xs font-medium rounded-lg transition-colors"
+                className="flex-1 px-3 py-1.5 bg-primary hover:bg-primary-hover disabled:bg-gray-300 text-primary-foreground text-xs font-medium rounded-lg transition-colors"
               >
                 Add {selectedTagIds.length > 0 && `(${selectedTagIds.length})`}
               </button>

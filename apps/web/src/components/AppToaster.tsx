@@ -16,10 +16,10 @@ export function AppToaster() {
       toastOptions={{
         duration: 2500,
         style: {
-          background: 'white',
-          border: '1px solid var(--color-gray-200)',
-          boxShadow: '0 8px 24px hsl(var(--primary) / 0.14)',
-          color: 'var(--color-gray-900)',
+          background: 'hsl(var(--background))',
+          border: '1px solid var(--edge, var(--color-gray-200))',
+          boxShadow: '0 8px 24px hsl(var(--shadow) / 0.14)',
+          color: 'var(--text-1, var(--color-gray-900))',
           fontSize: '0.875rem',
           fontWeight: 500,
           maxWidth: '32rem',

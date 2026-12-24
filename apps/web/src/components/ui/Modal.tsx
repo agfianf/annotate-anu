@@ -58,7 +58,7 @@ function ModalPanel({
   const offset = prefersReducedMotion ? {} : { y: 8, scale: 0.98 };
   return (
     <motion.div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4 dark:bg-black/60"
       onMouseDown={(event) => {
         if (!blocking && event.target === event.currentTarget) onClose();
       }}
@@ -73,7 +73,7 @@ function ModalPanel({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none sm:max-h-[85dvh] ${MAX_WIDTH[maxWidth]}`}
+        className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none dark:ring-1 dark:ring-gray-200 sm:max-h-[85dvh] ${MAX_WIDTH[maxWidth]}`}
         initial={offset}
         animate={{ y: 0, scale: 1, transition: { duration: 0.2, ease: EASINGS.easeOut } }}
         exit={{ ...offset, transition: { duration: 0.14, ease: EASINGS.easeIn } }}

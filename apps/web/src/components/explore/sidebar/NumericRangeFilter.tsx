@@ -105,7 +105,7 @@ function RangeEditor({ aggregation, currentRange, onRangeChange, onClear, unit =
           aria-label={`${title} ${format(bin.bucket_start)} to ${format(bin.bucket_end)} ${unit}: ${bin.count} images`}
           title={`${format(bin.bucket_start)}–${format(bin.bucket_end)} ${unit}: ${bin.count} images`}
           onClick={event => { if (event.detail === 0) selectBins(index, index); }}
-          className="absolute bottom-0 border-r border-white bg-brand-500 focus-visible:outline-2 focus-visible:outline-brand-900"
+          className="absolute bottom-0 border-r border-background bg-brand-500 focus-visible:outline-2 focus-visible:outline-brand-900"
           style={{ left: `${position(bin.bucket_start)}%`, width: `${span > 0 ? (bin.bucket_end - bin.bucket_start) / span * 100 : 100}%`, height: `${bin.count ? Math.max(5, bin.count / maximumCount * 100) : 0}%`, opacity: bin.bucket_start >= values.min && bin.bucket_start <= values.max ? 1 : 0.3 }} />)}
       </div>
       {(['min', 'max'] as const).map(bound => <label key={bound} className="block space-y-1">

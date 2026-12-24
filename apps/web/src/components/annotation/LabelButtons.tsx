@@ -5,7 +5,7 @@ import { LabelMenu } from './LabelMenu'
 
 const buttonClass = 'flex h-7 min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded px-[7px] text-xs font-medium ring-1 ring-inset transition-colors'
 const plain = 'bg-white text-gray-700 ring-border hover:bg-gray-100'
-const chosen = 'bg-primary text-white ring-primary hover:bg-primary-hover'
+const chosen = 'bg-primary text-primary-foreground ring-primary hover:bg-primary-hover'
 
 function LabelFace({ label, position }: { label: Label; position: number }) {
   return (

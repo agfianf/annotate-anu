@@ -49,7 +49,7 @@ export function FoldedSidebar({ sections, onOpen }: FoldedSidebarProps) {
           >
             <span className="relative">
               <Icon className="size-4" />
-              {inUse > 0 && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-brand-600 ring-2 ring-white" />}
+              {inUse > 0 && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-brand-600 ring-2 ring-background" />}
             </span>
             {count !== undefined && <span className="tabular-nums">{count.toLocaleString()}</span>}
           </button>

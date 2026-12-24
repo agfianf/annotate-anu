@@ -11,14 +11,13 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
+import { useTheme } from '@/hooks/useTheme'
 import type { CrystalScene } from './CrystalScene'
 import type { Ground } from './model'
 
 interface CrystalLogoProps {
   /** Its side in CSS pixels. A class may change it a little, such as `max-w-*` for a low screen. */
   size: number
-  /** The page behind it. The glass is lit to stand out on it. */
-  ground?: Ground
   live?: boolean
   /** Whether the live one may turn by itself. */
   turning?: boolean
@@ -33,8 +32,10 @@ interface CrystalLogoProps {
 const SMALL = 64
 const WIDTHS = { small: [48, 96, 192], large: [256, 512, 1024] }
 
-export function CrystalLogo({ size, ground = 'white', live = false, turning = true, hidden = false, shineOn = null, className = '' }: CrystalLogoProps) {
+export function CrystalLogo({ size, live = false, turning = true, hidden = false, shineOn = null, className = '' }: CrystalLogoProps) {
   const isCalm = useReducedMotion()
+  // The glass is lit to stand out on the page behind it.
+  const ground: Ground = useTheme().theme === 'dark' ? 'black' : 'white'
   const [isMoving, setIsMoving] = useState(false)
   const [isFilm, setIsFilm] = useState(false)
   const kind = size <= SMALL ? 'small' : 'large'
@@ -73,7 +74,8 @@ let taken = 0
 /** How far from the middle a pointer is noticed, in halves of the side. */
 const NOTICE = { small: 18, large: 2.2 }
 
-interface LiveProps extends Required<Pick<CrystalLogoProps, 'ground' | 'turning' | 'hidden'>> {
+interface LiveProps extends Required<Pick<CrystalLogoProps, 'turning' | 'hidden'>> {
+  ground: Ground
   isSmall: boolean
   shineOn: string | null
   onMoving: (isMoving: boolean) => void

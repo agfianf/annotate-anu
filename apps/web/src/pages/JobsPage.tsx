@@ -140,7 +140,7 @@ export default function JobsPage() {
             search={{ tab: 'tasks' }}
             aria-label={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
             title={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
-            className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-gray-900/5 hover:text-gray-900"
+            className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900"
           >
             <ArrowLeft className="size-[18px]" />
           </Link>
@@ -170,7 +170,7 @@ export default function JobsPage() {
                 className={cn(
                   'h-8 rounded-full border px-3 text-sm font-medium transition-colors',
                   statuses.includes(status)
-                    ? 'border-primary bg-primary text-white hover:bg-primary-hover'
+                    ? 'border-primary bg-primary text-primary-foreground hover:bg-primary-hover'
                     : 'border-gray-300 bg-white text-gray-700 hover:border-brand-400 hover:text-gray-900'
                 )}
               >

@@ -39,7 +39,7 @@ export const PanelWrapper = memo(function PanelWrapper({
       animate={{ opacity: 1, y: 0 }}
       exit={prefersReducedMotion ? {} : { opacity: 0, y: -10 }}
       transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
-      className={`relative flex flex-col bg-white/80 backdrop-blur-xl rounded-xl overflow-hidden border border-gray-200/80 shadow-lg shadow-gray-900/5 ${className}`}
+      className={`relative flex flex-col bg-white/80 backdrop-blur-xl rounded-xl overflow-hidden border border-gray-200/80 shadow-lg shadow-tint/5 ${className}`}
       role="article"
       aria-label={ariaLabel || definition.name}
     >

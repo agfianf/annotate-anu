@@ -16,12 +16,12 @@ export const PanelToolbar = memo(function PanelToolbar() {
       <div className="flex items-center gap-3">
         {/* Layout Mode Toggle */}
         {panelCount > 1 && (
-          <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+          <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1 dark:bg-canvas">
             <button
               onClick={() => setLayoutMode('tabs')}
               className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                 layoutMode === 'tabs'
-                  ? 'bg-white text-gray-900 shadow-sm'
+                  ? 'bg-white dark:bg-gray-200 text-gray-900 shadow-sm'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
               aria-label="Tab layout"
@@ -35,7 +35,7 @@ export const PanelToolbar = memo(function PanelToolbar() {
               onClick={() => setLayoutMode('stacked')}
               className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                 layoutMode === 'stacked'
-                  ? 'bg-white text-gray-900 shadow-sm'
+                  ? 'bg-white dark:bg-gray-200 text-gray-900 shadow-sm'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
               aria-label="Stacked layout"

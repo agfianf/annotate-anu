@@ -40,7 +40,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       variant === 'destructive'
         ? 'rgba(239, 68, 68, 0.5)'
         : !variant || variant === 'default'
-        ? 'rgb(255 255 255 / 0.35)'
+        ? 'hsl(var(--primary-foreground) / 0.35)'
         : 'hsl(var(--primary) / 0.15)';
 
     const { children, disabled, ...restProps } = props;

@@ -6,9 +6,12 @@ import Models from '../components/landing/Models'
 import Navigation from '../components/landing/Navigation'
 import Story from '../components/landing/Story'
 import Ways from '../components/landing/Ways'
+import { useTheme } from '../hooks/useTheme'
+import { colorBar } from '../lib/theme'
 
 function LandingPage() {
   const [solid, setSolid] = useState(false)
+  const { theme } = useTheme()
 
   useEffect(() => {
     const onScroll = () => setSolid(window.scrollY > window.innerHeight * 0.3)
@@ -17,15 +20,11 @@ function LandingPage() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  // Phones colour the browser's own bar with this. The app's page is a pale grey, this one is white.
+  // The app's page is a pale grey, this one is white.
   useEffect(() => {
-    const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    const before = theme?.content
-    if (theme) theme.content = '#ffffff'
-    return () => {
-      if (theme && before) theme.content = before
-    }
-  }, [])
+    colorBar('#ffffff')
+    return () => colorBar()
+  }, [theme])
 
   return (
     <div className="lp">

@@ -31,7 +31,7 @@ export default function ProjectTabs({ projectId, activeTab, onIntent }: ProjectT
   }, [activeTab]);
 
   return (
-    <nav aria-label="Project" className="flex gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-lg bg-gray-900/5 p-[3px]">
+    <nav aria-label="Project" className="flex gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-lg bg-tint/5 p-[3px] dark:bg-canvas">
       {tabs.map(({ id, label, icon: Icon }) => {
         const isActive = activeTab === id;
         return (
@@ -46,7 +46,7 @@ export default function ProjectTabs({ projectId, activeTab, onIntent }: ProjectT
             onFocus={() => onIntent?.(id)}
             className={cn(
               'flex h-8 shrink-0 items-center gap-[7px] rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:-outline-offset-2 max-sm:flex-1 max-sm:justify-center max-sm:px-2',
-              isActive ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900'
+              isActive ? 'bg-white text-brand-700 dark:bg-gray-200 shadow-sm' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900'
             )}
           >
             <Icon className="hidden size-4 xl:block" />

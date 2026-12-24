@@ -160,7 +160,7 @@ export function FolderTree({ onOpen }: { onOpen: (path: string) => void }) {
                     event.stopPropagation()
                     toggleExpand(folder.path)
                   }}
-                  className="grid size-6 shrink-0 place-items-center rounded text-gray-600 hover:bg-gray-900/5"
+                  className="grid size-6 shrink-0 place-items-center rounded text-gray-600 hover:bg-tint/5"
                 >
                   {isLoading ? (
                     <span className="size-3 animate-spin rounded-full border border-gray-400 border-t-transparent motion-reduce:animate-none" />

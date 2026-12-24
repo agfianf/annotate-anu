@@ -23,7 +23,7 @@ export function CanvasNotice({ children, action }: { children: ReactNode; action
   return (
     <div role="alert" className="absolute z-10 top-4 left-1/2 -translate-x-1/2 bg-white border border-red-300 rounded-lg shadow-lg px-4 py-3 flex items-center gap-4 text-sm text-gray-900">
       <span>{children}</span>
-      {action && <button onClick={action.onClick} className="shrink-0 px-3 py-1 rounded bg-primary hover:bg-primary-hover text-white">{action.name}</button>}
+      {action && <button onClick={action.onClick} className="shrink-0 px-3 py-1 rounded bg-primary hover:bg-primary-hover text-primary-foreground">{action.name}</button>}
     </div>
   )
 }
