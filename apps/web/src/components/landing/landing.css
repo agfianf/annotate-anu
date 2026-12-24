@@ -97,6 +97,9 @@
 .lp-words > * { translate: 0 calc(var(--away, 0) * -2.2rem); }
 .lp-words h1 { font-size: min(10.2vw, 10.5svh + 1rem, max(5.3vw, 4rem), 7.6rem); letter-spacing: -0.047em; line-height: 1.01; white-space: nowrap; }
 .lp-words h1 span { display: block; }
+/* The crystal gives way on a low window, and is gone where the words need all of it. Its picture has air around it, which the gap takes back. */
+.lp-words .crystal { width: clamp(6rem, 20svh, 15rem); margin-bottom: -0.6rem; }
+@media (max-height: 540px) { .lp-words .crystal { display: none; } }
 .lp-words p { font-size: 1.14em; color: var(--ink-soft); text-wrap: balance; }
 .lp-words .lp-button { font-size: 1.06em; }
 

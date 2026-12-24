@@ -4,9 +4,11 @@
  *   node scripts/logo/render.mjs            all of them
  *   node scripts/logo/render.mjs favicon    only those with "favicon" in their path
  *
- * It needs a GPU to be quick. Without one it still works, but takes minutes.
+ * It needs a GPU to be quick. Without one it still works, but takes minutes. The turning one also needs `ffmpeg`.
  */
-import { mkdir, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import puppeteer from 'puppeteer'
 import { createServer } from 'vite'
@@ -28,6 +30,8 @@ files.push(
   { to: 'public/favicon.ico', stills: [16, 32, 48].map(icon) },
   // Phones put their own shape around this one, and black behind what is clear.
   { to: 'public/apple-touch-icon.png', still: { size: 360, zoom: FULL }, page: { width: 180, height: 180, html: src => `<img src="${src}" style="width:140px;margin:20px">` } },
+  // One turn, for browsers that cannot draw the live one.
+  { to: 'public/logo/turn-white.webm', still: { size: 320, samples: 24 }, rate: 24 },
   { to: '../../assets/logo.png', still: { size: 512 } },
   { to: '../../assets/logo-dark.png', still: { size: 512, ground: 'black' } },
   {
@@ -64,6 +68,20 @@ function ico(pictures) {
   return Buffer.concat([index, ...pictures.map(({ png }) => png)])
 }
 
+/** One turn as a video that is clear around the crystal. */
+async function film(draw, still, rate) {
+  const folder = await mkdtemp(path.join(tmpdir(), 'turn-'))
+  try {
+    for (const [i, yaw] of (await draw.turn(rate)).entries()) await writeFile(path.join(folder, `${String(i).padStart(4, '0')}.png`), bytes(await draw({ ...still, yaw })))
+    const out = path.join(folder, 'turn.webm')
+    const vp9 = ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-crf', '50', '-b:v', '0', '-deadline', 'good', '-cpu-used', '3', '-auto-alt-ref', '0', '-row-mt', '1', '-threads', '8', '-g', '240']
+    execFileSync('ffmpeg', ['-v', 'error', '-framerate', String(rate), '-i', path.join(folder, '%04d.png'), ...vp9, out], { stdio: 'inherit' })
+    return await readFile(out)
+  } finally {
+    await rm(folder, { recursive: true })
+  }
+}
+
 const vite = await createServer({ root: web, logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } })
 await vite.listen()
 const { port } = vite.httpServer.address()
@@ -75,6 +93,7 @@ try {
   await lab.goto(`http://127.0.0.1:${port}/scripts/logo/still.html`)
   await lab.waitForFunction('window.still')
   const draw = still => lab.evaluate(options => window.still(options), still)
+  draw.turn = rate => lab.evaluate(rate => window.turn(rate), rate)
   const webp = url => lab.evaluate(async src => {
     const image = new Image()
     image.src = src
@@ -86,13 +105,14 @@ try {
     return canvas.toDataURL('image/webp', 0.9)
   }, url)
 
-  for (const { to, still, stills, page } of files.filter(file => file.to.includes(only))) {
+  for (const { to, still, stills, page, rate } of files.filter(file => file.to.includes(only))) {
     let out
     if (stills) {
       const pictures = []
       for (const one of stills) pictures.push({ size: one.size, png: bytes(await draw(one)) })
       out = ico(pictures)
-    } else {
+    } else if (rate) out = await film(draw, still, rate)
+    else {
       const url = await draw(still)
       if (page) {
         const sheet = await browser.newPage()

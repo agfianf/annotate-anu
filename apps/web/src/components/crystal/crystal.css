@@ -30,7 +30,14 @@
   width: 100%;
   height: 100%;
 }
-.crystal[data-moving='true'] > .crystal-live {
+.crystal-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+}
+.crystal[data-moving='true'] > :is(.crystal-live, .crystal-film) {
   visibility: visible;
 }
 .crystal[data-moving='true'] > img {
