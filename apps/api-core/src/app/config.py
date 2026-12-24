@@ -93,6 +93,12 @@ class Settings(BaseSettings):
         description="Model server URL, reachable only on the compose network",
     )
 
+    # The nginx of the production web app has the same limit (client_max_body_size)
+    MAX_REQUEST_SIZE_MB: int = Field(
+        default=512,
+        description="Most a signed-in user can send in one request, with all its files, in MB",
+    )
+
     # File Share Settings
     SHARE_ROOT: Path = Field(
         default=Path("/data/share"),
