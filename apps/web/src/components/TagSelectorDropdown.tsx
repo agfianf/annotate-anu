@@ -143,7 +143,7 @@ export default function TagSelectorDropdown({
 
     // Sort by usage_count (descending), then alphabetically
     return filtered.sort((a, b) => {
-      if (a.usage_count !== undefined && b.usage_count !== undefined) {
+      if (a.usage_count != null && b.usage_count != null) {
         if (a.usage_count !== b.usage_count) {
           return b.usage_count - a.usage_count;
         }
@@ -418,7 +418,7 @@ export default function TagSelectorDropdown({
                           <span className="text-sm text-gray-700 flex-1 truncate" title={tag.name}>
                             {tag.name}
                           </span>
-                          {showUsageCount && tag.usage_count !== undefined && (
+                          {showUsageCount && tag.usage_count != null && (
                             <span className="text-xs text-gray-400">({tag.usage_count})</span>
                           )}
                           {isSelected && (

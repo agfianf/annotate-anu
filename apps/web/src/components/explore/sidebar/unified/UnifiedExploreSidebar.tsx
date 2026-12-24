@@ -554,7 +554,7 @@ export function UnifiedExploreSidebar({
                           name={tag.name}
                           color={tag.color}
                           onColorChange={canEdit ? (color) => updateTagColorMutation.mutate({ tagId: tag.id, color }) : undefined}
-                          count={tag.usage_count}
+                          count={tag.usage_count ?? undefined}
                           filterMode={filters.tagFilters[tag.id] || 'idle'}
                           isVisible={visibility.isTagVisible(tag.id)}
                           onToggleFilter={() => onToggleTag(tag.id)}
@@ -663,7 +663,7 @@ export function UnifiedExploreSidebar({
                                   name={tag.name}
                                   color={tag.color || category.color}
                                   onColorChange={canEdit ? (color) => updateTagColorMutation.mutate({ tagId: tag.id, color }) : undefined}
-                                  count={tag.usage_count}
+                                  count={tag.usage_count ?? undefined}
                                   filterMode={filters.tagFilters[tag.id] || 'idle'}
                                   isVisible={visibility.isTagVisible(tag.id, categoryId)}
                                   onToggleFilter={() => onToggleTag(tag.id)}

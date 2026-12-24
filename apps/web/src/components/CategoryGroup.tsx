@@ -101,7 +101,7 @@ export default function CategoryGroup({
                     <span className="text-sm text-gray-700 flex-1 font-medium">
                       {tag.name}
                     </span>
-                    {showUsageCount && tag.usage_count !== undefined && (
+                    {showUsageCount && tag.usage_count != null && (
                       <span className="text-xs tabular-nums text-gray-600">
                         {tag.usage_count.toLocaleString()}
                       </span>

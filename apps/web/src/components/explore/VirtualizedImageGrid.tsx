@@ -154,18 +154,13 @@ export function VirtualizedImageGrid({
   // Get virtual items for rendering and infinite scroll
   const virtualItems = rowVirtualizer.getVirtualItems();
   const lastVisibleIndex = virtualItems.length > 0 ? virtualItems[virtualItems.length - 1].index : -1;
-  /** How many rows before the end the next page is asked for. Somebody who scrolls gets it three screens early, so that it is there before they are. Before the first scroll only the screen has to be full. */
-  const rowsAhead = rowVirtualizer.scrollOffset
-    ? Math.max(2, Math.ceil((3 * (rowVirtualizer.scrollRect?.height ?? 0)) / (targetRowHeight + spacing)))
-    : 2;
 
-  // Infinite scroll trigger. A failed next page stops the loop: retry is explicit, so the
-  // sentinel cannot spin (or refetch) forever.
+  // Infinite scroll trigger. Asking earlier than two rows before the end was tried: with small tiles, more pictures are then asked for than arrive, and the scroll shows twice as many grey tiles at half the frame rate. A failed next page stops the loop: retry is explicit, so the sentinel cannot spin (or refetch) forever.
   useEffect(() => {
     // No rows means that the width is not known yet, and it stays unknown in a tab in the background. Asking for pages then would load the whole project, one page after the other.
     if (
       layout.rows.length > 0 &&
-      lastVisibleIndex >= layout.rows.length - rowsAhead &&
+      lastVisibleIndex >= layout.rows.length - 2 &&
       hasNextPage &&
       // Asking while the loaded pages are read again would stop that and leave them as they were
       !isFetching &&
@@ -176,7 +171,6 @@ export function VirtualizedImageGrid({
   }, [
     lastVisibleIndex,
     layout.rows.length,
-    rowsAhead,
     hasNextPage,
     isFetching,
     nextPageError,
