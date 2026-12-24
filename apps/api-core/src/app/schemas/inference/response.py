@@ -77,3 +77,11 @@ class ClassificationResponse(BaseModel):
     )
     processing_time_ms: float = Field(..., description="Processing time in milliseconds")
     model_id: str = Field(..., description="ID of model that produced the result")
+
+
+class QueryResponse(BaseModel):
+    """What a model answers to a question about an image."""
+
+    answers: list[str] = Field(..., description="Short answers, each of which can serve as a tag")
+    processing_time_ms: float = Field(..., description="Processing time in milliseconds")
+    model_id: str = Field(..., description="ID of model that produced the result")

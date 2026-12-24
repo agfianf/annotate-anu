@@ -1,10 +1,16 @@
 """Payload schemas for creating and updating models."""
 
-from typing import Annotated
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, Field, HttpUrl
+from pydantic import AfterValidator, BaseModel, Field, HttpUrl, model_validator
 
 from app.schemas.models.base import ModelCapabilities
+
+#: How to talk to a model: `multipart` posts the image as a form, `openai_chat` asks a vision LLM through the OpenAI chat completions format
+ApiFormat = Literal["multipart", "openai_chat"]
+
+#: How a vision LLM gives the corners of a box: their order, and what they are measured in
+CoordinateFormat = Literal["xyxy_1000", "yxyx_1000", "xyxy_1", "xyxy_pixels"]
 
 
 def validate_endpoint_url(v: str) -> str:
@@ -121,6 +127,41 @@ class EndpointConfig(BaseModel):
         default=None,
         description="Custom response field mapping (uses defaults if null)",
     )
+
+    # --- vision LLMs ---
+    api_format: ApiFormat = Field(
+        default="multipart",
+        description="'multipart' posts the image as a form; 'openai_chat' is for vision LLMs that speak the OpenAI chat completions format",
+    )
+    model_name: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Name the provider knows the model by. Required for 'openai_chat'",
+    )
+    coordinate_format: CoordinateFormat = Field(
+        default="xyxy_1000",
+        description="How the vision LLM gives boxes: x or y first, from 0 to 1000, from 0 to 1, or in pixels of the image it was sent",
+    )
+    max_image_side: int = Field(
+        default=1536,
+        ge=256,
+        le=8192,
+        description="Images are made smaller for a vision LLM until their longest side has this many pixels",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _paths_of_the_chat_format(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("api_format") == "openai_chat":
+            return {"inference_path": "/chat/completions", "health_path": "/models"} | data
+        return data
+
+    @model_validator(mode="after")
+    def _chat_needs_a_model_name(self) -> Self:
+        self.model_name = (self.model_name or "").strip() or None
+        if self.api_format == "openai_chat" and not self.model_name:
+            raise ValueError("A vision LLM needs the name of its model")
+        return self
 
 
 class ModelCreatePayload(BaseModel):

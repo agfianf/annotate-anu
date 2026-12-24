@@ -5,6 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.schemas.models.base import ModelCapabilities
+from app.schemas.models.payload import ApiFormat
 
 
 class ModelResponse(BaseModel):
@@ -13,6 +14,10 @@ class ModelResponse(BaseModel):
     id: str = Field(..., description="Unique model identifier")
     name: str = Field(..., description="Model display name")
     endpoint_url: str = Field(..., description="Model endpoint URL")
+    api_format: ApiFormat = Field(
+        default="multipart",
+        description="How the model is talked to; 'openai_chat' for a vision LLM",
+    )
     capabilities: ModelCapabilities | None = Field(default=None, description="Model capabilities")
     description: str | None = Field(default=None, description="Model description")
     is_active: bool = Field(..., description="Whether model is active")

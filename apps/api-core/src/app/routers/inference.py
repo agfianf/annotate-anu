@@ -19,12 +19,17 @@ from app.helpers.logger import logger
 from app.helpers.response_api import JsonResponse
 from app.repositories.models import ModelAsyncRepositories
 from app.schemas.auth import UserBase
-from app.schemas.inference.response import ClassificationResponse, InferenceResponse
+from app.schemas.inference.response import (
+    ClassificationResponse,
+    InferenceResponse,
+    QueryResponse,
+)
 from app.schemas.models.base import ModelBase, ModelCapabilities
 from app.services.batch_classification import BatchClassificationService
 from app.services.inference_proxy import InferenceProxyService, UnsupportedByModelError
 from app.services.mock_classifier import IMAGENET_SUBSET, mock_classifier
 from app.services.mock_detector import COCO_SUBSET
+from app.services.vision_llm import VisionLlmError
 
 router = APIRouter(
     prefix="/api/v1/inference",
@@ -244,8 +249,16 @@ async def get_model_by_id(
         )
 
 
-def _model_failure(model: ModelBase, error: httpx.HTTPError) -> HTTPException:
-    """What to answer when a model's service fails: which model and how, not where it runs."""
+#: What a model can fail with that is worth telling the user
+MODEL_FAILURES = (httpx.HTTPError, UnsupportedByModelError, VisionLlmError)
+
+
+def _model_failure(model: ModelBase, error: Exception) -> HTTPException:
+    """What to answer when a model fails: which model and how, not where it runs."""
+    if isinstance(error, UnsupportedByModelError):
+        return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
+    if isinstance(error, VisionLlmError):
+        return HTTPException(status_code=error.status_code, detail=str(error))
     logger.error(f"Model {model.name} failed: {error}")
     if isinstance(error, httpx.HTTPStatusError):
         detail = f"Model {model.name} answered with HTTP {error.response.status_code}"
@@ -314,6 +327,10 @@ async def inference_text(
             detail="Empty image file received",
         )
 
+    if connection is not None:
+        # The answer of a vision LLM can take minutes, and nothing is read from the database any more
+        await connection.close()
+
     proxy: InferenceProxyService = request.state.inference_proxy
 
     try:
@@ -334,7 +351,7 @@ async def inference_text(
             message=f"Detected {result.num_objects} object(s) using {model.name}",
             status_code=status.HTTP_200_OK,
         )
-    except httpx.HTTPError as e:
+    except MODEL_FAILURES as e:
         raise _model_failure(model, e) from e
 
 
@@ -427,7 +444,7 @@ async def inference_bbox(
             message=f"Detected {result.num_objects} object(s) using {model.name}",
             status_code=status.HTTP_200_OK,
         )
-    except httpx.HTTPError as e:
+    except MODEL_FAILURES as e:
         raise _model_failure(model, e) from e
 
 
@@ -514,12 +531,7 @@ async def inference_auto(
             message=f"Detected {result.num_objects} object(s) using {model.name}",
             status_code=status.HTTP_200_OK,
         )
-    except UnsupportedByModelError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        )
-    except httpx.HTTPError as e:
+    except MODEL_FAILURES as e:
         raise _model_failure(model, e) from e
 
 
@@ -591,7 +603,69 @@ async def inference_classify(
             message=f"Classified as '{result.predicted_class}' ({result.confidence:.1%}) using {model.name}",
             status_code=status.HTTP_200_OK,
         )
-    except httpx.HTTPError as e:
+    except MODEL_FAILURES as e:
+        raise _model_failure(model, e) from e
+
+
+@router.post("/query", response_model=JsonResponse[QueryResponse, None])
+async def inference_query(
+    request: Request,
+    image: UploadFile = File(..., description="Image file to ask about"),
+    model_id: str = Form(..., description="Model ID (UUID of a vision LLM)"),
+    question: str = Form(
+        "", max_length=2000, description="Question to answer. Without one, what can be seen"
+    ),
+    connection: Annotated[AsyncConnection | None, Depends(get_async_conn)] = None,
+):
+    """Ask a vision LLM about an image and get short answers that can serve as tags.
+
+    Parameters
+    ----------
+    request : Request
+        FastAPI request
+    image : UploadFile
+        Image file to ask about
+    model_id : str
+        Model ID (UUID of a vision LLM)
+    question : str
+        Question to answer
+    connection : AsyncConnection
+        Database connection
+
+    Returns
+    -------
+    JsonResponse[QueryResponse, None]
+        The answers
+    """
+    model = await get_model_by_id(model_id, request, connection)
+
+    if model.capabilities and not model.capabilities.supports_query:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Model {model.name} does not answer questions",
+        )
+
+    image_bytes = await image.read()
+    if not image_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Empty image file received",
+        )
+
+    if connection is not None:
+        # An answer can take minutes, and nothing is read from the database any more
+        await connection.close()
+
+    proxy: InferenceProxyService = request.state.inference_proxy
+
+    try:
+        result = await proxy.query(model, image_bytes, question)
+        return JsonResponse(
+            data=result,
+            message=f"{model.name} gave {len(result.answers)} answer(s)",
+            status_code=status.HTTP_200_OK,
+        )
+    except MODEL_FAILURES as e:
         raise _model_failure(model, e) from e
 
 
