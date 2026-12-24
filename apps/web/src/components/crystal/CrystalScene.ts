@@ -1,6 +1,6 @@
 /** The live crystal: it turns by itself, follows the pointer, answers a press, and rests when nobody can see it. */
 import { GLSL3, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, RawShaderMaterial, Scene, WebGLRenderer } from 'three'
-import { glint, light, pose, RIGHT, setup, symbolTexture, UP, type Ground, type Setup } from './model'
+import { glint, light, pace, places, pose, RIGHT, setup, spectrum, symbolTexture, UP, type Ground, type Setup } from './model'
 import { fragment, GLASS, VERTEX } from './shader'
 
 /** The sheet of light stands edge on to the viewer, so it is seen as a band. It enters at the lower left and leaves at the upper right. */
@@ -8,11 +8,20 @@ const BEAM = RIGHT.clone().multiplyScalar(0.86).addScaledVector(UP, 0.5).normali
 const BEAM_FAR = 1.75, BEAM_TIME = 0.95
 /** Seconds without a pointer until it stops moving, and the page stops drawing. */
 const PATIENCE = 120
-/** Its own turning, in radians a second: slow while the symbols face the viewer, faster round the back. A turn takes about ten seconds. */
-const SLOW = 0.28, FAST = 1.5
 /** How fast it comes round to face somebody. Then the seconds until it turns again: after a key was pressed in a form, and with a pointer that lies still. */
 const COME = 5, HUSH = 2.5, BORED = 2.5
 const ROUND = Math.PI * 2
+/**
+ * How it is drawn, from the best to the cheapest. `lean` follows one colour of light instead of three, and four walls instead of six.
+ * It costs a fifth, and in motion only the thin colour fringes are missing. So it comes before fewer pixels, which everybody sees.
+ */
+const FULL = { waves: 3, walls: 6, layers: 3 }, LEAN = { waves: 1, walls: 4, layers: 2 }
+const LEVELS = [{ lean: false, pixels: 1 }, { lean: true, pixels: 1 }, { lean: true, pixels: 0.7 }, { lean: true, pixels: 0.45 }]
+/**
+ * Milliseconds a frame: up to where the best one is smooth, up to where a cheaper one is good enough, and from where the video is
+ * better. It turns slowly, so thirty sharp frames a second look better than sixty blurred ones.
+ */
+const SMOOTH = 24, GOOD = 36, HOPELESS = 110
 
 /** Moves to a goal like something with weight. A new goal keeps the speed it has. */
 class Spring {
@@ -69,11 +78,13 @@ export class CrystalScene {
   private isReady = false
   private isSeen = false
   private isDisposed = false
+  private isTurning = true
   private css = 1
-  private quality = 1
+  private level = 0
   private frames: number[] = []
   private before = 0
   private isMeasured = false
+  private isChanging = false
   /** Seconds since it gave up on this device. The picture shows the front, so it comes round before the picture takes its place. */
   private leaving = 0
 
@@ -83,11 +94,8 @@ export class CrystalScene {
     this.night = new Spring(ground === 'black' ? 1 : 0, 40, 1)
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: true })
     this.renderer.setClearColor(0, 0)
-    this.at = setup(symbolTexture(384, 0.9), [0.125, 0.375, 0.625, 0.875])
-    this.mesh = new Mesh(new PlaneGeometry(2, 2), new RawShaderMaterial({
-      glslVersion: GLSL3, vertexShader: VERTEX, fragmentShader: fragment({ waves: 4, walls: 7, layers: 3, still: false }),
-      depthTest: false, depthWrite: false, blending: NoBlending, uniforms: this.at,
-    }))
+    this.at = setup(symbolTexture(384, 0.9), places(FULL.waves))
+    this.mesh = new Mesh(new PlaneGeometry(2, 2), this.glass(FULL))
     this.mesh.frustumCulled = false
     this.scene.add(this.mesh)
     canvas.addEventListener('webglcontextlost', this.lost)
@@ -99,6 +107,13 @@ export class CrystalScene {
       events.ready()
       this.wake()
     }, () => this.lost())
+  }
+
+  private glass(kind: typeof FULL) {
+    return new RawShaderMaterial({
+      glslVersion: GLSL3, vertexShader: VERTEX, fragmentShader: fragment({ ...kind, still: false }),
+      depthTest: false, depthWrite: false, blending: NoBlending, uniforms: { ...this.at, spectrum: { value: spectrum(places(kind.waves)) } },
+    })
   }
 
   private lost = () => {
@@ -117,7 +132,7 @@ export class CrystalScene {
   }
   /** Edges are smoothed by drawing at twice the size, up to a number of pixels that a laptop still draws in time. */
   private fit() {
-    const ratio = Math.min(Math.max(window.devicePixelRatio || 1, 2), Math.sqrt(1.1e6) / this.css) * this.quality
+    const ratio = Math.min(Math.max(window.devicePixelRatio || 1, 2), Math.sqrt(1.1e6) / this.css) * LEVELS[this.level].pixels
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(this.css, this.css, false)
     this.renderer.getDrawingBufferSize(this.at.size.value)
@@ -187,6 +202,11 @@ export class CrystalScene {
     return Math.ceil(this.stand / ROUND - 0.2)
   }
 
+  /** Whether it may turn by itself. If not, it faces the front, and still answers. */
+  setTurning(isTurning: boolean) {
+    this.isTurning = isTurning
+    this.wake()
+  }
   /** Whether anybody can see it. */
   setSeen(isSeen: boolean) {
     this.isSeen = isSeen
@@ -210,7 +230,7 @@ export class CrystalScene {
     this.last = now
     this.watch(passed)
     // While it is leaving, slow frames count in full: it has to be at the front in time.
-    this.step(Math.min(this.leaving ? 0.5 : 0.05, passed / 1000))
+    this.step(Math.min(this.leaving ? 0.5 : 0.1, passed / 1000))
     this.draw()
     const { yaw, pitch, size, sway, night } = this
     if (this.leaving) {
@@ -219,32 +239,46 @@ export class CrystalScene {
       if (away < 0.02 || this.leaving > 4) this.events.fail()
       return
     }
-    if (this.quiet > PATIENCE && this.sweep < 0 && [yaw, pitch, size, sway, night].every(spring => spring.still)) this.rest()
+    if (this.quiet > (this.isTurning ? PATIENCE : 0) && this.sweep < 0 && [yaw, pitch, size, sway, night].every(spring => spring.still)) this.rest()
   }
 
   /**
-   * A device that cannot keep up gets fewer pixels, not fewer frames. If fewer pixels change nothing, something else sets the pace
-   * (a phone that saves power, a slow monitor), and it gets them back. If even that is not enough, the still picture is better.
+   * A device that cannot keep up gets a cheaper crystal, not fewer frames. If the cheapest is no faster, something else sets the pace
+   * (a phone that saves power, a slow monitor), and it gets the best one back. A slow one is found out within a second and a half.
    */
   private watch(ms: number) {
-    if (this.isMeasured || ms > 400) return
+    if (this.isMeasured || this.isChanging || ms > 1500) return
     this.frames.push(ms)
-    if (this.frames.length < 40) return
-    const typical = this.frames.sort((a, b) => a - b)[20]
+    const { length } = this.frames
+    if (length < 40 && (length < 6 || this.frames.reduce((sum, one) => sum + one, 0) < 1500)) return
+    const typical = this.frames.sort((a, b) => a - b)[length >> 1]
     this.frames = []
-    if (typical < 24) return
-    if (this.quality === 1) this.before = typical
-    if (this.quality > 0.5) {
-      this.quality = Math.max(0.5, this.quality * 0.75)
+    if (typical < (this.level ? GOOD : SMOOTH)) return
+    if (this.level === 0) this.before = typical
+    if (this.level < LEVELS.length - 1) return this.change(this.level + 1)
+    this.isMeasured = true
+    if (typical > HOPELESS) this.leaving = 0.001
+    else if (typical > this.before * 0.9) this.change(0)
+  }
+  private change(level: number) {
+    const { lean } = LEVELS[level], old = this.mesh.material
+    if (lean === LEVELS[this.level].lean) {
+      this.level = level
       this.fit()
       return
     }
-    this.isMeasured = true
-    if (typical > 50) this.leaving = 0.001
-    else if (typical > this.before * 0.9) {
-      this.quality = 1
+    // The old glass is drawn until the new one is compiled.
+    this.isChanging = true
+    const made = this.glass(lean ? LEAN : FULL), next = new Scene().add(new Mesh(this.mesh.geometry, made))
+    this.renderer.compileAsync(next, this.camera).then(() => {
+      this.isChanging = false
+      if (this.isDisposed) return made.dispose()
+      this.mesh.material = made
+      old.dispose()
+      this.level = level
       this.fit()
-    }
+      this.draw()
+    }, () => this.lost())
   }
 
   private step(dt: number) {
@@ -255,9 +289,9 @@ export class CrystalScene {
     this.pointer.idle += dt
     this.quiet = near || this.pressed ? 0 : this.quiet + dt
     this.hush = Math.max(0, this.hush - dt)
-    const isFree = !near && !this.pressed && !this.hush && !this.leaving && this.quiet < PATIENCE
+    const isFree = this.isTurning && !near && !this.pressed && !this.hush && !this.leaving && this.quiet < PATIENCE
     this.sway.goal = isFree ? 1 : 0
-    if (isFree) this.stand += (SLOW + (FAST - SLOW) * (0.5 - 0.5 * Math.cos(this.stand))) * this.sway.now * dt
+    if (isFree) this.stand += pace(this.stand) * this.sway.now * dt
     else if (!this.pressed || this.leaving) {
       const left = this.front() * ROUND - this.stand
       this.stand += Math.sign(left) * Math.min(Math.abs(left), COME * dt)

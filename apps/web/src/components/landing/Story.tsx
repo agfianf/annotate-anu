@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { type FocusEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { CrystalLogo } from '../crystal/CrystalLogo'
 import { type Box, clamp, smooth } from './scene/field'
 import { PHOTOS } from './scene/photos'
 import { byLight, search, WORDS } from './scene/search'
@@ -196,6 +197,8 @@ function Story() {
 
         <div className="lp-panel lp-opening" ref={panel => { panels.current[0] = panel }} data-on="true" onFocus={onFocus(0)}>
           <div className="lp-words" ref={words}>
+            {/* The model in the middle of the photos. When it has found something, light goes through it. */}
+            <CrystalLogo size={192} live turning={playing} hidden={part !== 0} shineOn={answer && asked} />
             <h1>Auto-annotate with <span>any vision model</span></h1>
             {prompt('find-opening')}
             <p>AI labels the first pass. You finish it.</p>
@@ -250,8 +253,8 @@ function Story() {
         <span className="lp-sign" ref={sign} data-shown={pointed !== null && part < 2} aria-hidden="true">
           {pointed !== null && `${PHOTOS[pointed].found} ${PHOTOS[pointed].word || PHOTOS[pointed].thing}${PHOTOS[pointed].found === 1 ? '' : 's'}`}
         </span>
-        {!still && !flat && (
-          <button type="button" className="lp-pause" data-on={part === 0} onClick={toggle} aria-label={playing ? 'Pause the photos' : 'Move the photos'}>
+        {!still && (
+          <button type="button" className="lp-pause" data-on={part === 0} onClick={toggle} aria-label={playing ? 'Pause the motion' : 'Resume the motion'}>
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <path d={playing ? 'M3 2h3.500v12H3zM9.500 2H13v12H9.500z' : 'M4 1.800v12.400L14 8z'} />
             </svg>

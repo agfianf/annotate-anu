@@ -24,6 +24,9 @@ export function spectrum(places: number[]): Vector4[] {
   return seen.map((s, i) => new Vector4(s[0] / sum[0], s[1] / sum[1], s[2] / sum[2], places[i] * 2 - 1))
 }
 
+/** Even places in the spectrum. */
+export const places = (count: number) => Array.from({ length: count }, (_, i) => (i + 0.5) / count)
+
 export function symbolTexture(size: number, heavier: number, small = false) {
   const texture = new DataTexture(symbolField(size, heavier, small), size, size, RGBAFormat)
   texture.minFilter = texture.magFilter = LinearFilter
@@ -58,6 +61,10 @@ export function setup(symbols: DataTexture, places: number[]) {
   }
 }
 export type Setup = ReturnType<typeof setup>
+
+/** Its own turning, in radians a second: slow while the symbols face the viewer, faster round the back. A turn takes about ten seconds. */
+const SLOW = 0.28, FAST = 1.5
+export const pace = (yaw: number) => SLOW + (FAST - SLOW) * (0.5 - 0.5 * Math.cos(yaw))
 
 /** Turns the crystal. Without angles it stands on its corner line, with one symbol on each side. */
 export function pose(to: Setup, yaw = 0, pitch = 0, size = 1): Quaternion {

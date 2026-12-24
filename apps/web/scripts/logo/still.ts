@@ -1,6 +1,6 @@
 /** Draws a still of the crystal, with many more samples than the live one has time for. Opened by `render.mjs`, not part of the app. */
 import { AdditiveBlending, FloatType, GLSL3, Mesh, NearestFilter, NoBlending, OrthographicCamera, PlaneGeometry, RawShaderMaterial, Scene, WebGLRenderer, WebGLRenderTarget } from 'three'
-import { light, pose, setup, spectrum, symbolTexture } from '../../src/components/crystal/model'
+import { light, pace, pose, setup, spectrum, symbolTexture } from '../../src/components/crystal/model'
 import { fragment, RESOLVE, VERTEX } from '../../src/components/crystal/shader'
 
 export interface Still {
@@ -12,6 +12,7 @@ export interface Still {
   /** 1 stands exactly where the live crystal does. */
   zoom?: number
   samples?: number
+  yaw?: number
 }
 
 const WAVES = 6
@@ -27,12 +28,12 @@ const halton = (i: number, base: number) => {
   return sum
 }
 
-function still({ size, ground = 'white', small = false, heavier = 1, zoom = 1, samples = 96 }: Still) {
+function still({ size, ground = 'white', small = false, heavier = 1, zoom = 1, samples = 96, yaw = 0 }: Still) {
   const at = setup(symbolTexture(512, heavier, small), []), night = ground === 'black' ? 1 : 0
   renderer.setPixelRatio(1)
   renderer.setSize(size, size, false)
   at.size.value.set(size, size)
-  pose(at, 0, 0, zoom)
+  pose(at, yaw, 0, zoom)
   light(at, night)
   const sum = new WebGLRenderTarget(size, size, { type: FloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false })
   const glass = new RawShaderMaterial({
@@ -60,4 +61,13 @@ function still({ size, ground = 'white', small = false, heavier = 1, zoom = 1, s
   return renderer.domElement.toDataURL('image/png')
 }
 
-Object.assign(window, { still })
+/** The angles of one whole turn, a frame each, at the pace of the live crystal. */
+function turn(rate: number) {
+  const step = 1e-3, passed = [0]
+  let yaw = 0
+  while (yaw < Math.PI * 2) passed.push(yaw += pace(yaw) * step)
+  const count = Math.round((passed.length * step) * rate)
+  return Array.from({ length: count }, (_, i) => passed[Math.floor((i / count) * passed.length)])
+}
+
+Object.assign(window, { still, turn })

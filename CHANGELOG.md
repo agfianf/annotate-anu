@@ -4,6 +4,14 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Landing page:** the crystal logo turns above the headline, lights up when the search finds something, and can be spun and dragged. The pause button stops it together with the photos.
+
+### Changed
+
+- **Crystal logo:** it now runs smoothly on computers without a graphics card, and also turns in browsers without 3D support, where it used to be a still picture.
+
 ## [0.1.0] - 2026-12-24
 
 The first numbered version. It covers everything since the project started in November 2025. If you already run an earlier copy, read "Upgrading from an earlier copy" first.
