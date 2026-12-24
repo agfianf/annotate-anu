@@ -21,7 +21,8 @@ dependencies = [
     "boto3>=1.45.1",
     # Upper bound matches what kombu (celery's transport layer) declares for its redis extra: `redis>=6.4.0,<9.0.0`. Do not widen until kombu does.
     "redis>=8.2.1,<9",
-    "celery>=5.7.0",
+    # The redis extra brings what the queue needs to talk to Redis. Without it the image builds, but the worker does not start and the API cannot queue tasks.
+    "celery[redis]>=5.7.0",
     "cryptography>=51.0.1",
     "python-multipart>=0.0.34",
     "alembic>=1.20.1",
