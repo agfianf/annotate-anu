@@ -25,10 +25,12 @@ The endpoint receives the image file as it was uploaded. Phones store many photo
 
 ## Register a Model
 
+Only admins can add, change or delete registered models, because all projects share them and images are sent to their address. Everybody who is signed in can use and check them.
+
 ```bash
 curl -X POST http://localhost:8001/api/v1/models \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <token>" \
+  -H "Authorization: Bearer <admin token>" \
   -d '{
     "name": "YOLOv8 Traffic",
     "endpoint_url": "https://example.com",

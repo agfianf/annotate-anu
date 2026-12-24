@@ -10,12 +10,15 @@ import { Button } from '@/components/ui/button'
 import { Cpu, Plus } from '@/components/ui/icons'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
+import { useAuth } from '@/contexts/AuthContext'
 import { useModelRegistry } from '@/hooks/useModelRegistry'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { byomClient } from '@/lib/byom-client'
 import type { RegisteredModel } from '@/types/byom'
 
 export default function ModelConfigPage() {
+  // All projects share the models
+  const isAdmin = useAuth().user?.role === 'admin'
   const { registeredModels, refreshModels, loading, error } = useModelRegistry()
   const [isRegistering, setIsRegistering] = useState(false)
   const [modelToDelete, setModelToDelete] = useState<RegisteredModel | null>(null)
@@ -54,10 +57,12 @@ export default function ModelConfigPage() {
         title="Models"
         description="Models that help with annotating, next to the built-in SAM3."
       >
-        <Button onClick={() => setIsRegistering(true)}>
-          <Plus />
-          Register model
-        </Button>
+        {isAdmin && (
+          <Button onClick={() => setIsRegistering(true)}>
+            <Plus />
+            Register model
+          </Button>
+        )}
       </PageHeader>
 
       <section aria-labelledby="registered-models" className="surface overflow-hidden">
@@ -73,7 +78,7 @@ export default function ModelConfigPage() {
                 isChecking={checking === model.id}
                 problem={problems[model.id]}
                 onCheck={() => check(model)}
-                onDelete={() => setModelToDelete(model)}
+                onDelete={isAdmin ? () => setModelToDelete(model) : undefined}
               />
             ))}
           </ul>
@@ -85,8 +90,8 @@ export default function ModelConfigPage() {
         ) : error ? (
           <ErrorState title="Could not load the models" error={new Error(error)} onRetry={refreshModels} />
         ) : (
-          <EmptyState icon={Cpu} title="No model registered yet" action={<Button onClick={() => setIsRegistering(true)}><Plus />Register model</Button>}>
-            Add a model that runs on a server, or upload a YOLO file below. SAM3 works without either.
+          <EmptyState icon={Cpu} title="No model registered yet" action={isAdmin && <Button onClick={() => setIsRegistering(true)}><Plus />Register model</Button>}>
+            {isAdmin ? 'Add a model that runs on a server, or upload a YOLO file below. SAM3 works without either.' : 'An admin can add one. SAM3 works without it.'}
           </EmptyState>
         )}
       </section>

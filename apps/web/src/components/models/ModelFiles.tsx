@@ -80,7 +80,7 @@ interface ModelFilesProps {
 }
 
 export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
-  // The files are shared by all projects
+  // All projects share the files and the registered models
   const isAdmin = useAuth().user?.role === 'admin'
   const files = useQuery({ queryKey: ['model-files'], queryFn: () => modelServerClient.listModels(), retry: false })
   const [percent, setPercent] = useState<number | null>(null)
@@ -142,7 +142,7 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
       <h2 id="model-files" className="font-semibold text-gray-900">Your YOLO files</h2>
       <p className="mb-4 mt-0.5 text-sm text-gray-600">
         This app runs Ultralytics <code>.pt</code> files itself.{' '}
-        {isAdmin ? 'Files with custom code inside are refused, but still only upload files you trust.' : 'Only an admin can add or delete them.'}
+        {isAdmin ? 'Files with custom code inside are refused, but still only upload files you trust.' : 'Only an admin can add or delete them, or make one ready to use.'}
       </p>
 
       {files.error ? (
@@ -202,7 +202,7 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
                         <CheckCircle2 className="h-4 w-4" />
                         Ready to use
                       </span>
-                    ) : (
+                    ) : isAdmin && (
                       <Button variant="outline" size="sm" onClick={() => void add(file)} isLoading={adding === file.name}>
                         Use for annotating
                       </Button>

@@ -117,7 +117,7 @@ async def create_tag(
 async def update_tag(
     tag_id: UUID,
     payload: TagUpdate,
-    project: Annotated[dict, Depends(ProjectPermission("annotator"))],
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
     connection: TransactionConn,
 ):
     """Update a tag in a project."""

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 import type { ReactNode } from 'react'
 import { Toaster } from 'react-hot-toast'
+import { NoModel } from '../src/components/explore/ai/AiDialogParts'
 import { ModelFiles } from '../src/components/models/ModelFiles'
 import { ReviewScreen } from '../src/components/qc/ReviewScreen'
 import { ROITileGrid } from '../src/components/qc/ROITileGrid'
@@ -13,6 +14,7 @@ import { shareApi, uploadImages } from '../src/features/file-explorer'
 import { byomClient } from '../src/lib/byom-client'
 import { modelEndpointUrl, modelServerClient } from '../src/lib/model-server-client'
 import { qcClient, type QCItem, type QCStats, type ROITile } from '../src/lib/qc-client'
+import ModelConfigPage from '../src/pages/ModelConfigPage'
 import type { ModelUpdateRequest, RegisteredModel } from '../src/types/byom'
 
 interface Tools {
@@ -179,11 +181,24 @@ async function checkModelFiles({ passed, assert, until }: Tools) {
   passed.push('replacing a model file updates the classes of the registered model')
 
   const asAnnotator = { user: { id: 'v', role: 'annotator' }, isAuthenticated: true } as never
-  const page = show(<ModelFiles registered={[]} onRegistered={() => {}} />, asAnnotator)
-  await until(() => !!page.button('Use for annotating'))
-  assert(!page.host.querySelector('input[type=file]') && !page.host.querySelector('[aria-label^="Delete the file"]'), 'Only an admin is offered to add or delete a file')
-  page.close()
-  passed.push('people who are not admins can use model files, but are not offered to add or delete them')
+  byomClient.listModels = async () => ({ models: [model], total: 1 })
+  modelServerClient.listModels = async () => [{ name: 'new', size_bytes: 1, loaded: true, task: 'detect', classes: ['car'] }]
+  const offers = async (value: typeof auth) => {
+    const page = show(<ModelConfigPage />, value)
+    await until(() => !!page.button('Check') && page.host.textContent!.includes('1 classes, 0.0 MB'))
+    const offered = [page.button('Register model'), page.host.querySelector('[aria-label="Delete best"]'), page.button('Use for annotating'), page.host.querySelector('input[type=file]'), page.host.querySelector('[aria-label="Delete the file new"]')]
+    page.close()
+    return offered.map(Boolean)
+  }
+  assert((await offers(auth)).every(Boolean), 'An admin can add and delete models and files')
+  assert(!(await offers(asAnnotator)).some(Boolean), 'Nobody else is offered to add or delete a model or file')
+  for (const [value, says] of [[auth, 'Register one first.Go to Models'], [asAnnotator, 'Ask an admin to add one.']] as const) {
+    const page = show(<NoModel title="No model">Register one first.</NoModel>, value)
+    await until(() => page.host.textContent!.includes(`No model${says}`))
+    assert(!!page.host.querySelector('a') === (value === auth), 'Only an admin is sent to the page to register a model')
+    page.close()
+  }
+  passed.push('people who are not admins see and check the models, but are not offered to add or delete them')
 }
 
 export async function checkSlowAndFailing(tools: Tools) {

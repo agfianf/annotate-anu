@@ -16,6 +16,7 @@ from app.helpers.errors import reference_message
 from app.helpers.garbage import keep_collector_off_startup_objects
 from app.helpers.logger import logger
 from app.integrations.redis import RedisClient
+from app.middleware.body_limit import LimitBody
 from app.routers import admin as admin_router
 from app.routers import analytics as analytics_router
 from app.routers import annotations as annotations_router
@@ -161,6 +162,9 @@ app.add_middleware(AnswerUnexpectedErrors)
 # reverse registration order) and the CORS headers are added to compressed responses.
 # Level 4 is 5 to 7 times faster than the default 9 on this API's JSON and about 6 % larger.
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=4)
+
+# Also inside CORS, so that a browser can read why an upload is refused
+app.add_middleware(LimitBody)
 
 app.add_middleware(
     CORSMiddleware,

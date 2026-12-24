@@ -12,6 +12,7 @@ from app.config import settings
 from app.helpers.logger import logger
 from app.helpers.response_api import ErrorDetail, ErrorResponse
 from app.integrations.sam3.inference import SAM3Inference
+from app.middleware.body_limit import LimitBody
 from app.routers import sam3
 
 
@@ -71,6 +72,9 @@ app = FastAPI(
 # Polygon JSON is highly repetitive and compresses 8-10x. Registered before CORS so
 # CORS wraps it (Starlette applies middleware in reverse registration order).
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+# Also inside CORS, so that a browser can read why an image is refused
+app.add_middleware(LimitBody)
 
 # Add CORS middleware
 app.add_middleware(

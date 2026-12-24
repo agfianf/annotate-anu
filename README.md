@@ -193,6 +193,7 @@ These run on the application defaults — SAM3 on `8000`, API Core on `8001`, Vi
   - `REDIS_URL`
   - `SAM3_API_URL`
   - `JWT_SECRET_KEY`
+  - `MAX_REQUEST_SIZE_MB` (optional, 512: the most a signed-in user can send in one request; without sign-in it is always 1 MB)
 - `apps/web/.env`
   - `VITE_SAM3_API_URL`
   - `VITE_CORE_API_URL`
