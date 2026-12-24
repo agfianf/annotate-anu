@@ -1,54 +1,82 @@
-/** The tasks of a project, as tables or as a board. */
+/** The tasks of a project, as a list or as a board, with the details of the chosen one next to them. */
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
+import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
-import { LayoutGrid, ListTodo, Plus, RefreshCw, Table2 } from '@/components/ui/icons';
+import { ListTodo, Plus, Search } from '@/components/ui/icons';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useAuth } from '@/contexts/AuthContext';
 import { tasksApi, type ProjectDetail, type Task } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { PREVIEW_IDS, previewsQuery } from '@/lib/previews';
 import { invalidateWork, patchCachedTask, tasksQuery } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import ConfirmationModal from './ConfirmationModal';
 import type { Split } from './kanban/types';
-import { TableSkeleton, TableView } from './table';
-import Toggle from './Toggle';
+import { PROJECT_ACTIONS_ID } from './projectActions';
+import { TableView } from './table';
+import { doDetailsCover } from './tasks/details-cover';
+import { focusTask, onTaskArrow } from './tasks/task-focus';
+import { filterTasks, NO_FILTER, pictureBatches, readSort, ROW_PICTURES, writeSort, type TaskSort } from './tasks/task-list';
+import { TaskPanel } from './tasks/TaskPanel';
+import { TasksBar, type TasksView } from './tasks/TasksBar';
+import { TasksSkeleton } from './tasks/TasksSkeleton';
 
 const KanbanBoard = lazy(() => import('./kanban').then((module) => ({ default: module.KanbanBoard })));
 const CreateTaskDialog = lazy(() => import('./create-task/CreateTaskDialog'));
 
-type View = 'table' | 'kanban';
+const NO_PICTURES = new Map<number, number[]>();
 
-const VIEWS: { id: View; label: string; icon: typeof Table2 }[] = [
-  { id: 'table', label: 'Table', icon: Table2 },
-  { id: 'kanban', label: 'Kanban', icon: LayoutGrid },
-];
+/** The bar of the page can appear in the same moment as this section, so it is looked up again once both are there. */
+const subscribeToNothing = () => () => undefined;
+const findActions = () => document.getElementById(PROJECT_ACTIONS_ID);
 
 export default function ProjectTasksTab({ project }: { project: ProjectDetail }) {
   const projectId = String(project.id);
   const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  // Not in the schema of the route, which lets it through. An id that is no longer there just opens nothing.
+  const { task: chosen } = useSearch({ strict: false }) as { task?: string | number };
+  const actionsElement = useSyncExternalStore(subscribeToNothing, findActions);
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [filter, setFilter] = useState(NO_FILTER);
+  const [sort, setSort] = useState(readSort);
   const [creatingIn, setCreatingIn] = useState<Split | undefined>(undefined);
   const [pending, setPending] = useState<{ action: 'archive' | 'delete'; task: Task } | null>(null);
-  const [view, setView] = useState<View>(() =>
+  const [view, setView] = useState<TasksView>(() =>
     localStorage.getItem(`projectTasksView-${projectId}`) === 'kanban' ? 'kanban' : 'table'
   );
   const { data: tasks, error, isFetching, refetch } = useQuery({
     ...tasksQuery(projectId, includeArchived),
     placeholderData: keepPreviousData,
   });
+  const batches = useMemo(() => pictureBatches(tasks ?? [], PREVIEW_IDS), [tasks]);
+  // The newest tasks tell whether the server has pictures at all. Without them no row keeps room for any.
+  const { isError: hasNoPictures } = useQuery(previewsQuery('tasks', [...batches.values()].at(-1) ?? [], ROW_PICTURES));
+  // Typing stays quick while hundreds of rows follow.
+  const appliedFilter = useDeferredValue(filter);
+  const shown = useMemo(() => filterTasks(tasks ?? [], appliedFilter), [tasks, appliedFilter]);
 
   const canManage = project.user_role === 'owner' || project.user_role === 'maintainer';
   const isAdmin = user?.role === 'admin';
+  const isFiltered = Object.values(appliedFilter).some(Boolean);
+  const chosenTask = tasks?.find((task) => task.id === Number(chosen));
+  // The board fills the window and its columns scroll, the list scrolls with the page.
+  const isBoard = view === 'kanban' && shown.length > 0;
 
-  const changeView = (next: View) => {
+  const changeView = (next: TasksView) => {
     setView(next);
     localStorage.setItem(`projectTasksView-${projectId}`, next);
+  };
+
+  const changeSort = (next: TaskSort) => {
+    setSort(next);
+    writeSort(next);
   };
 
   const openTask = useCallback(
@@ -59,6 +87,31 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
       }),
     [navigate, projectId]
   );
+
+  const chosenNow = useCallback(() => (router.state.location.search as { task?: string | number }).task, [router]);
+
+  /** Details that cover the page are a step in the history, so that going back closes them. Next to the list they are not. */
+  const choose = useCallback(
+    (taskId: number | undefined) => {
+      if (Number(chosenNow()) === taskId) return;
+      const isOnTop = (router.state.location.state as { isTaskOnTop?: boolean }).isTaskOnTop;
+      if (taskId === undefined && isOnTop) return router.history.back();
+      const covers = taskId !== undefined && doDetailsCover();
+      void navigate({
+        to: '.',
+        search: ((search: object) => ({ ...search, task: taskId })) as never,
+        replace: !covers,
+        state: covers ? ({ isTaskOnTop: true } as never) : true,
+        resetScroll: false,
+      });
+    },
+    [navigate, router, chosenNow]
+  );
+
+  const closeDetails = useCallback(() => {
+    focusTask(Number(chosenNow()));
+    choose(undefined);
+  }, [choose, chosenNow]);
 
   /** Show the change at once; when the server refuses it, reload what is true. */
   const change = useCallback(
@@ -100,72 +153,83 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
     [change]
   );
 
-  const run = async (request: Promise<unknown>, done: string, failed: string) => {
-    try {
-      await request;
-      toast.success(done);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, failed));
-    }
-    invalidateWork(queryClient, projectId);
-  };
+  /** Says how it went, and whether it was done. */
+  const run = useCallback(
+    async (request: Promise<unknown>, done: string, failed: string) => {
+      let isDone = true;
+      try {
+        await request;
+        toast.success(done);
+      } catch (err) {
+        isDone = false;
+        toast.error(getApiErrorMessage(err, failed));
+      }
+      invalidateWork(queryClient, projectId);
+      return isDone;
+    },
+    [queryClient, projectId]
+  );
 
-  const toggleArchive = (task: Task) => {
-    if (task.is_archived) void run(tasksApi.unarchive(task.id), 'Task restored', 'The task could not be restored');
-    else setPending({ action: 'archive', task });
+  const toggleArchive = useCallback(
+    (task: Task) => {
+      if (task.is_archived) void run(tasksApi.unarchive(task.id), 'Task restored', 'The task could not be restored');
+      else setPending({ action: 'archive', task });
+    },
+    [run]
+  );
+  const askDelete = useCallback((task: Task) => setPending({ action: 'delete', task }), []);
+
+  const actions = {
+    projectId,
+    canManage,
+    chosenId: chosenTask?.id ?? null,
+    batches: hasNoPictures ? NO_PICTURES : batches,
+    onChoose: choose,
+    onTaskClick: openTask,
+    onSplitChange: changeSplit,
+    onAssigneeChange: changeAssignee,
+    onArchiveToggle: isAdmin ? toggleArchive : undefined,
+    onDelete: isAdmin ? askDelete : undefined,
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="flex rounded-lg bg-gray-900/5 p-0.5" role="group" aria-label="View">
-          {VIEWS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => changeView(id)}
-              aria-pressed={view === id}
-              className={cn(
-                'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                view === id ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
-        </div>
-        <Toggle checked={includeArchived} onChange={setIncludeArchived} label="Show archived" size="sm" />
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => {
-            void refetch();
-            void queryClient.invalidateQueries({ queryKey: ['jobs'] });
-          }}
-          aria-label="Refresh"
-          title="Refresh"
-        >
-          <RefreshCw className={isFetching ? 'animate-spin' : ''} />
-        </Button>
-        {canManage && (
-          <Button className="ml-auto" onClick={() => setCreatingIn(null)}>
+    <div className="flex items-start">
+      {canManage &&
+        actionsElement &&
+        createPortal(
+          <Button onClick={() => setCreatingIn(null)}>
             <Plus />
             New task
-          </Button>
+          </Button>,
+          actionsElement
         )}
-      </div>
 
-      {!tasks && error ? (
-        <div className="surface">
+      <div className={cn('@container min-w-0 flex-1 bg-white', isBoard ? 'lg:flex lg:h-[calc(100dvh-69px)] lg:flex-col' : 'lg:min-h-[calc(100dvh-69px)]')}>
+        <TasksBar
+          tasks={tasks ?? []}
+          shown={shown.length}
+          userId={user?.id}
+          filter={filter}
+          onFilterChange={setFilter}
+          sort={sort}
+          onSortChange={changeSort}
+          view={view}
+          onViewChange={changeView}
+          includeArchived={includeArchived}
+          onIncludeArchivedChange={setIncludeArchived}
+          isFetching={isFetching}
+          onRefresh={() => {
+            void refetch();
+            void queryClient.invalidateQueries({ queryKey: ['jobs'] });
+            void queryClient.invalidateQueries({ queryKey: ['previews', 'tasks'] });
+          }}
+        />
+
+        {!tasks && error ? (
           <ErrorState title="Could not load the tasks" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
-        </div>
-      ) : !tasks ? (
-        <div className="surface overflow-hidden">
-          <TableSkeleton />
-        </div>
-      ) : tasks.length === 0 ? (
-        <div className="surface">
+        ) : !tasks ? (
+          <TasksSkeleton />
+        ) : tasks.length === 0 ? (
           <EmptyState
             icon={ListTodo}
             title={includeArchived ? 'No tasks, archived or active' : 'No tasks yet'}
@@ -175,29 +239,48 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
               ? 'A task is a set of images, split into jobs that you hand out to people.'
               : 'The owner of this project has not created any work yet.'}
           </EmptyState>
-        </div>
-      ) : view === 'table' ? (
-        <TableView
+        ) : shown.length === 0 ? (
+          <EmptyState
+            icon={Search}
+            title="No task matches the filter"
+            action={
+              <Button variant="outline" onClick={() => setFilter(NO_FILTER)}>
+                Clear the filter
+              </Button>
+            }
+          />
+        ) : (
+          <div
+            className={cn(isBoard && 'lg:min-h-0 lg:flex-1')}
+            onKeyDown={onTaskArrow}
+            // The details follow once the key is up, so that holding it down does not load every task on the way.
+            onKeyUp={(event) => {
+              const { task } = (event.target as HTMLElement).dataset;
+              if (task && chosenTask && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) choose(Number(task));
+            }}
+          >
+            {isBoard ? (
+              <Suspense fallback={<div className="h-[500px]" />}>
+                <KanbanBoard {...actions} tasks={shown} sort={sort} isFiltered={isFiltered} onCreateTask={setCreatingIn} />
+              </Suspense>
+            ) : (
+              <TableView {...actions} tasks={shown} sort={sort} isFiltered={isFiltered} onCreateTask={setCreatingIn} />
+            )}
+          </div>
+        )}
+      </div>
+
+      {chosenTask && (
+        <TaskPanel
+          key={chosenTask.id}
+          task={chosenTask}
+          userId={user?.id}
           projectId={projectId}
-          tasks={tasks}
           canManage={canManage}
+          onClose={closeDetails}
           onSplitChange={changeSplit}
           onAssigneeChange={changeAssignee}
-          onTaskClick={openTask}
-          onCreateTask={setCreatingIn}
-          onArchiveToggle={isAdmin ? toggleArchive : undefined}
-          onDelete={isAdmin ? (task) => setPending({ action: 'delete', task }) : undefined}
         />
-      ) : (
-        <Suspense fallback={<div className="h-[500px]" />}>
-          <KanbanBoard
-            tasks={tasks}
-            canManage={canManage}
-            onSplitChange={changeSplit}
-            onTaskClick={openTask}
-            onCreateTask={setCreatingIn}
-          />
-        </Suspense>
       )}
 
       {creatingIn !== undefined && (
@@ -221,11 +304,14 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
         }
         confirmText={pending?.action === 'delete' ? 'Delete task' : 'Archive task'}
         isDangerous={pending?.action === 'delete'}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!pending) return;
-          return pending.action === 'delete'
-            ? run(tasksApi.delete(pending.task.id), 'Task deleted', 'The task could not be deleted')
-            : run(tasksApi.archive(pending.task.id), 'Task archived', 'The task could not be archived');
+          const { id } = pending.task;
+          const isGone =
+            pending.action === 'delete'
+              ? await run(tasksApi.delete(id), 'Task deleted', 'The task could not be deleted')
+              : (await run(tasksApi.archive(id), 'Task archived', 'The task could not be archived')) && !includeArchived;
+          if (isGone && Number(chosenNow()) === id) choose(undefined);
         }}
       />
     </div>

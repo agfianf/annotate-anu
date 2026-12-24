@@ -53,10 +53,10 @@ export function InstanceQCViewer({ item, imageUrl, fillOpacity = 0.3 }: Instance
   return (
     <div className="relative w-full h-full bg-gray-950 rounded-lg overflow-hidden">
       {failed || error ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-300 gap-2">
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-300 dark:text-gray-200 gap-2">
           <ImageOff className="w-8 h-8" />
           <p className="text-sm">This image file could not be loaded. You can still judge the annotations.</p>
-          <p className="text-xs text-gray-300">{item.s3_key}</p>
+          <p className="text-xs text-gray-300 dark:text-gray-200">{item.s3_key}</p>
         </div>
       ) : (
         <>

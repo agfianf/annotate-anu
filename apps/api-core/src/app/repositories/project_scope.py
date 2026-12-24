@@ -12,22 +12,29 @@ from app.models.job import jobs
 from app.models.task import tasks
 
 
-def _project_jobs(project_id: int) -> Select:
-    return (
+def _project_jobs(project_id: int, membership: dict | None = None) -> Select:
+    query = (
         select(jobs.c.id)
         .join(tasks, jobs.c.task_id == tasks.c.id)
         .where(tasks.c.project_id == project_id)
         # Some callers join jobs and tasks themselves; the subquery must still read its own
         .correlate(None)
     )
+    # The SQL form of `rbac.allows_job`
+    limits = membership or {}
+    if allowed_tasks := limits.get("allowed_task_ids"):
+        query = query.where(tasks.c.id.in_(allowed_tasks))
+    if allowed_jobs := limits.get("allowed_job_ids"):
+        query = query.where(jobs.c.id.in_(allowed_jobs))
+    return query
 
 
-def in_project(project_id: int) -> ColumnElement[bool]:
-    """SQL predicate: this job image (``images`` row) is in a job of the project.
+def in_project(project_id: int, membership: dict | None = None) -> ColumnElement[bool]:
+    """SQL predicate: this job image (``images`` row) is in a job of the project, and with a `membership` in one that this member may open.
 
     The ``IS TRUE`` changes no result, but it keeps Postgres from turning the subquery into a join. The project's job ids are then collected once into a hash table and every job image is looked up in it, on top of the plan the query would have without this rule. As a join, Postgres guesses the number of jobs from the average project, and for a large one that made it start from the jobs and read every image of the project to find the hundred on a page.
     """
-    return images.c.job_id.in_(_project_jobs(project_id)).is_(True)
+    return images.c.job_id.in_(_project_jobs(project_id, membership)).is_(True)
 
 
 def in_project_tasks(project_id: int, task_ids: Sequence[int]) -> ColumnElement[bool]:

@@ -54,6 +54,7 @@ uniform mat3 turn;                    // from the cube to the room
 uniform vec3 eye, ahead, right, up;   // the camera, in the room
 uniform float lens;
 uniform float night;                  // 0: on a white page, 1: on a black one
+uniform float glow;                   // blue light behind it, on a black page only
 uniform float spread;
 uniform vec3 inkA, inkB;              // the two tones of the symbols
 uniform vec3 beamColour;
@@ -100,7 +101,8 @@ vec4 studio(vec3 d) {
     + mix(vec3(1.35), gelB * 2.6, mix(0.35, 1.0, night)) * right_
     + vec3(1.6) * back + mix(gelA, vec3(1.0), 0.5) * low * mix(0.9, 1.5, night);
   vec3 room = mix(day, dark, night) + lights;
-  return vec4(room * (1.0 - isPage), isPage);
+  vec3 sky = mix(vec3(0.02, 0.07, 0.36), vec3(0.16, 0.38, 1.0), smoothstep(-0.7, 0.8, height)) * glow * night;
+  return vec4(room * (1.0 - isPage) + sky, isPage);
 }
 
 float reflects(float cosIn, float from, float to) {

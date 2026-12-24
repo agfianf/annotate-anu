@@ -251,7 +251,7 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
           <div>
             <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
               <span className="text-sm font-medium text-gray-800">Images</span>
-              <div className="flex rounded-lg bg-gray-900/5 p-0.5" role="group" aria-label="Where the images are">
+              <div className="flex rounded-lg bg-tint/5 p-0.5 dark:bg-canvas" role="group" aria-label="Where the images are">
                 {SOURCES.map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
@@ -264,7 +264,7 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
                     }}
                     className={cn(
                       'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                      source === id ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                      source === id ? 'bg-white dark:bg-gray-200 text-brand-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
                     )}
                   >
                     <Icon className="h-4 w-4" />
@@ -286,7 +286,7 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
               </>
             ) : (
               <>
-                <FileExplorer isPicker className="h-80" />
+                <FileExplorer className="h-80" />
                 {resolved.error && (
                   <p role="alert" className="mt-2 text-sm text-red-700">
                     The images in your selection could not be counted. {describeError(resolved.error)}{' '}

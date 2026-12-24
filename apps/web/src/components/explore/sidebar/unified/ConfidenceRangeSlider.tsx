@@ -139,13 +139,13 @@ export function ConfidenceRangeSlider({
           style={{
             left: `${localMin}%`,
             right: `${100 - localMax}%`,
-            backgroundColor: isFiltered ? accentColor : '#D1D5DB',
+            backgroundColor: isFiltered ? accentColor : 'var(--track, #D1D5DB)',
           }}
         />
 
         {/* Min thumb */}
         <div
-          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-2 rounded-sm shadow-sm transition-colors ${
+          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-knob border-2 rounded-sm shadow-sm transition-colors ${
             disabled ? '' : 'hover:scale-110'
           } ${activeThumb === 'min' ? 'scale-110 shadow-md' : ''}`}
           style={{
@@ -158,7 +158,7 @@ export function ConfidenceRangeSlider({
 
         {/* Max thumb */}
         <div
-          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-2 rounded-sm shadow-sm transition-colors ${
+          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-knob border-2 rounded-sm shadow-sm transition-colors ${
             disabled ? '' : 'hover:scale-110'
           } ${activeThumb === 'max' ? 'scale-110 shadow-md' : ''}`}
           style={{

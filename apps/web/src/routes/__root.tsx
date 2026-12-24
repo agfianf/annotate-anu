@@ -76,6 +76,8 @@ const projectDetailSearchSchema = z
     // Without a tab, the page opens the README when the project has one and the tasks otherwise.
     tab: z.enum(['readme', 'tasks', 'configuration', 'history', 'explore']).optional().catch(undefined),
     fullview: z.coerce.boolean().optional(),
+    /** The task whose details are open next to the list. */
+    task: z.coerce.number().int().optional().catch(undefined),
   })
   .extend(exploreViewSearchSchema.shape)
 
@@ -127,8 +129,9 @@ const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
   validateSearch: loginSearchSchema,
-  beforeLoad: ({ context, search }) => {
-    if (context.auth.user) throw redirect({ href: safeRedirect(search.redirect) })
+  beforeLoad: ({ context, search, cause }) => {
+    // Someone who signs in on this page is sent on by the page itself, once its boxes are drawn.
+    if (context.auth.user && cause !== 'stay') throw redirect({ href: safeRedirect(search.redirect) })
   },
   component: LoginPage,
 })

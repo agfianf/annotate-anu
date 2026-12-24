@@ -6,9 +6,9 @@ import type { AppearanceSectionProps } from './types'
 const DIM_LEVELS: Array<[DimLevel, string]> = [['light', 'Light'], ['subtle', 'Subtle'], ['medium', 'Medium'], ['strong', 'Strong'], ['very-strong', 'Very Strong']]
 
 const SLIDER_STYLE = `
-  .appearance-slider { background: linear-gradient(to right, var(--color-brand-500) var(--slider-progress), rgb(209, 213, 219) var(--slider-progress)); }
-  .appearance-slider::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: white; border: 2px solid var(--color-brand-500); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
-  .appearance-slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: white; border: 2px solid var(--color-brand-500); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+  .appearance-slider { background: linear-gradient(to right, var(--color-brand-500) var(--slider-progress), var(--track, rgb(209, 213, 219)) var(--slider-progress)); }
+  .appearance-slider::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--knob, white); border: 2px solid var(--color-brand-500); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+  .appearance-slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--knob, white); border: 2px solid var(--color-brand-500); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
   .appearance-slider:focus { outline: none; }
   .appearance-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-500) 40%, transparent); }
   .appearance-slider:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-500) 40%, transparent); }
@@ -38,7 +38,7 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
     <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="group w-full flex items-center justify-between rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
       <span className="text-xs text-gray-700">{label}</span>
       <span className={`w-9 h-5 rounded-full transition-colors relative ${checked ? 'bg-brand-500' : 'bg-gray-300'}`}>
-        <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4' : ''}`} />
+        <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-knob shadow transition-transform ${checked ? 'translate-x-4' : ''}`} />
       </span>
     </button>
   )

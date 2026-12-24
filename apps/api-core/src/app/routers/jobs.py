@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.dependencies.auth import get_admin_user, get_current_active_user
 from app.dependencies.database import TransactionConn
+from app.dependencies.previews import PreviewIds, PreviewLimit
 from app.dependencies.rbac import JobPermission, TaskPermission, allows_job, require_open
 from app.helpers.response_api import JsonResponse
 from app.repositories.job import JobRepository
@@ -20,6 +21,8 @@ from app.schemas.job import (
     JobUpdate,
 )
 from app.schemas.job_sync import JobSyncRequest
+from app.schemas.preview import PreviewPicture
+from app.services.preview import list_previews
 
 router = APIRouter(prefix="/api/v1", tags=["Jobs"])
 
@@ -78,6 +81,23 @@ async def create_jobs_bulk(
         data=[JobResponse(**j) for j in jobs],
         message=f"Created {len(jobs)} job(s)",
         status_code=status.HTTP_201_CREATED,
+    )
+
+
+# Before /jobs/{job_id}, which would take the word for an id
+@router.get("/jobs/previews", response_model=JsonResponse[dict[int, list[PreviewPicture]], None])
+async def list_job_previews(
+    ids: PreviewIds,
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
+    limit: PreviewLimit = 3,
+):
+    """A few pictures of each job, annotated ones first. A job without pictures, or one the caller does not see in its list, is left out."""
+    pictures = await list_previews(connection, "jobs", ids, limit, current_user)
+    return JsonResponse(
+        data=pictures,
+        message=f"Found pictures for {len(pictures)} job(s)",
+        status_code=status.HTTP_200_OK,
     )
 
 

@@ -1,5 +1,6 @@
 """A project's image pool: listing it, exploring it, and tagging the images in it."""
 
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -45,7 +46,8 @@ from app.services.task_queue import commit_and_queue
 
 
 def thumbnail_url(file_path: str) -> str:
-    return f"/api/v1/share/thumbnail/{file_path}"
+    # A `#`, `?` or `%` in a file name would otherwise end or change the address.
+    return f"/api/v1/share/thumbnail/{quote(file_path)}"
 
 
 #: Ceiling on one bulk tag request, counted in (image, tag) pairs — the rows the write actually

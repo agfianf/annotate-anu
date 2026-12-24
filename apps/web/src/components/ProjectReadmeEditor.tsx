@@ -40,6 +40,7 @@ import {
 } from '@mdxeditor/editor';
 import '@mdxeditor/editor/style.css';
 import { Code2, Eye, Type } from '@/components/ui/icons';
+import { useTheme } from '@/hooks/useTheme';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 export type EditorMode = 'richtext' | 'raw' | 'preview';
@@ -63,6 +64,7 @@ const ProjectReadmeEditor = forwardRef<ProjectReadmeEditorHandle, ProjectReadmeE
     const [mode, setMode] = useState<EditorMode>('richtext');
     const [rawContent, setRawContent] = useState(markdown);
     const mdxEditorRef = useRef<MDXEditorMethods>(null);
+    const editorTheme = useTheme().theme === 'dark' ? 'dark-theme' : undefined;
 
     // Sync rawContent when markdown prop changes
     useEffect(() => {
@@ -200,6 +202,7 @@ const ProjectReadmeEditor = forwardRef<ProjectReadmeEditorHandle, ProjectReadmeE
         {mode === 'richtext' && isEditing && (
           <MDXEditor
             ref={mdxEditorRef}
+            className={editorTheme}
             markdown={rawContent}
             onChange={(value, isInitialNormalisation) => {
               setRawContent(value);
@@ -226,6 +229,7 @@ const ProjectReadmeEditor = forwardRef<ProjectReadmeEditorHandle, ProjectReadmeE
         {/* Preview Mode (also used for non-editing view) */}
         {(mode === 'preview' || !isEditing) && (
           <MDXEditor
+            className={editorTheme}
             markdown={rawContent}
             readOnly={true}
             contentEditableClassName="prose max-w-none min-h-[300px] p-4"

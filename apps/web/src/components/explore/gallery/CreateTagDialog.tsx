@@ -46,6 +46,7 @@ export function CreateTagDialog({ projectId, onClose, onCreated }: CreateTagDial
     >
       <form
         id="new-tag"
+        className="even-borders"
         onSubmit={(event) => {
           event.preventDefault();
           if (name.trim() && !isPending) mutate();

@@ -1,6 +1,7 @@
 import type { AxiosProgressEvent } from 'axios'
 import apiClient from '@/lib/api-client'
-import type { DirectoryListResponse, UploadResponse, ImageInfo } from '../types'
+import { getAbsoluteThumbnailUrl } from '@/lib/data-management-client'
+import type { DirectoryListResponse, FileItem, ImageInfo, UploadResponse } from '../types'
 
 const BASE_URL = '/api/v1/share'
 
@@ -32,6 +33,13 @@ interface ApiResponse<T> {
   data: T
   message: string
   status_code: number
+}
+
+/** The date the file was changed is part of the address, so that a new file with the name of an old one is not shown as the old one. */
+function imageUrl(kind: 'thumbnail' | 'original', { path, modifiedAt = '' }: FileItem, params: Record<string, string>, attempt: number): string {
+  const query = new URLSearchParams({ ...params, v: modifiedAt })
+  if (attempt > 0) query.set('attempt', String(attempt))
+  return getAbsoluteThumbnailUrl(`${BASE_URL}/${kind}/${path.split('/').map(encodeURIComponent).join('/')}?${query}`)!
 }
 
 export const shareApi = {
@@ -95,23 +103,22 @@ export const shareApi = {
   },
 
   /**
-   * Get thumbnail URL for an image
+   * Address of the smaller copy of an image: 2x fits in 512 px, 3x in 768 px, 4x in 1024 px
    */
-  getThumbnailUrl: (path: string): string => {
-    const baseUrl = import.meta.env.VITE_CORE_API_URL !== undefined
-      ? import.meta.env.VITE_CORE_API_URL
-      : 'http://localhost:18711'
-    return `${baseUrl}${BASE_URL}/thumbnail/${encodeURIComponent(path)}`
-  },
+  thumbnailUrl: (file: FileItem, size: '2x' | '3x' | '4x', attempt = 0): string => imageUrl('thumbnail', file, { size }, attempt),
 
   /**
-   * Get batch image info
+   * Address of the image itself. A server that is older than this page does not have it.
    */
-  getBatchImageInfo: async (paths: string[]): Promise<ImageInfo[]> => {
-    const response = await apiClient.post<
-      ApiResponse<{ images: ImageInfo[]; errors: unknown[] }>
-    >(`${BASE_URL}/batch-info`, paths)
-    return response.data.data.images
+  originalUrl: (file: FileItem, attempt = 0): string => imageUrl('original', file, {}, attempt),
+
+  /**
+   * Width, height and kind of an image, or null when it cannot be read
+   */
+  getImageInfo: async (path: string): Promise<ImageInfo | null> => {
+    const response = await apiClient.post<ApiResponse<{ images: unknown[] }>>(`${BASE_URL}/batch-info`, [path])
+    const [image] = response.data.data.images
+    return image ? transformKeys<ImageInfo>(image) : null
   },
 
   /**
@@ -131,7 +138,7 @@ export const shareApi = {
   },
 
   /**
-   * Create nested directories in a single API call
+   * Delete files, and folders with everything in them
    */
   deletePaths: async (paths: string[]): Promise<{ deleted: string[]; failed: { path: string; error: string }[] }> => {
     const response = await apiClient.post<ApiResponse<{ deleted: string[]; failed: { path: string; error: string }[] }>>(
@@ -141,6 +148,9 @@ export const shareApi = {
     return response.data.data
   },
 
+  /**
+   * Create nested directories in a single API call
+   */
   createNestedDirectories: async (
     basePath: string,
     nestedPath: string

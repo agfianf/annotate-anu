@@ -27,7 +27,6 @@ interface VirtualizedImageGridProps {
   /** Optional visibility state for filtering displayed tags */
   visibility?: VisibilityState;
   /** Map of category_id to category color for thumbnail tag borders */
-  categoryColorMap?: Record<string, string>;
   /** Optional filter function for annotation confidence filtering */
   shouldShowAnnotation?: (labelId?: string, confidence?: number) => boolean;
   /**
@@ -79,7 +78,6 @@ export function VirtualizedImageGrid({
   fetchNextPage,
   onRemoveTag,
   visibility,
-  categoryColorMap,
   shouldShowAnnotation,
   onOpenImage,
   nextPageError = null,
@@ -448,7 +446,6 @@ export function VirtualizedImageGrid({
               spacing={spacing}
               onRemoveTag={onRemoveTag}
               visibility={visibility}
-              categoryColorMap={categoryColorMap}
               shouldShowAnnotation={shouldShowAnnotation}
               onOpenImage={onOpenImage}
               activeImageId={effectiveActiveId}

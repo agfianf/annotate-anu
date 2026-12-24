@@ -1,137 +1,66 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import toast from 'react-hot-toast'
-import ConfirmationModal from '@/components/ConfirmationModal'
 import { Button } from '@/components/ui/button'
-import { FolderOpen } from '@/components/ui/icons'
+import { CheckSquare, FolderOpen, RefreshCw, Square } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
-import { getApiErrorMessage } from '@/lib/api-error'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { shareApi } from '../api/share'
 import { useDirectoryContents, usePrefetchDirectory, fileTreeKeys } from '../hooks/useFileTree'
+import { useSelectionActions } from '../hooks/useSelectionActions'
 import { useFileSelectionStore } from '../stores/fileSelectionStore'
-import { FileTree } from './FileTree'
-import { BreadcrumbNav } from './BreadcrumbNav'
-import { FileExplorerToolbar } from './FileExplorerToolbar'
-import { UploadModal } from './upload/UploadModal'
 import type { FileExplorerProps } from '../types'
+import { foldersAround, isChosen } from '../utils/selection'
+import { BreadcrumbNav } from './BreadcrumbNav'
+import { FileTree } from './FileTree'
 
-export function FileExplorer({
-  selectionMode = 'multiple',
-  isPicker = false,
-  initialPath = '',
-  className,
-}: FileExplorerProps) {
-  const [isUploadModalOpen, setUploadModalOpen] = useState(false)
-  const [pathsToDelete, setPathsToDelete] = useState<string[]>([])
-  const { currentPath, setCurrentPath, getSelectedPaths, toggleExpand, selectAll, clearSelection } =
-    useFileSelectionStore()
-  const selectedPathSet = useFileSelectionStore((state) => state.selectedPaths)
+/** A list of folders and files to pick from, for a dialog. The selection is read from the store. */
+export function FileExplorer({ className }: FileExplorerProps) {
+  const { currentPath, setCurrentPath, toggleExpand, selection } = useFileSelectionStore()
+  const { choose, unchoose } = useSelectionActions()
   const queryClient = useQueryClient()
-
-  useEffect(() => {
-    if (initialPath) setCurrentPath(initialPath)
-  }, [initialPath, setCurrentPath])
-
   const { data, error, isFetching, refetch } = useDirectoryContents(currentPath)
   const prefetch = usePrefetchDirectory()
 
   // Only the entries directly in this folder, not anything nested
-  const folderPaths = useMemo(() => (data?.items ?? []).map((item) => item.path), [data])
-  const allInFolderSelected = folderPaths.length > 0 && folderPaths.every((path) => selectedPathSet.has(path))
-
-  const handleSelectAllInFolder = useCallback(() => selectAll(folderPaths), [folderPaths, selectAll])
-  const handleRefresh = useCallback(
-    () => void queryClient.invalidateQueries({ queryKey: fileTreeKeys.all }),
-    [queryClient]
-  )
-
-  const handleDelete = async () => {
-    try {
-      const result = await shareApi.deletePaths(pathsToDelete)
-      if (result.deleted.length > 0) toast.success(`Deleted ${plural(result.deleted.length, 'item')}`)
-      if (result.failed.length > 0) {
-        const [first] = result.failed
-        toast.error(`${plural(result.failed.length, 'item')} could not be deleted. ${first.path}: ${first.error}`)
-      }
-      clearSelection()
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, 'The files could not be deleted'))
-    }
-    handleRefresh()
-  }
+  const items = data?.items ?? []
+  const areAllSelected = items.length > 0 && items.every(({ path }) => isChosen(selection, path))
+  const around = useMemo(() => foldersAround(selection), [selection])
 
   return (
-    <div className={cn('flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white', className)}>
-      <FileExplorerToolbar
-        currentPath={currentPath}
-        isPicker={isPicker}
-        isRefreshing={isFetching}
-        onRefresh={handleRefresh}
-        onUpload={() => setUploadModalOpen(true)}
-        onSelectAllInFolder={handleSelectAllInFolder}
-        onClearSelection={clearSelection}
-        onDeleteSelected={() => setPathsToDelete(getSelectedPaths())}
-        selectedCount={selectedPathSet.size}
-        folderItemCount={folderPaths.length}
-        allInFolderSelected={allInFolderSelected}
-      />
-      <BreadcrumbNav currentPath={currentPath} onNavigate={setCurrentPath} />
+    // Contained, because a dialog with a fieldset would otherwise grow as wide as the longest name in the list.
+    <div className={cn('flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white [contain:inline-size]', className)}>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-gray-200 py-1.5 pl-3 pr-1.5">
+        <BreadcrumbNav currentPath={currentPath} onNavigate={setCurrentPath} className="flex-1 basis-40" />
+        <div className="ml-auto flex items-center gap-1">
+          {selection.size > 0 && (
+            <span className="text-sm tabular-nums text-gray-700" aria-live="polite">
+              {plural(selection.size, 'item')} selected
+            </span>
+          )}
+          <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => (areAllSelected ? unchoose(items) : choose(items))} disabled={items.length === 0}>
+            {areAllSelected ? <CheckSquare /> : <Square />}
+            {areAllSelected ? 'Select none' : 'Select all'}
+          </Button>
+          <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => void queryClient.invalidateQueries({ queryKey: fileTreeKeys.all })} aria-label="Refresh" title="Refresh">
+            <RefreshCw className={isFetching ? 'animate-spin motion-reduce:animate-none' : ''} />
+          </Button>
+        </div>
+      </div>
       <div className="flex-1 overflow-auto">
-        {data && data.items.length > 0 ? (
-          <FileTree
-            items={data.items}
-            currentPath={currentPath}
-            selectionMode={selectionMode}
-            onToggleExpand={toggleExpand}
-            onNavigate={setCurrentPath}
-            onMouseEnterFolder={prefetch}
-          />
+        {items.length > 0 ? (
+          <FileTree items={items} around={around} onToggleExpand={toggleExpand} onNavigate={setCurrentPath} onMouseEnterFolder={prefetch} />
         ) : data ? (
-          <EmptyState
-            icon={FolderOpen}
-            title="This folder is empty"
-            action={
-              !isPicker && (
-                <Button type="button" onClick={() => setUploadModalOpen(true)}>
-                  Upload images here
-                </Button>
-              )
-            }
-          />
+          <EmptyState icon={FolderOpen} title="This folder is empty" />
         ) : error ? (
-          <ErrorState
-            title="Could not open this folder"
-            error={error}
-            onRetry={() => void refetch()}
-            isRetrying={isFetching}
-          />
+          <ErrorState title="Could not open this folder" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
         ) : (
           <div role="status" aria-label="Loading the folder" className="space-y-3 p-4">
-            {[40, 56, 32, 48, 36].map((width, index) => (
-              <div key={index} className="skeleton h-4" style={{ width: `${width}%` }} />
+            {[40, 56, 32, 48, 36].map((width) => (
+              <div key={width} className="skeleton h-4" style={{ width: `${width}%` }} />
             ))}
           </div>
         )}
       </div>
-
-      {!isPicker && (
-        <>
-          {isUploadModalOpen && (
-            <UploadModal onClose={() => setUploadModalOpen(false)} initialDestination={currentPath} />
-          )}
-          <ConfirmationModal
-            isOpen={pathsToDelete.length > 0}
-            onClose={() => setPathsToDelete([])}
-            onConfirm={handleDelete}
-            title={`Delete ${plural(pathsToDelete.length, 'item')}?`}
-            message="Folders are deleted with everything in them, and tasks that use these images can no longer show them. This cannot be undone."
-            confirmText="Delete"
-            isDangerous
-          />
-        </>
-      )}
     </div>
   )
 }

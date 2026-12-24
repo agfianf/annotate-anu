@@ -157,7 +157,7 @@ export function ClassificationMappingUI({
                       className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
                       style={{
                         backgroundColor: `${tag.color}20`,
-                        color: '#1f2937',
+                        color: 'var(--text-1, #1f2937)',
                         border: `1px solid ${tag.color}40`,
                       }}
                     >
@@ -196,7 +196,7 @@ export function ClassificationMappingUI({
               type="button"
               onClick={handleAddClass}
               disabled={!newClassName.trim()}
-              className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
             >
               <Plus className="w-4 h-4 mr-1" />
               Add
@@ -247,7 +247,7 @@ export function ClassificationMappingUI({
                             }`}
                             style={{
                               backgroundColor: `${tag.color}20`,
-                              color: '#1f2937',
+                              color: 'var(--text-1, #1f2937)',
                               borderColor: tag.color,
                               ...(isSelected && { boxShadow: `0 0 0 2px ${tag.color}` }),
                             }}

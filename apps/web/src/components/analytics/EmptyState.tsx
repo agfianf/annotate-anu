@@ -51,7 +51,7 @@ export const EmptyState = memo(function EmptyState({ onAddPanel }: EmptyStatePro
         {onAddPanel && (
           <button
             onClick={onAddPanel}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-white rounded-lg font-medium transition-colors shadow-sm hover:shadow-md"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-primary-foreground rounded-lg font-medium transition-colors shadow-sm hover:shadow-md"
           >
             <Plus className="w-4 h-4" />
             Add Your First Panel

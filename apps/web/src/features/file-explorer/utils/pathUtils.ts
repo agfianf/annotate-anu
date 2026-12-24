@@ -59,12 +59,10 @@ export function getParentPath(path: string): string | null {
  */
 export function getAncestorPaths(path: string): string[] {
   const ancestors: string[] = []
-  let current = getParentPath(path)
-
-  while (current !== null) {
+  let current = normalizePath(path)
+  while (current) {
+    current = current.slice(0, Math.max(current.lastIndexOf('/'), 0))
     ancestors.push(current)
-    current = getParentPath(current)
   }
-
   return ancestors
 }

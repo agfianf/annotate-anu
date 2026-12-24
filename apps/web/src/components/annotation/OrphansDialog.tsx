@@ -23,7 +23,7 @@ export function OrphansDialog({ store, labels, refreshLabels, onDelete, onReassi
   const target = chosen ?? labels[0]?.id
   return (
     <Modal isOpen={orphans.length > 0} onClose={() => {}} title="Orphaned Annotations Detected" blocking showCloseButton={false} maxWidth="lg">
-      <div className="space-y-4">
+      <div className="even-borders space-y-4">
         <p className="bg-amber-50/80 border border-amber-200 rounded-lg p-4 text-amber-900 font-medium">Found {plural(orphans.length, 'annotation')} with deleted labels</p>
         <p className="text-gray-800">These annotations were created with labels that no longer exist. You can reassign them to an existing label or delete them.</p>
         <div>

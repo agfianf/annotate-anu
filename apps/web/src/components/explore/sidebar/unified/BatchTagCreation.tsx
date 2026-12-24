@@ -117,7 +117,7 @@ export function BatchTagCreation({
               onChange={(e) => handleNameChange(input.id, e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={`Tag ${index + 1} name...`}
-              className="flex-1 px-2 py-1.5 text-sm border border-orange-200 rounded focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent"
+              className="min-w-0 flex-1 bg-white px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-brand-500"
               autoFocus={index === 0}
               disabled={isSubmitting}
             />
@@ -126,7 +126,7 @@ export function BatchTagCreation({
             <button
               type="button"
               onClick={(e) => setPicker(picker?.id === input.id ? null : { id: input.id, anchor: e.currentTarget })}
-              className="w-6 h-6 rounded border-2 border-orange-200 hover:border-orange-400 transition-colors"
+              className="w-6 h-6 shrink-0 rounded ring-1 ring-inset ring-black/10 hover:ring-gray-500 transition-shadow"
               style={{ backgroundColor: input.color }}
               title="Choose color"
               disabled={isSubmitting}
@@ -147,7 +147,7 @@ export function BatchTagCreation({
               className={`p-1 rounded transition-colors ${
                 tagInputs.length <= 1
                   ? 'text-gray-300 cursor-not-allowed'
-                  : 'text-red-400 hover:bg-red-50 hover:text-red-600'
+                  : 'text-gray-500 hover:bg-red-50 hover:text-red-700'
               }`}
               title="Remove row"
             >
@@ -162,7 +162,7 @@ export function BatchTagCreation({
         type="button"
         onClick={handleAddRow}
         disabled={isSubmitting}
-        className="w-full px-3 py-1.5 text-xs font-medium text-orange-600 hover:bg-orange-50 border border-orange-200 border-dashed rounded transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 border border-gray-300 border-dashed rounded transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <Plus className="w-3.5 h-3.5" />
         Add another tag
@@ -179,7 +179,7 @@ export function BatchTagCreation({
             type="button"
             onClick={onCancel}
             disabled={isSubmitting}
-            className="px-3 py-1 text-xs font-medium text-slate-600 hover:bg-white rounded transition-colors flex items-center gap-1 disabled:opacity-50"
+            className="px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-200 rounded transition-colors flex items-center gap-1 disabled:opacity-50"
           >
             <X className="w-3 h-3" />
             Cancel
@@ -188,7 +188,7 @@ export function BatchTagCreation({
             type="button"
             onClick={handleSubmit}
             disabled={validTagCount === 0 || isSubmitting}
-            className="px-3 py-1 text-xs font-medium text-white bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 disabled:cursor-not-allowed rounded transition-colors flex items-center gap-1"
+            className="px-3 py-1 text-xs font-medium text-primary-foreground bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors flex items-center gap-1"
           >
             <Check className="w-3 h-3" />
             {isSubmitting ? 'Creating...' : `Create ${validTagCount} Tag${validTagCount !== 1 ? 's' : ''}`}

@@ -1,5 +1,6 @@
 """RBAC dependencies for project-level access control."""
 
+from collections.abc import Collection
 from typing import Annotated
 from uuid import UUID
 
@@ -65,23 +66,31 @@ async def resolve_project_access(
 
     The membership is None for admins and the project owner, whom ``allowed_task_ids`` and ``allowed_job_ids`` do not limit. Returns None when the project is missing or the user is unrelated.
     """
+    return (await resolve_projects_access(connection, [project_id], current_user)).get(project_id)
+
+
+async def resolve_projects_access(
+    connection: AsyncConnection,
+    project_ids: Collection[int],
+    current_user: UserBase,
+) -> dict[int, tuple[str, dict | None]]:
+    """:func:`resolve_project_access` for several projects at once, leaving out those it returns None for."""
     # Existence is checked before the admin shortcut, the same order :class:`ProjectPermission`
     # uses. Short-circuiting on admin would report "owner" for a project id that does not
     # exist, and the caller would go on to write a row whose foreign key cannot resolve.
-    project = await ProjectRepository.get_by_id(connection, project_id)
-    if not project:
-        return None
-
-    if current_user.role == "admin":
-        return "owner", None
-
-    if project["owner_id"] == current_user.id:
-        return "owner", None
-
-    membership = await ProjectMemberRepository.get_by_project_and_user(
-        connection, project_id, current_user.id
-    )
-    return (membership["role"], membership) if membership else None
+    found = await ProjectRepository.list_by_ids(connection, project_ids)
+    access = {
+        project["id"]: ("owner", None)
+        for project in found
+        if current_user.role == "admin" or project["owner_id"] == current_user.id
+    }
+    others = [project["id"] for project in found if project["id"] not in access]
+    if others:
+        for membership in await ProjectMemberRepository.list_for_user(
+            connection, others, current_user.id
+        ):
+            access[membership["project_id"]] = (membership["role"], membership)
+    return access
 
 
 APPROVED_IS_CLOSED = "This job is approved. Ask a maintainer to return it before changing it"

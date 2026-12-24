@@ -102,7 +102,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
             to="/dashboard/projects/$projectId"
             params={{ projectId: String(projectId) }}
             search={{ tab: 'explore' }}
-            className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+            className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
           >
             Choose images in Explore
           </Link>
@@ -162,7 +162,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
               </Button>
             )
           )}
-          <div className="flex rounded-lg bg-gray-100 p-0.5" role="group" aria-label="View">
+          <div className="flex rounded-lg bg-gray-100 p-0.5 dark:bg-canvas" role="group" aria-label="View">
             {([['list', 'List', List], ['timeline', 'Timeline', GitBranch]] as const).map(([id, label, Icon]) => (
               <button
                 key={id}
@@ -171,7 +171,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
                 onClick={() => changeView(id)}
                 className={cn(
                   'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium transition-colors',
-                  view === id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-700 hover:text-gray-900'
+                  view === id ? 'bg-white dark:bg-gray-200 text-gray-900 shadow-sm' : 'text-gray-700 hover:text-gray-900'
                 )}
               >
                 <Icon className="h-4 w-4" />

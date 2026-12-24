@@ -5,7 +5,7 @@ import { Loader2, Search } from '@/components/ui/icons';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 
 const linkClass =
-  'inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover';
+  'inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover';
 
 export function PageLoading() {
   return (

@@ -36,7 +36,7 @@ export function SelectionActionBar({
       </span>
       <button
         onClick={onApply}
-        className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-primary text-white rounded-md hover:bg-primary-hover transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
+        className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary-hover transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
         aria-label={`Apply filter with ${selectionCount} selected items`}
       >
         <Check className="w-3 h-3" />

@@ -28,7 +28,7 @@ export function AnnotationLabelRow({ label, count, range, onToggle, onRangeChang
         <span
           aria-hidden="true"
           className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 transition-colors ${
-            isOn ? 'border-brand-600 bg-brand-600 text-white' : 'border-gray-400 bg-white'
+            isOn ? 'border-brand-600 bg-brand-600 text-white' : 'border-gray-400 bg-white dark:border-control!'
           }`}
         >
           {isOn && <Check className="h-3 w-3" strokeWidth={3} />}

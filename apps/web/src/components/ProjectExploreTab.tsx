@@ -45,7 +45,6 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   // An address with the full view comes from when that was the way to open the filters.
   const [isPanelOpen, setIsPanelOpen] = useState(isFullView);
   const { size: gridSize, setSize: setGridSize, config: gridConfig } = useGridSize();
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const closeDialog = useCallback(() => setDialog(null), []);
   /** Politely announced status text for assistive technology (G02, G05). */
@@ -104,11 +103,6 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     queryKey: ['tag-categories', projectId],
     queryFn: () => tagCategoriesApi.list(Number(projectId), { include_tags: true }),
   });
-  /** Border colours of the tags on a tile. Tags without a category get none. */
-  const categoryColorMap = useMemo(
-    () => Object.fromEntries(tagCategories.filter(({ id, name }) => id && name !== 'uncategorized').map(({ id, color }) => [id, color])),
-    [tagCategories]
-  );
 
   const selection = useImageSelection({ images, total, filters, committedFilterKey, announce: setStatusMessage });
   const { selectionMode, selectedImages, excludedImageIds, gridSelectedImages, selectedCount, hasSelection } = selection;
@@ -153,7 +147,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
 
   return (
     <AnalyticsPanelProvider projectId={projectId} onFilterUpdate={handlePanelFilterUpdate}>
-      <div className="flex h-full min-h-0 max-w-full flex-col gap-1.5 overflow-hidden">
+      <div className="even-borders flex h-full min-h-0 max-w-full flex-col gap-1.5 overflow-hidden">
         <ExploreToolbar
           filterState={filterState}
           results={{ matching: total, loaded: images.length, isLoading, isPending, isRefreshing }}
@@ -188,9 +182,8 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
         />
 
         <div className="relative flex min-h-0 flex-1 gap-1.5 overflow-hidden">
-          {isPanelOpen && (
-            // On a phone the panel lies over the images instead of squeezing them.
-            <div className="h-full max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30">
+          {/* Closed, the panel stays as a strip that opens it. On a phone it lies over the images instead of squeezing them, so there only the button above opens it. */}
+          <div className={`h-full max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 ${isPanelOpen ? '' : 'max-md:hidden'}`}>
             <UnifiedExploreSidebar
               projectId={projectId}
               filters={sidebarFilters}
@@ -215,16 +208,15 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
               widthAggregation={widthAggregation}
               heightAggregation={heightAggregation}
               sizeAggregation={sizeAggregation}
-              isCollapsed={isSidebarCollapsed}
-              onCollapseChange={setIsSidebarCollapsed}
+              isCollapsed={!isPanelOpen}
+              onCollapseChange={(folded) => setIsPanelOpen(!folded)}
               projectLabels={projectLabels}
               labelCounts={labelCounts}
               onToggleLabel={filterState.toggleLabel}
               onLabelRangeChange={filterState.setLabelRange}
               drawnAnnotations={drawnAnnotations}
             />
-            </div>
-          )}
+          </div>
 
           <section aria-label="Images" className="glass-strong relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl shadow-lg">
             {viewError && (
@@ -262,7 +254,6 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
               onRetryNextPage={fetchNextPage}
               onRemoveTag={tagActions.handleRemoveTag}
               visibility={visibilityState.visibility}
-              categoryColorMap={categoryColorMap}
               shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
             />
           </section>

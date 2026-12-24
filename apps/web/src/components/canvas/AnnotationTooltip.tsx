@@ -87,7 +87,7 @@ export function AnnotationTooltip({ annotation, label, box, image, onPointerEnte
   return createPortal(
     <div
       ref={element} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}
-      className="fixed z-[9999] rounded-lg shadow-xl px-3 py-2 text-xs space-y-1.5 min-w-[200px] max-w-[260px] border border-white/60 bg-white/85 backdrop-blur-md"
+      className="even-borders fixed z-[9999] rounded-lg shadow-xl px-3 py-2 text-xs space-y-1.5 min-w-[200px] max-w-[260px] border border-white/60 bg-white/85 backdrop-blur-md"
     >
       <div className="flex items-center gap-2 font-semibold text-gray-900">
         <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: label?.color || FALLBACK_COLOR }} />

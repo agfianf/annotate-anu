@@ -1,7 +1,10 @@
 @import "tailwindcss";
 @import "./components/crystal/crystal.css" layer(components);
 
-/* The colours of the app. To change them, change this block and the ink values in :root below.
+/* `dark:` is for the few places that differ by more than their colour. The rest follows from the colours below. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* The colours of the app. To change them, change this block, the ink values in :root and the dark ones below it.
      brand    what is selected, linked or in focus, and hovers. 500 and darker carry text on white.
      success  what is good: approved, saved, healthy, done. It stays green in every theme.
      primary  main buttons and marks of place, in ink (:root).
@@ -55,18 +58,70 @@
   --color-canvas: var(--canvas);
   --color-primary-hover: var(--primary-hover);
 
-  /* The default shades below fail WCAG AA (4.5:1) as text, or with white text on them. Only the
-     text and background utilities are darkened; borders, rings, charts and gradients keep the
-     original palette. */
-  --text-color-gray-400: #667080;
-  --text-color-gray-500: #586374;
-  --text-color-success-500: #078058;
-  --text-color-amber-500: #b45309;
-  --text-color-amber-600: #a84600;
-  --text-color-orange-500: #c2410c;
-  --text-color-orange-600: #b83a0a;
-  --text-color-yellow-600: #8a5a00;
-  --text-color-red-500: #d8000b;
+  /* What a shade is used for decides what it becomes in the dark theme. `:root[data-theme='dark']` below gives the values that
+     are named first here; the light theme has none of them and takes the second.
+     Some of Tailwind's own shades fail WCAG AA (4.5:1) as text or with white text on them, so here they are darker. */
+  --background-color-white: hsl(var(--background));
+  --color-tint: var(--tint, var(--color-gray-900));
+  --color-knob: var(--knob, #ffffff);
+  --color-control: var(--edge-control);
+  --color-chip: #0e0e10;             /* names and counts on a picture, dark in both themes */
+
+  /* Only used on what is dark in both themes, so these stay. */
+  --text-color-gray-50: oklch(98.5% 0.002 247.839);
+  --text-color-gray-100: oklch(96.7% 0.003 264.542);
+  --text-color-gray-200: oklch(92.8% 0.006 264.531);
+  --text-color-gray-300: var(--text-5, var(--color-gray-300));
+  --text-color-gray-400: var(--text-4, #667080);
+  --text-color-gray-500: var(--text-3, #586374);
+  --text-color-gray-600: var(--text-3, var(--color-gray-600));
+  --text-color-gray-700: var(--text-2, var(--color-gray-700));
+  --text-color-gray-800: var(--text-2, var(--color-gray-800));
+  --text-color-gray-900: var(--text-1, var(--color-gray-900));
+  --text-color-slate-500: var(--text-3, var(--color-slate-500)); --text-color-slate-600: var(--text-3, var(--color-slate-600)); --text-color-slate-700: var(--text-2, var(--color-slate-700));
+  --placeholder-color-gray-400: var(--text-4, var(--color-gray-400));
+  --placeholder-color-gray-500: var(--text-4, var(--color-gray-500));
+  --border-color-gray-50: var(--edge, var(--color-gray-50));
+  --border-color-gray-100: var(--edge, var(--color-gray-100));
+  --border-color-gray-200: var(--edge, var(--color-gray-200));
+  --border-color-gray-400: var(--edge-control, var(--color-gray-400));
+  --border-color-brand-600: var(--brand-edge, var(--color-brand-600));
+  --border-color-brand-700: var(--brand-edge, var(--color-brand-700));
+  --ring-color-brand-600: var(--brand-edge, var(--color-brand-600));
+  --outline-color-brand-600: var(--brand-edge, var(--color-brand-600));
+  --outline-color-brand-700: var(--brand-edge, var(--color-brand-700));
+  --outline-color-brand-900: var(--brand-edge, var(--color-brand-900));
+  /* Behind photos and on them, and what dims the page behind a dialog. Blue-black in the light theme, plain black in the dark one. */
+  --background-color-gray-700: var(--night-4, var(--color-gray-700));
+  --background-color-gray-800: var(--night-3, var(--color-gray-800));
+  --background-color-gray-900: var(--night-2, var(--color-gray-900));
+  --background-color-gray-950: var(--night-1, var(--color-gray-950));
+  /* Sliders and checkboxes of the browser. With an accent this dark, Chrome would draw them for a white page. */
+  --accent-color-brand-600: var(--brand-edge, var(--color-brand-600));
+  --accent-color-brand-700: var(--brand-edge, var(--color-brand-700));
+  --accent-color-blue-600: var(--blue-accent, var(--color-blue-600));
+  --accent-color-cyan-700: var(--cyan-accent, var(--color-cyan-700));
+  --accent-color-indigo-600: var(--indigo-accent, var(--color-indigo-600));
+  --accent-color-orange-600: var(--orange-accent, var(--color-orange-600));
+  --accent-color-purple-600: var(--purple-accent, var(--color-purple-600));
+  --accent-color-teal-700: var(--teal-accent, var(--color-teal-700));
+  --accent-color-violet-600: var(--violet-accent, var(--color-violet-600));
+
+  --text-color-brand-500: var(--brand-text, var(--color-brand-500)); --text-color-brand-600: var(--brand-text, var(--color-brand-600)); --text-color-brand-700: var(--brand-text, var(--color-brand-700)); --text-color-brand-800: var(--brand-text-strong, var(--color-brand-800)); --text-color-brand-900: var(--brand-text-strong, var(--color-brand-900)); --text-color-brand-950: var(--brand-text-strong, var(--color-brand-950));
+  --text-color-success-500: var(--success-text, #078058); --text-color-success-600: var(--success-text, var(--color-success-600)); --text-color-success-700: var(--success-text, var(--color-success-700)); --text-color-success-800: var(--success-text-strong, var(--color-success-800)); --text-color-success-900: var(--success-text-strong, var(--color-success-900)); --text-color-success-950: var(--success-text-strong, var(--color-success-950));
+  --text-color-green-500: var(--green-text, var(--color-green-500)); --text-color-green-600: var(--green-text, var(--color-green-600)); --text-color-green-700: var(--green-text, var(--color-green-700)); --text-color-green-800: var(--green-text-strong, var(--color-green-800)); --text-color-green-900: var(--green-text-strong, var(--color-green-900)); --text-color-green-950: var(--green-text-strong, var(--color-green-950));
+  --text-color-teal-500: var(--teal-text, var(--color-teal-500)); --text-color-teal-600: var(--teal-text, var(--color-teal-600)); --text-color-teal-700: var(--teal-text, var(--color-teal-700)); --text-color-teal-800: var(--teal-text-strong, var(--color-teal-800)); --text-color-teal-900: var(--teal-text-strong, var(--color-teal-900)); --text-color-teal-950: var(--teal-text-strong, var(--color-teal-950));
+  --text-color-cyan-500: var(--cyan-text, var(--color-cyan-500)); --text-color-cyan-600: var(--cyan-text, var(--color-cyan-600)); --text-color-cyan-700: var(--cyan-text, var(--color-cyan-700)); --text-color-cyan-800: var(--cyan-text-strong, var(--color-cyan-800)); --text-color-cyan-900: var(--cyan-text-strong, var(--color-cyan-900)); --text-color-cyan-950: var(--cyan-text-strong, var(--color-cyan-950));
+  --text-color-sky-500: var(--sky-text, var(--color-sky-500)); --text-color-sky-600: var(--sky-text, var(--color-sky-600)); --text-color-sky-700: var(--sky-text, var(--color-sky-700)); --text-color-sky-800: var(--sky-text-strong, var(--color-sky-800)); --text-color-sky-900: var(--sky-text-strong, var(--color-sky-900)); --text-color-sky-950: var(--sky-text-strong, var(--color-sky-950));
+  --text-color-blue-500: var(--blue-text, var(--color-blue-500)); --text-color-blue-600: var(--blue-text, var(--color-blue-600)); --text-color-blue-700: var(--blue-text, var(--color-blue-700)); --text-color-blue-800: var(--blue-text-strong, var(--color-blue-800)); --text-color-blue-900: var(--blue-text-strong, var(--color-blue-900)); --text-color-blue-950: var(--blue-text-strong, var(--color-blue-950));
+  --text-color-indigo-500: var(--indigo-text, var(--color-indigo-500)); --text-color-indigo-600: var(--indigo-text, var(--color-indigo-600)); --text-color-indigo-700: var(--indigo-text, var(--color-indigo-700)); --text-color-indigo-800: var(--indigo-text-strong, var(--color-indigo-800)); --text-color-indigo-900: var(--indigo-text-strong, var(--color-indigo-900)); --text-color-indigo-950: var(--indigo-text-strong, var(--color-indigo-950));
+  --text-color-violet-500: var(--violet-text, var(--color-violet-500)); --text-color-violet-600: var(--violet-text, var(--color-violet-600)); --text-color-violet-700: var(--violet-text, var(--color-violet-700)); --text-color-violet-800: var(--violet-text-strong, var(--color-violet-800)); --text-color-violet-900: var(--violet-text-strong, var(--color-violet-900)); --text-color-violet-950: var(--violet-text-strong, var(--color-violet-950));
+  --text-color-purple-500: var(--purple-text, var(--color-purple-500)); --text-color-purple-600: var(--purple-text, var(--color-purple-600)); --text-color-purple-700: var(--purple-text, var(--color-purple-700)); --text-color-purple-800: var(--purple-text-strong, var(--color-purple-800)); --text-color-purple-900: var(--purple-text-strong, var(--color-purple-900)); --text-color-purple-950: var(--purple-text-strong, var(--color-purple-950));
+  --text-color-red-500: var(--red-text, #d8000b); --text-color-red-600: var(--red-text, var(--color-red-600)); --text-color-red-700: var(--red-text, var(--color-red-700)); --text-color-red-800: var(--red-text-strong, var(--color-red-800)); --text-color-red-900: var(--red-text-strong, var(--color-red-900)); --text-color-red-950: var(--red-text-strong, var(--color-red-950));
+  --text-color-orange-500: var(--orange-text, #c2410c); --text-color-orange-600: var(--orange-text, #b83a0a); --text-color-orange-700: var(--orange-text, var(--color-orange-700)); --text-color-orange-800: var(--orange-text-strong, var(--color-orange-800)); --text-color-orange-900: var(--orange-text-strong, var(--color-orange-900)); --text-color-orange-950: var(--orange-text-strong, var(--color-orange-950));
+  --text-color-amber-500: var(--amber-text, #b45309); --text-color-amber-600: var(--amber-text, #a84600); --text-color-amber-700: var(--amber-text, var(--color-amber-700)); --text-color-amber-800: var(--amber-text-strong, var(--color-amber-800)); --text-color-amber-900: var(--amber-text-strong, var(--color-amber-900)); --text-color-amber-950: var(--amber-text-strong, var(--color-amber-950));
+  --text-color-yellow-500: var(--yellow-text, var(--color-yellow-500)); --text-color-yellow-600: var(--yellow-text, #8a5a00); --text-color-yellow-700: var(--yellow-text, var(--color-yellow-700)); --text-color-yellow-800: var(--yellow-text-strong, var(--color-yellow-800)); --text-color-yellow-900: var(--yellow-text-strong, var(--color-yellow-900)); --text-color-yellow-950: var(--yellow-text-strong, var(--color-yellow-950));
+
   --background-color-red-500: #e7000b;
   --background-color-red-600: #c90008;
   --background-color-orange-500: #cf4a0a;
@@ -76,7 +131,7 @@
 
 :root {
   /* Light theme - for landing page and UI chrome */
-  --background: 0 0% 100%;           /* #ffffff - white */
+  --background: 0 0% 100%;           /* #ffffff - white, the cards */
   --canvas: #f6f6f8;                 /* the page behind the white cards */
   --foreground: 240 7% 6%;           /* #0e0e10 - ink, as on the landing page */
   --card: 0 0% 98%;                  /* #f9fafb - gray-50 */
@@ -107,10 +162,119 @@
 
   /* Border radius */
   --radius: 0.75rem;  /* Increased for modern look */
+
+  --shadow: 240 7% 6%;               /* under what floats */
+  --field: #ffffff;
+
+  /* Labels and tags, see softColors() in lib/colors.ts */
+  --soft-ground: #ffffff;
+  --soft-ground-share: 20%;
+  --soft-text: #0e0e18;
+  --soft-text-share: 38%;
 }
 
-* {
+/* The dark theme, "Ink". `lib/theme.ts` sets the attribute. Greys and pale colours turn dark, colours that text is written in turn
+   light, and the full colours (500 to 900 as a ground) stay, because white text stands on them in both themes. */
+:root[data-theme='dark'] {
+  --background: 240 6% 10%;          /* #17171a - cards, bars and menus */
+  --canvas: #0e0e10;                 /* the page behind them */
+  --foreground: 240 9% 96%;          /* #f3f3f5 */
+  --card: 240 6% 10%;
+  --card-foreground: 240 9% 96%;
+  --popover: 240 6% 12%;
+  --popover-foreground: 240 9% 96%;
+  --primary: 0 0% 96%;               /* main buttons turn white, with ink on them */
+  --primary-hover: #d9d9de;
+  --primary-foreground: 240 7% 6%;
+  --secondary: 240 6% 16%;
+  --secondary-foreground: 240 9% 96%;
+  --muted: 240 6% 16%;
+  --muted-foreground: 240 7% 68%;
+  --border: 240 7% 18%;              /* #2b2b31 */
+  --input: 240 6% 28%;
+  --shadow: 0 0% 0%;
+  --field: #1d1d21;
+  --readme-raw: #1d1d21;
+
+  --chart-chosen: #f3f3f5;           /* the outline of a chosen bar */
+  --chart-rest: rgb(255 255 255 / 0.04);
+  --tint: #ffffff;
+  --knob: #f3f3f5;
+  --track: #44444d;                  /* the empty part of a slider */
+  --edge: #2b2b31;
+  --edge-control: #74747f;           /* the edge of a checkbox */
+  --brand-edge: #6d8eff;
+  --night-1: #09090a;
+  --night-2: #0e0e10;
+  --night-3: #26262b;
+  --night-4: #33333a;
+  --blue-accent: var(--color-blue-400);
+  --cyan-accent: var(--color-cyan-400);
+  --indigo-accent: var(--color-indigo-400);
+  --orange-accent: var(--color-orange-400);
+  --purple-accent: var(--color-purple-400);
+  --teal-accent: var(--color-teal-400);
+  --violet-accent: var(--color-violet-400);
+  --text-1: #f3f3f5;
+  --text-2: #d3d3d9;
+  --text-3: #a9a9b4;
+  --text-4: #92929e;
+  --text-5: #44444d;
+
+  --color-gray-50: #1d1d21;
+  --color-gray-100: #26262b;
+  --color-gray-200: #33333a;
+  --color-gray-300: #44444d;
+  --color-gray-400: #6d6d79;
+  --color-gray-500: #6d6d79;
+
+  /* 50 and 100 are grounds, 200 and 300 are edges. Then the colour for text, and one for words that carry more weight. */
+  --color-brand-50: #1a2038; --color-brand-100: #1b2548; --color-brand-200: #1f3376; --color-brand-300: #223d98; --brand-text: #9db4ff; --brand-text-strong: #c5d3ff;
+  --color-success-50: #142c27; --color-success-100: #12382e; --color-success-200: #0e5942; --color-success-300: #0a7250; --success-text: #5ee9b5; --success-text-strong: #a4f4cf;
+  --color-green-50: #182e23; --color-green-100: #193a28; --color-green-200: #1b5d35; --color-green-300: #1d773f; --green-text: #86efac; --green-text-strong: #bbf7d0;
+  --color-teal-50: #172c2c; --color-teal-100: #163736; --color-teal-200: #165752; --color-teal-300: #157067; --teal-text: #5eead4; --teal-text-strong: #99f6e4;
+  --color-cyan-50: #152c32; --color-cyan-100: #14373f; --color-cyan-200: #105764; --color-cyan-300: #0e6e80; --cyan-text: #67e8f9; --cyan-text-strong: #a5f3fc;
+  --color-sky-50: #162935; --color-sky-100: #153343; --color-sky-200: #13506d; --color-sky-300: #12658c; --sky-text: #7dd3fc; --sky-text-strong: #bae6fd;
+  --color-blue-50: #1c2537; --color-blue-100: #1e2c46; --color-blue-200: #254272; --color-blue-300: #2b5293; --blue-text: #93c5fd; --blue-text-strong: #bfdbfe;
+  --color-indigo-50: #212136; --color-indigo-100: #262745; --color-indigo-200: #353770; --color-indigo-300: #414290; --indigo-text: #a5b4fc; --indigo-text-strong: #c7d2fe;
+  --color-violet-50: #262037; --color-violet-100: #2e2546; --color-violet-200: #453372; --color-violet-300: #573d93; --violet-text: #c4b5fd; --violet-text-strong: #ddd6fe;
+  --color-purple-50: #2a1f37; --color-purple-100: #342346; --color-purple-200: #513072; --color-purple-300: #673994; --purple-text: #d8b4fe; --purple-text-strong: #e9d5ff;
+  --color-red-50: #331d1f; --color-red-100: #422022; --color-red-200: #6d292b; --color-red-300: #8e3031; --red-text: #fca5a5; --red-text-strong: #fecaca;
+  --color-orange-50: #342319; --color-orange-100: #442919; --color-orange-200: #713c18; --color-orange-300: #934a18; --orange-text: #fdba74; --orange-text-strong: #fed7aa;
+  --color-amber-50: #342918; --color-amber-100: #433217; --color-amber-200: #704d14; --color-amber-300: #916112; --amber-text: #fcd34d; --amber-text-strong: #fde68a;
+  --color-yellow-50: #322b18; --color-yellow-100: #413616; --color-yellow-200: #6b5513; --color-yellow-300: #8b6d10; --yellow-text: #fde047; --yellow-text-strong: #fef08a;
+
+  /* Labels and tags, see softColors() in lib/colors.ts */
+  --soft-ground: #17171a;
+  --soft-ground-share: 26%;
+  --soft-text: #ffffff;
+  --soft-text-share: 42%;
+}
+
+/* The border of anything that names no colour of its own. In a layer, so that `border-red-300` and the like win. */
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+}
+
+/* The annotation page and Explore were made while the rule above beat every border colour, and they look right that way: every edge in them is this one pale grey. */
+.even-borders,
+.even-borders * {
   border-color: hsl(var(--border));
+}
+
+/* The gap between a control and its focus ring, which Tailwind makes white. */
+[data-theme='dark'] [class*='ring-offset-'] {
+  --tw-ring-offset-color: hsl(var(--background));
+}
+
+/* While the theme changes, see lib/theme.ts */
+.theme-changes,
+.theme-changes *,
+.theme-changes *::before,
+.theme-changes *::after {
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -130,6 +294,17 @@
 /* Offset for sticky header */
 section[id] {
   scroll-margin-top: 80px;
+}
+
+/* From 1024 px the bar of `PageHeader` stays on top, and must not cover what gets the focus */
+@media (min-width: 1024px) {
+  html:has(.page-bar) {
+    scroll-padding-top: 69px;
+  }
+
+  html:has(.page-bar) section[id] {
+    scroll-margin-top: 11px;
+  }
 }
 
 body {
@@ -166,29 +341,29 @@ body {
    as unlayered rules they silently replaced every border colour with near-invisible white. */
 @layer components {
   .glass {
-    background: rgba(255, 255, 255, 0.7);
+    background: hsl(var(--background) / 0.7);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
 
   .glass-strong {
-    background: rgba(255, 255, 255, 0.85);
+    background: hsl(var(--background) / 0.85);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
   }
 
   @supports not (backdrop-filter: blur(12px)) {
     .glass {
-      background: rgba(255, 255, 255, 0.95);
+      background: hsl(var(--background) / 0.95);
     }
     .glass-strong {
-      background: rgba(255, 255, 255, 0.98);
+      background: hsl(var(--background) / 0.98);
     }
   }
 
-  /* The card of every page: white on the pale page, held by its edge. */
+  /* The card of every page: held by its edge. */
   .surface {
-    background: white;
+    background: hsl(var(--background));
     border: 1px solid hsl(var(--border));
     border-radius: 1rem;
   }
@@ -198,12 +373,12 @@ body {
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--color-gray-300);
     border-radius: 0.625rem;
-    background: white;
-    color: var(--color-gray-900);
+    background: var(--field);
+    color: var(--text-1, var(--color-gray-900));
     transition: border-color 150ms, box-shadow 150ms;
   }
   .field::placeholder {
-    color: #667080;
+    color: var(--text-4, #667080);
   }
   .field:focus {
     outline: none;
@@ -211,11 +386,11 @@ body {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ring) 18%, transparent);
   }
   .field[aria-invalid='true'] {
-    border-color: #d8000b;
+    border-color: var(--red-text, #d8000b);
   }
   .field:disabled {
     background: var(--color-gray-50);
-    color: var(--color-gray-600);
+    color: var(--text-3, var(--color-gray-600));
   }
 
   .skeleton {
@@ -255,9 +430,12 @@ button[disabled] {
    ============================================================================ */
 
 /* Apply elegant scrollbar to ALL scrollable elements */
-* {
-  scrollbar-width: thin; /* Firefox */
-  scrollbar-color: hsl(var(--primary) / 0.2) transparent; /* Firefox: thumb track */
+/* Only where the rules below are not known: Chrome ignores them on anything that sets one of these two, and shows its own wide bar with arrows. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--primary) / 0.2) transparent;
+  }
 }
 
 /* Webkit browsers (Chrome, Safari, Edge) */

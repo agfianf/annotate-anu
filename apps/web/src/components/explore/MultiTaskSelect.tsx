@@ -103,7 +103,7 @@ export function MultiTaskSelect({
               className={`w-4 h-4 rounded border flex items-center justify-center ${
                 selectedTaskIds.length === 0
                   ? 'bg-brand-500 border-brand-500'
-                  : 'border-gray-300'
+                  : 'border-gray-300 dark:border-control!'
               }`}
             >
               {selectedTaskIds.length === 0 && <Check className="w-3 h-3 text-white" />}
@@ -127,7 +127,7 @@ export function MultiTaskSelect({
                 className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
                   selectedTaskIds.includes(task.id)
                     ? 'bg-brand-500 border-brand-500'
-                    : 'border-gray-300'
+                    : 'border-gray-300 dark:border-control!'
                 }`}
               >
                 {selectedTaskIds.includes(task.id) && <Check className="w-3 h-3 text-white" />}

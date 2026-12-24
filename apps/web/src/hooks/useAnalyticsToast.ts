@@ -18,11 +18,11 @@ interface ToastOptions {
  * Liquid glass toast styling
  */
 const LIQUID_GLASS_STYLE = {
-  background: 'rgba(255, 255, 255, 0.95)',
+  background: 'hsl(var(--background) / 0.95)',
   backdropFilter: 'blur(16px)',
   WebkitBackdropFilter: 'blur(16px)',
   border: '1px solid hsl(var(--border))',
-  boxShadow: '0 8px 32px hsl(var(--primary) / 0.12)',
+  boxShadow: '0 8px 32px hsl(var(--shadow) / 0.12)',
   color: 'hsl(var(--foreground))',
   fontWeight: 500,
   padding: '12px 16px',

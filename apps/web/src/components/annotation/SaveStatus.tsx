@@ -45,7 +45,7 @@ export function SaveStatus({ saveState, annotationStatus, isOnline, config, onCo
       </select>
       {/* Otherwise it is saved by itself */}
       {hasFailed && (
-        <button onClick={onSaveNow} disabled={saveState.phase === 'saving'} className="px-2 py-0.5 bg-primary hover:bg-primary-hover disabled:bg-gray-400 text-white rounded transition-colors">
+        <button onClick={onSaveNow} disabled={saveState.phase === 'saving'} className="px-2 py-0.5 bg-primary hover:bg-primary-hover disabled:bg-gray-400 text-primary-foreground rounded transition-colors">
           Sync now
         </button>
       )}

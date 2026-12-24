@@ -45,7 +45,7 @@ const CARD = {
     }`,
   fragmentShader: /* glsl */`
     uniform sampler2D photos, labels;
-    uniform vec3 accent;
+    uniform vec3 accent, page;
     uniform vec2 sheet;
     uniform float corner;
     varying vec2 vAt, vSize;
@@ -67,7 +67,7 @@ const CARD = {
       float line = fwidth(edge);
       float soft = max(line * 0.5, vMore.y * 2.4);
       float shape = 1.0 - smoothstep(-soft, soft, edge);
-      // A photo further away fades into the white of the page. It does not get see-through, or those behind it would show.
+      // A photo further away fades into the colour of the page. It does not get see-through, or those behind it would show.
       float solid = shape * smoothstep(0.0, 0.16, vLook.x);
       if (solid < 0.004) discard;
 
@@ -89,9 +89,9 @@ const CARD = {
         float busy = smoothstep(0.0, 0.06, vLook.z) * smoothstep(1.0, 0.86, vLook.z);
         colour = mix(colour, accent, busy * exp(-abs(passed) * 60.0) * 0.9);
         colour += accent * busy * exp(-max(passed, 0.0) * 9.0) * step(0.0, passed) * 0.3;
-        // Photos with a white background need an edge on a white page.
-        colour *= 1.0 - 0.1 * smoothstep(-line * 1.6, -line * 0.6, edge) * (1.0 - vMore.y);
-        gl_FragColor = vec4(mix(vec3(1.0), min(colour, 1.0), vLook.x), 1.0) * solid;
+        // Photos with a white background need an edge on a white page, and dark ones on a black page.
+        colour = mix(colour, 1.0 - page, 0.1 * smoothstep(-line * 1.6, -line * 0.6, edge) * (1.0 - vMore.y));
+        gl_FragColor = vec4(mix(page, min(colour, 1.0), vLook.x), 1.0) * solid;
         return;
       }
       float thick = max(0.6, grain * 0.8);
@@ -102,7 +102,7 @@ const CARD = {
       colour = mix(colour, accent, rim);
       float alpha = max(body, halo * 0.55) * on * solid;
       if (alpha < 0.004) discard;
-      gl_FragColor = vec4(mix(vec3(1.0), colour, vLook.x), 1.0) * alpha;
+      gl_FragColor = vec4(mix(page, colour, vLook.x), 1.0) * alpha;
     }`,
 }
 
@@ -214,6 +214,7 @@ export class PhotoStage implements Stage {
       uniforms: {
         photos: { value: null }, labels: { value: null },
         accent: { value: new Color().setStyle('#2b5cff', NoColorSpace) },
+        page: { value: new Color().setStyle(options.dark ? '#0e0e10' : '#ffffff', NoColorSpace) },
         sheet: { value: new Vector2(SHEET.width, SHEET.height) },
         corner: { value: 14 },
       },

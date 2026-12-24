@@ -23,7 +23,7 @@ function Action({ onClick, isDisabled, hint, children }: { onClick: () => void; 
       onClick={onClick}
       disabled={isDisabled}
       title={hint}
-      className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-white/15 active:scale-[0.98] disabled:cursor-not-allowed disabled:text-white/50 disabled:hover:bg-transparent [&_svg]:h-4 [&_svg]:w-4"
+      className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary-foreground/15 active:scale-[0.98] disabled:cursor-not-allowed disabled:text-primary-foreground/50 disabled:hover:bg-transparent [&_svg]:h-4 [&_svg]:w-4"
     >
       {children}
     </button>
@@ -41,7 +41,7 @@ export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddT
       <div
         role="region"
         aria-label="Selected images"
-        className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl bg-primary py-1.5 pl-4 pr-1.5 text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:slide-in-from-bottom-0"
+        className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl bg-primary py-1.5 pl-4 pr-1.5 text-primary-foreground shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:slide-in-from-bottom-0"
       >
         <p className="text-sm font-medium tabular-nums" title={isMatching ? 'Which images match is looked up again when the action runs' : undefined}>
           {isMatching
@@ -68,7 +68,7 @@ export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddT
           <button
             type="button"
             onClick={handleClearSelection}
-            className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15"
+            className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-primary-foreground transition-colors hover:bg-primary-foreground/15"
             title="Clear selection"
             aria-label="Clear selection"
           >

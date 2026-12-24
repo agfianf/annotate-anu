@@ -2,14 +2,14 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Tooltip, TooltipContent } from '@/components/ui/Tooltip'
 
 const ACTIVE = {
-  primary: 'bg-primary ring-gray-900/25',
-  purple: 'bg-purple-600 ring-purple-500/40',
-  blue: 'bg-blue-600 ring-blue-500/40',
-  orange: 'bg-orange-700 ring-orange-500/40',
-  violet: 'bg-violet-600 ring-violet-500/40',
-  cyan: 'bg-cyan-700 ring-cyan-500/40',
-  teal: 'bg-teal-700 ring-teal-500/40',
-  indigo: 'bg-indigo-600 ring-indigo-500/40',
+  primary: 'text-primary-foreground bg-primary ring-tint/25',
+  purple: 'text-white bg-purple-600 ring-purple-500/40',
+  blue: 'text-white bg-blue-600 ring-blue-500/40',
+  orange: 'text-white bg-orange-700 ring-orange-500/40',
+  violet: 'text-white bg-violet-600 ring-violet-500/40',
+  cyan: 'text-white bg-cyan-700 ring-cyan-500/40',
+  teal: 'text-white bg-teal-700 ring-teal-500/40',
+  indigo: 'text-white bg-indigo-600 ring-indigo-500/40',
 }
 
 export interface ToolButtonProps {
@@ -33,7 +33,7 @@ export function ToolButton({ icon, name, description, shortcut, onClick, isActiv
   const [open, setOpen] = useState(false)
 
   const look = blocked ? 'text-gray-400 cursor-not-allowed'
-    : isActive ? `text-white ring-3 ${ACTIVE[color]}`
+    : isActive ? `ring-3 ${ACTIVE[color]}`
       : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
   return (
     <>

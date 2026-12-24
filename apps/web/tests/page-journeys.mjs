@@ -120,7 +120,7 @@ await check('a session outlives an API that is down, and the page offers a retry
 })
 
 await check('the overview has no empty figures', ADMIN, async page => {
-  await text(page, 'Recent Projects')
+  await text(page, 'All projects')
   await page.waitForNetworkIdle()
   const dashes = await page.$$eval('main *', elements => elements.filter(e => !e.children.length && ['-', '–'].includes(e.textContent.trim())).length)
   assert(dashes === 0, `${dashes} figures show only a dash`)
@@ -349,7 +349,7 @@ await check('a dialog closes on Escape and gives the focus back', ADMIN, async p
 })
 
 for (const width of [1024, 1280]) await check(`tables show their last column at ${width} px`, { ...ADMIN, width }, async page => {
-  for (const path of ['/projects/1?tab=tasks', '/projects/1/tasks/1', '/admin']) {
+  for (const path of ['/projects/1/tasks/1', '/admin']) {
     await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
     await page.waitForSelector('table')
     const hidden = await page.evaluate(() => Math.max(...[...document.querySelectorAll('table')].map(table => table.scrollWidth - table.parentElement.clientWidth)))

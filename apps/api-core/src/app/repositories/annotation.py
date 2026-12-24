@@ -246,6 +246,14 @@ def _preview_coordinate(value: float) -> float:
     return int(value * 100_000 + 0.5) / 100_000
 
 
+def _box_area(columns, prefix: str = ""):
+    """SQL: the share of the picture a box covers, from the columns named after its corners."""
+    x_min, y_min, x_max, y_max = (
+        columns[f"{prefix}{corner}"] for corner in ("x_min", "y_min", "x_max", "y_max")
+    )
+    return (x_max - x_min) * (y_max - y_min)
+
+
 class AnnotationSummaryRepository:
     """Repository for annotation summary queries (for gallery overlay).
 
@@ -253,6 +261,10 @@ class AnnotationSummaryRepository:
     table to find annotations. Annotations are stored on job images (images table)
     which reference shared_images via shared_image_id. A shared image can be in several
     projects, so every query takes the project whose annotations are wanted.
+
+    A shared image can also be in several jobs of one project. With the `membership` of a member limited to some tasks or jobs, only annotations from jobs that member may open are read.
+
+    With `largest_first` a cap keeps the largest shapes instead of the first ones, and every shape is listed once: one with an outline is among the polygons and takes its place in the ranking of the boxes without being listed there.
     """
 
     @staticmethod
@@ -260,6 +272,7 @@ class AnnotationSummaryRepository:
         connection: AsyncConnection,
         project_id: int,
         shared_image_ids: list[UUID],
+        membership: dict | None = None,
     ) -> dict[UUID, dict]:
         """
         Get detection and segmentation counts for multiple shared images.
@@ -283,7 +296,7 @@ class AnnotationSummaryRepository:
                 rows_of(segmentations).label("segmentation_count"),
             )
             .where(images.c.shared_image_id.in_(shared_image_ids))
-            .where(in_project(project_id))
+            .where(in_project(project_id, membership))
             .group_by(images.c.shared_image_id)
         )
         result = {
@@ -303,6 +316,8 @@ class AnnotationSummaryRepository:
         project_id: int,
         shared_image_ids: list[UUID],
         max_per_image: int = 100,
+        membership: dict | None = None,
+        largest_first: bool = False,
     ) -> dict[UUID, list[dict]]:
         """
         Get bounding boxes with label colors and names for multiple shared images.
@@ -346,7 +361,7 @@ class AnnotationSummaryRepository:
                 )
             )
             .where(images.c.shared_image_id.in_(shared_image_ids))
-            .where(in_project(project_id))
+            .where(in_project(project_id, membership))
         )
 
         # Segmentations contribute their cached bbox, ranked after the detections
@@ -371,17 +386,20 @@ class AnnotationSummaryRepository:
                 )
             )
             .where(images.c.shared_image_id.in_(shared_image_ids))
-            .where(in_project(project_id))
+            .where(in_project(project_id, membership))
             .where(segmentations.c.bbox_x_min.isnot(None))  # Only include if bbox is cached
         )
 
         candidates = union_all(det_stmt, seg_stmt).subquery("bbox_candidates")
+        order = (candidates.c.source_rank, candidates.c.annotation_id)
+        if largest_first:
+            order = (_box_area(candidates.c).desc(), candidates.c.annotation_id)
         ranked = select(
             candidates,
             func.row_number()
             .over(
                 partition_by=candidates.c.shared_image_id,
-                order_by=(candidates.c.source_rank, candidates.c.annotation_id),
+                order_by=order,
             )
             .label("row_num"),
         ).subquery("ranked_bboxes")
@@ -390,6 +408,14 @@ class AnnotationSummaryRepository:
             .where(ranked.c.row_num <= max_per_image)
             .order_by(ranked.c.shared_image_id, ranked.c.row_num)
         )
+        if largest_first:
+            # Asked after the ranking, because reading the outlines of all shapes takes most of the time. One that was sent as null is stored as a JSON null, which is not an SQL one.
+            outline = (
+                select(func.jsonb_typeof(segmentations.c.polygon))
+                .where(segmentations.c.id == ranked.c.annotation_id)
+                .scalar_subquery()
+            )
+            stmt = stmt.where(outline.is_distinct_from("array"))
         rows = (await connection.execute(stmt)).fetchall()
 
         # Group bboxes by shared_image_id
@@ -418,6 +444,8 @@ class AnnotationSummaryRepository:
         shared_image_ids: list[UUID],
         max_per_image: int = 50,
         max_points_per_polygon: int = 100,
+        membership: dict | None = None,
+        largest_first: bool = False,
     ) -> dict[UUID, list[dict]]:
         """
         Get polygon data with label colors and names for multiple shared images.
@@ -437,6 +465,9 @@ class AnnotationSummaryRepository:
         if not shared_image_ids:
             return {}
 
+        order = (segmentations.c.id,)
+        if largest_first:
+            order = (_box_area(segmentations.c, "bbox_").desc().nulls_last(), segmentations.c.id)
         ranked = (
             select(
                 images.c.shared_image_id.label("shared_image_id"),
@@ -444,13 +475,13 @@ class AnnotationSummaryRepository:
                 func.row_number()
                 .over(
                     partition_by=images.c.shared_image_id,
-                    order_by=segmentations.c.id,
+                    order_by=order,
                 )
                 .label("row_num"),
             )
             .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
             .where(images.c.shared_image_id.in_(shared_image_ids))
-            .where(in_project(project_id))
+            .where(in_project(project_id, membership))
             .where(segmentations.c.polygon.isnot(None))
             .subquery("ranked_polygons")
         )
@@ -512,6 +543,9 @@ class AnnotationSummaryRepository:
         include_polygons: bool = True,
         max_bboxes_per_image: int = 100,
         max_polygons_per_image: int = 50,
+        max_points_per_polygon: int = 100,
+        membership: dict | None = None,
+        largest_first: bool = False,
     ) -> dict[UUID, dict]:
         """
         Get full annotation summary for multiple shared images.
@@ -525,21 +559,32 @@ class AnnotationSummaryRepository:
 
         # Get counts
         counts = await AnnotationSummaryRepository.get_counts_for_images(
-            connection, project_id, shared_image_ids
+            connection, project_id, shared_image_ids, membership
         )
 
         # Get bboxes if requested
         bboxes = {}
         if include_bboxes:
             bboxes = await AnnotationSummaryRepository.get_bboxes_for_images(
-                connection, project_id, shared_image_ids, max_bboxes_per_image
+                connection,
+                project_id,
+                shared_image_ids,
+                max_bboxes_per_image,
+                membership=membership,
+                largest_first=largest_first,
             )
 
         # Get polygons if requested
         polygons = {}
         if include_polygons:
             polygons = await AnnotationSummaryRepository.get_polygons_for_images(
-                connection, project_id, shared_image_ids, max_polygons_per_image
+                connection,
+                project_id,
+                shared_image_ids,
+                max_polygons_per_image,
+                max_points_per_polygon,
+                membership=membership,
+                largest_first=largest_first,
             )
 
         # Combine into summary

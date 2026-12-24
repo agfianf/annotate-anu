@@ -64,7 +64,7 @@ export function Tooltip({ content, show, anchorRef, delay = 300 }: TooltipProps)
         </div>
 
         {/* Frosted, but nearly opaque: it lies over photos */}
-        <div className="bg-white/95 backdrop-blur-md border border-gray-900/10 rounded-lg shadow-xl px-4 py-3 min-w-[200px] max-w-[320px]">
+        <div className="bg-white/95 backdrop-blur-md border border-tint/10 rounded-lg shadow-xl px-4 py-3 min-w-[200px] max-w-[320px]">
           {content}
         </div>
       </div>
@@ -87,7 +87,7 @@ export function TooltipContent({ title, description, shortcut, children }: Toolt
       <div className="flex items-center justify-between gap-3">
         <h4 className="text-sm font-bold text-gray-900">{title}</h4>
         {shortcut && (
-          <kbd className="px-2 py-0.5 text-xs font-mono bg-gray-900/10 text-gray-800 rounded border border-gray-400/30 backdrop-blur-sm">
+          <kbd className="px-2 py-0.5 text-xs font-mono bg-tint/10 text-gray-800 rounded border border-gray-400/30 backdrop-blur-sm">
             {shortcut}
           </kbd>
         )}

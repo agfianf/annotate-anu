@@ -1,29 +1,39 @@
-/** All projects of the user, with search, creation and (for administrators) archiving. */
+/** All projects of the user as cards with their own pictures, with search, order, creation and (for administrators) archiving. */
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { useDeferredValue, useState } from 'react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { useCallback, useDeferredValue, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
+import { ProjectCard, ProjectCardLoading, type ProjectAction } from '@/components/projects/ProjectCard';
+import { findProjects, PROJECT_ORDERS, sortProjects, toProjectOrder } from '@/components/projects/projectList';
+import { useCovers } from '@/components/projects/useCovers';
 import Toggle from '@/components/Toggle';
 import { Button } from '@/components/ui/button';
-import { Archive, ArchiveRestore, Boxes, Plus, Search, Trash2 } from '@/components/ui/icons';
+import { Boxes, ChevronDown, Plus, Search } from '@/components/ui/icons';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import { Toolbar } from '@/components/ui/Toolbar';
 import { useAuth } from '@/contexts/AuthContext';
 import { projectsApi, type Project } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { formatDate } from '@/lib/format';
+import { plural } from '@/lib/format';
+import { projectOverviewQuery } from '@/lib/previews';
 import { projectsQuery } from '@/lib/queries';
-import { cn } from '@/lib/utils';
 
-/** Below this many projects a search field is only in the way. */
-const SEARCH_FROM = 7;
+/** Three cards a row at 1440 px, one on a phone. */
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-1.5';
+
+/** Somebody who changes what the list shows wants to see its start. */
+const toTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
 
 export default function ProjectsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { order?: string };
+  const list = useRef<HTMLDivElement>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -32,26 +42,49 @@ export default function ProjectsPage() {
     ...projectsQuery(includeArchived),
     placeholderData: keepPreviousData,
   });
+  const numbers = useQuery({ ...projectOverviewQuery(includeArchived), placeholderData: keepPreviousData });
+  const { watch, near, pictures } = useCovers();
 
   const canCreate = user?.role === 'admin' || user?.role === 'member';
   const isAdmin = user?.role === 'admin';
-  const query = useDeferredValue(searchText).trim().toLowerCase();
-  const shown = projects?.filter((project) => !query || `#${project.id} ${project.name} ${project.description ?? ''}`.toLowerCase().includes(query));
+  // Without the numbers there is no telling which project is further.
+  const hasNoNumbers = !numbers.data && numbers.errorUpdateCount > 0;
+  const chosenOrder = toProjectOrder(search.order);
+  const order = hasNoNumbers && chosenOrder === 'progress' ? 'changed' : chosenOrder;
+  const query = useDeferredValue(searchText).trim();
+  // They also tell what was worked on last. The list waits for them, instead of changing its order under the pointer.
+  const isInOrder = order === 'name' || numbers.data !== undefined || hasNoNumbers;
+  const shown = projects && isInOrder ? sortProjects(findProjects(projects, query), order, numbers.data) : undefined;
 
-  const run = async (request: Promise<unknown>, done: string, failed: string) => {
-    try {
-      await request;
-      toast.success(done);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, failed));
-    }
-    await queryClient.invalidateQueries({ queryKey: ['projects'] });
-  };
+  const overviewOf = (id: number) => numbers.data?.get(id) ?? (numbers.isFetching && !hasNoNumbers ? undefined : null);
+
+  const run = useCallback(
+    async (request: Promise<unknown>, done: string, failed: string) => {
+      try {
+        await request;
+        toast.success(done);
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, failed));
+      }
+      void queryClient.invalidateQueries({ queryKey: projectOverviewQuery().queryKey.slice(0, 2) });
+      await queryClient.invalidateQueries({ queryKey: ['projects'], predicate: ({ queryKey }) => queryKey[1] !== 'overview' });
+    },
+    [queryClient]
+  );
+
+  const handleAction = useCallback(
+    (action: ProjectAction, project: Project) => {
+      if (action === 'restore') void run(projectsApi.unarchive(project.id), 'Project restored', 'The project could not be restored');
+      else setPending({ action, project });
+    },
+    [run]
+  );
+
+  const count = projects && (query ? `${shown?.length.toLocaleString()} of ${plural(projects.length, 'project')}` : plural(projects.length, 'project'));
 
   return (
     <div>
-      <PageHeader title="Projects">
-        <Toggle checked={includeArchived} onChange={setIncludeArchived} label="Show archived" />
+      <PageHeader title="Projects" small={count ?? '\u00a0'}>
         {canCreate && (
           <Button onClick={() => setIsCreating(true)}>
             <Plus />
@@ -60,141 +93,108 @@ export default function ProjectsPage() {
         )}
       </PageHeader>
 
-      {projects && projects.length >= SEARCH_FROM && (
-        <div className="relative mb-5 max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-          <input
-            type="search"
-            className="field pl-9"
-            placeholder="Find a project"
-            aria-label="Find a project"
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-          />
-        </div>
-      )}
-
-      {isError && !projects ? (
-        <div className="surface">
-          <ErrorState title="Could not load the projects" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
-        </div>
-      ) : !shown ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading projects">
-          {Array.from({ length: 9 }, (_, index) => (
-            <div key={index} className="surface flex h-[8.5rem] flex-col p-5">
-              <div className="flex gap-3">
-                <div className="skeleton h-10 w-10" />
-                <div className="flex-1 space-y-2 pt-1">
-                  <div className="skeleton h-4 w-2/5" />
-                  <div className="skeleton h-3 w-3/5" />
+      <div className="px-2 pb-2">
+        <div className="bg-canvas pb-1.5 pt-2 lg:sticky lg:top-[69px] lg:z-20">
+          <Toolbar>
+            {projects?.length !== 0 && (
+              <>
+                <div className="relative w-full sm:w-[330px]">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                  <input
+                    type="search"
+                    className="field h-9 pl-9 text-sm"
+                    placeholder="Find a project"
+                    aria-label="Find a project"
+                    value={searchText}
+                    onChange={(event) => {
+                      setSearchText(event.target.value);
+                      toTop();
+                    }}
+                  />
                 </div>
-              </div>
+                <div className="relative">
+                  <select
+                    aria-label="Order of the projects"
+                    className="field h-9 w-auto cursor-pointer appearance-none py-0 pr-8 text-sm font-medium"
+                    value={order}
+                    onChange={(event) => {
+                      const next = toProjectOrder(event.target.value);
+                      void navigate({ to: '.', search: (previous) => ({ ...previous, order: next === 'changed' ? undefined : next }), replace: true, resetScroll: false });
+                      toTop();
+                    }}
+                  >
+                    {PROJECT_ORDERS.map(({ value, name }) => (
+                      <option key={value} value={value} disabled={value === 'progress' && hasNoNumbers}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                </div>
+              </>
+            )}
+            <div className="ml-auto px-2 py-1.5">
+              <Toggle size="sm" checked={includeArchived} onChange={setIncludeArchived} label="Show archived" />
             </div>
-          ))}
+          </Toolbar>
         </div>
-      ) : projects?.length === 0 ? (
-        <div className="surface">
-          <EmptyState
-            icon={Boxes}
-            title={includeArchived ? 'No projects, archived or active' : 'No projects yet'}
-            action={canCreate && <Button onClick={() => setIsCreating(true)}>Create a project</Button>}
-          >
-            {canCreate
-              ? 'A project holds the images, the labels and the people who work on them.'
-              : 'Ask a project owner to add you to a project. It will show up here.'}
-          </EmptyState>
+        <p role="status" className="sr-only">
+          {query && count}
+        </p>
+
+        <div ref={list} tabIndex={-1} className="outline-none">
+          {isError && !projects ? (
+            <div className="surface">
+              <ErrorState title="Could not load the projects" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
+            </div>
+          ) : !shown ? (
+            <div className={GRID} role="status" aria-label="Loading projects">
+              {Array.from({ length: 6 }, (_, index) => (
+                <ProjectCardLoading key={index} />
+              ))}
+            </div>
+          ) : projects?.length === 0 ? (
+            <div className="surface">
+              <EmptyState
+                icon={Boxes}
+                title={includeArchived ? 'No projects, archived or active' : 'No projects yet'}
+                action={canCreate && <Button onClick={() => setIsCreating(true)}>Create a project</Button>}
+              >
+                {canCreate
+                  ? 'A project holds the images, the labels and the people who work on them.'
+                  : 'Ask a project owner to add you to a project. It will show up here.'}
+              </EmptyState>
+            </div>
+          ) : shown.length === 0 ? (
+            <div className="surface">
+              <EmptyState
+                icon={Search}
+                title={`No project matches “${query}”`}
+                action={
+                  <Button variant="outline" onClick={() => setSearchText('')}>
+                    Clear the search
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <ul className={GRID}>
+              {shown.map((project) => (
+                <ProjectCard
+                  key={project.id}
+                  project={project}
+                  overview={overviewOf(project.id)}
+                  pictures={pictures.get(project.id)}
+                  isNear={near.has(project.id)}
+                  canManage={isAdmin}
+                  onAction={handleAction}
+                  watch={watch}
+                />
+              ))}
+            </ul>
+          )}
         </div>
-      ) : shown.length === 0 ? (
-        <div className="surface">
-          <EmptyState
-            icon={Search}
-            title={`No project matches “${searchText.trim()}”`}
-            action={
-              <Button variant="outline" onClick={() => setSearchText('')}>
-                Clear the search
-              </Button>
-            }
-          />
-        </div>
-      ) : (
-        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {shown.map((project) => (
-            <li
-              key={project.id}
-              className={cn(
-                'surface relative flex min-h-[8.5rem] flex-col p-5 transition-[border-color,box-shadow] duration-150 outline-2 outline-offset-2 outline-transparent hover:border-brand-400 hover:shadow-md has-[h2_a:focus-visible]:outline-brand-600',
-                project.is_archived && 'bg-gray-50'
-              )}
-            >
-              <div className="flex gap-3">
-                <span
-                  className={cn(
-                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold',
-                    project.is_archived ? 'bg-gray-200 text-gray-700' : 'bg-brand-100 text-brand-700'
-                  )}
-                >
-                  {project.name.charAt(0).toUpperCase()}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h2 className="font-semibold text-gray-900 [overflow-wrap:anywhere]">
-                    {/* The link covers the card, so the whole card opens the project. */}
-                    <Link
-                      to="/dashboard/projects/$projectId"
-                      params={{ projectId: String(project.id) }}
-                      className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none"
-                    >
-                      {project.name}
-                    </Link>
-                  </h2>
-                  <p className="line-clamp-2 text-sm text-gray-600">{project.description || 'No description'}</p>
-                </div>
-              </div>
-              <div className="mt-auto flex h-8 items-end justify-between gap-2 pt-3 text-xs text-gray-600">
-                <span>
-                  #{project.id}, created {formatDate(project.created_at)}
-                </span>
-                {isAdmin && (
-                  <span className="relative z-10 -mb-2 -mr-2 flex">
-                    {project.is_archived ? (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs"
-                          onClick={() => void run(projectsApi.unarchive(project.id), 'Project restored', 'The project could not be restored')}
-                        >
-                          <ArchiveRestore />
-                          Restore
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="hover:bg-red-50 hover:text-red-700"
-                          aria-label={`Delete ${project.name}`}
-                          title="Delete for good"
-                          onClick={() => setPending({ action: 'delete', project })}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Archive ${project.name}`}
-                        title="Archive"
-                        onClick={() => setPending({ action: 'archive', project })}
-                      >
-                        <Archive />
-                      </Button>
-                    )}
-                  </span>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      </div>
 
       <NewProjectDialog isOpen={isCreating} onClose={() => setIsCreating(false)} />
       <ConfirmationModal
@@ -208,11 +208,15 @@ export default function ProjectsPage() {
         }
         confirmText={pending?.action === 'delete' ? 'Delete project' : 'Archive project'}
         isDangerous={pending?.action === 'delete'}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!pending) return;
-          return pending.action === 'delete'
-            ? run(projectsApi.delete(pending.project.id), 'Project deleted', 'The project could not be deleted')
-            : run(projectsApi.archive(pending.project.id), 'Project archived', 'The project could not be archived');
+          const { action, project } = pending;
+          await (action === 'delete'
+            ? run(projectsApi.delete(project.id), 'Project deleted', 'The project could not be deleted')
+            : run(projectsApi.archive(project.id), 'Project archived', 'The project could not be archived'));
+          // The focus would go back to a card that is gone.
+          const isGone = !queryClient.getQueryData(projectsQuery(includeArchived).queryKey)?.some(({ id }) => id === project.id);
+          if (isGone) list.current?.focus({ preventScroll: true });
         }}
       />
     </div>

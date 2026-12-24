@@ -40,6 +40,21 @@ const byKey = (list, key) => list.find(s => s.frontendId?.startsWith(key))
 const same = (a, b) => JSON.stringify(strip(a)) === JSON.stringify(strip(b))
 const strip = list => list.map(s => ({ ...s, attributes: undefined })).sort((a, b) => a.id < b.id ? -1 : 1)
 
+const LABEL_BAR = 'main [role=group][aria-label="Label for new shapes"]'
+/** The label new shapes get, by name. In a very narrow bar the button to the list shows it. */
+const newShapeLabel = p => p.page.evaluate(bar => (document.querySelector(`${bar} [aria-pressed=true]`)?.getAttribute('aria-label') ?? document.querySelector(`${bar} [aria-haspopup]`)?.title), LABEL_BAR)
+/** Every label that can be chosen above the canvas, with its digit. Those without room for a button are in a list. */
+async function offeredLabels(p) {
+  const more = await p.page.$(`${LABEL_BAR} [aria-haspopup]`)
+  if (!more) return p.page.evaluate(bar => [...document.querySelectorAll(`${bar} button`)].map(b => [b.getAttribute('aria-label'), b.getAttribute('aria-keyshortcuts')]), LABEL_BAR)
+  await more.click()
+  const offered = await p.page.$$eval('[role=option]', all => all.map(o => [o.querySelector('span[title]').title, o.querySelector('kbd')?.textContent ?? null]))
+  await p.key('Escape')
+  // Escape leaves the focus on the button to the list, and the tests go on with the keys of the page
+  await more.evaluate(button => button.blur())
+  return offered
+}
+
 /** What the page shows after a reload is what the API stores: number of shapes, and the place of each given shape. */
 async function reloaded(p, image) {
   await p.saved()
@@ -433,18 +448,18 @@ test('a digit changes the label of the selection in one step, and otherwise pick
   // Kept for the next visit
   await p.saved()
   await p.open(image.job_id, image)
-  await until(() => p.page.evaluate(() => document.querySelector('main select').value), v => v === green, 'the label last chosen for new shapes')
+  await until(() => newShapeLabel(p), name => name === labelName(green), 'the label last chosen for new shapes')
 })
 
 test('a new label does not change what the digits mean', async ({ p, image }) => {
   const project = (await api.call(`/jobs/${image.job_id}`)).project_id
-  const options = () => p.page.evaluate(() => [...document.querySelector('main select').options].map(o => o.text))
-  const before = await options()
-  assert.deepEqual(before, labels.map(({ name }, i) => i < 9 ? `${name} (${i + 1})` : name))
+  const digit = i => i < 9 ? `${i + 1}` : null
+  const before = await offeredLabels(p)
+  assert.deepEqual(before, labels.map(({ name }, i) => [name, digit(i)]))
   const added = await api.call(`/projects/${project}/labels`, { method: 'POST', body: JSON.stringify({ name: 'aardvark', color: '#123456' }) })
   try {
     await p.open(image.job_id, image)
-    assert.deepEqual(await options(), [...before, before.length < 9 ? `aardvark (${before.length + 1})` : 'aardvark'])
+    assert.deepEqual(await offeredLabels(p), [...before, ['aardvark', digit(before.length)]])
   } finally {
     await api.call(`/projects/${project}/labels/${added.id}`, { method: 'DELETE' })
   }
@@ -491,7 +506,7 @@ test('a label added by somebody else is not taken for a deleted one', async ({ p
     await api.reset(far.job_id, far, [A, { ...B, labelId: added.id }])
     await go()
     await until(() => p.header(), h => h.annotations === 2, 'the shapes of that image')
-    await until(() => p.page.evaluate(() => [...document.querySelector('main select').options].some(o => o.text.startsWith('latecomer'))), Boolean, 'the new label')
+    await until(() => offeredLabels(p), offered => offered.some(([name]) => name === 'latecomer'), 'the new label')
     assert.ok(!(await p.text()).includes(ORPHANS))
     await p.saved()
     assert.equal(byKey(await api.stored(far), 'fixture-1').labelId, added.id)
@@ -578,22 +593,25 @@ test('what was just drawn is selected, and does not get in the way of the next s
   await until(() => api.stored(image), s => added(s).length === 5 && added(s).some(s => s.type === 'polygon'), 'the polygon')
 })
 
-test('after choosing in the label dropdown the shortcuts work again', async ({ p, image, next }) => {
-  await (await p.page.$('main select')).click()
-  await wait(200)
-  await p.key('ArrowDown')
-  await p.key('Enter')
-  await until(() => p.page.evaluate(() => document.querySelector('main select').value), v => v === labels[1].id, 'the second label')
+test('after choosing a label the shortcuts work again', async ({ p, image, next }) => {
+  await (await p.page.$(`${LABEL_BAR} [aria-label="${labels[1].name}"]`)).click()
+  assert.equal(await newShapeLabel(p), labels[1].name)
   assert.equal(await p.focused(), 'page')
   await p.key('f')
   await p.ready(next)
-  // With the keyboard alone, the dropdown keeps the focus until the choice is made
-  await p.page.focus('main select')
-  await p.key('ArrowDown')
-  await p.key('ArrowDown')
-  assert.equal(await p.page.evaluate(() => document.querySelector('main select').value), labels[3].id)
-  await p.key('Enter')
-  assert.equal(await p.focused(), 'page')
+  // With the keyboard alone, in a window too narrow for all labels: the list keeps the focus until the choice is made
+  await p.page.setViewport({ width: 640, height: 900 })
+  try {
+    await (await p.page.waitForSelector(`${LABEL_BAR} [aria-haspopup]`)).focus()
+    await p.key('Enter')
+    await p.page.keyboard.type(labels[3].name)
+    assert.equal(await p.focused(), 'Find a label')
+    await p.key('Enter')
+    assert.equal(await newShapeLabel(p), labels[3].name)
+    assert.equal(await p.focused(), 'page')
+  } finally {
+    await p.page.setViewport({ width: 1440, height: 900 })
+  }
   await p.key('d')
   await p.ready(image)
 })

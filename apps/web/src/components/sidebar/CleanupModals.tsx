@@ -19,7 +19,7 @@ const UndoHint = () => <p className="text-gray-600 text-sm">Ctrl+Z brings them b
 export function DeleteAllModal({ annotations, onClose, onDelete }: CleanupModalProps) {
   return createPortal(
     <Modal isOpen onClose={onClose} title="Delete All Annotations" maxWidth="md">
-      <div className="space-y-4">
+      <div className="even-borders space-y-4">
         <p className="text-gray-800">Are you sure you want to delete {annotations.length === 1 ? 'the annotation' : `all ${annotations.length} annotations`} of this image?</p>
         <UndoHint />
         <div className="flex justify-end gap-3">
@@ -41,7 +41,7 @@ export function LowConfidenceModal({ annotations, threshold: initial, onThreshol
   const percent = Math.round(threshold * 100)
   return createPortal(
     <Modal isOpen onClose={onClose} title="Remove Low Confidence Annotations" maxWidth="md">
-      <div className="space-y-4">
+      <div className="even-borders space-y-4">
         <p className="text-gray-800">Remove auto-generated annotations with confidence below the threshold.</p>
         <div className="space-y-2">
           <div className="flex items-center justify-between">

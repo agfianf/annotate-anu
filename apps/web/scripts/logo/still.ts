@@ -29,7 +29,7 @@ const halton = (i: number, base: number) => {
 }
 
 function still({ size, ground = 'white', small = false, heavier = 1, zoom = 1, samples = 96, yaw = 0 }: Still) {
-  const at = setup(symbolTexture(512, heavier, small), []), night = ground === 'black' ? 1 : 0
+  const at = setup(symbolTexture(512, heavier, small), [], small), night = ground === 'black' ? 1 : 0
   renderer.setPixelRatio(1)
   renderer.setSize(size, size, false)
   at.size.value.set(size, size)

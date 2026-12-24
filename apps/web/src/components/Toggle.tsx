@@ -39,7 +39,7 @@ export default function Toggle({ checked, onChange, label, 'aria-label': ariaLab
                 />
                 <span
                     className={cn(
-                        'absolute left-1 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out motion-reduce:transition-none',
+                        'absolute left-1 rounded-full bg-knob shadow-sm transition-transform duration-150 ease-out motion-reduce:transition-none',
                         sizes.knob
                     )}
                 />

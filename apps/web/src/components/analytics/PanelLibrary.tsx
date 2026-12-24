@@ -147,7 +147,7 @@ export const PanelLibrary = memo(function PanelLibrary({
           {isOpen && (
             <motion.div
               ref={dropdownRef}
-              className="fixed z-[9999]"
+              className="even-borders fixed z-[9999]"
               style={{
                 top: position.top,
                 left: position.left,

@@ -169,7 +169,7 @@ const Canvas = memo(function Canvas({
       {imageStatus === 'error' && (
         <div role="alert" className="absolute bottom-4 right-4 flex items-center gap-3 px-4 py-3 rounded-lg bg-white text-gray-900 text-sm shadow-lg border border-red-300">
           This image could not be loaded.
-          <button onClick={onRetryImage} className="px-3 py-1 rounded bg-primary hover:bg-primary-hover text-white">Try again</button>
+          <button onClick={onRetryImage} className="px-3 py-1 rounded bg-primary hover:bg-primary-hover text-primary-foreground">Try again</button>
         </div>
       )}
       {saveError && (

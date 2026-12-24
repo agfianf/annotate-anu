@@ -82,7 +82,7 @@ const hasText = text => document.body?.innerText.includes(text)
 const shownImages = min => [...document.querySelectorAll('img')].filter(i => i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width > 60).length >= min
 
 // Before signing in: the page sends a signed-in person on.
-await visit('open login page', '/login', hasText, 'Sign In')
+await visit('open login page', '/login', hasText, 'Sign in')
 
 // Sign in once; the token stays in localStorage.
 await page.goto(base + '/login', { waitUntil: 'networkidle2' })
@@ -91,7 +91,7 @@ await inputs[0].type('admin@example.com')
 await inputs[1].type('Bench-pass-2026!')
 const loginStart = performance.now()
 await page.keyboard.press('Enter')
-await page.waitForFunction(hasText, { timeout: 20000, polling: 'raf' }, 'Recent Projects')
+await page.waitForFunction(hasText, { timeout: 20000, polling: 'raf' }, 'All projects')
 results['sign in to dashboard'] = { ms: Math.round(performance.now() - loginStart) }
 console.log('sign in to dashboard'.padEnd(34), JSON.stringify(results['sign in to dashboard']))
 

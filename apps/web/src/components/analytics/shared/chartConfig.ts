@@ -16,11 +16,11 @@ export const CHART_CONFIG = {
   cellStrokeWidth: 0,
 
   // Grid styling
-  gridStroke: '#e5e7eb',
+  gridStroke: 'var(--edge, #e5e7eb)',
   gridDash: '3 3',
 
   // Axis styling
-  axisStyle: { fill: '#6B7280', fontSize: 9 } as const,
+  axisStyle: { fill: 'var(--text-3, #6B7280)', fontSize: 9 } as const,
   axisWidth: 30,
 
   // Animation

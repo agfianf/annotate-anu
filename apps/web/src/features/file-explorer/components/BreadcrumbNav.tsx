@@ -1,53 +1,38 @@
-import { memo } from 'react'
-import { ChevronRight, Home } from '@/components/ui/icons'
+import { ChevronRight } from '@/components/ui/icons'
+import { cn } from '@/lib/utils'
 
 interface BreadcrumbNavProps {
   currentPath: string
   onNavigate: (path: string) => void
+  className?: string
 }
 
-export const BreadcrumbNav = memo(function BreadcrumbNav({
-  currentPath,
-  onNavigate,
-}: BreadcrumbNavProps) {
-  const parts = currentPath ? currentPath.split('/').filter(Boolean) : []
-
-  const handleClick = (index: number) => {
-    const path = parts.slice(0, index + 1).join('/')
-    onNavigate(path)
-  }
+/** The way from the top folder to the open one. */
+export function BreadcrumbNav({ currentPath, onNavigate, className }: BreadcrumbNavProps) {
+  const parts = currentPath.split('/').filter(Boolean)
+  const crumbs = [{ name: 'All files', path: '' }, ...parts.map((name, index) => ({ name, path: parts.slice(0, index + 1).join('/') }))]
 
   return (
-    <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 px-3 py-2 bg-gray-50 border-b border-gray-200 text-sm">
-      <button
-        type="button"
-        onClick={() => onNavigate('')}
-        className="flex items-center gap-1 px-2 py-1 rounded hover:bg-gray-200 text-gray-600"
-      >
-        <Home className="w-4 h-4" />
-        <span>All files</span>
-      </button>
-
-      {parts.map((part, index) => (
-        <span key={index} className="flex items-center">
-          <ChevronRight className="w-4 h-4 text-gray-400" />
-          <button
-            type="button"
-            aria-current={index === parts.length - 1 ? 'location' : undefined}
-            onClick={() => handleClick(index)}
-            className={`
-              px-2 py-1 rounded
-              ${
-                index === parts.length - 1
-                  ? 'font-medium text-gray-900'
-                  : 'hover:bg-gray-200 text-gray-600'
-              }
-            `}
-          >
-            {part}
-          </button>
-        </span>
-      ))}
+    <nav aria-label="Folder" className={cn('min-w-0 text-sm', className)}>
+      <ol className="flex min-w-0 items-center gap-1">
+        {crumbs.map(({ name, path }, index) => {
+          const isLast = index === crumbs.length - 1
+          return (
+            <li key={path} className={cn('flex min-w-0 items-center gap-1', isLast ? 'shrink' : 'max-w-48 shrink-[4]', index === 0 && 'shrink-0')}>
+              {index > 0 && <ChevronRight className="size-3.5 shrink-0 text-gray-500" />}
+              <button
+                type="button"
+                title={name}
+                aria-current={isLast ? 'location' : undefined}
+                onClick={() => onNavigate(path)}
+                className={cn('min-w-0 truncate rounded px-1 py-1', isLast ? 'font-semibold text-gray-900' : 'font-medium text-brand-700 hover:underline')}
+              >
+                {name}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
     </nav>
   )
-})
+}

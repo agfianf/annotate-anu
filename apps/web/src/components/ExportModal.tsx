@@ -150,7 +150,7 @@ export function ExportModal({ isOpen, onClose, images, annotations, labels }: Ex
   const suffix = task === 'segment' ? 'Seg' : 'Detect'
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Export Annotations" maxWidth="2xl">
-      <div className="space-y-6">
+      <div className="even-borders space-y-6">
         <dl className="grid grid-cols-3 gap-4">
           <Figure name="Images">{images.length}</Figure>
           <Figure name="Annotations">{annotations.length}</Figure>
@@ -223,7 +223,7 @@ export function ExportModal({ isOpen, onClose, images, annotations, labels }: Ex
         <div className="flex justify-end items-center gap-3 pt-4 border-t border-gray-200">
           {annotations.length === 0 && <p className="mr-auto text-sm text-gray-600">There are no annotations to export yet.</p>}
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => void runExport()} disabled={annotations.length === 0 || progress !== null} className="bg-primary hover:bg-primary-hover text-white">
+          <Button onClick={() => void runExport()} disabled={annotations.length === 0 || progress !== null} className="bg-primary hover:bg-primary-hover text-primary-foreground">
             {progress ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
             <span role="status">{progress ?? (format === 'dataset' ? `Export Dataset (${suffix})` : format === 'yolo' ? `Export YOLO ${suffix}` : 'Export COCO')}</span>
           </Button>

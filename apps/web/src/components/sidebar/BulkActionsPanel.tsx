@@ -73,7 +73,7 @@ export function BulkActionsPanel({
           disabled={!selectedLabelId}
           className="
             px-3 py-1.5 text-xs font-medium rounded transition-colors
-            bg-primary hover:bg-primary-hover text-white
+            bg-primary hover:bg-primary-hover text-primary-foreground
             disabled:bg-gray-300 disabled:cursor-not-allowed
           "
           title="Apply label change"

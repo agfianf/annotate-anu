@@ -103,7 +103,7 @@ export class CrystalScene {
     this.night = new Spring(ground === 'black' ? 1 : 0, 40, 1)
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: true })
     this.renderer.setClearColor(0, 0)
-    this.at = setup(isSmall ? symbolTexture(256, 0.95, true) : symbolTexture(384, 0.9), places(kind.waves))
+    this.at = setup(isSmall ? symbolTexture(256, 0.95, true) : symbolTexture(384, 0.9), places(kind.waves), isSmall)
     this.mesh = new Mesh(new PlaneGeometry(2, 2), this.glass(kind))
     this.mesh.frustumCulled = false
     this.scene.add(this.mesh)

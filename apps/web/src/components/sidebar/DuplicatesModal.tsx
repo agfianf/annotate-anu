@@ -48,7 +48,7 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
 
   return createPortal(
     <Modal isOpen onClose={onClose} title="Clean Duplicate Annotations" maxWidth="md">
-      <div className="space-y-4">
+      <div className="even-borders space-y-4">
         <p className="text-gray-800 text-sm">
           Finds annotations that overlap heavily and keeps the best one from each cluster. Manual annotations win over auto-generated, then higher confidence, then polygons over boxes.
         </p>

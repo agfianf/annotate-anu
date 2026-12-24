@@ -14,7 +14,7 @@ export function FilterTabs({ filterMode, onFilterChange, counts }: FilterTabsPro
   ];
 
   return (
-    <div className="flex gap-1 p-1 bg-gray-100 rounded-lg">
+    <div className="flex gap-1 p-1 bg-gray-100 rounded-lg dark:bg-canvas">
       {tabs.map(({ mode, label, icon }) => {
         const isActive = filterMode === mode;
         const count = counts[mode];
@@ -28,7 +28,7 @@ export function FilterTabs({ filterMode, onFilterChange, counts }: FilterTabsPro
               flex-1 px-2 py-1.5 text-xs font-medium rounded-md transition-all
               flex items-center justify-center gap-1
               ${isActive
-                ? 'bg-white text-brand-700 shadow-sm'
+                ? 'bg-white dark:bg-gray-200 text-brand-700 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
               }
             `}

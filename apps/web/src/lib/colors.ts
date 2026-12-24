@@ -72,3 +72,15 @@ export function getTextColorForBackground(backgroundColor: string): string {
   const onDark = (luminance + 0.05) / (getLuminance(DARK_TEXT) + 0.05)
   return onWhite >= onDark ? '#FFFFFF' : DARK_TEXT
 }
+
+/**
+ * The soft look of a label or tag colour: a pale ground with dark text of the same hue on it, or a dark ground with light text in
+ * the dark theme. How much of the colour goes into each is in index.css. Marks and outlines keep the colour itself.
+ */
+export function softColors(color: string): { ground: string; text: string } {
+  const base = /^#[0-9a-f]{6}$/i.test(color) ? color : DEFAULT_TAG_COLOR
+  return {
+    ground: `color-mix(in srgb, ${base} var(--soft-ground-share), var(--soft-ground))`,
+    text: `color-mix(in srgb, ${base} var(--soft-text-share), var(--soft-text))`,
+  }
+}

@@ -331,7 +331,7 @@ export function BarValueLabel({
       y={labelY}
       textAnchor="middle"
       style={{
-        fill: '#6B7280',
+        fill: 'var(--text-3, #6B7280)',
         fontSize: 9,
         fontWeight: 500,
         pointerEvents: 'none',

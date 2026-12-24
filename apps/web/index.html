@@ -35,6 +35,17 @@
   <!-- The page colour of the app, --canvas in src/index.css -->
   <meta name="theme-color" content="#f6f6f8" />
 
+  <!-- Before anything is drawn, so that a dark page does not flash white. The same rule as in src/lib/theme-choice.ts -->
+  <script>
+    try {
+      const choice = localStorage.getItem('theme')
+      if (choice === 'dark' || (choice === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark'
+        document.documentElement.style.colorScheme = 'dark'
+      }
+    } catch { /* storage is off: light */ }
+  </script>
+
   <title>AnnotateANU: auto-annotate with any vision model</title>
 </head>
 

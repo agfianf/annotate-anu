@@ -59,7 +59,7 @@ export function ImageThumbnail({ image, position, isCurrent, store, unsaved, onS
         }`}
       >
         {url ? <img src={url} alt="" draggable={false} className="w-full h-full object-cover bg-gray-900" /> : <span className="block w-full h-full bg-gray-300 animate-pulse" />}
-        {count > 0 && <span className="absolute top-1 right-1 bg-primary text-white text-xs px-1.5 py-0.5 rounded">{count}</span>}
+        {count > 0 && <span className="absolute top-1 right-1 bg-chip text-white text-xs px-1.5 py-0.5 rounded">{count}</span>}
         {unsaved && <UnsavedBadge {...unsaved} />}
       </button>
       {onRemove && (

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTheme } from '@/hooks/useTheme';
 import { Grid3X3, MapPin, Target } from '@/components/ui/icons';
 import type { AnnotationAnalysisResponse } from '@/types/analytics';
 import { StatsGrid3, StatCard } from '../../shared/PanelComponents';
@@ -32,6 +33,7 @@ function getHeatmapColor(value: number, maxValue: number): string {
 export function SpatialHeatmap({ data }: { data: AnnotationAnalysisResponse }) {
   // Canvas refs for heatmap
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const [hoveredCell, setHoveredCell] = useState<{ x: number; y: number; count: number } | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
@@ -76,7 +78,7 @@ export function SpatialHeatmap({ data }: { data: AnnotationAnalysisResponse }) {
     }
 
     // Draw grid lines (subtle)
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.1)';
+    ctx.strokeStyle = theme === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
     ctx.lineWidth = 0.5;
     for (let i = 0; i <= gridSize; i++) {
       ctx.beginPath();
@@ -102,7 +104,7 @@ export function SpatialHeatmap({ data }: { data: AnnotationAnalysisResponse }) {
       ctx.lineWidth = 2;
       ctx.stroke();
     }
-  }, [data]);
+  }, [data, theme]);
 
   // Handle mouse move for hover effect
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {

@@ -10,9 +10,6 @@ interface PathAutocompleteProps {
   disabled?: boolean
   className?: string
   id?: string
-  /** Accessible name, when there is no label element. */
-  label?: string
-  _mode?: 'select' | 'create' // 'select' for UploadModal, 'create' for folder creation
 }
 
 export function PathAutocomplete({
@@ -22,8 +19,6 @@ export function PathAutocomplete({
   disabled = false,
   className = '',
   id,
-  label,
-  _mode = 'select',
 }: PathAutocompleteProps) {
   const [showDropdown, setShowDropdown] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -45,9 +40,8 @@ export function PathAutocomplete({
     // Show suggestions when:
     // 1. Empty value (show root folders)
     // 2. Value includes "/" (show nested folders)
-    // A new folder is made inside the open one, where a list of existing folders is no help.
-    return _mode === 'select' && (value === '' || value.includes('/'))
-  }, [value, _mode])
+    return value === '' || value.includes('/')
+  }, [value])
 
   // Fetch folders in current directory
   const { data: folders, isLoading } = useDirectoryContents(currentDir, {
@@ -134,7 +128,6 @@ export function PathAutocomplete({
       <input
         ref={inputRef}
         id={id}
-        aria-label={label}
         type="text"
         value={value}
         onChange={handleInputChange}

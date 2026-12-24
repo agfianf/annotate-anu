@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/Modal';
+import { SoftTag } from '@/components/ui/SoftTag';
 import { labelsApi, projectsApi } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { PRESET_COLORS } from '@/lib/colors';
@@ -117,9 +118,8 @@ export function NewProjectDialog({ isOpen, onClose }: { isOpen: boolean; onClose
           {labels.length > 0 ? (
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {labels.map((label, index) => (
-                <li key={label} className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-0.5 text-sm text-gray-800">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: labelColor(index) }} />
-                  {label}
+                <li key={label} className="flex max-w-full">
+                  <SoftTag name={label} color={labelColor(index)} className="h-6 px-2 text-xs" />
                 </li>
               ))}
             </ul>

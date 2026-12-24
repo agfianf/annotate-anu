@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 
-/** For something that opens on top of the page: it gets the focus, closes with Escape or a press outside, and gives the focus back. Returns the ref for its element. */
+/** For something that opens on top of the page: it gets the focus (on `data-start`, what is chosen, or the first button), closes with Escape or a press outside, and gives the focus back. Returns the ref for its element. */
 export function usePopover(onClose: () => void, anchor?: HTMLElement | null) {
   const element = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -11,7 +11,7 @@ export function usePopover(onClose: () => void, anchor?: HTMLElement | null) {
     // Escape closes it before it does anything on the canvas
     popover.dataset.popover = ''
     const before = document.activeElement
-    const start = popover.querySelector<HTMLElement>('[aria-checked="true"]') ?? popover.querySelector<HTMLElement>('input, button')
+    const start = popover.querySelector<HTMLElement>('[data-start], [aria-checked="true"]') ?? popover.querySelector<HTMLElement>('input, button')
     start?.focus({ preventScroll: true })
     const onPointerDown = ({ target }: PointerEvent) => {
       if (!popover.contains(target as Node) && !anchor?.contains(target as Node)) close.current()

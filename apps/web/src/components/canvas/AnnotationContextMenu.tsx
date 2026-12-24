@@ -44,7 +44,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
   const definitions = label?.attributeDefinitions ?? []
   const attributeCount = Object.keys(annotation.attributes ?? {}).length
   return createPortal(
-    <div ref={element} className="fixed z-[9999] w-56 rounded-lg shadow-xl border border-gray-200 bg-white overflow-hidden">
+    <div ref={element} className="even-borders fixed z-[9999] w-56 rounded-lg shadow-xl border border-gray-200 bg-white overflow-hidden">
       {isEditing ? (
         <DefinedAttributes
           definitions={definitions} attributes={annotation.attributes ?? {}} onCancel={() => setIsEditing(false)}
@@ -141,7 +141,7 @@ function DefinedAttributes({ definitions, attributes, onSave, onCancel }: { defi
       </div>
       <div className="flex justify-end gap-1.5 text-xs">
         <button type="button" onClick={onCancel} className="px-2 py-1 text-gray-700 hover:bg-gray-100 rounded">Cancel</button>
-        <button type="submit" className="px-2 py-1 bg-primary text-white rounded hover:bg-primary-hover">Save</button>
+        <button type="submit" className="px-2 py-1 bg-primary text-primary-foreground rounded hover:bg-primary-hover">Save</button>
       </div>
     </form>
   )

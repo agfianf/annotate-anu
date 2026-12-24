@@ -27,6 +27,8 @@ export interface StageOptions {
   still: boolean
   /** For phones: smaller pictures and fewer pixels. */
   light: boolean
+  /** On the page of the dark theme. */
+  dark: boolean
 }
 
 /** The photo that opens in the canvas. */

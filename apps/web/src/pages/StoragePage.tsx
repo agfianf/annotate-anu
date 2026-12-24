@@ -8,7 +8,7 @@ import { AddBucketDialog } from '@/components/storage/AddBucketDialog'
 import { BucketBrowser } from '@/components/storage/BucketBrowser'
 import { Button } from '@/components/ui/button'
 import { Database, FolderOpen, Plus, RefreshCw, Trash2 } from '@/components/ui/icons'
-import { PageHeader } from '@/components/ui/PageHeader'
+import { PageBody, PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { storageQuery } from '@/lib/queries'
@@ -60,6 +60,7 @@ export default function StoragePage() {
           </Button>
         )}
       </PageHeader>
+      <PageBody>
 
       {!connections ? (
         <div className="surface">
@@ -143,6 +144,7 @@ export default function StoragePage() {
         confirmText="Disconnect"
         isDangerous
       />
+      </PageBody>
     </div>
   )
 }

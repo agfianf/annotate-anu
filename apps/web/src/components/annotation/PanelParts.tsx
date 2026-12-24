@@ -6,14 +6,14 @@ import type { Label } from '@/types/annotations'
 import type { useMaskSettings } from './panel-state'
 
 const COLORS = {
-  purple: { icon: 'text-purple-600', intro: 'bg-purple-50 border-purple-200 text-purple-800', field: 'focus:border-purple-600 focus:ring-purple-600', control: 'accent-purple-600', on: 'bg-purple-600', button: 'bg-purple-600 hover:bg-purple-700' },
-  blue: { icon: 'text-blue-600', intro: 'bg-blue-50 border-blue-200 text-blue-800', field: 'focus:border-blue-600 focus:ring-blue-600', control: 'accent-blue-600', on: 'bg-blue-600', button: 'bg-blue-600 hover:bg-blue-700' },
-  orange: { icon: 'text-orange-600', intro: 'bg-orange-50 border-orange-200 text-orange-900', field: 'focus:border-orange-600 focus:ring-orange-600', control: 'accent-orange-600', on: 'bg-orange-700', button: 'bg-orange-700 hover:bg-orange-800' },
-  violet: { icon: 'text-violet-600', intro: 'bg-violet-50 border-violet-200 text-violet-800', field: 'focus:border-violet-600 focus:ring-violet-600', control: 'accent-violet-600', on: 'bg-violet-600', button: 'bg-violet-600 hover:bg-violet-700' },
-  cyan: { icon: 'text-cyan-700', intro: 'bg-cyan-50 border-cyan-200 text-cyan-900', field: 'focus:border-cyan-700 focus:ring-cyan-700', control: 'accent-cyan-700', on: 'bg-cyan-700', button: 'bg-cyan-700 hover:bg-cyan-800' },
-  teal: { icon: 'text-teal-700', intro: 'bg-teal-50 border-teal-200 text-teal-900', field: 'focus:border-teal-700 focus:ring-teal-700', control: 'accent-teal-700', on: 'bg-teal-700', button: 'bg-teal-700 hover:bg-teal-800' },
-  indigo: { icon: 'text-indigo-600', intro: 'bg-indigo-50 border-indigo-200 text-indigo-800', field: 'focus:border-indigo-600 focus:ring-indigo-600', control: 'accent-indigo-600', on: 'bg-indigo-600', button: 'bg-indigo-600 hover:bg-indigo-700' },
-  primary: { icon: 'text-gray-900', intro: '', field: '', control: '', on: 'bg-primary', button: 'bg-primary hover:bg-primary-hover' },
+  purple: { icon: 'text-purple-600', intro: 'bg-purple-50 border-purple-200 text-purple-800', field: 'focus:border-purple-600 focus:ring-purple-600', control: 'accent-purple-600', on: 'bg-purple-600 text-white', button: 'text-white bg-purple-600 hover:bg-purple-700' },
+  blue: { icon: 'text-blue-600', intro: 'bg-blue-50 border-blue-200 text-blue-800', field: 'focus:border-blue-600 focus:ring-blue-600', control: 'accent-blue-600', on: 'bg-blue-600 text-white', button: 'text-white bg-blue-600 hover:bg-blue-700' },
+  orange: { icon: 'text-orange-600', intro: 'bg-orange-50 border-orange-200 text-orange-900', field: 'focus:border-orange-600 focus:ring-orange-600', control: 'accent-orange-600', on: 'bg-orange-700 text-white', button: 'text-white bg-orange-700 hover:bg-orange-800' },
+  violet: { icon: 'text-violet-600', intro: 'bg-violet-50 border-violet-200 text-violet-800', field: 'focus:border-violet-600 focus:ring-violet-600', control: 'accent-violet-600', on: 'bg-violet-600 text-white', button: 'text-white bg-violet-600 hover:bg-violet-700' },
+  cyan: { icon: 'text-cyan-700', intro: 'bg-cyan-50 border-cyan-200 text-cyan-900', field: 'focus:border-cyan-700 focus:ring-cyan-700', control: 'accent-cyan-700', on: 'bg-cyan-700 text-white', button: 'text-white bg-cyan-700 hover:bg-cyan-800' },
+  teal: { icon: 'text-teal-700', intro: 'bg-teal-50 border-teal-200 text-teal-900', field: 'focus:border-teal-700 focus:ring-teal-700', control: 'accent-teal-700', on: 'bg-teal-700 text-white', button: 'text-white bg-teal-700 hover:bg-teal-800' },
+  indigo: { icon: 'text-indigo-600', intro: 'bg-indigo-50 border-indigo-200 text-indigo-800', field: 'focus:border-indigo-600 focus:ring-indigo-600', control: 'accent-indigo-600', on: 'bg-indigo-600 text-white', button: 'text-white bg-indigo-600 hover:bg-indigo-700' },
+  primary: { icon: 'text-gray-900', intro: '', field: '', control: '', on: 'bg-primary text-primary-foreground', button: 'text-primary-foreground bg-primary hover:bg-primary-hover' },
 }
 export type PanelColor = keyof typeof COLORS
 type Icon = ComponentType<{ className?: string }>
@@ -73,7 +73,7 @@ export function RunButton({ color, icon: Icon, busy, blocked, onClick, children 
     <div>
       <button
         type="button" onClick={onClick} disabled={!!busy || !!blocked} aria-describedby={blocked ? hint : undefined}
-        className={`w-full h-10 px-4 rounded-md text-sm font-medium text-white flex items-center justify-center gap-2 transition-colors ${COLORS[color].button} disabled:bg-gray-200 disabled:text-gray-600 disabled:cursor-not-allowed`}
+        className={`w-full h-10 px-4 rounded-md text-sm font-medium flex items-center justify-center gap-2 transition-colors ${COLORS[color].button} disabled:bg-gray-200 disabled:text-gray-600 disabled:cursor-not-allowed`}
       >
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Icon className="w-4 h-4" />}
         {busy || children}
@@ -157,7 +157,7 @@ export function Switch({ color, name, disabled, value, onChange }: FieldProps & 
     <button type="button" role="switch" aria-checked={value} onClick={() => onChange(!value)} disabled={disabled} className="w-full flex items-center justify-between gap-2 text-left text-sm font-medium text-gray-700 rounded">
       {name}
       <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${value ? COLORS[color].on : 'bg-gray-400'}`}>
-        <span className={`absolute top-[3px] h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-all duration-200 ${value ? 'left-[19px]' : 'left-[3px]'}`} />
+        <span className={`absolute top-[3px] h-3.5 w-3.5 rounded-full bg-knob shadow-sm transition-all duration-200 ${value ? 'left-[19px]' : 'left-[3px]'}`} />
       </span>
     </button>
   )
@@ -169,13 +169,13 @@ export function Choices<T extends string>({ color, name, disabled, options, valu
   return (
     <fieldset disabled={disabled}>
       <legend className="text-sm font-medium text-gray-700 mb-2">{name}</legend>
-      <div className="flex gap-1 rounded-lg bg-gray-100 p-1">
+      <div className="flex gap-1 rounded-lg bg-gray-100 p-1 dark:bg-canvas">
         {options.map(option => {
           const isOn = value === option.value
           return (
             <label
               key={option.value} title={option.description}
-              className={`flex-1 px-1.5 py-1.5 rounded-md text-xs font-medium text-center cursor-pointer transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-gray-900 ${isOn ? `${COLORS[color].on} text-white` : 'text-gray-700 hover:bg-white hover:text-gray-900'}`}
+              className={`flex-1 px-1.5 py-1.5 rounded-md text-xs font-medium text-center cursor-pointer transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-tint ${isOn ? COLORS[color].on : 'text-gray-700 hover:bg-white hover:text-gray-900'}`}
             >
               <input type="radio" name={group} checked={isOn} onChange={() => onChange(option.value)} className="sr-only" />
               {option.name}

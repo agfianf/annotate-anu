@@ -89,7 +89,7 @@ export function LabelManager({ labels, store, onClose, onAdd, onUpdate, onRemove
 
   return (
     <Modal isOpen onClose={() => { if (labels.length > 0) onClose() }} showCloseButton={labels.length > 0} title={labels.length > 0 ? 'Labels' : 'Labels (Create one)'} maxWidth="md">
-      <ul className="space-y-2">
+      <ul className="even-borders space-y-2">
         {labels.map(label => (
           <li key={label.id} className="flex items-center gap-2 p-2 glass rounded border border-gray-200/30">
             <span className="w-5 h-5 rounded shrink-0" style={{ backgroundColor: label.color }} />
@@ -132,7 +132,7 @@ function LabelForm({ label, newColor, onSave, onCancel }: { label: Label | null;
   }
 
   return (
-    <form onSubmit={submit} className="mt-4 space-y-2">
+    <form onSubmit={submit} className="even-borders mt-4 space-y-2">
       <h3 className="text-sm font-medium text-gray-700">{label ? 'Edit Label' : 'Add New Label'}</h3>
       <div className="flex items-center gap-2">
         <input
@@ -145,7 +145,7 @@ function LabelForm({ label, newColor, onSave, onCancel }: { label: Label | null;
         />
       </div>
       {anchor && <ColorPickerPopup selectedColor={color} onColorChange={setChosenColor} isOpen onClose={() => setAnchor(null)} anchorEl={anchor} />}
-      <button type="submit" className="w-full px-3 py-1.5 text-sm bg-primary hover:bg-primary-hover text-white rounded transition-colors">{label ? 'Update' : 'Add Label'}</button>
+      <button type="submit" className="w-full px-3 py-1.5 text-sm bg-primary hover:bg-primary-hover text-primary-foreground rounded transition-colors">{label ? 'Update' : 'Add Label'}</button>
       {label && <button type="button" onClick={onCancel} className="w-full px-3 py-1.5 text-sm glass hover:glass-strong text-gray-900 rounded transition-colors border border-gray-300">Cancel</button>}
     </form>
   )
@@ -160,7 +160,7 @@ function DeleteLabelDialog({ label, count, others, onClose, onConfirm }: {
   const selectId = useId()
   return (
     <Modal isOpen onClose={onClose} title="Delete Label with Annotations" maxWidth="lg">
-      <div className="space-y-4">
+      <div className="even-borders space-y-4">
         <p className="bg-amber-50/80 border border-amber-200 rounded-lg p-4 text-amber-900 font-medium">Label "{label.name}" has {plural(count, 'annotation')}</p>
         <p className="text-gray-800">Choose what to do with the annotations before deleting this label:</p>
         {target && (

@@ -12,21 +12,19 @@ import JobTable from '@/components/table/JobTable';
 import Toggle from '@/components/Toggle';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, ArrowRight, Briefcase } from '@/components/ui/icons';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { JOB_STATUSES, statusLabel } from '@/lib/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { useJobChange } from '@/hooks/useJobChange';
 import { jobsApi, type Job } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { nextStep, openJobs } from '@/lib/my-work';
 import { invalidateWork, jobsQuery, projectQuery, taskQuery } from '@/lib/queries';
 import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 type Pending = { action: 'archive' | 'delete' | 'complete'; job: Job };
-
-/** Returned work first, then what was begun, then what was handed out. */
-const NEXT_ORDER = ['rejected', 'in_progress', 'assigned', 'pending'];
 
 export default function JobsPage() {
   const params = useParams({ strict: false }) as { taskId: string; projectId?: string };
@@ -57,9 +55,7 @@ export default function JobsPage() {
   const presentStatuses = JOB_STATUSES.filter(
     (status) => statuses.includes(status) || ofAssignee?.some((job) => job.status === status)
   );
-  const open = jobs
-    ?.filter((job) => !job.is_archived && NEXT_ORDER.includes(job.status))
-    .sort((a, b) => NEXT_ORDER.indexOf(a.status) - NEXT_ORDER.indexOf(b.status));
+  const open = jobs && openJobs(jobs.filter((job) => !job.is_archived));
   // One's own work comes first; without any, a job nobody has yet.
   const next =
     open?.find((job) => job.assignee_id === user?.id) ??
@@ -111,7 +107,7 @@ export default function JobsPage() {
       </Button>
     );
     return (
-      <div className="surface">
+      <PageBody className="py-0">
         {status === 404 || status === 422 ? (
           <EmptyState icon={Briefcase} title="This task does not exist" action={back}>
             It may have been deleted, or the address has a typing mistake.
@@ -128,7 +124,7 @@ export default function JobsPage() {
             action={back}
           />
         )}
-      </div>
+      </PageBody>
     );
   }
 
@@ -144,35 +140,23 @@ export default function JobsPage() {
             search={{ tab: 'tasks' }}
             aria-label={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
             title={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
-            className="mt-0.5 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-gray-900/5 hover:text-gray-900"
+            className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="size-[18px]" />
           </Link>
         }
-        title={
-          task.data ? (
-            <>
-              {task.data.name} <span className="text-base font-normal text-gray-500">#{task.data.id}</span>
-            </>
-          ) : (
-            <span className="skeleton block h-8 w-48" />
-          )
-        }
-        description={
-          task.data ? (
-            [task.data.description, project.data && `In ${project.data.name}`].filter(Boolean).join('. ')
-          ) : (
-            <span className="skeleton mt-1 block h-4 w-32" />
-          )
-        }
+        small={task.data ? [project.data?.name, `Task #${task.data.id}`].filter(Boolean).join(', ') : <span className="skeleton block h-3 w-24" />}
+        title={task.data ? task.data.name : <span className="skeleton mt-1 block h-4 w-48" />}
+        description={task.data?.description}
       >
         {next && (
           <Button onClick={() => startNext(next)}>
-            {next.status === 'in_progress' ? 'Continue' : 'Start'} job #{next.id}
+            {nextStep(next)} job #{next.id}
             <ArrowRight />
           </Button>
         )}
       </PageHeader>
+      <PageBody>
 
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
         {presentStatuses.length > 1 && (
@@ -186,7 +170,7 @@ export default function JobsPage() {
                 className={cn(
                   'h-8 rounded-full border px-3 text-sm font-medium transition-colors',
                   statuses.includes(status)
-                    ? 'border-primary bg-primary text-white hover:bg-primary-hover'
+                    ? 'border-primary bg-primary text-primary-foreground hover:bg-primary-hover'
                     : 'border-gray-300 bg-white text-gray-700 hover:border-brand-400 hover:text-gray-900'
                 )}
               >
@@ -315,6 +299,7 @@ export default function JobsPage() {
           return change(pending.job, () => jobsApi.archive(pending.job.id), 'Job archived', 'The job could not be archived');
         }}
       />
+      </PageBody>
     </div>
   );
 }

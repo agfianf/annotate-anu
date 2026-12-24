@@ -1,9 +1,21 @@
 """Repository layer for Task data access."""
 
 from collections import defaultdict
+from collections.abc import Collection
 from datetime import datetime, timezone
 
-from sqlalchemy import Select, case, delete, func, insert, or_, select, true, update
+from sqlalchemy import (
+    RowMapping,
+    Select,
+    case,
+    delete,
+    func,
+    insert,
+    or_,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.job import jobs
@@ -19,6 +31,7 @@ _of_jobs = (
         func.bool_and(jobs.c.status == "approved").label("all_approved"),
         func.bool_and(jobs.c.status.in_(["completed", "review", "approved"])).label("all_done"),
         func.bool_or(jobs.c.status.not_in(["pending", "assigned"])).label("any_started"),
+        func.max(jobs.c.updated_at).label("updated_at"),
     )
     .where(jobs.c.task_id == tasks.c.id)
     .lateral("of_jobs")
@@ -31,7 +44,7 @@ _status = case(
     (_of_jobs.c.any_started, "in_progress"),
     else_=tasks.c.status,
 )
-_DERIVED = ("status", "total_images", "annotated_images")
+_DERIVED = ("status", "total_images", "annotated_images", "updated_at")
 
 
 def _with_progress() -> Select:
@@ -42,6 +55,8 @@ def _with_progress() -> Select:
         func.coalesce(_of_jobs.c.annotated_images, tasks.c.annotated_images).label(
             "annotated_images"
         ),
+        # Every save of annotations changes their job, but not the task. `greatest` passes over a missing value
+        func.greatest(tasks.c.updated_at, _of_jobs.c.updated_at).label("updated_at"),
     ).select_from(tasks.join(_of_jobs, true()))
 
 
@@ -86,6 +101,25 @@ class TaskRepository:
             task["assignee"] = by_id.get(task["assignee_id"])
             task["job_assignees"] = people_of[task["id"]]
         return found
+
+    @staticmethod
+    async def list_progress(
+        connection: AsyncConnection, project_ids: Collection[int]
+    ) -> list[RowMapping]:
+        """Id, project, image counts and last change of every task of these projects that is not archived, counted as in `list_for_project`."""
+        progress = (
+            _with_progress()
+            .where(tasks.c.project_id.in_(project_ids), tasks.c.is_archived.is_(False))
+            .subquery()
+        )
+        stmt = select(
+            progress.c.id,
+            progress.c.project_id,
+            progress.c.total_images,
+            progress.c.annotated_images,
+            progress.c.updated_at,
+        )
+        return list((await connection.execute(stmt)).mappings())
 
     @staticmethod
     async def _job_assignees(

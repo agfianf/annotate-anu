@@ -1,200 +1,98 @@
-import { memo, useCallback, useRef, useEffect } from 'react'
-import {
-  ChevronRight,
-  ChevronDown,
-  Folder,
-  FolderOpen,
-  File,
-  Image,
-} from '@/components/ui/icons'
-import { useQueryClient } from '@tanstack/react-query'
+import { memo, useEffect, useRef, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Image } from '@/components/ui/icons'
 import { plural } from '@/lib/format'
 import { useDirectoryContents } from '../hooks/useFileTree'
+import { useSelectionActions } from '../hooks/useSelectionActions'
 import { useFileSelectionStore } from '../stores/fileSelectionStore'
-import { SelectionCheckbox } from './SelectionCheckbox'
 import type { FileItem, SelectionState } from '../types'
+import { formatFileSize } from '../utils/format'
+import { isChosen } from '../utils/selection'
+import { SelectionCheckbox } from './SelectionCheckbox'
 
 interface FileTreeNodeProps {
   item: FileItem
   depth: number
-  selectionMode: 'single' | 'multiple'
-  isExpanded: boolean
+  /** Folders with something chosen in them. */
+  around: ReadonlySet<string>
   onToggleExpand: (path: string) => void
   onNavigate: (path: string) => void
-  onMouseEnterFolder?: (path: string) => () => void
+  onMouseEnterFolder: (path: string) => () => void
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+// Rows that are not in sight are skipped by the browser, for folders with thousands of files.
+const rowClass = 'flex h-8 items-center px-2 cursor-pointer transition-colors hover:bg-brand-50/60 [content-visibility:auto] [contain-intrinsic-size:auto_2rem]'
+const indent = (depth: number) => ({ paddingLeft: depth * 20 + 8 })
+
+function Note({ children }: { children: ReactNode }) {
+  return <span className="mx-2 shrink-0 text-xs tabular-nums text-gray-600">{children}</span>
 }
 
-export const FileTreeNode = memo(function FileTreeNode({
-  item,
-  depth,
-  selectionMode,
-  isExpanded,
-  onToggleExpand,
-  onNavigate,
-  onMouseEnterFolder,
-}: FileTreeNodeProps) {
-  const queryClient = useQueryClient()
-  const { isSelected, isIndeterminate, toggleSelect, updateIndeterminateStates } =
-    useFileSelectionStore()
-  const hoverCleanup = useRef<(() => void) | null>(null)
-
-  // Fetch children when expanded (lazy loading)
-  const { data: children, isLoading, refetch } = useDirectoryContents(item.path, {
-    enabled: item.type === 'directory' && isExpanded,
-  })
-
-  // Force refetch when folder is expanded to ensure fresh data
-  useEffect(() => {
-    if (isExpanded && item.type === 'directory') {
-      refetch()
-    }
-  }, [isExpanded, item.type, refetch])
-
-  // Cleanup hover prefetch on unmount
-  useEffect(() => {
-    return () => {
-      hoverCleanup.current?.()
-    }
-  }, [])
-
-  // Update indeterminate states when directory loads
-  useEffect(() => {
-    if (item.type === 'directory' && isExpanded && children?.items) {
-      updateIndeterminateStates(queryClient)
-    }
-  }, [item.type, isExpanded, children, queryClient, updateIndeterminateStates])
+const FileNode = memo(function FileNode({ item, depth }: { item: FileItem; depth: number }) {
+  const isSelected = useFileSelectionStore(({ selection }) => isChosen(selection, item.path))
+  const { toggle } = useSelectionActions()
+  const Icon = item.mimeType?.startsWith('image/') ? Image : File
 
   // A file has nothing to open, so a click anywhere on its row selects it.
-  const handleClick = useCallback(() => {
-    if (item.type === 'directory') onToggleExpand(item.path)
-    else if (selectionMode === 'multiple') toggleSelect(item.path, false, queryClient)
-  }, [item, onToggleExpand, selectionMode, toggleSelect, queryClient])
+  return (
+    <div className={rowClass} style={indent(depth)} onClick={() => toggle(item)}>
+      <SelectionCheckbox state={isSelected ? 'full' : 'none'} onChange={() => toggle(item)} className="ml-6 mr-2.5" label={`Select ${item.name}`} />
+      <Icon className="mr-2 size-4 shrink-0 text-gray-500" />
+      <span title={item.name} className="min-w-0 flex-1 truncate text-sm text-gray-900">
+        {item.name}
+      </span>
+      {item.size !== undefined && <Note>{formatFileSize(item.size)}</Note>}
+    </div>
+  )
+})
 
-  const handleDoubleClick = useCallback(() => {
-    if (item.type === 'directory') {
-      onNavigate(item.path)
-    }
-  }, [item, onNavigate])
+function FolderNode({ item, depth, around, onToggleExpand, onNavigate, onMouseEnterFolder }: FileTreeNodeProps) {
+  const isExpanded = useFileSelectionStore(({ expandedPaths }) => expandedPaths.has(item.path))
+  const isSelected = useFileSelectionStore(({ selection }) => isChosen(selection, item.path))
+  const { toggle } = useSelectionActions()
+  const { data: children, isLoading } = useDirectoryContents(item.path, { enabled: isExpanded })
 
-  const handleCheckboxChange = useCallback(() => {
-    toggleSelect(item.path, item.type === 'directory', queryClient)
-  }, [item, toggleSelect, queryClient])
+  const stopPrefetch = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopPrefetch.current?.(), [])
 
-  const handleMouseEnter = useCallback(() => {
-    if (item.type === 'directory' && onMouseEnterFolder) {
-      hoverCleanup.current = onMouseEnterFolder(item.path)
-    }
-  }, [item, onMouseEnterFolder])
-
-  const handleMouseLeave = useCallback(() => {
-    hoverCleanup.current?.()
-    hoverCleanup.current = null
-  }, [])
-
-  // Determine selection state
-  let selectionState: SelectionState = 'none'
-  if (isSelected(item.path)) {
-    selectionState = 'full'
-  } else if (isIndeterminate(item.path)) {
-    selectionState = 'partial'
-  }
-
-  // Determine icon
-  const Icon =
-    item.type === 'directory'
-      ? isExpanded
-        ? FolderOpen
-        : Folder
-      : item.mimeType?.startsWith('image/')
-        ? Image
-        : File
-
-  const paddingLeft = depth * 20 + 8
+  const state: SelectionState = isSelected ? 'full' : around.has(item.path) ? 'partial' : 'none'
+  const Icon = isExpanded ? FolderOpen : Folder
+  const Chevron = isExpanded ? ChevronDown : ChevronRight
 
   return (
     <>
       <div
-        className="flex items-center py-1.5 px-2 cursor-pointer transition-colors hover:bg-brand-50/60"
-        style={{ paddingLeft }}
-        onClick={handleClick}
-        onDoubleClick={handleDoubleClick}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
+        className={rowClass}
+        style={indent(depth)}
+        onClick={() => onToggleExpand(item.path)}
+        onDoubleClick={() => onNavigate(item.path)}
+        onMouseEnter={() => {
+          stopPrefetch.current = onMouseEnterFolder(item.path)
+        }}
+        onMouseLeave={() => stopPrefetch.current?.()}
       >
-        {/* Expand/collapse button */}
-        <div className="w-5 h-5 flex items-center justify-center mr-1">
-          {item.type === 'directory' &&
-            (isLoading ? (
-              <div className="w-3 h-3 border border-gray-400 border-t-transparent rounded-full animate-spin" />
-            ) : isExpanded ? (
-              <ChevronDown className="w-4 h-4 text-gray-500" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-gray-500" />
-            ))}
-        </div>
-
-        {/* Selection checkbox */}
-        {selectionMode === 'multiple' && (
-          <SelectionCheckbox
-            state={selectionState}
-            onChange={handleCheckboxChange}
-            className="mr-2.5"
-            label={`Select ${item.name}`}
-          />
-        )}
-
-        {/* Icon */}
-        <Icon className={`mr-2 h-4 w-4 shrink-0 ${item.type === 'directory' ? 'text-brand-600' : 'text-gray-500'}`} />
-
-        {/* Name: for a folder it is the button that keyboards and screen readers open it with */}
-        {item.type === 'directory' ? (
-          <button
-            type="button"
-            aria-expanded={isExpanded}
-            className="min-w-0 flex-1 truncate rounded text-left text-sm text-gray-900"
-          >
-            {item.name}
-          </button>
-        ) : (
-          <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{item.name}</span>
-        )}
-
-        {/* Metadata */}
-        {item.type === 'directory' && item.childrenCount !== undefined && (
-          <span className="mr-2 text-xs text-gray-600">
-            {plural(item.childrenCount, 'item')}
-          </span>
-        )}
-        {item.type === 'file' && item.size !== undefined && (
-          <span className="mr-2 text-xs tabular-nums text-gray-600">
-            {formatFileSize(item.size)}
-          </span>
-        )}
+        <span className="mr-1 grid size-5 shrink-0 place-items-center">
+          {isLoading ? (
+            <span className="size-3 animate-spin rounded-full border border-gray-400 border-t-transparent motion-reduce:animate-none" />
+          ) : (
+            <Chevron className="size-4 text-gray-500" />
+          )}
+        </span>
+        <SelectionCheckbox state={state} onChange={() => toggle(item)} className="mr-2.5" label={`Select ${item.name}`} />
+        <Icon className="mr-2 size-4 shrink-0 text-brand-600" />
+        {/* The button that keyboards and screen readers open the folder with */}
+        <button type="button" title={item.name} aria-expanded={isExpanded} className="min-w-0 flex-1 truncate rounded text-left text-sm text-gray-900">
+          {item.name}
+        </button>
+        {item.childrenCount !== undefined && <Note>{plural(item.childrenCount, 'item')}</Note>}
       </div>
-
-      {/* Render children if expanded */}
-      {item.type === 'directory' && isExpanded && children?.items && (
-        <div>
-          {children.items.map((child) => (
-            <FileTreeNode
-              key={child.path}
-              item={child}
-              depth={depth + 1}
-              selectionMode={selectionMode}
-              isExpanded={useFileSelectionStore.getState().isExpanded(child.path)}
-              onToggleExpand={onToggleExpand}
-              onNavigate={onNavigate}
-              onMouseEnterFolder={onMouseEnterFolder}
-            />
-          ))}
-        </div>
-      )}
+      {isExpanded &&
+        children?.items.map((child) => (
+          <FileTreeNode key={child.path} item={child} depth={depth + 1} around={around} onToggleExpand={onToggleExpand} onNavigate={onNavigate} onMouseEnterFolder={onMouseEnterFolder} />
+        ))}
     </>
   )
-})
+}
+
+export function FileTreeNode(props: FileTreeNodeProps) {
+  return props.item.type === 'directory' ? <FolderNode {...props} /> : <FileNode item={props.item} depth={props.depth} />
+}

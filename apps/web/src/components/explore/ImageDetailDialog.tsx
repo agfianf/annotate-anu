@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Loader2, X } from '@/components/ui/icons';
-import { DEFAULT_TAG_COLOR, getTextColorForBackground } from '@/lib/colors';
+import { DEFAULT_TAG_COLOR, softColors } from '@/lib/colors';
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import type { AnnotationVisibilityPredicate } from '@/hooks/useDrawnAnnotations';
 import type { AnnotationDisplayState } from '@/hooks/useExploreVisibility';
@@ -342,7 +342,7 @@ export function ImageDetailDialog({
       ref={backdropRef}
       onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="even-borders fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
     >
       <div
         ref={dialogRef}
@@ -490,14 +490,15 @@ export function ImageDetailDialog({
 
                         <div className="flex flex-wrap gap-2 pl-4">
                           {tags.map((tag) => {
-                            const background = tag.color || DEFAULT_TAG_COLOR;
-                            const textColor = getTextColorForBackground(tag.color || DEFAULT_TAG_COLOR);
+                            const color = tag.color || DEFAULT_TAG_COLOR;
+                            const { ground, text } = softColors(color);
                             return (
                               <div
                                 key={tag.id}
-                                className="px-3 py-1 rounded-lg text-xs font-medium flex items-center gap-2 group"
-                                style={{ background, color: textColor }}
+                                className="px-2 py-1 rounded text-xs font-medium flex items-center gap-1.5"
+                                style={{ background: ground, color: text }}
                               >
+                                <span aria-hidden="true" className="size-2 shrink-0 rounded-[2px]" style={{ background: color }} />
                                 <span>{tag.name}</span>
                                 <button
                                   type="button"
@@ -506,8 +507,7 @@ export function ImageDetailDialog({
                                     onRemoveTag(imageId, tag.id);
                                   }}
                                   disabled={isRemoveTagPending}
-                                  className="opacity-60 hover:opacity-100 focus:opacity-100 transition-opacity"
-                                  style={{ color: textColor }}
+                                  className="ml-0.5 opacity-70 hover:opacity-100 focus:opacity-100 transition-opacity"
                                   title={`Remove tag ${tag.name}`}
                                   aria-label={`Remove tag ${tag.name}`}
                                 >

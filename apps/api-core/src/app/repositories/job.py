@@ -1,13 +1,17 @@
 """Repository layer for Job data access."""
 
+from collections.abc import Collection
 from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import Row, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.image import images
 from app.models.job import jobs
+from app.models.project import projects
+from app.models.task import tasks
 from app.models.user import users
 
 
@@ -72,8 +76,36 @@ class JobRepository:
     @staticmethod
     async def tasks_of(connection: AsyncConnection, job_ids: list[int]) -> set[int]:
         """The tasks these jobs belong to."""
-        stmt = select(jobs.c.task_id).where(jobs.c.id.in_(job_ids)).distinct()
-        return set((await connection.execute(stmt)).scalars())
+        return set((await JobRepository.task_by_job(connection, job_ids)).values())
+
+    @staticmethod
+    async def task_by_job(connection: AsyncConnection, job_ids: Collection[int]) -> dict[int, int]:
+        """The task of each of these jobs."""
+        stmt = select(jobs.c.id, jobs.c.task_id).where(jobs.c.id.in_(job_ids))
+        return {row.id: row.task_id for row in await connection.execute(stmt)}
+
+    @staticmethod
+    async def list_within(
+        connection: AsyncConnection,
+        kind: Literal["projects", "tasks", "jobs"],
+        ids: Collection[int],
+    ) -> list[Row]:
+        """The jobs in these projects or tasks, or these jobs themselves, in order, each with its task, its project and as `owner_id` the id that was asked for.
+
+        What is archived is left out with everything in it, as in the lists. What it is in does not count: the tasks of an archived project are listed too.
+        """
+        owner_id, listed = {
+            "projects": (tasks.c.project_id, (projects, tasks, jobs)),
+            "tasks": (tasks.c.id, (tasks, jobs)),
+            "jobs": (jobs.c.id, (jobs,)),
+        }[kind]
+        stmt = (
+            select(owner_id.label("owner_id"), jobs.c.id, jobs.c.task_id, tasks.c.project_id)
+            .select_from(jobs.join(tasks).join(projects))
+            .where(owner_id.in_(ids), *(table.c.is_archived.is_(False) for table in listed))
+            .order_by(jobs.c.task_id, jobs.c.sequence_number)
+        )
+        return list((await connection.execute(stmt)).fetchall())
 
     @staticmethod
     async def create_bulk(connection: AsyncConnection, rows: list[dict]) -> list[dict]:

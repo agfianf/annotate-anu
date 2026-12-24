@@ -30,9 +30,9 @@ export const HISTOGRAM_THEMES = {
     },
     selectionBackground: {
       selected: 'rgba(139, 92, 246, 0.15)',
-      unselected: 'rgba(60, 60, 60, 0.05)',
+      unselected: 'var(--chart-rest, rgba(60, 60, 60, 0.05))',
     },
-    selectedStroke: '#5B21B6',
+    selectedStroke: 'var(--chart-chosen, #5B21B6)',
   },
   orange: {
     gradient: {
@@ -43,9 +43,9 @@ export const HISTOGRAM_THEMES = {
     },
     selectionBackground: {
       selected: 'rgba(249, 115, 22, 0.15)',
-      unselected: 'rgba(60, 60, 60, 0.05)',
+      unselected: 'var(--chart-rest, rgba(60, 60, 60, 0.05))',
     },
-    selectedStroke: '#9A3412',
+    selectedStroke: 'var(--chart-chosen, #9A3412)',
   },
   brand: {
     gradient: {
@@ -56,9 +56,9 @@ export const HISTOGRAM_THEMES = {
     },
     selectionBackground: {
       selected: 'color-mix(in srgb, var(--color-brand-500) 12%, transparent)',
-      unselected: 'rgba(60, 60, 60, 0.05)',
+      unselected: 'var(--chart-rest, rgba(60, 60, 60, 0.05))',
     },
-    selectedStroke: 'var(--color-brand-800)',
+    selectedStroke: 'var(--chart-chosen, var(--color-brand-800))',
   },
   blue: {
     gradient: {
@@ -69,9 +69,9 @@ export const HISTOGRAM_THEMES = {
     },
     selectionBackground: {
       selected: 'rgba(59, 130, 246, 0.15)',
-      unselected: 'rgba(60, 60, 60, 0.05)',
+      unselected: 'var(--chart-rest, rgba(60, 60, 60, 0.05))',
     },
-    selectedStroke: '#1E40AF',
+    selectedStroke: 'var(--chart-chosen, #1E40AF)',
   },
   amber: {
     gradient: {
@@ -82,9 +82,9 @@ export const HISTOGRAM_THEMES = {
     },
     selectionBackground: {
       selected: 'rgba(245, 158, 11, 0.15)',
-      unselected: 'rgba(60, 60, 60, 0.05)',
+      unselected: 'var(--chart-rest, rgba(60, 60, 60, 0.05))',
     },
-    selectedStroke: '#92400E',
+    selectedStroke: 'var(--chart-chosen, #92400E)',
   },
   cyan: {
     gradient: {
@@ -95,9 +95,9 @@ export const HISTOGRAM_THEMES = {
     },
     selectionBackground: {
       selected: 'rgba(6, 182, 212, 0.15)',
-      unselected: 'rgba(60, 60, 60, 0.05)',
+      unselected: 'var(--chart-rest, rgba(60, 60, 60, 0.05))',
     },
-    selectedStroke: '#155E75',
+    selectedStroke: 'var(--chart-chosen, #155E75)',
   },
   red: {
     gradient: {
@@ -108,9 +108,9 @@ export const HISTOGRAM_THEMES = {
     },
     selectionBackground: {
       selected: 'rgba(239, 68, 68, 0.15)',
-      unselected: 'rgba(60, 60, 60, 0.05)',
+      unselected: 'var(--chart-rest, rgba(60, 60, 60, 0.05))',
     },
-    selectedStroke: '#991B1B',
+    selectedStroke: 'var(--chart-chosen, #991B1B)',
   },
   green: {
     gradient: {
@@ -121,8 +121,8 @@ export const HISTOGRAM_THEMES = {
     },
     selectionBackground: {
       selected: 'rgba(34, 197, 94, 0.15)',
-      unselected: 'rgba(60, 60, 60, 0.05)',
+      unselected: 'var(--chart-rest, rgba(60, 60, 60, 0.05))',
     },
-    selectedStroke: '#166534',
+    selectedStroke: 'var(--chart-chosen, #166534)',
   },
 } as const;

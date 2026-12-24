@@ -1,129 +1,79 @@
-/**
- * KanbanColumn Component
- * Individual column with drop zone and task list
- * Memoized to prevent unnecessary re-renders
- */
+/** One split on the board, and the place to drop a card into it. */
 
-import { forwardRef, memo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import { statsOf } from '@/components/tasks/task-list';
+import type { TaskRowContext } from '@/components/tasks/types';
+import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
-import { FadeIn } from '@/components/ui/animate';
-import { KanbanColumnHeader } from './KanbanColumnHeader';
+import { CountBadge } from '@/components/ui/ListGroup';
+import { plural } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { KanbanTaskCard } from './KanbanTaskCard';
-import type { KanbanColumnProps, Split, KanbanTaskWithStats, ColumnConfig } from './types';
+import type { ColumnConfig, KanbanTaskWithStats, Split } from './types';
 
-interface KanbanColumnPropsExtended extends KanbanColumnProps {
-  columnRefs: React.RefObject<Record<string, HTMLDivElement | null>>;
-  draggingTaskId: number | null;
-  onDragStart: (taskId: number, task: KanbanTaskWithStats, config: ColumnConfig, x: number, y: number) => void;
-  onDragMove: (x: number, y: number) => void;
-  onDragEnd: (taskId: number, targetSplit: Split | undefined) => void;
+interface KanbanColumnProps extends TaskRowContext {
+  config: ColumnConfig;
+  tasks: KanbanTaskWithStats[];
+  draggedId: number | null;
+  /** A card is over this column. */
+  isOver: boolean;
+  isFiltered: boolean;
+  onGrab: (event: ReactPointerEvent<HTMLElement>, task: KanbanTaskWithStats) => void;
+  onCreateTask: (split: Split) => void;
 }
 
-export const KanbanColumn = memo(forwardRef<HTMLDivElement, KanbanColumnPropsExtended>(
-  function KanbanColumn(
-    {
-      config,
-      tasks,
-      stats,
-      onTaskClick,
-      isDragging,
-      draggingTaskId,
-      columnIndex,
-      columnRefs,
-      onDragStart,
-      onDragMove,
-      onDragEnd,
-      onCreateTask,
-      canCreate,
-    },
-    ref
-  ) {
-    const columnKey = config.key === null ? 'null' : config.key;
-
-    return (
-      <FadeIn direction="up" delay={columnIndex * 0.1}>
-        <div
-          ref={(el) => {
-            if (columnRefs.current) {
-              columnRefs.current[columnKey] = el;
-            }
-            if (typeof ref === 'function') {
-              ref(el);
-            } else if (ref) {
-              ref.current = el;
-            }
-          }}
-          className={`
-            flex flex-col h-full min-h-[500px] rounded-2xl border-2 transition-all duration-200
-            ${isDragging
-              ? `${config.colors.border} border-dashed bg-opacity-50 ${config.colors.ring} ring-2`
-              : 'border-transparent'
-            }
-          `}
-        >
-          {/* Column Header with Stats */}
-          <div className="mb-4">
-            <KanbanColumnHeader config={config} stats={stats} />
-          </div>
-
-          {/* Task List Area */}
-          <div className="flex-1 space-y-3 overflow-y-auto pr-1 custom-scrollbar">
-            <AnimatePresence mode="popLayout">
-              {tasks.length === 0 ? (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className={`
-                    flex flex-col items-center justify-center py-8 px-4
-                    border-2 border-dashed rounded-xl
-                    ${config.colors.border} ${config.colors.bg}
-                  `}
-                >
-                  <div className={`p-3 rounded-full ${config.colors.accent} mb-3`}>
-                    <Plus className={`w-5 h-5 ${config.colors.text}`} />
-                  </div>
-                  <p className={`text-sm font-medium ${config.colors.text} mb-1`}>
-                    No tasks
-                  </p>
-                  <p className="text-xs text-gray-400 mb-3 text-center">
-                    Drag tasks here or create a new one
-                  </p>
-                  {canCreate && onCreateTask && (
-                    <button
-                      onClick={() => onCreateTask(config.key)}
-                      className={`
-                        px-3 py-1.5 rounded-lg font-medium text-sm
-                        ${config.colors.text} ${config.colors.bgHover}
-                        border-2 ${config.colors.border}
-                        transition-all hover:shadow-md
-                        flex items-center gap-1.5
-                      `}
-                    >
-                      <Plus className="w-4 h-4" />
-                      New Task
-                    </button>
-                  )}
-                </motion.div>
-              ) : (
-                tasks.map((task) => (
-                  <KanbanTaskCard
-                    key={task.id}
-                    task={task}
-                    config={config}
-                    columnRefs={columnRefs}
-                    isDragging={draggingTaskId === task.id}
-                    onDragStart={(x, y) => onDragStart(task.id, task, config, x, y)}
-                    onDragMove={onDragMove}
-                    onDragEnd={(targetSplit) => onDragEnd(task.id, targetSplit)}
-                    onClick={() => onTaskClick(task.id)}
-                  />
-                ))
-              )}
-            </AnimatePresence>
-          </div>
+export function KanbanColumn({ config, tasks, draggedId, isOver, isFiltered, chosenId, batches, onGrab, onCreateTask, ...actions }: KanbanColumnProps) {
+  const Icon = config.icon;
+  const stats = statsOf(tasks);
+  return (
+    <section
+      aria-label={config.title}
+      data-split={config.key ?? 'null'}
+      className={cn('flex min-h-0 snap-start flex-col border-r border-gray-200 transition-colors last:border-r-0', isOver ? 'bg-brand-50 ring-2 ring-inset ring-brand-400' : 'bg-white')}
+    >
+      <header className="border-b border-gray-200 bg-gray-100 px-3 py-1.5">
+        <h2 className="flex items-center gap-2 text-[13px] font-semibold leading-5 text-gray-900">
+          <Icon className={cn('size-4 shrink-0', config.iconClassName)} />
+          <span className="truncate">{config.title}</span>
+          <CountBadge>{stats.taskCount.toLocaleString()}</CountBadge>
+        </h2>
+        <p className="mt-0.5 flex min-h-4 justify-between gap-2 text-xs tabular-nums text-gray-600">
+          {stats.taskCount > 0 && (
+            <>
+              <span className="truncate">{stats.doneCount.toLocaleString()} of {stats.imageCount.toLocaleString()} images done</span>
+              {stats.jobCount !== undefined && <span className="shrink-0">{plural(stats.jobCount, 'job')}</span>}
+            </>
+          )}
+        </p>
+      </header>
+      {tasks.length > 0 ? (
+        <ul aria-label={`Tasks, split: ${config.title}`} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+          {tasks.map((task) => (
+            <KanbanTaskCard
+              key={task.id}
+              {...actions}
+              task={task}
+              batch={batches.get(task.id)}
+              isChosen={task.id === chosenId}
+              isDragged={task.id === draggedId}
+              onGrab={onGrab}
+            />
+          ))}
+        </ul>
+      ) : (
+        <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-[13px] text-gray-600">
+          <p>{isFiltered ? 'Nothing here matches the filter' : config.empty}</p>
+          {actions.canManage && !isFiltered && (
+            <>
+              <p className="text-xs">Drag a task here, or add one.</p>
+              <Button variant="outline" size="sm" onClick={() => onCreateTask(config.key)}>
+                <Plus />
+                Add a task
+              </Button>
+            </>
+          )}
         </div>
-      </FadeIn>
-    );
-  }
-));
+      )}
+    </section>
+  );
+}

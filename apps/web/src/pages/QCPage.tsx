@@ -10,7 +10,7 @@ import { ReviewScreen } from '@/components/qc/ReviewScreen'
 import { ProgressCell } from '@/components/table/DataTable'
 import { Button } from '@/components/ui/button'
 import { ClipboardList, Plus, Trash2 } from '@/components/ui/icons'
-import { PageHeader } from '@/components/ui/PageHeader'
+import { PageBody, PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProjectRoles } from '@/hooks/useProjectRoles'
@@ -23,7 +23,10 @@ import { canManageReview } from '@/lib/roles'
 export default function QCPage() {
   const search = useSearch({ strict: false }) as { sessionId?: string; projectId?: string }
   return search.sessionId ? (
-    <ReviewScreen key={search.sessionId} sessionId={search.sessionId} />
+    // Its height counts on this much room around it.
+    <div className="p-4 sm:p-6 lg:p-8">
+      <ReviewScreen key={search.sessionId} sessionId={search.sessionId} />
+    </div>
   ) : (
     <ReviewList projectId={search.projectId ? Number(search.projectId) : undefined} />
   )
@@ -60,6 +63,7 @@ function ReviewList({ projectId }: { projectId?: number }) {
           </Button>
         )}
       </PageHeader>
+      <PageBody>
 
       <div className="surface">
         {!reviews ? (
@@ -153,6 +157,7 @@ function ReviewList({ projectId }: { projectId?: number }) {
         confirmText="Delete review"
         isDangerous
       />
+      </PageBody>
     </div>
   )
 }

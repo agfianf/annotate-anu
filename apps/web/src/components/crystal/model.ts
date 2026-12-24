@@ -34,8 +34,11 @@ export function symbolTexture(size: number, heavier: number, small = false) {
   return texture
 }
 
+/** How much blue light stands behind the crystal on a black page. Without it most angles are black on black, the more so the smaller it is. */
+const GLOW = { small: 0.42, large: 0.2 }
+
 /** What the shader needs to know, for a crystal at rest. */
-export function setup(symbols: DataTexture, places: number[]) {
+export function setup(symbols: DataTexture, places: number[], small = false) {
   return {
     size: { value: new Vector2(1, 1) },
     jitter: { value: new Vector2() },
@@ -46,6 +49,7 @@ export function setup(symbols: DataTexture, places: number[]) {
     up: { value: UP },
     lens: { value: LENS },
     night: { value: 0 },
+    glow: { value: small ? GLOW.small : GLOW.large },
     spread: { value: GLASS.spread },
     inkA: { value: new Color() },
     inkB: { value: new Color() },

@@ -154,7 +154,7 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
         </>
       }
     >
-      <div className="space-y-5">
+      <div className="even-borders space-y-5">
         {scopes.length > 1 && (
           <div>
             <label htmlFor="export-scope" className="mb-1.5 block text-sm font-medium text-gray-800">

@@ -154,7 +154,7 @@ export function TimelineNode({
             className={`
               absolute -bottom-1 -right-1 w-5 h-5 rounded-full
               flex items-center justify-center
-              ${statusConfig.bgColor} border-2 border-white
+              ${statusConfig.bgColor} border-2 border-background
             `}
           >
             <StatusIcon

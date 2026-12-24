@@ -1,8 +1,8 @@
 import { ChevronDown, ChevronRight, Minus, MoreVertical, Plus, Settings } from '@/components/ui/icons';
 import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ColorPickerPopup } from '@/components/ui/ColorPickerPopup';
 import { VisibilityToggleButton } from '@/components/ui/VisibilityToggleButton';
+import { ColorDot } from '../ColorDot';
 
 export interface RowAction {
   label: string;
@@ -73,9 +73,6 @@ export function UnifiedSidebarRow({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
-  const [isBorderHovered, setIsBorderHovered] = useState(false);
-  const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null);
-  const isColorPickerOpen = pickerAnchor !== null;
 
   const handleFilterClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -145,36 +142,11 @@ export function UnifiedSidebarRow({
     }
   };
 
-  const handleBorderClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    if (onColorChange) {
-      setPickerAnchor(e.currentTarget);
-    }
-  };
-
   return (
     <div className="relative">
-      {/* Clickable color border */}
-      {onColorChange && (
-        <div
-          className="absolute left-0 top-0 bottom-0 cursor-pointer transition-colors duration-150 rounded-l-sm z-10"
-          style={{
-            width: isBorderHovered || isColorPickerOpen ? '8px' : '3px',
-            backgroundColor: color,
-            marginLeft: `${indent * 16}px`,
-          }}
-          onMouseEnter={() => setIsBorderHovered(true)}
-          onMouseLeave={() => setIsBorderHovered(false)}
-          onClick={handleBorderClick}
-          title={`Click to change "${name}" color`}
-        />
-      )}
       <div
-        className={`flex items-center gap-2 cursor-pointer hover:bg-gray-100 py-1.5 pr-2 rounded-r transition-colors group relative ${!onColorChange ? 'border-l-[3px]' : ''}`}
-        style={{
-          paddingLeft: `${(onColorChange ? (isBorderHovered || isColorPickerOpen ? 12 : 7) : 8) + indent * 16}px`,
-          ...(!onColorChange ? { borderLeftColor: color } : {}),
-        }}
+        className="flex items-center gap-2 cursor-pointer hover:bg-gray-100 py-1.5 pr-2 rounded transition-colors group relative"
+        style={{ paddingLeft: `${7 + indent * 16}px` }}
         onClick={expandable ? handleExpandClick : onToggleFilter}
         onMouseEnter={() => setShowActions(true)}
         onMouseLeave={() => setShowActions(false)}
@@ -192,7 +164,7 @@ export function UnifiedSidebarRow({
                 ? 'bg-red-500 border-red-500'
                 : filterMode === 'mixed'
                 ? 'bg-white border-brand-600'
-                : 'bg-white border-gray-400 hover:border-brand-600'
+                : 'bg-white border-gray-400 hover:border-brand-600 dark:border-control!'
             }`}
             title={
               filterMode === 'include'
@@ -229,14 +201,7 @@ export function UnifiedSidebarRow({
           hiddenTitle="Show on thumbnails"
         />
 
-        {/* Color Dot */}
-        <span
-          className="w-2.5 h-2.5 rounded-full flex-shrink-0 transition-opacity"
-          style={{
-            backgroundColor: color,
-            opacity: isVisible ? 1 : 0.4,
-          }}
-        />
+        <ColorDot name={name} color={color} onChange={onColorChange} isFaded={!isVisible} />
 
         {/* Name */}
         <span
@@ -312,7 +277,7 @@ export function UnifiedSidebarRow({
               e.stopPropagation();
               setIsExpanded(!isExpanded);
             }}
-            className="p-0.5 hover:bg-orange-100 rounded transition-colors"
+            className="p-0.5 hover:bg-gray-200 rounded transition-colors"
           >
             {isExpanded ? (
               <ChevronDown className="w-3.5 h-3.5 text-gray-600" />
@@ -333,7 +298,7 @@ export function UnifiedSidebarRow({
           />
 
           <div
-            className="fixed bg-white border border-orange-100 rounded-lg shadow-xl z-[9999] min-w-[140px] py-1"
+            className="fixed bg-white border border-gray-200 rounded-lg shadow-xl z-[9999] min-w-[140px] py-1"
             style={{
               top: `${menuPosition.top}px`,
               left: `${menuPosition.left}px`,
@@ -351,7 +316,7 @@ export function UnifiedSidebarRow({
                 className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 transition-colors ${
                   action.variant === 'danger'
                     ? 'text-red-600 hover:bg-red-50'
-                    : 'text-slate-600 hover:bg-orange-50'
+                    : 'text-slate-600 hover:bg-gray-100'
                 }`}
               >
                 <span className="w-3.5 h-3.5">{action.icon}</span>
@@ -369,18 +334,6 @@ export function UnifiedSidebarRow({
           {configPanelContent && <div className="mb-1">{configPanelContent}</div>}
           {children}
         </div>
-      )}
-
-      {/* Color Picker Popup */}
-      {onColorChange && (
-        <ColorPickerPopup
-          selectedColor={color}
-          onColorChange={onColorChange}
-          isOpen={isColorPickerOpen}
-          onClose={() => setPickerAnchor(null)}
-          anchorEl={pickerAnchor}
-          title={name}
-        />
       )}
     </div>
   );

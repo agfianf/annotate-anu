@@ -27,14 +27,14 @@ export function validateFolderPath(path: string): ValidationResult {
   const trimmed = path.trim()
 
   if (!trimmed) {
-    return { valid: false, error: 'Folder path cannot be empty' }
+    return { valid: false, error: 'Give the folder a name' }
   }
 
   // Split by "/" and validate each segment
   const segments = trimmed.split('/').filter((s) => s.length > 0)
 
   if (segments.length === 0) {
-    return { valid: false, error: 'Folder path cannot be empty' }
+    return { valid: false, error: 'Give the folder a name' }
   }
 
   // Validate each folder name in the path
@@ -42,7 +42,7 @@ export function validateFolderPath(path: string): ValidationResult {
     if (!FOLDER_NAME_REGEX.test(segment)) {
       return {
         valid: false,
-        error: `Invalid folder name "${segment}". Only alphanumeric, hyphens (-), and underscores (_) allowed`,
+        error: `"${segment}" cannot be a folder name. Use only letters, numbers, - and _`,
       }
     }
   }

@@ -43,7 +43,7 @@ const Keys = ({ keys }: { keys: string }) => (
 
 export const ShortcutsHelp = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => (
   <Modal isOpen={isOpen} onClose={onClose} title="Keyboard Shortcuts" maxWidth="4xl">
-    <div className="md:columns-2 gap-8">
+    <div className="even-borders md:columns-2 gap-8">
       {GROUPS.map(({ title, keys }) => (
         <section key={title} className="mb-5 break-inside-avoid">
           <h3 className="text-sm font-semibold text-brand-800 mb-1">{title}</h3>

@@ -7,6 +7,8 @@ interface SelectionCheckboxProps {
   onChange: (checked: boolean) => void
   className?: string
   label: string
+  /** -1 where the row itself has the focus and the keys. */
+  tabIndex?: number
 }
 
 export const SelectionCheckbox = memo(function SelectionCheckbox({
@@ -14,6 +16,7 @@ export const SelectionCheckbox = memo(function SelectionCheckbox({
   onChange,
   className = '',
   label,
+  tabIndex,
 }: SelectionCheckboxProps) {
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -26,6 +29,7 @@ export const SelectionCheckbox = memo(function SelectionCheckbox({
       role="checkbox"
       aria-checked={state === 'full' ? true : state === 'partial' ? 'mixed' : false}
       aria-label={label}
+      tabIndex={tabIndex}
       onClick={handleClick}
       className={`
         relative h-4 w-4 shrink-0 rounded border flex after:absolute after:-inset-1.5 after:content-[''] items-center justify-center

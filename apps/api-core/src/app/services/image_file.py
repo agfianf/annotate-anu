@@ -3,8 +3,18 @@
 from pathlib import Path
 
 from fastapi import HTTPException, status
+from PIL import Image
 
 from app.config import settings
+
+#: The kinds of picture that every browser shows and none runs as a page, by Pillow's name for them.
+SHOWN_AS = {
+    "JPEG": "image/jpeg",
+    "PNG": "image/png",
+    "GIF": "image/gif",
+    "BMP": "image/bmp",
+    "WEBP": "image/webp",
+}
 
 
 def resolve_image_path(key: str, root: Path | None = None) -> Path:
@@ -13,6 +23,22 @@ def resolve_image_path(key: str, root: Path | None = None) -> Path:
     if not source.is_relative_to(root):
         raise FileNotFoundError("Image not found")
     return source
+
+
+def find_picture(key: str) -> tuple[Path, str]:
+    """The file behind a key and its media type, which is read from the file itself: a name can say anything. Blocking.
+
+    Raises FileNotFoundError alike for a key that leads out of the share, for a missing file and for one that is not a picture a browser can show.
+    """
+    try:
+        source = resolve_image_path(key)
+        if source.is_file():
+            with Image.open(source, formats=tuple(SHOWN_AS)) as img:
+                # Pillow calls a JPEG with a second photo inside, as phones make them, an MPO
+                return source, SHOWN_AS.get(img.format, "image/jpeg")
+    except (OSError, ValueError, Image.DecompressionBombError):
+        pass
+    raise FileNotFoundError("Image not found")
 
 
 def require_relative_path(value: str, what: str = "filename") -> None:

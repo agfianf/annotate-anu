@@ -3,7 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { PasswordField, TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
 import { authApi } from '@/lib/api-client';
@@ -137,8 +137,9 @@ export default function ProfilePage() {
   ];
 
   return (
-    <div className="max-w-2xl space-y-5">
-      <PageHeader title="Profile" />
+    <div>
+      <PageHeader title="Profile" small="Your account" />
+      <PageBody className="max-w-2xl space-y-5">
       <Section title={user.full_name || user.username}>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           {facts.map(([term, value]) => (
@@ -155,6 +156,7 @@ export default function ProfilePage() {
       <Section title="Change password">
         <PasswordForm />
       </Section>
+      </PageBody>
     </div>
   );
 }
