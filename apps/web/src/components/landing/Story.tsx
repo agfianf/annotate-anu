@@ -56,6 +56,8 @@ function Story() {
     return { photos, says: `${photos.length} photo${photos.length === 1 ? '' : 's'}` }
   }, [asked, bin])
   const latest = useRef(answer)
+  /** For a stage that is made while the page is paused. */
+  const plays = useRef(true)
 
   useEffect(() => {
     latest.current = answer
@@ -91,6 +93,7 @@ function Story() {
     const run = (current: Stage) => {
       stage.current = current
       current.setAnswer(latest.current?.photos ?? null)
+      current.setPlaying(plays.current)
       const measure = () => {
         const { left, top, width, height } = element.getBoundingClientRect()
         const within = (inner: HTMLElement): Box => {
@@ -160,10 +163,14 @@ function Story() {
     return () => {
       gone = true
       stop()
+      // The next stage starts on an empty canvas.
+      setReady(false)
+      setPointed(null)
     }
   }, [still, dark])
 
   const toggle = () => {
+    plays.current = !playing
     stage.current?.setPlaying(!playing)
     setPlaying(!playing)
   }
@@ -195,7 +202,8 @@ function Story() {
   return (
     <section className="lp-story" ref={section} aria-label="What AnnotateANU does">
       <div className="lp-window" ref={window_} data-pointed={pointed !== null}>
-        {!flat && <canvas className="lp-canvas" ref={canvas} data-ready={ready} aria-hidden="true" />}
+        {/* A new canvas for every stage: one that has lost its context never gets another. */}
+        {!flat && <canvas key={`${still}-${dark}`} className="lp-canvas" ref={canvas} data-ready={ready} aria-hidden="true" />}
 
         <div className="lp-panel lp-opening" ref={panel => { panels.current[0] = panel }} data-on="true" onFocus={onFocus(0)}>
           <div className="lp-words" ref={words}>
