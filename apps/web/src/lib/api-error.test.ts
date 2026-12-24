@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { describeServiceError } from './api-error.ts'
+import { describeServiceError, isRateLimited } from './api-error.ts'
 
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true })
 const answered = (status: number, data?: unknown) => Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status, data } })
@@ -32,4 +32,10 @@ test('sees through the client that asks a model by way of the server', () => {
   assert.equal(describeServiceError(wrapped(answered(502, { message: 'Out of memory' })), 'YOLO'), 'YOLO: Out of memory')
   assert.equal(describeServiceError(wrapped(Object.assign(new Error('Network Error'), { isAxiosError: true })), 'YOLO'), 'The server did not answer. It may be restarting.')
   assert.equal(describeServiceError(new TypeError('Failed to fetch'), 'Moondream'), 'Moondream did not answer. It may be restarting.')
+})
+
+test('knows a model that takes no more requests, asked directly or by way of the server', () => {
+  assert.equal(isRateLimited(answered(429)), true)
+  assert.equal(isRateLimited(new Error('Try again in 7 seconds', { cause: answered(429) })), true)
+  for (const other of [answered(502), new Error('no', { cause: answered(504) }), new Error('no'), undefined]) assert.equal(isRateLimited(other), false)
 })

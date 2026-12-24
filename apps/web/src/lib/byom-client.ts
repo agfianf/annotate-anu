@@ -12,6 +12,7 @@ import type {
   ModelListResponse,
   ModelRegistrationRequest,
   ModelUpdateRequest,
+  QueryResult,
   RegisteredModel,
   TextPromptParams,
 } from '../types/byom'
@@ -85,4 +86,8 @@ export const byomClient = {
   /** Labels for the whole image, without positions. */
   classifyProxy: (modelId: string, { image, top_k }: ClassificationParams): Promise<ClassificationResult> =>
     request('post', 'inference/classify', form(modelId, image, { top_k })),
+
+  /** Short answers of a vision LLM to a question about an image; without a question, what it sees. */
+  query: (modelId: string, image: File, question: string): Promise<QueryResult> =>
+    request('post', 'inference/query', form(modelId, image, { question })),
 }

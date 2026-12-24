@@ -6,7 +6,8 @@ import { Modal } from '@/components/ui/Modal'
 import { PasswordField, TextField } from '@/components/ui/TextField'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { byomClient } from '@/lib/byom-client'
-import type { RegisteredModel } from '@/types/byom'
+import { COORDINATE_FORMATS, coordinatesOf } from '@/lib/vision-models'
+import type { CoordinateFormat, EndpointConfig, RegisteredModel } from '@/types/byom'
 import { ModelTypePicker } from './ModelTypePicker'
 import { EMPTY_MODEL, PRESETS, type PresetId } from './presets'
 import { TechnicalFields } from './TechnicalFields'
@@ -16,6 +17,12 @@ const BUILT_IN: Partial<Record<PresetId, string>> = {
   mockClassifier: 'internal://mock-classifier',
   mockDetector: 'internal://mock-detector',
   mockSegmenter: 'internal://mock-segmenter',
+}
+
+/** An address to go by for kinds whose address has a form of its own. */
+const EXAMPLE_ADDRESS: Partial<Record<PresetId, string>> = {
+  moondream: 'https://api.moondream.ai',
+  visionLlm: 'https://api.openai.com/v1',
 }
 
 interface RegisterModelDialogProps {
@@ -29,6 +36,9 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
   const [type, setType] = useState<PresetId | null>(null)
   const [isTechnicalOpen, setIsTechnicalOpen] = useState(false)
   const builtInUrl = type ? BUILT_IN[type] : undefined
+  const isVisionLlm = type === 'visionLlm'
+  const setEndpoint = (change: Partial<EndpointConfig>) =>
+    setModel((previous) => ({ ...previous, endpoint_config: { ...previous.endpoint_config!, ...change } }))
   const isBuiltIn = builtInUrl !== undefined && model.endpoint_url === builtInUrl
 
   const reset = () => {
@@ -125,7 +135,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
               required
               value={model.endpoint_url}
               onChange={(event) => setModel({ ...model, endpoint_url: event.target.value })}
-              placeholder={type === 'moondream' ? 'https://api.moondream.ai' : 'https://models.example.com'}
+              placeholder={(type && EXAMPLE_ADDRESS[type]) ?? 'https://models.example.com'}
               hint={
                 type === 'moondream' ? (
                   <>
@@ -135,17 +145,56 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
                     </a>
                     .
                   </>
+                ) : isVisionLlm ? (
+                  'The base URL for the OpenAI format, from the documentation of the provider. Most end in /v1. The server of this app must be able to reach it.'
                 ) : (
                   'Without the path of the endpoint. The server of this app must be able to reach it.'
                 )
               }
             />
+            {isVisionLlm && (
+              <>
+                <TextField
+                  label="Model name"
+                  required
+                  maxLength={200}
+                  value={model.endpoint_config?.model_name ?? ''}
+                  onChange={({ target: { value } }) => {
+                    const known = coordinatesOf(value)
+                    setEndpoint({ model_name: value, ...(known && { coordinate_format: known }) })
+                  }}
+                  placeholder="qwen3-vl:8b"
+                  hint="As the provider calls it. It must be able to take images."
+                />
+                <div>
+                  <label htmlFor="coordinate-format" className="mb-1.5 block text-sm font-medium text-gray-800">
+                    How it gives positions
+                  </label>
+                  <select
+                    id="coordinate-format"
+                    value={model.endpoint_config?.coordinate_format}
+                    onChange={(event) => setEndpoint({ coordinate_format: event.target.value as CoordinateFormat })}
+                    aria-describedby="coordinate-format-note"
+                    className="field"
+                  >
+                    {COORDINATE_FORMATS.map(({ value, name }) => (
+                      <option key={value} value={value}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <p id="coordinate-format-note" className="mt-1.5 text-sm text-gray-600">
+                    Filled in from the model name where it is known. With the wrong one, boxes end up in the wrong place, so try the model on one image first.
+                  </p>
+                </div>
+              </>
+            )}
             <PasswordField
               label="Access token"
               autoComplete="off"
               value={model.auth_token ?? ''}
               onChange={(event) => setModel({ ...model, auth_token: event.target.value })}
-              hint="Optional. Sent as a bearer token with each request."
+              hint={isVisionLlm ? 'The API key of a hosted model. A server of your own may need none. It stays on the server of this app.' : 'Optional. Sent as a bearer token with each request.'}
             />
           </>
         )}
@@ -171,7 +220,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
             <span className="ml-2 font-normal text-gray-600">{type && type !== 'custom' ? 'Filled in for this kind of model' : 'What it can do, how to read its answers'}</span>
           </summary>
           <div className="border-t border-gray-200 p-4">
-            <TechnicalFields model={model} onChange={setModel} isVisionLanguageModel={type === 'moondream'} />
+            <TechnicalFields model={model} onChange={setModel} isVisionLanguageModel={type === 'moondream'} isVisionLlm={isVisionLlm} />
           </div>
         </details>
 

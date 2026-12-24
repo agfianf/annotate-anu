@@ -4,7 +4,11 @@
 
 export type OutputType = 'bbox' | 'polygon' | 'mask'
 export type ModelType = 'detection' | 'segmentation' | 'hybrid'
-export type ModelProvider = 'sam3' | 'byom' | 'moondream'
+export type ModelProvider = 'sam3' | 'byom' | 'moondream' | 'vision-llm'
+/** How api-core talks to a model: by posting a form, or in the chat completions format of OpenAI that vision LLMs speak. */
+export type ApiFormat = 'multipart' | 'openai_chat'
+/** How a vision LLM gives the corners of a box: their order, and what they are measured in. */
+export type CoordinateFormat = 'xyxy_1000' | 'yxyx_1000' | 'xyxy_1' | 'xyxy_pixels'
 
 export interface ModelCapabilities {
   supports_text_prompt: boolean
@@ -12,8 +16,8 @@ export interface ModelCapabilities {
   supports_auto_detect: boolean
   supports_class_filter: boolean
   supports_classification: boolean
-  // Moondream-specific capabilities
   supports_query?: boolean      // VQA (visual question answering)
+  // Moondream-specific capabilities
   supports_detect?: boolean     // Zero-shot detection with object name
   supports_segment?: boolean    // SVG path segmentation
   supports_ocr?: boolean        // Text extraction
@@ -41,13 +45,21 @@ export interface ResponseMapping {
 
 export interface EndpointConfig {
   inference_path: string
+  health_path?: string
   response_mapping?: ResponseMapping | null
+  api_format?: ApiFormat
+  /** For vision LLMs, as are the two below. */
+  model_name?: string
+  coordinate_format?: CoordinateFormat
+  /** Larger images are made smaller before they are sent. */
+  max_image_side?: number
 }
 
 export interface RegisteredModel {
   id: string
   name: string
   endpoint_url: string
+  api_format?: ApiFormat
   capabilities: ModelCapabilities | null
   endpoint_config?: EndpointConfig | null
   description: string | null
@@ -97,7 +109,7 @@ export interface AvailableModel {
   id: string
   name: string
   type: 'builtin' | 'byom'
-  provider?: ModelProvider  // sam3, byom, or moondream
+  provider?: ModelProvider
   endpoint_url: string
   auth_token?: string  // Only for BYOM models
   moondream_config?: MoondreamConfig  // Only for Moondream models
@@ -174,6 +186,13 @@ export interface ClassificationResult {
 
 export interface ClassificationParams extends BaseInferenceParams {
   top_k?: number
+}
+
+/** What a vision LLM answers to a question about an image. */
+export interface QueryResult {
+  answers: string[]
+  processing_time_ms: number
+  model_id: string
 }
 
 /**
