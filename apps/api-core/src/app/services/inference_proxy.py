@@ -15,6 +15,7 @@ from app.schemas.inference.response import (
     QueryResponse,
 )
 from app.schemas.models.base import ModelBase
+from app.services.moondream_proxy import MoondreamProxyService, speaks_moondream
 from app.services.vision_llm import VisionLlmService, speaks_chat
 
 
@@ -29,6 +30,7 @@ class InferenceProxyService:
     - The built-in SAM3 API (api-inference)
     - External BYOM model endpoints
     - Vision LLMs behind the chat completions format, through VisionLlmService
+    - Moondream, which has an API of its own, through MoondreamProxyService
 
     All responses are normalized to the standard InferenceResponse format.
     """
@@ -45,6 +47,7 @@ class InferenceProxyService:
         self.timeout = 120.0  # 2 minutes for model inference
         self._client: httpx.AsyncClient | None = None
         self.vision_llm = VisionLlmService(self._get_client)
+        self.moondream = MoondreamProxyService(self._get_client)
 
     def _get_client(self) -> httpx.AsyncClient:
         """Return the shared HTTP client, creating it on first use.
@@ -366,7 +369,9 @@ class InferenceProxyService:
         )
 
     async def query(self, model: ModelBase, image_bytes: bytes, question: str) -> QueryResponse:
-        """Ask a vision LLM about an image. Without a question it says what can be seen."""
+        """Ask a vision LLM or Moondream about an image. Without a question it says what can be seen."""
+        if speaks_moondream(model):
+            return await self.moondream.tags(model, image_bytes, question)
         if not speaks_chat(model):
             raise UnsupportedByModelError(f"Model {model.name} does not answer questions")
         return await self.vision_llm.query(model, image_bytes, question)

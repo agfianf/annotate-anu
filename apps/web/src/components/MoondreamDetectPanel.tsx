@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { Check, Target } from '@/components/ui/icons'
+import { byomClient } from '@/lib/byom-client'
 import { imageFile } from '@/lib/image-file'
-import { MoondreamClient } from '@/lib/moondream-client'
-import { normalizedBboxToPixels } from '@/lib/svg-path-utils'
+import { boxesIn, type PixelBox } from '@/lib/moondream'
 import { LabelField, Panel, RunButton, TextField } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
 import { announce, failure, useDetectionLabel, usePromptField, useResultFor } from './annotation/panel-state'
@@ -11,7 +11,7 @@ import { plural } from '@/lib/plural'
 
 interface Found {
   query: string
-  boxes: Array<ReturnType<typeof normalizedBboxToPixels>>
+  boxes: PixelBox[]
   chosen: ReadonlySet<number>
 }
 
@@ -32,14 +32,13 @@ export function MoondreamDetectPanel({ labels, selectedLabelId, currentImage, on
     setIsRunning(true)
     setFound(id, null)
     try {
-      const client = new MoondreamClient({ baseUrl: selectedModel.endpoint_url, apiKey: selectedModel.auth_token })
-      const { objects } = await client.detect({ image: await imageFile(currentImage), object: query })
-      if (!objects?.length) {
+      const boxes = boxesIn(await byomClient.moondream.detect(selectedModel.id, await imageFile(currentImage), query), width, height)
+      if (boxes.length === 0) {
         toast.error(`No "${query}" found in the image`)
         return
       }
-      setFound(id, { query, boxes: objects.map(box => normalizedBboxToPixels(box, width, height)), chosen: new Set(objects.keys()) })
-      toast.success(`Found ${plural(objects.length, `"${query}" object`)}`)
+      setFound(id, { query, boxes, chosen: new Set(boxes.keys()) })
+      toast.success(`Found ${plural(boxes.length, `"${query}" object`)}`)
     } catch (error) {
       toast.error(failure(error, selectedModel))
     } finally {

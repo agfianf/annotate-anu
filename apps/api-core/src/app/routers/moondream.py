@@ -1,355 +1,157 @@
-"""Moondream API router.
+"""Router for registered Moondream models.
 
-Provides endpoints for Moondream-specific inference operations:
-- /detect: Zero-shot object detection
-- /segment: Object segmentation (SVG path)
-- /query: Visual question answering
-- /caption: Image captioning
-- /point: Object center point detection
-- /auto-tag: Automatic image tagging
-- /ocr: Text extraction
+Which model is asked follows from `model_id` alone. Its address and key come from the registry, so that nobody can have this server call an address of their choice, and no key goes through a browser. Tags for an image come from `/api/v1/inference/query`, as with every other model that answers questions.
 """
 
+from collections.abc import Awaitable
+from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_current_active_user
+from app.dependencies.database import get_async_conn
 from app.helpers.response_api import JsonResponse
-from app.services.moondream_proxy import MoondreamProxyService
+from app.routers.inference import MODEL_FAILURES, get_model_by_id, model_failure
+from app.schemas.inference.moondream import (
+    CaptionData,
+    ConnectionTestData,
+    DetectData,
+    PointData,
+    QueryData,
+    SegmentData,
+)
+from app.schemas.models.base import ModelBase
+from app.services.moondream_proxy import MoondreamProxyService, OcrMode, speaks_moondream
 
 router = APIRouter(
-    prefix="/moondream", tags=["moondream"], dependencies=[Depends(get_current_active_user)]
+    prefix="/api/v1/moondream",
+    tags=["Moondream"],
+    dependencies=[Depends(get_current_active_user)],
 )
 
-# Initialize the proxy service
-moondream_service = MoondreamProxyService()
+
+async def _moondream_model(
+    request: Request,
+    model_id: Annotated[str, Form(description="Model ID (UUID of a Moondream model)")],
+    connection: Annotated[AsyncConnection, Depends(get_async_conn)],
+) -> ModelBase:
+    model = await get_model_by_id(model_id, request, connection)
+    if not speaks_moondream(model):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Model {model.name} is not a Moondream model",
+        )
+    # An answer can take minutes, and nothing is read from the database any more
+    await connection.close()
+    return model
 
 
-# Response data schemas
-class MoondreamObject(BaseModel):
-    """Detected object bounding box."""
-
-    x_min: float = Field(..., description="Left coordinate (normalized 0-1)")
-    y_min: float = Field(..., description="Top coordinate (normalized 0-1)")
-    x_max: float = Field(..., description="Right coordinate (normalized 0-1)")
-    y_max: float = Field(..., description="Bottom coordinate (normalized 0-1)")
+MoondreamModel = Annotated[ModelBase, Depends(_moondream_model)]
 
 
-class MoondreamPoint(BaseModel):
-    """Object center point."""
+@dataclass(frozen=True)
+class Subject:
+    """A model, the image it is asked about, and the service that asks."""
 
-    x: float = Field(..., description="X coordinate (normalized 0-1)")
-    y: float = Field(..., description="Y coordinate (normalized 0-1)")
-
-
-class MoondreamBbox(BaseModel):
-    """Bounding box for segmentation."""
-
-    x_min: float = Field(..., description="Left coordinate (normalized 0-1)")
-    y_min: float = Field(..., description="Top coordinate (normalized 0-1)")
-    x_max: float = Field(..., description="Right coordinate (normalized 0-1)")
-    y_max: float = Field(..., description="Bottom coordinate (normalized 0-1)")
+    model: ModelBase
+    image: bytes
+    service: MoondreamProxyService
 
 
-class DetectData(BaseModel):
-    """Detection result data."""
-
-    objects: list[MoondreamObject] = Field(..., description="Detected objects")
-
-
-class SegmentData(BaseModel):
-    """Segmentation result data."""
-
-    path: str = Field(..., description="SVG path data for the segmentation mask")
-    bbox: MoondreamBbox = Field(..., description="Bounding box of the segmented object")
-
-
-class QueryData(BaseModel):
-    """Query result data."""
-
-    answer: str = Field(..., description="Answer to the query")
+async def _subject(
+    request: Request,
+    model: MoondreamModel,
+    image: Annotated[UploadFile, File(description="Image file to analyze")],
+) -> Subject:
+    image_bytes = await image.read()
+    if not image_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Empty image file received"
+        )
+    return Subject(model, image_bytes, request.state.inference_proxy.moondream)
 
 
-class CaptionData(BaseModel):
-    """Caption result data."""
-
-    caption: str = Field(..., description="Generated caption")
-
-
-class PointData(BaseModel):
-    """Point detection result data."""
-
-    points: list[MoondreamPoint] = Field(..., description="Center points of detected objects")
+Asked = Annotated[Subject, Depends(_subject)]
+ObjectName = Annotated[
+    str, Form(min_length=1, max_length=2000, description="Name or description of the object")
+]
 
 
-class ConnectionTestData(BaseModel):
-    """Connection test result data."""
-
-    success: bool = Field(..., description="Whether the connection was successful")
-    message: str = Field(..., description="Status message")
-    model_info: str | None = Field(None, description="Model information if available")
-    latency_ms: float | None = Field(None, description="Latency in milliseconds")
+async def _answer(asked: Subject, question: Awaitable[BaseModel], message: str) -> JsonResponse:
+    """Wait for the model, and say in words what went wrong with it."""
+    try:
+        data = await question
+    except MODEL_FAILURES as error:
+        raise model_failure(asked.model, error) from error
+    return JsonResponse(data=data, message=message, status_code=status.HTTP_200_OK)
 
 
 @router.post("/detect", response_model=JsonResponse[DetectData, None])
-async def detect_objects(
-    image: Annotated[UploadFile, File(description="Image file to analyze")],
-    object_name: Annotated[str, Form(description="Name of the object to detect")],
-    base_url: Annotated[
-        str, Form(description="Moondream API base URL")
-    ] = "https://api.moondream.ai/v1",
-    api_key: Annotated[str | None, Form(description="API key for authentication")] = None,
-) -> JsonResponse[DetectData, None]:
-    """Detect objects in an image using Moondream.
-
-    Returns bounding boxes for all detected instances of the specified object.
-    Coordinates are normalized (0-1).
-    """
-    image_bytes = await image.read()
-    content_type = image.content_type or "image/jpeg"
-
-    result = await moondream_service.detect(
-        image_bytes=image_bytes,
-        image_content_type=content_type,
-        object_name=object_name,
-        base_url=base_url,
-        api_key=api_key,
-    )
-
-    return JsonResponse(
-        data=DetectData(objects=[MoondreamObject(**obj) for obj in result.objects]),
-        message="Detection completed successfully",
-        success=True,
-        status_code=200,
-    )
+async def detect_objects(asked: Asked, object_name: ObjectName):
+    """Find every object that fits the name. Boxes are in shares of the upright image, from 0 to 1."""
+    question = asked.service.detect(asked.model, asked.image, object_name)
+    return await _answer(asked, question, "Detection completed successfully")
 
 
 @router.post("/segment", response_model=JsonResponse[SegmentData, None])
-async def segment_object(
-    image: Annotated[UploadFile, File(description="Image file to analyze")],
-    object_name: Annotated[str, Form(description="Name of the object to segment")],
-    base_url: Annotated[
-        str, Form(description="Moondream API base URL")
-    ] = "https://api.moondream.ai/v1",
-    api_key: Annotated[str | None, Form(description="API key for authentication")] = None,
-) -> JsonResponse[SegmentData, None]:
-    """Segment an object in an image using Moondream.
+async def segment_object(asked: Asked, object_name: ObjectName):
+    """Outline one object that fits the name. The SVG path is in shares of the box, which is in shares of the upright image."""
+    question = asked.service.segment(asked.model, asked.image, object_name)
+    return await _answer(asked, question, "Segmentation completed successfully")
 
-    Returns an SVG path that outlines the object and its bounding box.
-    """
-    image_bytes = await image.read()
-    content_type = image.content_type or "image/jpeg"
 
-    result = await moondream_service.segment(
-        image_bytes=image_bytes,
-        image_content_type=content_type,
-        object_name=object_name,
-        base_url=base_url,
-        api_key=api_key,
-    )
-
-    return JsonResponse(
-        data=SegmentData(
-            path=result.path,
-            bbox=MoondreamBbox(**result.bbox)
-            if result.bbox
-            else MoondreamBbox(x_min=0, y_min=0, x_max=0, y_max=0),
-        ),
-        message="Segmentation completed successfully",
-        success=True,
-        status_code=200,
-    )
+@router.post("/point", response_model=JsonResponse[PointData, None])
+async def point_objects(asked: Asked, object_name: ObjectName):
+    """Find the centre of every object that fits the name, in shares of the upright image, from 0 to 1."""
+    question = asked.service.point(asked.model, asked.image, object_name)
+    return await _answer(asked, question, "Point detection completed successfully")
 
 
 @router.post("/query", response_model=JsonResponse[QueryData, None])
 async def query_image(
-    image: Annotated[UploadFile, File(description="Image file to analyze")],
-    question: Annotated[str, Form(description="Question to ask about the image")],
-    base_url: Annotated[
-        str, Form(description="Moondream API base URL")
-    ] = "https://api.moondream.ai/v1",
-    api_key: Annotated[str | None, Form(description="API key for authentication")] = None,
-) -> JsonResponse[QueryData, None]:
-    """Query an image with a natural language question (VQA).
-
-    Moondream will analyze the image and return an answer to your question.
-    """
-    image_bytes = await image.read()
-    content_type = image.content_type or "image/jpeg"
-
-    result = await moondream_service.query(
-        image_bytes=image_bytes,
-        image_content_type=content_type,
-        question=question,
-        base_url=base_url,
-        api_key=api_key,
-    )
-
-    return JsonResponse(
-        data=QueryData(answer=result.answer),
-        message="Query completed successfully",
-        success=True,
-        status_code=200,
-    )
+    asked: Asked,
+    question: Annotated[
+        str, Form(min_length=1, max_length=2000, description="Question about the image")
+    ],
+):
+    """Answer a question about the image, word for word as the model says it."""
+    answer = asked.service.query(asked.model, asked.image, question)
+    return await _answer(asked, answer, "Query completed successfully")
 
 
 @router.post("/caption", response_model=JsonResponse[CaptionData, None])
 async def caption_image(
-    image: Annotated[UploadFile, File(description="Image file to analyze")],
+    asked: Asked,
     length: Annotated[Literal["short", "long"], Form(description="Caption length")] = "short",
-    base_url: Annotated[
-        str, Form(description="Moondream API base URL")
-    ] = "https://api.moondream.ai/v1",
-    api_key: Annotated[str | None, Form(description="API key for authentication")] = None,
-) -> JsonResponse[CaptionData, None]:
-    """Generate a caption for an image.
-
-    Returns a natural language description of the image contents.
-    """
-    image_bytes = await image.read()
-    content_type = image.content_type or "image/jpeg"
-
-    result = await moondream_service.caption(
-        image_bytes=image_bytes,
-        image_content_type=content_type,
-        length=length,
-        base_url=base_url,
-        api_key=api_key,
-    )
-
-    return JsonResponse(
-        data=CaptionData(caption=result.caption),
-        message="Caption generated successfully",
-        success=True,
-        status_code=200,
-    )
+):
+    """Describe the image."""
+    question = asked.service.caption(asked.model, asked.image, length)
+    return await _answer(asked, question, "Caption generated successfully")
 
 
-@router.post("/point", response_model=JsonResponse[PointData, None])
-async def point_objects(
-    image: Annotated[UploadFile, File(description="Image file to analyze")],
-    object_name: Annotated[str, Form(description="Name of the object to locate")],
-    base_url: Annotated[
-        str, Form(description="Moondream API base URL")
-    ] = "https://api.moondream.ai/v1",
-    api_key: Annotated[str | None, Form(description="API key for authentication")] = None,
-) -> JsonResponse[PointData, None]:
-    """Get center points for objects in an image.
-
-    Returns the center coordinates for all detected instances of the specified object.
-    Coordinates are normalized (0-1).
-    """
-    image_bytes = await image.read()
-    content_type = image.content_type or "image/jpeg"
-
-    result = await moondream_service.point(
-        image_bytes=image_bytes,
-        image_content_type=content_type,
-        object_name=object_name,
-        base_url=base_url,
-        api_key=api_key,
-    )
-
-    return JsonResponse(
-        data=PointData(points=[MoondreamPoint(**pt) for pt in result.points]),
-        message="Point detection completed successfully",
-        success=True,
-        status_code=200,
-    )
-
-
-@router.post("/auto-tag", response_model=JsonResponse[list[str], None])
-async def auto_tag_image(
-    image: Annotated[UploadFile, File(description="Image file to analyze")],
-    base_url: Annotated[
-        str, Form(description="Moondream API base URL")
-    ] = "https://api.moondream.ai/v1",
-    api_key: Annotated[str | None, Form(description="API key for authentication")] = None,
-) -> JsonResponse[list[str], None]:
-    """Automatically generate tags for an image.
-
-    Uses Moondream's query capability to extract objects, features,
-    and characteristics from the image.
-    """
-    image_bytes = await image.read()
-    content_type = image.content_type or "image/jpeg"
-
-    tags = await moondream_service.auto_tag(
-        image_bytes=image_bytes,
-        image_content_type=content_type,
-        base_url=base_url,
-        api_key=api_key,
-    )
-
-    return JsonResponse(
-        data=tags,
-        message="Auto-tagging completed successfully",
-        success=True,
-        status_code=200,
-    )
-
-
-@router.post("/ocr", response_model=JsonResponse[str, None])
+@router.post("/ocr", response_model=JsonResponse[QueryData, None])
 async def extract_text(
-    image: Annotated[UploadFile, File(description="Image file to analyze")],
-    mode: Annotated[Literal["all", "reading", "table"], Form(description="OCR mode")] = "all",
-    base_url: Annotated[
-        str, Form(description="Moondream API base URL")
-    ] = "https://api.moondream.ai/v1",
-    api_key: Annotated[str | None, Form(description="API key for authentication")] = None,
-) -> JsonResponse[str, None]:
-    """Extract text from an image (OCR).
-
-    Modes:
-    - all: Extract all visible text
-    - reading: Extract text in natural reading order
-    - table: Extract table content preserving structure
-    """
-    image_bytes = await image.read()
-    content_type = image.content_type or "image/jpeg"
-
-    text = await moondream_service.ocr(
-        image_bytes=image_bytes,
-        image_content_type=content_type,
-        mode=mode,
-        base_url=base_url,
-        api_key=api_key,
-    )
-
-    return JsonResponse(
-        data=text,
-        message="OCR completed successfully",
-        success=True,
-        status_code=200,
-    )
+    asked: Asked,
+    mode: Annotated[
+        OcrMode, Form(description="All text, in natural reading order, or as a table")
+    ] = "all",
+    question: Annotated[
+        str,
+        Form(max_length=2000, description="Question about the text, asked instead of the mode"),
+    ] = "",
+):
+    """Read the text in the image."""
+    answer = asked.service.ocr(asked.model, asked.image, mode, question)
+    return await _answer(asked, answer, "Text recognition completed successfully")
 
 
 @router.post("/test-connection", response_model=JsonResponse[ConnectionTestData, None])
-async def test_connection(
-    base_url: Annotated[
-        str, Form(description="Moondream API base URL")
-    ] = "https://api.moondream.ai/v1",
-    api_key: Annotated[str | None, Form(description="API key for authentication")] = None,
-) -> JsonResponse[ConnectionTestData, None]:
-    """Test connection to Moondream API.
-
-    Verifies that the provided credentials and URL are valid.
-    """
-    result = await moondream_service.test_connection(
-        base_url=base_url,
-        api_key=api_key,
-    )
-
+async def test_connection(request: Request, model: MoondreamModel):
+    """Ask the model a question about a tiny image, to see whether it can be reached and takes its key."""
+    result = await request.state.inference_proxy.moondream.test_connection(model)
     return JsonResponse(
-        data=ConnectionTestData(
-            success=result["success"],
-            message=result["message"],
-            model_info=result.get("model_info"),
-            latency_ms=result.get("latency_ms"),
-        ),
-        message="Connection test completed",
-        success=True,
-        status_code=200,
+        data=result, message="Connection test completed", status_code=status.HTTP_200_OK
     )

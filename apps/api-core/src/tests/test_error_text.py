@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import uuid
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -13,6 +14,7 @@ from sqlalchemy.pool import NullPool
 from app.helpers.errors import RefusalError, public_message
 from app.models.byom import registered_models
 from app.routers import share
+from app.schemas.models.base import ModelBase
 from app.services.filesystem import FileSystemService
 from app.services.inference_proxy import InferenceProxyService
 from app.services.moondream_proxy import MoondreamProxyService
@@ -137,12 +139,22 @@ async def test_share_errors_leave_the_cause_in_the_log(client, tmp_path, monkeyp
     ],
 )
 async def test_a_connection_test_does_not_repeat_what_went_wrong(monkeypatch, failure, message):
-    service = MoondreamProxyService()
+    service = MoondreamProxyService(httpx.AsyncClient)
+    now = datetime.now(timezone.utc)
+    model = ModelBase(
+        id="1",
+        name="Moon",
+        endpoint_url="http://moondream.invalid",
+        is_active=True,
+        is_healthy=True,
+        created_at=now,
+        updated_at=now,
+    )
 
     async def fail(*_args, **_kwargs):
         raise failure
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fail)
-    result = await service.test_connection("http://example.invalid", None)
-    assert result["success"] is False and SECRET not in result["message"]
-    assert result["message"] == message if message else REFERENCE.match(result["message"])
+    result = await service.test_connection(model)
+    assert result.success is False and SECRET not in result.message
+    assert result.message == message if message else REFERENCE.match(result.message)

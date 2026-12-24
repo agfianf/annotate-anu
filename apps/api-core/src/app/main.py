@@ -101,7 +101,6 @@ async def lifespan(app: FastAPI):
     await inference_proxy.aclose()
     await health_checker.aclose()
     await model_server_router.model_server_service.aclose()
-    await moondream_router.moondream_service.aclose()
     await engine.dispose()
 
 

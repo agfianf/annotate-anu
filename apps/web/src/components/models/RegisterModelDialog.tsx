@@ -21,7 +21,7 @@ const BUILT_IN: Partial<Record<PresetId, string>> = {
 
 /** An address to go by for kinds whose address has a form of its own. */
 const EXAMPLE_ADDRESS: Partial<Record<PresetId, string>> = {
-  moondream: 'https://api.moondream.ai',
+  moondream: 'https://api.moondream.ai/v1',
   visionLlm: 'https://api.openai.com/v1',
 }
 
@@ -139,7 +139,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
               hint={
                 type === 'moondream' ? (
                   <>
-                    The cloud service, or your own server if its address contains the word moondream. A key for the cloud comes from{' '}
+                    The cloud service, or a server of your own. The server of this app must be able to reach it. A key for the cloud comes from{' '}
                     <a href="https://console.moondream.ai" target="_blank" rel="noopener noreferrer" className="font-medium text-emerald-800 underline">
                       console.moondream.ai
                     </a>

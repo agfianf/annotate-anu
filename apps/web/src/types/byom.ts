@@ -29,12 +29,6 @@ export interface ModelCapabilities {
   is_mock?: boolean  // Indicates locally-mocked model (no external API)
 }
 
-export interface MoondreamConfig {
-  hostingType: 'cloud' | 'self-hosted'
-  apiKey?: string
-  baseUrl?: string
-}
-
 export interface ResponseMapping {
   boxes_field: string
   scores_field: string
@@ -111,8 +105,6 @@ export interface AvailableModel {
   type: 'builtin' | 'byom'
   provider?: ModelProvider
   endpoint_url: string
-  auth_token?: string  // Only for BYOM models
-  moondream_config?: MoondreamConfig  // Only for Moondream models
   capabilities: ModelCapabilities
   is_healthy: boolean
   description?: string
@@ -195,64 +187,22 @@ export interface QueryResult {
   model_id: string
 }
 
-/**
- * Moondream-specific types
- */
+/** A box in shares of the upright image, from 0 to 1. */
+export interface MoondreamBox {
+  x_min: number
+  y_min: number
+  x_max: number
+  y_max: number
+}
+
 export interface MoondreamDetectResult {
-  objects: Array<{
-    x_min: number
-    y_min: number
-    x_max: number
-    y_max: number
-  }>
+  objects: MoondreamBox[]
 }
 
 export interface MoondreamSegmentResult {
-  path: string  // SVG path data
-  bbox: {
-    x_min: number
-    y_min: number
-    x_max: number
-    y_max: number
-  }
+  /** An SVG path in shares of the box; empty when nothing was found. */
+  path: string
+  bbox: MoondreamBox | null
 }
 
-export interface MoondreamPointResult {
-  points: Array<{
-    x: number
-    y: number
-  }>
-}
-
-export interface MoondreamQueryResult {
-  answer: string
-}
-
-export interface MoondreamCaptionResult {
-  caption: string
-}
-
-export interface MoondreamDetectParams {
-  image: File
-  object: string
-}
-
-export interface MoondreamSegmentParams {
-  image: File
-  object: string
-}
-
-export interface MoondreamQueryParams {
-  image: File
-  question: string
-}
-
-export interface MoondreamCaptionParams {
-  image: File
-  length?: 'short' | 'long'
-}
-
-export interface MoondreamPointParams {
-  image: File
-  object: string
-}
+export type MoondreamOcrMode = 'all' | 'reading' | 'table'

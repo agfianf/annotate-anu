@@ -7,7 +7,7 @@ import { COORDINATE_FORMATS, answersQuestions, coordinatesAfter, coordinatesOf, 
 const NOTHING: ModelCapabilities = { supports_text_prompt: false, supports_bbox_prompt: false, supports_auto_detect: false, supports_class_filter: false, supports_classification: false, output_types: ['bbox'] }
 const model = (change: Partial<RegisteredModel>) => ({ endpoint_url: 'https://models.example.com', capabilities: NOTHING, ...change })
 
-test('a vision LLM is never taken for Moondream, which the browser asks itself', () => {
+test('a vision LLM is never taken for Moondream, which has another API', () => {
   const capabilities = PRESETS.visionLlm.capabilities
   assert.equal(detectProvider(model({ api_format: 'openai_chat', capabilities })), 'vision-llm')
   assert.equal(detectProvider(model({ api_format: 'openai_chat', capabilities, endpoint_url: 'http://moondream-on-vllm:8000/v1' })), 'vision-llm')
@@ -23,6 +23,9 @@ test('other models are told apart as before', () => {
 test('only models that answer questions are offered for tagging', () => {
   assert.equal(answersQuestions({ provider: 'vision-llm', capabilities: PRESETS.visionLlm.capabilities }), true)
   assert.equal(answersQuestions({ provider: 'vision-llm', capabilities: { ...PRESETS.visionLlm.capabilities, supports_query: false } }), false)
+  assert.equal(answersQuestions({ provider: 'moondream', capabilities: PRESETS.moondream.capabilities }), true)
+  assert.equal(answersQuestions({ provider: 'moondream', capabilities: { ...NOTHING, supports_detect: true } }), false)
+  // Registered before its abilities were stored
   assert.equal(answersQuestions({ provider: 'moondream', capabilities: NOTHING }), true)
   assert.equal(answersQuestions({ provider: 'byom', capabilities: PRESETS.yolov8.capabilities as ModelCapabilities }), false)
 })

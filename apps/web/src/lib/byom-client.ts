@@ -12,6 +12,9 @@ import type {
   ModelListResponse,
   ModelRegistrationRequest,
   ModelUpdateRequest,
+  MoondreamDetectResult,
+  MoondreamOcrMode,
+  MoondreamSegmentResult,
   QueryResult,
   RegisteredModel,
   TextPromptParams,
@@ -87,7 +90,20 @@ export const byomClient = {
   classifyProxy: (modelId: string, { image, top_k }: ClassificationParams): Promise<ClassificationResult> =>
     request('post', 'inference/classify', form(modelId, image, { top_k })),
 
-  /** Short answers of a vision LLM to a question about an image; without a question, what it sees. */
+  /** Short answers of a vision LLM or Moondream to a question about an image; without a question, what it sees. */
   query: (modelId: string, image: File, question: string): Promise<QueryResult> =>
     request('post', 'inference/query', form(modelId, image, { question })),
+
+  /** What only Moondream can do. API Core asks it too, because it has the key. */
+  moondream: {
+    detect: (modelId: string, image: File, object: string): Promise<MoondreamDetectResult> =>
+      request('post', 'moondream/detect', form(modelId, image, { object_name: object })),
+
+    segment: (modelId: string, image: File, object: string): Promise<MoondreamSegmentResult> =>
+      request('post', 'moondream/segment', form(modelId, image, { object_name: object })),
+
+    /** The text in the image, or the answer to a question about it, word for word. */
+    readText: (modelId: string, image: File, ask: { mode: MoondreamOcrMode } | { question: string }): Promise<{ answer: string }> =>
+      request('post', 'moondream/ocr', form(modelId, image, ask)),
+  },
 }

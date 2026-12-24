@@ -1,18 +1,13 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { Check, Scissors } from '@/components/ui/icons'
-import { mainOutline, outlineArea } from '@/lib/detections'
+import { byomClient } from '@/lib/byom-client'
+import { outlineArea } from '@/lib/detections'
 import { imageFile } from '@/lib/image-file'
-import { MoondreamClient } from '@/lib/moondream-client'
-import { normalizedBboxToPixels, svgPathToPolygons } from '@/lib/svg-path-utils'
+import { outlineIn, type Outline } from '@/lib/moondream'
 import { LabelField, Panel, RunButton, TextField } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
 import { announce, failure, useDetectionLabel, usePromptField, useResultFor } from './annotation/panel-state'
-
-interface Outline {
-  points: Array<[number, number]>
-  box: ReturnType<typeof normalizedBboxToPixels>
-}
 
 const PRESETS = ['person', 'dog', 'cat', 'car', 'tree', 'flower', 'building']
 
@@ -31,16 +26,13 @@ export function MoondreamSegmentPanel({ labels, selectedLabelId, currentImage, o
     setIsRunning(true)
     setOutline(id, null)
     try {
-      const client = new MoondreamClient({ baseUrl: selectedModel.endpoint_url, apiKey: selectedModel.auth_token })
-      const { path, bbox } = await client.segment({ image: await imageFile(currentImage), object: query })
-      const box = normalizedBboxToPixels(bbox, width, height)
-      const points = path && mainOutline(svgPathToPolygons(path, box).map(part => part.map(({ x, y }): [number, number] => [x, y])))
-      if (!points) {
+      const found = outlineIn(await byomClient.moondream.segment(selectedModel.id, await imageFile(currentImage), query), width, height)
+      if (!found) {
         toast.error(`Could not segment "${query}" in the image`)
         return
       }
-      setOutline(id, { points, box })
-      toast.success(`Segmented "${query}" (${points.length} points)`)
+      setOutline(id, found)
+      toast.success(`Segmented "${query}" (${found.points.length} points)`)
     } catch (error) {
       toast.error(failure(error, selectedModel))
     } finally {

@@ -28,6 +28,21 @@ class ModelCapabilities(BaseModel):
     supports_query: bool = Field(
         default=False, description="Whether model answers questions about an image"
     )
+    supports_detect: bool = Field(
+        default=False, description="Whether model finds objects by name in the way of Moondream"
+    )
+    supports_segment: bool = Field(
+        default=False, description="Whether model outlines an object in the way of Moondream"
+    )
+    supports_ocr: bool = Field(
+        default=False, description="Whether model reads the text in an image"
+    )
+    supports_caption: bool = Field(
+        default=False, description="Whether model describes an image in a sentence or more"
+    )
+    supports_point: bool = Field(
+        default=False, description="Whether model gives the centres of objects"
+    )
     output_types: list[str] = Field(
         default=["bbox"], description="Output types supported (bbox, polygon, mask)"
     )

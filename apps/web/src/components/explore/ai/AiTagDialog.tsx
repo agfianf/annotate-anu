@@ -8,18 +8,16 @@ import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/Modal';
-import { readTags, toTags } from '@/lib/ai-tags';
+import { toTags } from '@/lib/ai-tags';
 import { describeError, getApiErrorMessage, takesNoMoreRequests } from '@/lib/api-error';
 import { byomClient } from '@/lib/byom-client';
 import { getAbsoluteThumbnailUrl, projectImagesApi, sharedImagesApi, tagsApi } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
 import { fetchImageAsBlob } from '@/lib/image-fetch';
-import { MoondreamClient } from '@/lib/moondream-client';
 import { answersQuestions } from '@/lib/vision-models';
 import type { AvailableModel } from '@/types/byom';
 import { ModelSelect, NoModel, RunError, RunProgress } from './AiDialogParts';
 
-const LIST_ALL = 'List all visible objects, features, and characteristics of this image. Return the result as a JSON array of strings.';
 /** Between two questions, to stay under the limits of hosted models. */
 const PAUSE = 500;
 
@@ -39,13 +37,6 @@ interface Run {
   reason?: string;
   /** Tag name, and the images it was seen in. */
   found: Map<string, string[]>;
-}
-
-/** Moondream is asked from here, every other model by the server, which keeps its key. */
-async function askForTags(model: AvailableModel, image: File, question: string): Promise<string[]> {
-  if (model.provider !== 'moondream') return toTags((await byomClient.query(model.id, image, question)).answers);
-  const client = new MoondreamClient({ baseUrl: model.endpoint_url, apiKey: model.auth_token });
-  return readTags((await client.query({ image, question: question || LIST_ALL })).answer);
 }
 
 export function AiTagDialog({ isOpen, onClose, ...props }: AiTagDialogProps) {
@@ -84,8 +75,8 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
           const url = getAbsoluteThumbnailUrl(image.thumbnail_url);
           if (!url) throw new Error('The image has no preview.');
           const blob = await fetchImageAsBlob(url);
-          const tags = await askForTags(model, new File([blob], image.filename, { type: blob.type }), question.trim());
-          for (const name of tags) current.found.set(name, [...(current.found.get(name) ?? []), imageId]);
+          const { answers } = await byomClient.query(model.id, new File([blob], image.filename, { type: blob.type }), question.trim());
+          for (const name of toTags(answers)) current.found.set(name, [...(current.found.get(name) ?? []), imageId]);
           if (index < selectedImageIds.length - 1) await new Promise((resolve) => setTimeout(resolve, PAUSE));
         }
       } catch (error) {

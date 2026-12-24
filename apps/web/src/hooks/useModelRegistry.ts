@@ -88,7 +88,6 @@ export function useModelRegistry(allowedModelIds?: string[] | null) {
           type: 'byom' as const,
           provider,
           endpoint_url: m.endpoint_url,
-          auth_token: undefined, // Auth token not exposed in response
           capabilities: m.capabilities || {
             supports_text_prompt: false,
             supports_bbox_prompt: false,

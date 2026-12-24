@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { Check, Copy, FileText } from '@/components/ui/icons'
+import { byomClient } from '@/lib/byom-client'
 import { copyText } from '@/lib/clipboard'
 import { imageFile } from '@/lib/image-file'
-import { MoondreamClient } from '@/lib/moondream-client'
 import { Choices, LabelField, Panel, RunButton, TextField } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
 import { failure, useDetectionLabel, useResultFor } from './annotation/panel-state'
 
 const MODES = [
-  { value: 'all', name: 'All Text', description: 'Extract all visible text', question: 'Transcribe all text visible in this image.' },
-  { value: 'reading', name: 'Reading Order', description: 'Extract text in natural reading order', question: 'Transcribe the text in natural reading order.' },
-  { value: 'table', name: 'Table', description: 'Extract table content preserving structure', question: 'Transcribe the table content, preserving structure.' },
-  { value: 'custom', name: 'Custom', description: 'Ask a custom question about text', question: '' },
+  { value: 'all', name: 'All Text', description: 'Extract all visible text' },
+  { value: 'reading', name: 'Reading Order', description: 'Extract text in natural reading order' },
+  { value: 'table', name: 'Table', description: 'Extract table content preserving structure' },
+  { value: 'custom', name: 'Custom', description: 'Ask a custom question about text' },
 ] as const
 
 /** Reads the text of an image. */
@@ -24,16 +24,15 @@ export function MoondreamOCRPanel({ labels, selectedLabelId, currentImage, onAnn
   const [text, setText] = useResultFor<string>(currentImage)
   const [isAnnotating, setIsAnnotating] = useState(true)
 
-  const question = mode === 'custom' ? customQuestion.trim() : MODES.find(({ value }) => value === mode)!.question
-  const blocked = !currentImage ? 'There is no image to work on' : !question && 'Enter a question first'
+  const ask = mode === 'custom' ? { question: customQuestion.trim() } : { mode }
+  const blocked = !currentImage ? 'There is no image to work on' : 'question' in ask && !ask.question && 'Enter a question first'
   const extract = async () => {
     if (!currentImage || blocked || isRunning) return
     setIsRunning(true)
     setText(currentImage.id, null)
     try {
-      const client = new MoondreamClient({ baseUrl: selectedModel.endpoint_url, apiKey: selectedModel.auth_token })
-      const { answer } = await client.query({ image: await imageFile(currentImage), question })
-      if (!answer?.trim()) {
+      const { answer } = await byomClient.moondream.readText(selectedModel.id, await imageFile(currentImage), ask)
+      if (!answer.trim()) {
         toast.error('No text found in the image')
         return
       }
