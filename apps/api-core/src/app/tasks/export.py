@@ -386,6 +386,7 @@ async def _get_detections_for_export(
             detections.c.y_min,
             detections.c.x_max,
             detections.c.y_max,
+            detections.c.attributes,
             images.c.shared_image_id,
         )
         .select_from(detections.join(images, detections.c.image_id == images.c.id))
@@ -410,6 +411,7 @@ async def _get_detections_for_export(
                 segmentations.c.bbox_y_min.label("y_min"),
                 segmentations.c.bbox_x_max.label("x_max"),
                 segmentations.c.bbox_y_max.label("y_max"),
+                segmentations.c.attributes,
                 images.c.shared_image_id,
             )
             .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
@@ -447,6 +449,7 @@ async def _get_segmentations_for_export(
             segmentations.c.bbox_y_min,
             segmentations.c.bbox_x_max,
             segmentations.c.bbox_y_max,
+            segmentations.c.attributes,
             images.c.shared_image_id,
         )
         .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
@@ -472,6 +475,7 @@ async def _get_segmentations_for_export(
                 detections.c.y_min,
                 detections.c.x_max,
                 detections.c.y_max,
+                detections.c.attributes,
                 images.c.shared_image_id,
             )
             .select_from(detections.join(images, detections.c.image_id == images.c.id))

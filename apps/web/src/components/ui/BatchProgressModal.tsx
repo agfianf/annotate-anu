@@ -4,7 +4,8 @@ import { Check, X, Loader2 } from '@/components/ui/icons'
 export interface BatchProgressItem {
   imageName: string
   status: 'pending' | 'processing' | 'success' | 'error'
-  count?: number // number of annotations created
+  /** What became of an image that went well. */
+  result?: string
   error?: string
 }
 
@@ -96,10 +97,8 @@ export function BatchProgressModal({
                 {/* Details */}
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium text-gray-900 truncate">{item.imageName}</div>
-                  {item.status === 'success' && item.count !== undefined && (
-                    <div className="text-xs text-green-600">
-                      {item.count} annotation{item.count !== 1 ? 's' : ''} created
-                    </div>
+                  {item.status === 'success' && item.result && (
+                    <div className="text-xs text-green-600">{item.result}</div>
                   )}
                   {item.status === 'error' && item.error && (
                     <div className="text-xs text-red-500">{item.error}</div>

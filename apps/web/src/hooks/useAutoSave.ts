@@ -3,6 +3,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { AnnotationSaver, type SaverEvents, type SaveState } from '../lib/annotation-saver'
 import { annotationsApi, getStoredUser, jobsApi } from '../lib/api-client'
@@ -33,10 +34,12 @@ function assertSignedIn(userId: string) {
   if (current !== userId) throw new Error(current ? 'Somebody else is signed in now. Sign in as before to save these changes.' : 'You are signed out. Sign in again to save.')
 }
 
-const createSaver = (userId: string, jobId: string, config: AutoSaveConfig) => new AnnotationSaver({
+const createSaver = (userId: string, jobId: string, config: AutoSaveConfig, onStored: () => void) => new AnnotationSaver({
   send: async (images, signal) => {
     assertSignedIn(userId)
-    return jobsApi.syncAnnotations(jobId, { images }, signal)
+    const answer = await jobsApi.syncAnnotations(jobId, { images }, signal)
+    onStored()
+    return answer
   },
   rows: async imageId => {
     assertSignedIn(userId)
@@ -67,7 +70,11 @@ export function useAutoSave(jobId: string | null) {
   const [config, setConfig] = useState(readConfig)
   const [initialConfig] = useState(config)
   const [userId] = useState(() => getStoredUser()?.id ?? '')
-  const saver = useMemo(() => jobId === null ? null : saverFor(userId, jobId, () => createSaver(userId, jobId, initialConfig)), [userId, jobId, initialConfig])
+  const queryClient = useQueryClient()
+  const saver = useMemo(() => jobId === null ? null : saverFor(userId, jobId, () => createSaver(userId, jobId, initialConfig, () => {
+    // Quality and the small pictures show shapes too. The last edits are often stored only after the user went back there
+    for (const queryKey of [['review-items'], ['previews']]) void queryClient.invalidateQueries({ queryKey })
+  })), [userId, jobId, initialConfig, queryClient])
   const state = useSyncExternalStore(
     useCallback((listener: () => void) => saver?.subscribe(listener) ?? (() => {}), [saver]),
     () => saver?.getState() ?? NOTHING_TO_SAVE,

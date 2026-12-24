@@ -398,7 +398,8 @@ export const ImageThumbnail = memo(function ImageThumbnail({
       // 17.6 ms/frame without it against 3.3 ms/frame with it, which is a scroll frame interval
       // p50/p95 of 43.3/82.0 ms against 30.1/52.6 ms. It changes nothing about layout or painting
       // order inside a tile, because every z-index here is already relative to the tile.
-      className={`isolate relative group rounded-lg overflow-hidden border-2 transition-[border-color,box-shadow] duration-150 bg-gray-100 ${
+      // Shift and a click would select the text between two tiles instead of the images
+      className={`isolate relative group select-none rounded-lg overflow-hidden border-2 transition-[border-color,box-shadow] duration-150 bg-gray-100 ${
         hasExplicitActions ? '' : 'cursor-pointer'
       } ${
         isSelected

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Edit3, Trash2 } from '@/components/ui/icons'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
@@ -128,8 +128,11 @@ function AttributeField({ definition: { name, type, options, min, max }, value, 
 function DefinedAttributes({ definitions, attributes, onSave, onCancel }: { definitions: LabelAttributeDefinition[]; attributes: Attributes; onSave: (attributes: Attributes) => void; onCancel: () => void }) {
   const [values, setValues] = useState<Record<string, AttributeValue | undefined>>(attributes)
   const save = () => onSave(Object.fromEntries(Object.entries(values).filter((entry): entry is [string, AttributeValue] => entry[1] !== undefined && entry[1] !== '')))
+  // The menu item that opened this is gone, and without the focus here what is typed would go to the canvas
+  const form = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => form.current!.querySelector<HTMLElement>('input, select, button')?.focus({ preventScroll: true }), [])
   return (
-    <form className="p-3 space-y-3" onSubmit={event => { event.preventDefault(); save() }}>
+    <form ref={form} role="dialog" aria-label="Edit Attributes" className="p-3 space-y-3" onSubmit={event => { event.preventDefault(); save() }}>
       <h3 className="text-xs font-semibold text-gray-800">Edit Attributes</h3>
       <div className="space-y-2 max-h-60 overflow-y-auto p-0.5 -m-0.5">
         {definitions.map(definition => (
