@@ -175,6 +175,68 @@ class ProjectOverview(BaseModel):
     )
 
 
+class ExamplePicture(BaseModel):
+    """The picture an example is on."""
+
+    id: UUID = Field(..., description="The picture in the shared pool")
+    filename: str
+    width: int | None
+    height: int | None
+    thumbnail_url: str = Field(..., description="Relative to the API")
+
+
+class ExampleBox(BaseModel):
+    """Where a shape is, with normalized coordinates."""
+
+    x_min: float
+    y_min: float
+    x_max: float
+    y_max: float
+
+
+class LabelExample(BaseModel):
+    """One shape with a label, to show what the label looks like."""
+
+    picture: ExamplePicture
+    box: ExampleBox
+    points: list[tuple[float, float]] | None = Field(
+        ..., description="The outline with normalized coordinates, null for a box"
+    )
+
+
+class LabelOverview(BaseModel):
+    """How a label is used in the jobs the caller may open."""
+
+    label_id: UUID
+    image_count: int = Field(..., description="Different pictures with a box or an outline of it")
+    annotation_count: int = Field(..., description="Boxes and outlines with it")
+    examples: list[LabelExample] = Field(
+        ..., description="Its largest shapes, each on another picture"
+    )
+
+
+class OpenJob(BaseModel):
+    """A job that waits for the person it is assigned to."""
+
+    id: int
+    task_id: int
+    task_name: str
+    sequence_number: int
+    status: str
+    total_images: int
+    annotated_images: int
+
+
+class MemberOverview(BaseModel):
+    """The open jobs of a member, as far as the caller may open them."""
+
+    user_id: UUID
+    open_job_count: int
+    total_images: int = Field(..., description="Images in all of the open jobs")
+    annotated_images: int = Field(..., description="Annotated images in all of the open jobs")
+    jobs: list[OpenJob] = Field(..., description="At most 20, those that were begun first")
+
+
 class ProjectDetailResponse(ProjectResponse):
     """Project response with labels and member count."""
 

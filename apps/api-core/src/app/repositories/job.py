@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import Row, delete, func, insert, select, update
+from sqlalchemy import Row, RowMapping, case, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.image import images
@@ -13,6 +13,7 @@ from app.models.job import jobs
 from app.models.project import projects
 from app.models.task import tasks
 from app.models.user import users
+from app.repositories.project_scope import project_jobs
 
 
 class JobRepository:
@@ -106,6 +107,53 @@ class JobRepository:
             .order_by(jobs.c.task_id, jobs.c.sequence_number)
         )
         return list((await connection.execute(stmt)).fetchall())
+
+    @staticmethod
+    async def list_assigned(
+        connection: AsyncConnection,
+        project_id: int,
+        membership: dict | None,
+        statuses: Collection[str],
+        limit: int,
+    ) -> list[RowMapping]:
+        """The jobs of the project with one of these statuses that are assigned to somebody, at most `limit` a person, those that were begun first. Each has the person's `job_count`, `images_in_all` and `annotated_in_all`, which cover the ones beyond the limit too.
+
+        Archived jobs and tasks are left out, and with a `membership` the jobs this member may not open.
+        """
+        of_person = {"partition_by": jobs.c.assignee_id}
+        begun = case((jobs.c.status.in_(["pending", "assigned"]), 1), else_=0)
+        order = (begun, jobs.c.task_id, jobs.c.sequence_number, jobs.c.id)
+        ranked = (
+            select(
+                jobs.c.assignee_id,
+                jobs.c.id,
+                jobs.c.task_id,
+                tasks.c.name.label("task_name"),
+                jobs.c.sequence_number,
+                jobs.c.status,
+                jobs.c.total_images,
+                jobs.c.annotated_images,
+                func.count().over(**of_person).label("job_count"),
+                func.sum(jobs.c.total_images).over(**of_person).label("images_in_all"),
+                func.sum(jobs.c.annotated_images).over(**of_person).label("annotated_in_all"),
+                func.row_number().over(**of_person, order_by=order).label("position"),
+            )
+            .select_from(jobs.join(tasks))
+            .where(
+                jobs.c.id.in_(project_jobs(project_id, membership)),
+                jobs.c.assignee_id.is_not(None),
+                jobs.c.status.in_(statuses),
+                jobs.c.is_archived.is_(False),
+                tasks.c.is_archived.is_(False),
+            )
+            .subquery()
+        )
+        stmt = (
+            select(ranked)
+            .where(ranked.c.position <= limit)
+            .order_by(ranked.c.assignee_id, ranked.c.position)
+        )
+        return list((await connection.execute(stmt)).mappings())
 
     @staticmethod
     async def create_bulk(connection: AsyncConnection, rows: list[dict]) -> list[dict]:

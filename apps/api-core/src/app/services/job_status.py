@@ -32,6 +32,9 @@ TRANSITIONS: dict[str, set[str]] = {
     REJECTED: {IN_PROGRESS, REVIEW},
 }
 
+# Work that still waits for the person it is assigned to, a job sent back by a reviewer included
+OPEN_STATUSES = (PENDING, ASSIGNED, IN_PROGRESS, REJECTED)
+
 # Statuses where QC review makes sense
 QC_STATUSES = {REVIEW, CURATE}
 

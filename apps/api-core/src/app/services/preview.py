@@ -1,8 +1,11 @@
-"""A few pictures of each project, task or job, for the lists that show them."""
+"""A few pictures of each project, task or job, for the lists that show them, and the pictures of job images."""
 
 from collections import defaultdict
+from collections.abc import Mapping
 from typing import Literal
+from uuid import UUID
 
+from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.rbac import allows_job, has_role, is_restricted, resolve_projects_access
@@ -57,6 +60,36 @@ def _largest_shapes(summary: dict) -> AnnotationSummaryWithTruncation:
         bboxes_truncated=is_cut,
         polygons_truncated=is_cut,
     )
+
+
+def _preview(picture, summary: dict) -> PreviewPicture:
+    """`picture` has the id, file name, file path and size of a picture in the shared pool."""
+    return PreviewPicture(
+        id=picture.id,
+        filename=picture.filename,
+        width=picture.width,
+        height=picture.height,
+        thumbnail_url=thumbnail_url(picture.file_path),
+        annotation_summary=_largest_shapes(summary),
+    )
+
+
+async def previews_of_job_images(
+    connection: AsyncConnection, pictures: Mapping[UUID, Row]
+) -> dict[UUID, PreviewPicture]:
+    """The pictures of these job images, each with what is drawn on that image and not in another job on the same picture. The caller answers for who may see them."""
+    summaries = await AnnotationSummaryRepository.get_summary_for_images(
+        connection,
+        None,
+        list(pictures),
+        max_bboxes_per_image=MAX_SHAPES,
+        max_polygons_per_image=MAX_SHAPES,
+        max_points_per_polygon=MAX_POINTS,
+        largest_first=True,
+    )
+    return {
+        image_id: _preview(picture, summaries[image_id]) for image_id, picture in pictures.items()
+    }
 
 
 async def list_previews(
@@ -123,15 +156,7 @@ async def list_previews(
     }
     return {
         owner_id: [
-            PreviewPicture(
-                id=picture.id,
-                filename=picture.filename,
-                width=picture.width,
-                height=picture.height,
-                thumbnail_url=thumbnail_url(picture.file_path),
-                annotation_summary=_largest_shapes(summaries[project_of[owner_id]][picture.id]),
-            )
-            for picture in found
+            _preview(picture, summaries[project_of[owner_id]][picture.id]) for picture in found
         ]
         for owner_id, found in pictures.items()
     }

@@ -11,11 +11,18 @@ from pydantic import BaseModel, Field
 from app.core.security import QC_CROP_TOKEN_EXPIRE_MINUTES
 from app.dependencies.auth import get_current_active_user
 from app.dependencies.database import TransactionConn
+from app.dependencies.previews import MAX_PREVIEW_PICTURES, PreviewLimit, SessionPreviewIds
 from app.helpers.response_api import JsonResponse
 from app.schemas.auth import UserBase
+from app.schemas.preview import PreviewPicture
 from app.services.qc import QCService
 
 router = APIRouter(prefix="/api/v1/qc", tags=["QC"])
+
+
+MAX_TAG_LENGTH = 255
+#: Crops that can be asked for by name at once
+MAX_CROPS_BY_KEY = 200
 
 
 class SessionCreate(BaseModel):
@@ -31,7 +38,9 @@ class VerdictCreate(BaseModel):
     item_key: str
     verdict: str = Field(..., pattern="^(good|refine|bad)$")
     image_id: UUID | None = None
-    tag: str | None = None
+    tag: str | None = Field(
+        default=None, max_length=MAX_TAG_LENGTH, description="Why, in a few words"
+    )
     corrected_label_id: UUID | None = None
     note: str | None = None
 
@@ -80,6 +89,25 @@ async def list_sessions(
     return JsonResponse(data=sessions, message=f"Found {len(sessions)} session(s)", status_code=200)
 
 
+# Before /sessions/{session_id}, which would take the word for an id
+@router.get(
+    "/sessions/previews", response_model=JsonResponse[dict[UUID, list[PreviewPicture]], None]
+)
+async def list_session_previews(
+    ids: SessionPreviewIds,
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
+    limit: PreviewLimit = MAX_PREVIEW_PICTURES,
+):
+    """A few pictures of each session, those the caller still has to judge first. A session without pictures or closed to the caller is left out, like one that does not exist."""
+    pictures = await QCService.list_previews(connection, ids, limit, current_user)
+    return JsonResponse(
+        data=pictures,
+        message=f"Found pictures for {len(pictures)} session(s)",
+        status_code=200,
+    )
+
+
 @router.get("/sessions/{session_id}", response_model=JsonResponse[dict, None])
 async def get_session(
     session_id: UUID,
@@ -114,10 +142,13 @@ async def get_queue(
     limit: int = Query(default=25, ge=1, le=200),
     include_reviewed: bool = False,
     annotated_only: bool = True,
+    item_key: str | None = Query(
+        default=None, description="Only this item, also when it is judged already"
+    ),
 ):
-    """Next items for this reviewer, with the shapes needed to draw overlays."""
+    """Next items for this reviewer, with the shapes needed to draw overlays. With an `item_key` that is not in the review the list is empty."""
     page = await QCService.queue(
-        connection, session_id, current_user, limit, include_reviewed, annotated_only
+        connection, session_id, current_user, limit, include_reviewed, annotated_only, item_key
     )
     return JsonResponse(
         data=page, message=f"{len(page['items'])} item(s) to review", status_code=200
@@ -132,10 +163,18 @@ async def get_roi_tiles(
     label_id: UUID | None = None,
     limit: int = Query(default=120, ge=1, le=500),
     include_reviewed: bool = False,
+    item_key: Annotated[
+        list[str] | None,
+        Query(
+            min_length=1,
+            max_length=MAX_CROPS_BY_KEY,
+            description="Only these crops, also when they are judged already; can be given several times",
+        ),
+    ] = None,
 ):
-    """Crops for one predicted class, for odd-one-out review."""
+    """Crops for one predicted class, for odd-one-out review. With `item_key` those that are not in the review are left out, and `limit` does not count."""
     page = await QCService.roi_tiles(
-        connection, session_id, current_user, limit, label_id, include_reviewed
+        connection, session_id, current_user, limit, label_id, include_reviewed, item_key
     )
     return JsonResponse(data=page, message=f"{len(page['tiles'])} crop(s)", status_code=200)
 
@@ -233,15 +272,21 @@ async def refine_queue(
 @router.get("/sessions/{session_id}/items", response_model=JsonResponse[dict, None])
 async def items_by_verdict(
     session_id: UUID,
-    verdict: Literal["good", "refine", "bad", "disputed"],
+    verdict: Annotated[
+        list[Literal["good", "refine", "bad", "disputed"]],
+        Query(min_length=1, description="Can be given several times"),
+    ],
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    tag: str | None = Query(
+        default=None, max_length=MAX_TAG_LENGTH, description="Only items with this reason"
+    ),
 ):
-    """The images or crops that ended up with one verdict, in the order they were judged."""
+    """The images or crops that ended up with one of these verdicts, in the order they were judged, with their pictures. `reasons` counts the tags among all of these verdicts, also when `tag` picks one."""
     page = await QCService.items_by_verdict(
-        connection, session_id, current_user, verdict, limit, offset
+        connection, session_id, current_user, verdict, limit, offset, tag
     )
     return JsonResponse(data=page, message=f"{page['total']} item(s)", status_code=200)
 

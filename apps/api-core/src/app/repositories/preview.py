@@ -12,7 +12,8 @@ from app.models.image import images
 from app.models.project import projects
 from app.repositories.project_image import IMAGE_ORDER_BY
 
-_PICTURE = (
+#: What a preview shows of a picture in the shared pool
+PICTURE = (
     shared_images.c.id,
     shared_images.c.filename,
     shared_images.c.file_path,
@@ -76,7 +77,7 @@ class PreviewRepository:
             .subquery()
         )
         stmt = (
-            select(ranked.c.owner_id, *_PICTURE)
+            select(ranked.c.owner_id, *PICTURE)
             .join(shared_images, shared_images.c.id == ranked.c.shared_image_id)
             .where(ranked.c.position <= limit)
             .order_by(ranked.c.owner_id, ranked.c.position)
@@ -91,7 +92,7 @@ class PreviewRepository:
         if not project_ids:
             return {}
         first = (
-            select(*_PICTURE)
+            select(*PICTURE)
             .join(project_images, project_images.c.shared_image_id == shared_images.c.id)
             .where(project_images.c.project_id == projects.c.id)
             .order_by(*IMAGE_ORDER_BY)

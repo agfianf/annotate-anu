@@ -10,14 +10,16 @@ from app.dependencies.rbac import LIMITED_ACCESS
 from app.models.data_management import project_images, shared_images
 from tests.router_support import World, app, error, http_client
 
-#: Project routes a restricted member may still read: the project's setup and its own list of tasks, which is narrowed
+#: Project routes a restricted member may still read: the project's setup and its own list of tasks and the overviews of labels and members, which are narrowed
 NARROWED_OR_SETUP = {
     "",
     "/attributes/schemas",
     "/attributes/schemas/{schema_id}",
     "/available-users",
     "/labels",
+    "/labels/overview",
     "/members",
+    "/members/overview",
     "/saved-filters",
     "/saved-filters/{filter_id}",
     "/tag-categories",
