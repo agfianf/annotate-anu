@@ -1,9 +1,10 @@
 /** Puts tags on images and takes them off again. */
 
 import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { EXPLORE_QUERY_KEY, isLoadingMore, MOST_IMAGES_TO_REFRESH, needsPagesAgain, withTags } from '@/lib/explore-cache';
 import { plural } from '@/lib/format';
 import {
     projectImagesApi,
@@ -36,31 +37,46 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     preview: BulkTagPreviewResponse;
   } | null>(null);
 
-  /**
-   * Patch one image in place in the infinite query cache.
-   *
-   * The mutation response already carries the image's new tags, so applying it directly is both
-   * faster and more correct than the old code, which read the *existing* `images` array right
-   * after invalidation and therefore copied pre-mutation tags into the viewer (G07).
-   */
-  const patchImageInCache = useCallback(
-    (imageId: string, patch: Partial<SharedImage>) => {
-      queryClient.setQueriesData<InfiniteData<ExploreResponse>>(
-        { queryKey: ['project-explore-infinite'] },
-        (data) => {
-          if (!data) return data;
-          return {
-            ...data,
-            pages: data.pages.map((page) => ({
-              ...page,
-              images: page.images.map((img) => (img.id === imageId ? { ...img, ...patch } : img)),
-            })),
-          };
-        }
+  /** Counts the changes of each image's tags, so that a slow answer never replaces a newer one. */
+  const changes = useRef(new Map<string, number>());
+
+  const noteChange = useCallback((imageIds: string[]) => {
+    for (const id of imageIds) changes.current.set(id, (changes.current.get(id) ?? 0) + 1);
+  }, []);
+
+  /** Writes tags into the loaded pages, which the grid and the open viewer both read. */
+  const writeTags = useCallback(
+    (tagsById: ReadonlyMap<string, TagType[]>) => {
+      queryClient.setQueriesData<InfiniteData<ExploreResponse>>({ queryKey: [EXPLORE_QUERY_KEY] }, (data) =>
+        withTags(data, tagsById)
       );
     },
     [queryClient]
   );
+
+  /** Gets the server's tags of the changed images. Reading every loaded page again instead takes seconds for somebody far down the gallery. */
+  const refreshTags = async (imageIds: string[] | undefined) => {
+    if (!imageIds || imageIds.length > MOST_IMAGES_TO_REFRESH) {
+      void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY] });
+      return;
+    }
+    noteChange(imageIds);
+    const asked = new Map(imageIds.map((id) => [id, changes.current.get(id)]));
+    void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY], predicate: needsPagesAgain });
+    try {
+      const { images: fresh } = await projectImagesApi.explore(projectId, {
+        image_uids: imageIds,
+        page_size: MOST_IMAGES_TO_REFRESH,
+        include_bboxes: false,
+        include_polygons: false,
+      });
+      const current = fresh.filter((image) => changes.current.get(image.id) === asked.get(image.id));
+      writeTags(new Map(current.map((image) => [image.id, image.tags])));
+      void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY], predicate: isLoadingMore });
+    } catch {
+      void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY] });
+    }
+  };
 
   // Bulk tag mutation. `scope` and `imageIds` are the two shapes the endpoint accepts: an explicit
   // id list, or a filter scope the server resolves when the request lands.
@@ -77,8 +93,8 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
       scope
         ? projectImagesApi.bulkTagScope(Number(projectId), scope, tagIds)
         : projectImagesApi.bulkTag(Number(projectId), imageIds ?? [], tagIds),
-    onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: ['project-explore-infinite'] });
+    onSuccess: (result, { imageIds }) => {
+      void refreshTags(imageIds);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
       clearSelection();
       onTagged();
@@ -90,7 +106,9 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
         toast.success(result.tags_added > 0 ? `${plural(result.tags_added, 'tag')} added` : 'The images already had these tags');
       }
     },
-    onError: (error: unknown) => {
+    onError: (error: unknown, { imageIds }) => {
+      // The tags may be on the image already, before the server's answer
+      void refreshTags(imageIds);
       const errorMessage = getApiErrorMessage(error, 'The tags could not be added');
       toast.error(errorMessage);
     },
@@ -101,10 +119,10 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     mutationFn: ({ imageId, tagId }: { imageId: string; tagId: string }) =>
       projectImagesApi.removeTag(Number(projectId), imageId, tagId),
     onSuccess: (updatedTags, variables) => {
-      // The response is the image's new tag list: write it into the cache so the grid and the
-      // open viewer both read the same updated data.
-      patchImageInCache(variables.imageId, { tags: updatedTags });
-      queryClient.invalidateQueries({ queryKey: ['project-explore-infinite'] });
+      // The response is the image's new tag list
+      noteChange([variables.imageId]);
+      writeTags(new Map([[variables.imageId, updatedTags]]));
+      void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY], predicate: needsPagesAgain });
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
       toast.success('Tag removed');
     },
@@ -128,8 +146,8 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
       scope
         ? projectImagesApi.bulkUntagScope(Number(projectId), scope, tagIds)
         : projectImagesApi.bulkUntag(Number(projectId), imageIds ?? [], tagIds),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['project-explore-infinite'] });
+    onSuccess: (_, { imageIds }) => {
+      void refreshTags(imageIds);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
       clearSelection();
       onTagged();
@@ -238,17 +256,17 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     (imageId: string, tagIds: string[]) => {
       if (tagIds.length === 0) return;
 
-      // Optimistic update goes into the query cache, which is what the grid and the viewer both
-      // read. The mutation's invalidation then replaces it with the server's own answer.
+      // The tags show at once. The server's own answer replaces them.
       const tagsToAdd = allTags.filter((tag) => tagIds.includes(tag.id));
       const existing = images.find((img) => img.id === imageId);
       if (existing) {
-        patchImageInCache(imageId, { tags: [...existing.tags, ...tagsToAdd] });
+        noteChange([imageId]);
+        writeTags(new Map([[imageId, [...existing.tags, ...tagsToAdd]]]));
       }
 
       bulkTagMutation.mutate({ imageIds: [imageId], tagIds });
     },
-    [bulkTagMutation, allTags, images, patchImageInCache]
+    [bulkTagMutation, allTags, images, noteChange, writeTags]
   );
 
   return {

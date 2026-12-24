@@ -8,7 +8,6 @@ from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.data_management import shared_images
-from app.repositories.analytics import AnalyticsRepository
 from app.repositories.annotation import AnnotationSummaryRepository
 from app.repositories.attribute import AttributeSchemaRepository, ImageAttributeRepository
 from app.repositories.image_quality import ImageQualityRepository
@@ -295,27 +294,21 @@ async def sidebar(
     # Get total and filtered image counts
     total_images = await ProjectImageRepository.get_pool_count(connection, project_id)
 
-    # Counted in SQL over the filtered set: a filter matching nothing reports 0, not the project
-    # total. The old `len(ids) if ids else total_images` made an empty result indistinguishable
-    # from no filter at all.
-    filtered_images_count = await AnalyticsRepository.count_images(connection, project_id, filters)
-
-    # `None` means "no filter applied", so every aggregation below covers the whole pool. Anything
-    # else is the filtered set as an unexecuted `SELECT`, which the aggregates match against with
-    # `IN (SELECT ...)`. Resolving it to a list here is what made a one-character search term cost
-    # six statements each carrying the whole match set as bound parameters.
-    filtered_ids = (
-        None
-        if filters.is_empty()
-        else ProjectImageRepository.filtered_image_ids_subquery(project_id, filters)
-    )
+    # `None` means "no filter applied", so every aggregation below covers the whole pool. Anything else is the filtered set as a `SELECT`, which the aggregates match against with `IN (SELECT ...)`; its ids never come into Python. The set is looked up once for all of them. A filter matching nothing reports 0, not the project total.
+    filtered_ids = None
+    filtered_images_count = total_images
+    if not filters.is_empty():
+        filtered_ids = await ImageScopeRepository.keep_scope(
+            connection, ProjectImageRepository.filtered_image_ids_subquery(project_id, filters)
+        )
+        filtered_images_count = await ImageScopeRepository.count_scope(connection, filtered_ids)
 
     # Tag counts over the results, not over the project: a sidebar reporting 412 images carrying
     # `red` beside `filtered_images: 3` was describing a different image set from the gallery.
     # Every project tag stays in the list so the client can still offer it as a filter to add;
     # only the count narrows.
-    filtered_tag_counts = dict(
-        await AnalyticsRepository.tag_image_counts(connection, project_id, filters)
+    filtered_tag_counts = await ImageScopeRepository.tag_counts(
+        connection, project_id, filtered_ids
     )
     project_tags = await TagRepository.list_for_project(connection, project_id)
     tag_counts = [

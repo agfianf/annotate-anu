@@ -61,6 +61,8 @@ def get_async_engine() -> AsyncEngine:
         echo=settings.API_CORE_DEBUG,
         hide_parameters=True,
         json_deserializer=from_json,
+        # Compiling a statement to machine code takes Postgres longer than running the ones here: up to 2 of 5 seconds for the counts beside the gallery
+        connect_args={"server_settings": {"jit": "off"}},
         pool_size=20,
         max_overflow=30,
         pool_timeout=10,
