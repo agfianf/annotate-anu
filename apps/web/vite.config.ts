@@ -5,10 +5,11 @@ import tailwindcss from '@tailwindcss/vite'
 
 // Libraries that change rarely get their own files, so shipping an app change does not make every
 // browser download React, the canvas engine or the icon set again. Each group is only fetched by
-// the routes that import it: `canvas` stays out of the entry page.
+// the routes that import it: `canvas` stays out of the entry page, and `three` loads after the landing page's text.
 const vendorGroups = [
   { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 40 },
   { name: 'canvas', test: /node_modules[\\/](konva|react-konva|react-reconciler|its-fine)[\\/]/, priority: 40 },
+  { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 40 },
   { name: 'tanstack', test: /node_modules[\\/]@tanstack[\\/](react-router|router-core|history|react-query|query-core|react-store|store)[\\/]/, priority: 30 },
   { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/, priority: 30 },
   { name: 'icons', test: /node_modules[\\/]@hugeicons[\\/]/, priority: 30 },
