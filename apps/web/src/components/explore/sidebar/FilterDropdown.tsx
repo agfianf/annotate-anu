@@ -3,9 +3,9 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useId, useRef, type ReactNode } from 'react';
 import { Check, ChevronDown, Eye, EyeOff, Search } from '@/components/ui/icons';
-import { ColorBorderWrapper } from '@/components/ui/ColorBorderWrapper';
 import { ErrorState } from '@/components/ui/PageState';
 import { DEFAULT_CHIP_COLOR } from '@/lib/colors';
+import { ColorDot } from './ColorDot';
 
 /** How the value of this filter is drawn on the tiles. */
 export interface TileDisplayProps {
@@ -61,20 +61,23 @@ export function FilterDropdown<Item>({
   });
 
   return (
-    <ColorBorderWrapper color={displayColor} onColorChange={onColorChange ?? (() => {})} title={title} className="space-y-2">
+    <div className="pl-[7px]">
       <div className="mb-1.5 flex items-center justify-between">
         <span className="text-xs font-medium text-gray-800">{title}</span>
         {onToggleVisibility && (
-          <button
-            type="button"
-            onClick={onToggleVisibility}
-            aria-pressed={isVisible}
-            aria-label={`Show ${title.toLowerCase()} on the images`}
-            title={isVisible ? `Hide ${title.toLowerCase()} on the images` : `Show ${title.toLowerCase()} on the images`}
-            className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${isVisible ? 'text-brand-700 hover:bg-brand-100' : 'text-gray-500 hover:bg-gray-100'}`}
-          >
-            {isVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-          </button>
+          <span className="flex items-center gap-2">
+            {isVisible && <ColorDot name={title} color={displayColor} onChange={onColorChange} />}
+            <button
+              type="button"
+              onClick={onToggleVisibility}
+              aria-pressed={isVisible}
+              aria-label={`Show ${title.toLowerCase()} on the images`}
+              title={isVisible ? `Hide ${title.toLowerCase()} on the images` : `Show ${title.toLowerCase()} on the images`}
+              className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${isVisible ? 'text-brand-700 hover:bg-brand-100' : 'text-gray-500 hover:bg-gray-100'}`}
+            >
+              {isVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            </button>
+          </span>
         )}
       </div>
 
@@ -155,6 +158,6 @@ export function FilterDropdown<Item>({
           )}
         </div>
       )}
-    </ColorBorderWrapper>
+    </div>
   );
 }

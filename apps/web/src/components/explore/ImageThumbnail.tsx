@@ -10,7 +10,9 @@ import { useAuthenticatedImage } from '../../hooks/useAuthenticatedImage';
 import { AnnotationOverlay } from './AnnotationOverlay';
 import type { VisibilityState } from '../../hooks/useExploreVisibility';
 import { MetadataBadge } from './MetadataBadge';
-import { DEFAULT_CHIP_COLOR, DEFAULT_TAG_COLOR, getTextColorForBackground } from '../../lib/colors';
+import { SoftTag } from '../ui/SoftTag';
+import { DEFAULT_CHIP_COLOR, DEFAULT_TAG_COLOR, softColors } from '../../lib/colors';
+import { cn } from '../../lib/utils';
 
 /** Longest-side bound the server fits each thumbnail tier into (see `share.py` `size` query param). */
 const THUMBNAIL_TIER_PX: Record<string, number> = { '1x': 256, '2x': 512, '3x': 768, '4x': 1024 };
@@ -22,6 +24,12 @@ const THUMBNAIL_TIER_PX: Record<string, number> = { '1x': 256, '2x': 512, '3x': 
 const THUMBNAIL_TIERS = ['1x', '2x', '3x', '4x'] as const;
 /** Device pixel ratios above 2 cost bytes without a matching gain in perceived sharpness. */
 const MAX_EFFECTIVE_DPR = 2;
+/** Tags in the size step of the gallery. The square and the name are the two parts of a SoftTag. */
+const TAG_SIZES: Record<string, { tag: string; width: string; more: string }> = {
+  '1x': { tag: 'h-4 gap-1 px-1 text-[8px] [&>span:first-child]:size-[5px]', width: 'max-w-19', more: 'h-4 px-1 text-[8px]' },
+  '2x': { tag: '', width: 'max-w-26', more: 'h-5 px-1.5 text-[11px]' },
+  '4x': { tag: 'h-[26px] gap-2 px-2.5 text-[14px] [&>span:first-child]:size-[9px] [&>span:last-child]:leading-5', width: 'max-w-34', more: 'h-[26px] px-2 text-[14px]' },
+};
 /** Minimum hit area for tile actions, in CSS px (WCAG 2.2 SC 2.5.8 Target Size (Minimum)). */
 const MIN_TARGET_PX = 24;
 
@@ -118,8 +126,7 @@ interface ImageThumbnailProps {
   onRemoveTag?: (tagId: string) => void;
   /** Optional visibility state to filter displayed tags */
   visibility?: VisibilityState;
-  /** Map of category_id to category color for border styling */
-  categoryColorMap?: Record<string, string>;
+  /** The colour of each tag group by id, for a tag that has none of its own. */
   /** Optional filter function for annotation confidence filtering */
   shouldShowAnnotation?: (labelId?: string, confidence?: number) => boolean;
   /**
@@ -152,7 +159,6 @@ export const ImageThumbnail = memo(function ImageThumbnail({
   style,
   onRemoveTag,
   visibility,
-  categoryColorMap = {},
   shouldShowAnnotation,
   onOpen,
   isActive = false,
@@ -202,14 +208,13 @@ export const ImageThumbnail = memo(function ImageThumbnail({
     }
   }, [thumbnailSize]);
 
+  const tagSize = TAG_SIZES[thumbnailSize] ?? TAG_SIZES['2x'];
+  const colorOf = (tag: SharedImage['tags'][number]) => tag.color || DEFAULT_TAG_COLOR;
+
   // Scaled sizes (base sizes are from 2x/medium)
   const tagStyles = useMemo(() => ({
-    fontSize: Math.round(9 * scaleFactor), // Base: 9px
-    padding: `${Math.round(2 * scaleFactor)}px ${Math.round(8 * scaleFactor)}px`, // Base: 2px 8px
-    maxWidth: Math.round(80 * scaleFactor), // Base: 80px
     dotSize: Math.round(8 * scaleFactor), // Base: 8px (w-2 h-2)
     dotGap: Math.round(2 * scaleFactor), // Base: 2px
-    plusFontSize: Math.round(8 * scaleFactor), // Base: 8px
     xButtonSize: Math.round(10 * scaleFactor), // Base: 10px (w-2.5 h-2.5)
     gap: Math.round(4 * scaleFactor), // Base: 4px (gap-1)
   }), [scaleFactor]);
@@ -536,7 +541,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
         </div>
       )}
 
-      {/* Tags - positioned at bottom, solid background, always visible */}
+      {/* Tags - positioned at bottom, always visible */}
       {visibleTags.length > 0 && (
         <>
           {/* Default state: Show first 2 tags with text, rest as dots */}
@@ -546,33 +551,9 @@ export const ImageThumbnail = memo(function ImageThumbnail({
             style={{ gap: `${tagStyles.gap}px` }}
           >
             {/* First 2 tags with text */}
-            {visibleTags.slice(0, 2).map((tag) => {
-              const categoryColor = tag.category_id ? categoryColorMap[tag.category_id] : undefined;
-              const background = categoryColor && tag.color
-                ? `linear-gradient(to right, ${tag.color} 25%, ${categoryColor} 25%)`
-                : tag.color || categoryColor || DEFAULT_TAG_COLOR;
-              const textColor = categoryColor
-                ? getTextColorForBackground(categoryColor)
-                : getTextColorForBackground(tag.color || DEFAULT_TAG_COLOR);
-
-              return (
-                <span
-                  key={tag.id}
-                  className="font-medium truncate"
-                  style={{
-                    background,
-                    color: textColor,
-                    fontSize: `${tagStyles.fontSize}px`,
-                    padding: tagStyles.padding,
-                    maxWidth: `${tagStyles.maxWidth}px`,
-                    borderRadius: '2px',
-                  }}
-                  title={tag.name}
-                >
-                  {tag.name}
-                </span>
-              );
-            })}
+            {visibleTags.slice(0, 2).map((tag) => (
+              <SoftTag key={tag.id} name={tag.name} color={colorOf(tag)} title={tag.name} className={cn(tagSize.tag, tagSize.width)} />
+            ))}
 
             {/* Remaining tags as colored dots */}
             {visibleTags.length > 2 && (
@@ -585,7 +566,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
                     key={tag.id}
                     className="rounded-full"
                     style={{
-                      backgroundColor: tag.color,
+                      backgroundColor: colorOf(tag),
                       width: `${tagStyles.dotSize}px`,
                       height: `${tagStyles.dotSize}px`,
                     }}
@@ -593,13 +574,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
                   />
                 ))}
                 {visibleTags.length > 5 && (
-                  <span
-                    className="text-white bg-black rounded font-medium"
-                    style={{
-                      fontSize: `${tagStyles.plusFontSize}px`,
-                      padding: `0 ${tagStyles.dotGap * 2}px`,
-                    }}
-                  >
+                  <span className={cn('inline-flex items-center rounded bg-gray-200 font-medium tabular-nums text-gray-800', tagSize.more)}>
                     +{visibleTags.length - 5}
                   </span>
                 )}
@@ -616,33 +591,11 @@ export const ImageThumbnail = memo(function ImageThumbnail({
             style={{ gap: `${tagStyles.gap}px` }}
           >
             {visibleTags.map((tag) => {
-              const categoryColor = tag.category_id ? categoryColorMap[tag.category_id] : undefined;
-              const background = categoryColor && tag.color
-                ? `linear-gradient(to right, ${tag.color} 25%, ${categoryColor} 25%)`
-                : tag.color || categoryColor || DEFAULT_TAG_COLOR;
-              const textColor = categoryColor
-                ? getTextColorForBackground(categoryColor)
-                : getTextColorForBackground(tag.color || DEFAULT_TAG_COLOR);
-
+              const color = colorOf(tag);
+              const { ground, text } = softColors(color);
               return (
-                <div
-                  key={tag.id}
-                  className="flex items-center font-medium"
-                  style={{
-                    background,
-                    color: textColor,
-                    fontSize: `${tagStyles.fontSize}px`,
-                    padding: tagStyles.padding,
-                    gap: `${tagStyles.gap}px`,
-                    borderRadius: '2px',
-                  }}
-                >
-                  <span
-                    className="truncate"
-                    style={{ maxWidth: `${tagStyles.maxWidth}px` }}
-                  >
-                    {tag.name}
-                  </span>
+                <span key={tag.id} className="inline-flex max-w-full items-center rounded" style={{ backgroundColor: ground, color: text }}>
+                  <SoftTag name={tag.name} color={color} title={tag.name} className={cn(tagSize.tag, tagSize.width, onRemoveTag && 'pr-0')} />
                   {onRemoveTag && (
                     <button
                       onClick={(e) => {
@@ -652,10 +605,10 @@ export const ImageThumbnail = memo(function ImageThumbnail({
                       tabIndex={hasExplicitActions ? tileTabIndex : 0}
                       data-tile-control="remove-tag"
                       aria-label={`Remove tag ${tag.name}`}
-                      className="pointer-events-auto flex items-center justify-center hover:text-red-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      className="pointer-events-auto flex shrink-0 items-center justify-center rounded transition-colors hover:text-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
                       style={{
                         // Small glyph, large hit area: the negative margin keeps the 24px target
-                        // from inflating the chip's label.
+                        // from inflating the chip.
                         minWidth: MIN_TARGET_PX,
                         minHeight: MIN_TARGET_PX,
                         margin: '-4px 0',
@@ -665,7 +618,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
                       <X style={{ width: `${tagStyles.xButtonSize}px`, height: `${tagStyles.xButtonSize}px` }} />
                     </button>
                   )}
-                </div>
+                </span>
               );
             })}
           </div>

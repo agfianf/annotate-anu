@@ -1,10 +1,10 @@
 /** The tasks of one split, under a header that folds them away. */
 
 import { useState } from 'react';
-import { ChevronDown, Plus } from '@/components/ui/icons';
+import type { TaskRowContext } from '@/components/tasks/types';
 import { Button } from '@/components/ui/button';
-import { plural } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import { Plus } from '@/components/ui/icons';
+import { ListGroup } from '@/components/ui/ListGroup';
 import TaskTable from './TaskTable';
 import type { TableSectionProps } from './types';
 
@@ -25,32 +25,20 @@ function writeExpanded(storageKey: string, section: string, isExpanded: boolean)
   }
 }
 
-export default function TableSection({ config, tasks, stats, onCreateTask, canManage, projectId, ...table }: TableSectionProps) {
+export default function TableSection({ config, tasks, stats, onCreateTask, ...table }: TableSectionProps & TaskRowContext) {
   const Icon = config.icon;
   const section = config.key ?? 'null';
-  const storageKey = `tableExpandedSections-${projectId}`;
+  const storageKey = `tableExpandedSections-${table.projectId}`;
   const [isExpanded, setIsExpanded] = useState(() => readExpanded(storageKey, section));
-  const isEmpty = tasks.length === 0;
-  const isOpen = isExpanded && !isEmpty;
-  const contentId = `tasks-${section}`;
-
-  const title = (
-    <>
-      <span className={cn('rounded-lg p-1.5', config.colors.bg)}>
-        <Icon className={cn('h-4 w-4', config.colors.text)} />
-      </span>
-      <span className="font-semibold text-gray-900">{config.key === null ? 'No split' : config.title}</span>
-    </>
-  );
 
   // A split without tasks takes one line, so that the tasks there are stay on the screen.
-  if (isEmpty) {
+  if (tasks.length === 0) {
     return (
-      <div className="surface flex items-center gap-3 px-5 py-2.5">
-        {title}
-        <span className="text-sm text-gray-600">No tasks</span>
-        {canManage && onCreateTask && (
-          <Button variant="ghost" size="sm" className="ml-auto text-brand-600" onClick={() => onCreateTask(config.key)}>
+      <div className="flex h-11 items-center gap-2 border-b border-gray-200 bg-white pl-4 pr-2 text-[13px] text-gray-600">
+        <Icon className="size-4 shrink-0" />
+        {config.empty}
+        {table.canManage && onCreateTask && (
+          <Button variant="ghost" size="sm" className="ml-auto h-8 text-[13px] text-brand-700" onClick={() => onCreateTask(config.key)}>
             <Plus />
             Add a task
           </Button>
@@ -60,35 +48,19 @@ export default function TableSection({ config, tasks, stats, onCreateTask, canMa
   }
 
   return (
-    <section className="surface overflow-hidden">
-      <h3>
-        <button
-          type="button"
-          onClick={() => {
-            setIsExpanded(!isExpanded);
-            writeExpanded(storageKey, section, !isExpanded);
-          }}
-          aria-expanded={isOpen}
-          aria-controls={contentId}
-          className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-left transition-colors hover:bg-gray-50 focus-visible:-outline-offset-2"
-        >
-          {title}
-          <span className="text-sm font-normal text-gray-600">
-            {plural(stats.taskCount, 'task')}, {plural(stats.imageCount, 'image')}, {stats.completionPercentage}% done
-          </span>
-          <ChevronDown
-            className={cn(
-              'ml-auto h-5 w-5 text-gray-500 transition-transform duration-200 motion-reduce:transition-none',
-              isOpen && 'rotate-180'
-            )}
-          />
-        </button>
-      </h3>
-      {isOpen && (
-        <div id={contentId} className="border-t border-gray-200">
-          <TaskTable {...table} tasks={tasks} config={config} canManage={canManage} projectId={projectId} />
-        </div>
-      )}
-    </section>
+    <ListGroup
+      title={config.title}
+      count={stats.taskCount}
+      icon={Icon}
+      iconClassName={config.iconClassName}
+      note={`${stats.doneCount.toLocaleString()} of ${stats.imageCount.toLocaleString()} images done`}
+      isOpen={isExpanded}
+      onToggle={() => {
+        setIsExpanded(!isExpanded);
+        writeExpanded(storageKey, section, !isExpanded);
+      }}
+    >
+      <TaskTable {...table} tasks={tasks} config={config} />
+    </ListGroup>
   );
 }

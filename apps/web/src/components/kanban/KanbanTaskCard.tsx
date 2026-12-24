@@ -1,221 +1,115 @@
-/**
- * KanbanTaskCard Component
- * Draggable task card - uses pointer events for smooth dragging
- * Memoized to prevent unnecessary re-renders
- */
+/** One task on the board: click for its details, drag it to another split. */
 
-import { useRef, useEffect, memo } from 'react';
-import { motion } from 'framer-motion';
-import { Briefcase, Image, GripVertical, ExternalLink, Calendar, Clock } from '@/components/ui/icons';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { Link } from '@tanstack/react-router';
+import { memo, type PointerEvent as ReactPointerEvent } from 'react';
+import { ImagesDone } from '@/components/tasks/ImagesDone';
+import { keepUnselected, onTaskClicked } from '@/components/tasks/task-focus';
+import { peopleOf, personName } from '@/components/tasks/task-list';
+import { TaskMenu } from '@/components/tasks/TaskMenu';
+import { TaskName } from '@/components/tasks/TaskName';
+import { TaskPictures } from '@/components/tasks/TaskPictures';
+import type { TaskActions } from '@/components/tasks/types';
+import { Avatar } from '@/components/ui/Avatar';
+import { buttonVariants } from '@/components/ui/button-variants';
+import { ArrowRight, GripVertical } from '@/components/ui/icons';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { formatRelativeTime } from '@/lib/format';
-import type { KanbanTaskCardProps, Split } from './types';
-import { SPLIT_ORDER } from './types';
+import { formatRelativeTime, plural } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { KanbanTaskWithStats } from './types';
 
-interface KanbanTaskCardPropsExtended extends Omit<KanbanTaskCardProps, 'onDragStart' | 'onDragEnd'> {
-  columnRefs: React.RefObject<Record<string, HTMLDivElement | null>>;
-  isDragging: boolean;
-  onDragStart: (x: number, y: number) => void;
-  onDragMove: (x: number, y: number) => void;
-  onDragEnd: (targetSplit: Split | undefined) => void;
+const PEOPLE = 3;
+
+interface KanbanTaskCardProps extends TaskActions {
+  task: KanbanTaskWithStats;
+  batch?: number[];
+  isChosen: boolean;
+  isDragged: boolean;
+  onChoose: (taskId: number) => void;
+  onGrab: (event: ReactPointerEvent<HTMLElement>, task: KanbanTaskWithStats) => void;
 }
 
 export const KanbanTaskCard = memo(function KanbanTaskCard({
   task,
-  config,
-  onDragStart,
-  onDragMove,
-  onDragEnd,
-  onClick,
-  columnRefs,
-  isDragging,
-}: KanbanTaskCardPropsExtended) {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const prefersReducedMotion = useReducedMotion();
-  const isDraggingRef = useRef(false);
-
-  useEffect(() => {
-    const handlePointerMove = (e: PointerEvent) => {
-      if (isDraggingRef.current) {
-        onDragMove(e.clientX, e.clientY);
-      }
-    };
-
-    const handlePointerUp = (e: PointerEvent) => {
-      if (isDraggingRef.current) {
-        isDraggingRef.current = false;
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-
-        // Find which column the pointer is over
-        let targetSplit: Split | undefined = undefined;
-
-        if (columnRefs.current) {
-          for (const split of SPLIT_ORDER) {
-            const key = split === null ? 'null' : split;
-            const columnRef = columnRefs.current[key];
-            if (!columnRef) continue;
-
-            const colRect = columnRef.getBoundingClientRect();
-            if (
-              e.clientX >= colRect.left &&
-              e.clientX <= colRect.right &&
-              e.clientY >= colRect.top &&
-              e.clientY <= colRect.bottom
-            ) {
-              targetSplit = split;
-              break;
-            }
-          }
-        }
-
-        onDragEnd(targetSplit);
-      }
-    };
-
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
-
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-    };
-  }, [columnRefs, onDragMove, onDragEnd]);
-
-  const handlePointerDown = (e: React.PointerEvent) => {
-    // Only handle left mouse button or touch
-    if (e.button !== 0) return;
-
-    // Don't start drag if clicking on interactive elements
-    const target = e.target as HTMLElement;
-    if (target.closest('button') || target.closest('a')) {
-      return;
-    }
-
-    e.preventDefault();
-    isDraggingRef.current = true;
-    document.body.style.cursor = 'grabbing';
-    document.body.style.userSelect = 'none';
-
-    onDragStart(e.clientX, e.clientY);
-  };
-
+  batch,
+  isChosen,
+  isDragged,
+  projectId,
+  canManage,
+  onChoose,
+  onTaskClick,
+  onSplitChange,
+  onArchiveToggle,
+  onDelete,
+  onGrab,
+}: KanbanTaskCardProps) {
   return (
-    <motion.div
-      ref={cardRef}
-      layout
-      layoutId={`task-${task.id}`}
-      initial={{ opacity: 0, y: 10 }}
-      animate={{
-        opacity: isDragging ? 0.4 : 1,
-        y: 0,
-        scale: isDragging ? 0.98 : 1,
-      }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      transition={{
-        layout: { type: 'spring', stiffness: 350, damping: 30 },
-        default: { type: 'spring', stiffness: 400, damping: 30 },
-      }}
-      whileHover={
-        prefersReducedMotion || isDragging
-          ? undefined
-          : {
-              y: -2,
-              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
-            }
-      }
-      onPointerDown={handlePointerDown}
-      className={`
-        group relative bg-white rounded-xl border-2 p-3 select-none
-        ${isDragging ? 'border-brand-400 border-dashed' : config.colors.border}
-        ${isDragging ? '' : 'cursor-grab active:cursor-grabbing hover:shadow-md'}
-        transition-colors
-      `}
+    <li
+      onPointerDown={canManage ? (event) => onGrab(event, task) : undefined}
+      onMouseDown={keepUnselected}
+      onClick={(event) => onTaskClicked(event, () => onChoose(task.id), () => onTaskClick(task.id))}
+      className={cn(
+        'cursor-pointer rounded-lg border p-2.5 transition-colors',
+        isChosen ? 'border-brand-500 bg-brand-50' : task.is_archived ? 'border-gray-200 bg-gray-50 hover:border-brand-300' : 'border-gray-200 bg-white hover:border-brand-300',
+        isDragged && 'border-dashed opacity-40'
+      )}
     >
-      {/* Open Task Button - Top Right */}
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-        onPointerDown={(e) => e.stopPropagation()}
-        className="absolute top-2 right-2 p-1.5 rounded-lg text-gray-400 hover:text-brand-600 hover:bg-brand-50 transition-opacity opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 z-10"
-        aria-label={`Open ${task.name}`}
-        title="Open"
-      >
-        <ExternalLink className="w-4 h-4" />
-      </button>
-
-      {/* Drag Handle + Task Header */}
-      <div className="flex items-start gap-2 mb-2">
-        <div className="flex items-center gap-1.5 touch-none">
-          <GripVertical className="w-4 h-4 text-gray-300 flex-shrink-0" />
-          <div className={`p-1.5 rounded-lg ${config.colors.bg} flex-shrink-0`}>
-            <Briefcase className={`w-4 h-4 ${config.colors.text}`} />
-          </div>
-        </div>
-        <div className="flex-1 min-w-0">
-          <h4 className="font-medium text-gray-900 text-sm leading-tight truncate flex items-center gap-1">
-            <span className="text-gray-400 font-normal">#{task.id}</span>
-            <span className="truncate">{task.name}</span>
-          </h4>
-          {task.description && (
-            <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">
-              {task.description}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Task Stats Row */}
-      <div className="flex items-center gap-3 text-xs text-gray-500">
-        <div className="flex items-center gap-1">
-          <Briefcase className="w-3 h-3" />
-          <span>{task.job_count ?? '…'} jobs</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <Image className="w-3 h-3" />
-          <span>{task.total_images.toLocaleString()}</span>
-        </div>
-        {task.completion_percentage > 0 && (
-          <div className="flex items-center gap-1 ml-auto">
-            <div className="w-12 h-1 bg-gray-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-brand-500 rounded-full"
-                style={{ width: `${task.completion_percentage}%` }}
-              />
-            </div>
-            <span className="text-brand-600 font-medium">
-              {task.completion_percentage}%
-            </span>
-          </div>
+      {batch && <TaskPictures taskId={task.id} batch={batch} count={3} className="mb-1.5 h-12 w-auto flex-1" />}
+      <div className="flex items-center gap-0.5">
+        {canManage && (
+          // On a touch screen a card moves by its handle, so that a finger on the rest of it scrolls.
+          <span data-grip aria-hidden="true" title="Drag to another split" className="-ml-1.5 cursor-grab touch-none py-1 text-gray-400">
+            <GripVertical className="size-4" />
+          </span>
         )}
-      </div>
-
-      {/* Status Badge */}
-      <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100">
-        <StatusBadge status={task.status} />
-        {task.assignee && (
-          <div className="flex items-center gap-1.5">
-            <div className="w-5 h-5 rounded-full bg-brand-100 flex items-center justify-center text-xs font-medium text-brand-700">
-              {task.assignee.full_name?.charAt(0) || task.assignee.username?.charAt(0)?.toUpperCase() || '?'}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Timestamps */}
-      <div className="flex items-center gap-3 mt-2 pt-2 border-t border-gray-100 text-xs text-gray-400">
-        <div className="flex items-center gap-1" title={`Created: ${new Date(task.created_at).toLocaleString()}`}>
-          <Calendar className="w-3 h-3" />
-          <span>{formatRelativeTime(task.created_at)}</span>
+        <div className="min-w-0 flex-1">
+          <TaskName task={task} isChosen={isChosen} className="block w-full" />
         </div>
-        <div className="flex items-center gap-1" title={`Updated: ${new Date(task.updated_at).toLocaleString()}`}>
-          <Clock className="w-3 h-3" />
-          <span>{formatRelativeTime(task.updated_at)}</span>
-        </div>
+        <Link
+          to="/dashboard/projects/$projectId/tasks/$taskId"
+          params={{ projectId, taskId: String(task.id) }}
+          aria-label={`Open the jobs of ${task.name}`}
+          title="Open the jobs"
+          draggable={false}
+          className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-7')}
+        >
+          <ArrowRight />
+        </Link>
+        <span className="-mr-1.5">
+          <TaskMenu task={task} canManage={canManage} onSplitChange={onSplitChange} onArchiveToggle={onArchiveToggle} onDelete={onDelete} />
+        </span>
       </div>
-    </motion.div>
+      <CardFace task={task} />
+    </li>
   );
 });
+
+/** What a card says about its task. */
+export function CardFace({ task }: { task: KanbanTaskWithStats }) {
+  const people = peopleOf(task);
+  return (
+    <>
+      <p className="truncate text-xs text-gray-600" title={task.description ?? undefined}>
+        #{task.id}, {task.job_count === undefined ? '… jobs' : plural(task.job_count, 'job')}
+        {task.description && `, ${task.description}`}
+      </p>
+      <div className="mb-2 mt-2 flex h-6 items-center gap-1.5">
+        <StatusBadge status={task.status} />
+        {task.is_archived && <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[11px] leading-4 text-gray-700">Archived</span>}
+        <span className="ml-auto flex shrink-0 gap-0.5">
+          {people.slice(0, PEOPLE).map((person) => (
+            <Avatar key={person.id} name={personName(person)} isNamed />
+          ))}
+          {people.length > PEOPLE && (
+            <span title={people.slice(PEOPLE).map(personName).join(', ')} className="inline-flex size-6 items-center justify-center rounded-full bg-gray-100 text-[10px] font-semibold text-gray-700">
+              +{people.length - PEOPLE}
+            </span>
+          )}
+        </span>
+      </div>
+      <ImagesDone work={task} />
+      <p className="mt-1.5 truncate text-xs text-gray-600" title={`Updated ${new Date(task.updated_at).toLocaleString()}, created ${new Date(task.created_at).toLocaleString()}`}>
+        Changed {formatRelativeTime(task.updated_at)}, created {formatRelativeTime(task.created_at)}
+      </p>
+    </>
+  );
+}

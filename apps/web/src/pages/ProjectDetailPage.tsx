@@ -6,12 +6,15 @@ import { Suspense } from 'react';
 import ProjectTabs, { type ProjectTabId } from '@/components/ProjectTabs';
 import { TableSkeleton } from '@/components/table/DataTable';
 import { Boxes, ArrowLeft } from '@/components/ui/icons';
+import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useExploreView } from '@/contexts/ExploreViewContext';
 import type { ProjectDetail } from '@/lib/api-client';
 import { formatDate, plural } from '@/lib/format';
 import { projectQuery } from '@/lib/queries';
+import { TasksSkeleton } from '@/components/tasks/TasksSkeleton';
 import { cn } from '@/lib/utils';
+import { PROJECT_ACTIONS_ID } from '@/components/projectActions';
 import {
   preloadProjectTab,
   ProjectConfigurationTab,
@@ -21,10 +24,8 @@ import {
   ProjectTasksTab,
 } from './projectTabs';
 
-const backLinkClass =
-  'mt-0.5 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-gray-900/5 hover:text-gray-900';
-
-function TabFallback() {
+function TabFallback({ isTasks }: { isTasks?: boolean }) {
+  if (isTasks) return <TasksSkeleton />;
   return (
     <div className="surface overflow-hidden">
       <TableSkeleton />
@@ -34,25 +35,18 @@ function TabFallback() {
 
 function Facts({ project }: { project: ProjectDetail }) {
   const projectId = String(project.id);
-  const link = 'rounded font-medium text-gray-800 underline-offset-2 hover:underline';
+  const link = 'rounded underline-offset-2 hover:text-gray-900 hover:underline';
   return (
-    <p className="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-gray-600">
+    <p className="flex gap-x-3 whitespace-nowrap text-xs text-gray-600 max-xl:hidden" title={`Created ${formatDate(project.created_at)}`}>
       <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: 'tasks' }} className={link}>
         {plural(project.task_count, 'task')}
       </Link>
       <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: 'configuration' }} className={link}>
         {plural(project.labels.length, 'label')}
       </Link>
-      <Link
-        to="/dashboard/projects/$projectId"
-        params={{ projectId }}
-        search={{ tab: 'configuration' }}
-        hash="members"
-        className={link}
-      >
+      <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: 'configuration' }} hash="members" className={link}>
         {plural(project.member_count, 'member')}
       </Link>
-      <span>Created {formatDate(project.created_at)}</span>
     </p>
   );
 }
@@ -79,7 +73,7 @@ export default function ProjectDetailPage() {
       </Link>
     );
     return (
-      <div className="surface">
+      <PageBody>
         {status === 404 || status === 422 ? (
           <EmptyState icon={Boxes} title="This project does not exist" action={backToProjects}>
             It may have been deleted, or the address has a typing mistake.
@@ -97,49 +91,40 @@ export default function ProjectDetailPage() {
             action={backToProjects}
           />
         )}
-      </div>
+      </PageBody>
     );
   }
 
+  // Explore and the tasks fill the window up to its edges, the other sections are pages with room around them.
+  const isFlush = isExplore || activeTab === 'tasks';
+
   return (
-    <div className={isExplore ? 'flex h-[calc(100dvh-6.5rem)] min-h-[34rem] flex-col lg:h-[calc(100dvh-4rem)]' : ''}>
+    <div className={cn(isExplore && 'flex h-[calc(100dvh-4rem)] min-h-[34rem] flex-col lg:h-dvh')}>
       {showHeader && (
-        <div className="mb-4 shrink-0 space-y-4">
-          <header className="flex items-start gap-2">
-            <Link to="/dashboard/projects" aria-label="All projects" title="All projects" className={backLinkClass}>
-              <ArrowLeft className="h-5 w-5" />
+        <PageHeader
+          back={
+            <Link to="/dashboard/projects" aria-label="All projects" title="All projects" className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-gray-900/5 hover:text-gray-900">
+              <ArrowLeft className="size-[18px]" />
             </Link>
-            <div className="min-w-0">
-              {project ? (
-                <>
-                  <h1 className="text-2xl font-bold tracking-tight text-gray-900 [overflow-wrap:anywhere]">
-                    {project.name} <span className="text-base font-normal text-gray-500">#{project.id}</span>
-                  </h1>
-                  {/* The explorer needs the height more than the description does. */}
-                  {project.description && !isExplore && (
-                    <p className="max-w-3xl text-sm text-gray-700">{project.description}</p>
-                  )}
-                  <Facts project={project} />
-                </>
-              ) : (
-                <div role="status" aria-label="Loading the project">
-                  <div className="skeleton h-8 w-56" />
-                  <div className="skeleton mt-1.5 h-4 w-72 max-w-full" />
-                </div>
-              )}
-            </div>
-          </header>
-          <ProjectTabs projectId={projectId} activeTab={activeTab} onIntent={(tab) => void preloadProjectTab(tab)} />
-        </div>
+          }
+          small={project ? `Project #${project.id}` : <span className="skeleton block h-3 w-16" />}
+          title={project ? project.name : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}
+          tabs={<ProjectTabs projectId={projectId} activeTab={activeTab} onIntent={(tab) => void preloadProjectTab(tab)} />}
+        >
+          {/* The tasks have their own action in this place. */}
+          <div id={PROJECT_ACTIONS_ID} className="flex items-center gap-2 empty:hidden" />
+          {project && activeTab !== 'tasks' && <Facts project={project} />}
+        </PageHeader>
       )}
-      <div className={cn(isExplore && 'min-h-0 flex-1')}>
-        <Suspense fallback={isExplore ? null : <TabFallback />}>
+      <div className={cn(isExplore ? 'min-h-0 flex-1 p-2' : !isFlush && 'p-4 sm:p-6')}>
+        {project?.description && activeTab === 'readme' && <p className="mb-4 max-w-3xl text-sm text-gray-700">{project.description}</p>}
+        <Suspense fallback={isExplore ? null : <TabFallback isTasks={activeTab === 'tasks'} />}>
           {isExplore ? (
             <ProjectExploreTab projectId={projectId} />
           ) : activeTab === 'history' ? (
             <ProjectHistoryTab projectId={projectId} />
           ) : !project ? (
-            <TabFallback />
+            <TabFallback isTasks={activeTab === 'tasks'} />
           ) : activeTab === 'readme' ? (
             <ProjectReadmeTab key={project.id} project={project} />
           ) : activeTab === 'configuration' ? (

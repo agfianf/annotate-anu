@@ -24,7 +24,6 @@ interface JustifiedRowProps {
   /** Optional visibility state for filtering displayed tags */
   visibility?: VisibilityState;
   /** Map of category_id to category color for thumbnail tag borders */
-  categoryColorMap?: Record<string, string>;
   /** Optional filter function for annotation confidence filtering */
   shouldShowAnnotation?: (labelId?: string, confidence?: number) => boolean;
   /** Explicit open action (contract C7); enables the keyboard-reachable tile controls. */
@@ -43,7 +42,6 @@ interface RowThumbnailProps {
   thumbnailSize: string;
   onRemoveTag?: (imageId: string, tagId: string) => void;
   visibility?: VisibilityState;
-  categoryColorMap?: Record<string, string>;
   shouldShowAnnotation?: (labelId?: string, confidence?: number) => boolean;
   onOpenImage?: (image: SharedImage) => void;
   isActive?: boolean;
@@ -64,7 +62,6 @@ const RowThumbnail = memo(function RowThumbnail({
   thumbnailSize,
   onRemoveTag,
   visibility,
-  categoryColorMap,
   shouldShowAnnotation,
   onOpenImage,
   isActive,
@@ -103,7 +100,6 @@ const RowThumbnail = memo(function RowThumbnail({
       style={style}
       onRemoveTag={handleRemoveTag}
       visibility={visibility}
-      categoryColorMap={categoryColorMap}
       shouldShowAnnotation={shouldShowAnnotation}
       onOpen={onOpenImage}
       isActive={isActive}
@@ -124,7 +120,6 @@ export const JustifiedRow = memo(function JustifiedRow({
   spacing,
   onRemoveTag,
   visibility,
-  categoryColorMap,
   shouldShowAnnotation,
   onOpenImage,
   activeImageId,
@@ -164,7 +159,6 @@ export const JustifiedRow = memo(function JustifiedRow({
             thumbnailSize={thumbnailSize}
             onRemoveTag={onRemoveTag}
             visibility={visibility}
-            categoryColorMap={categoryColorMap}
             shouldShowAnnotation={shouldShowAnnotation}
             onOpenImage={onOpenImage}
             isActive={image.id === activeImageId}

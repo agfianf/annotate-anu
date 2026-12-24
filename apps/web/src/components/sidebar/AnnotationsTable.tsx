@@ -192,8 +192,8 @@ export function AnnotationsTable({
         className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
       >
         <th colSpan={COLUMN_COUNT} scope="rowgroup" className="sticky z-10 h-7 p-0 bg-gray-100 border-b border-gray-200 font-normal" style={{ top: LINE }}>
-          <div className="flex items-center gap-1 pl-0.5 pr-1.5">
-            <LineButton label={all ? `Deselect all ${name}` : `Select all ${name}`} active={active} onClick={() => toggleGroup(group)} className="hover:bg-gray-200">
+          <div className="flex items-center gap-1 pr-1.5">
+            <LineButton label={all ? `Deselect all ${name}` : `Select all ${name}`} active={active} onClick={() => toggleGroup(group)} className="mr-0.5 hover:bg-gray-200">
               <Checkbox checked={all || (chosen > 0 && 'some')} />
             </LineButton>
             <button
@@ -218,8 +218,7 @@ export function AnnotationsTable({
     const selected = selectedIds.has(row.id)
     const active = row.id === reachable
     const Icon = TYPE_ICONS[row.type] ?? Shapes
-    const color = selected ? 'bg-brand-50 hover:bg-brand-100 shadow-[inset_2px_0_0_var(--color-brand-500)]'
-      : row.isCritical ? 'bg-red-50/50 hover:bg-red-50' : row.isWarning ? 'bg-amber-50/50 hover:bg-amber-50' : 'hover:bg-gray-50'
+    const color = selected ? 'bg-brand-50 hover:bg-brand-100 shadow-[inset_2px_0_0_var(--color-brand-500)]' : 'hover:bg-gray-50'
     const cell = 'h-7 px-1 py-0 border-b border-gray-100 whitespace-nowrap overflow-hidden'
     return (
       <tr

@@ -9,7 +9,7 @@ import UsersTable from '@/components/admin/UsersTable';
 import { TableSkeleton } from '@/components/table/DataTable';
 import { Button } from '@/components/ui/button';
 import { Check, Search } from '@/components/ui/icons';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useAuth } from '@/contexts/AuthContext';
 import { adminApi, type User } from '@/lib/api-client';
@@ -67,8 +67,9 @@ export default function AdminPage() {
   );
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="Users" description={users && plural(users.length, 'account')} />
+    <div>
+      <PageHeader title="Users" small={users && plural(users.length, 'account')} />
+      <PageBody className="space-y-5">
 
       {inactive.length > 0 && (
         <section className="surface overflow-hidden" aria-labelledby="inactive-heading">
@@ -160,6 +161,7 @@ export default function AdminPage() {
           }}
         />
       )}
+      </PageBody>
     </div>
   );
 }

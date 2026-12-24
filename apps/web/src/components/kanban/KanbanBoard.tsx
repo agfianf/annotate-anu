@@ -1,152 +1,123 @@
-/**
- * KanbanBoard Component
- * Main 4-column Kanban board for task classification
- * Optimized to avoid re-renders during drag
- */
+/** The tasks as a board: one column per split, and a card moves to another split when it is dragged there. */
 
-import { useRef, useState, useCallback, useEffect } from 'react';
-import toast from 'react-hot-toast';
-import { useKanbanStats, type SortField, type SortOrder } from './useKanbanStats';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { DragOverlay } from './DragOverlay';
 import { KanbanColumn } from './KanbanColumn';
-import { DragOverlay, type DragOverlayHandle } from './DragOverlay';
-import { KanbanSortControls } from './KanbanSortControls';
-import { SPLIT_ORDER, getColumnConfig, type Split, type KanbanBoardProps, type KanbanTaskWithStats, type ColumnConfig } from './types';
+import { overlayPosition } from './overlay-position';
+import { COLUMN_CONFIGS, SPLIT_ORDER, type KanbanBoardProps, type KanbanTaskWithStats } from './types';
+import { useKanbanStats } from './useKanbanStats';
 
-export function KanbanBoard({
-  tasks,
-  canManage,
-  onSplitChange,
-  onTaskClick,
-  onCreateTask,
-}: KanbanBoardProps) {
-  const [isDragging, setIsDragging] = useState(false);
-  const [draggingTaskId, setDraggingTaskId] = useState<number | null>(null);
+/** A pointer that moves less than this has clicked. */
+const DRAG_DISTANCE = 5;
 
-  // Sorting state with localStorage persistence
-  const [sortField, setSortField] = useState<SortField>(() => {
-    try {
-      const stored = localStorage.getItem('kanban-sort-field');
-      return (stored === 'updated_at' ? 'updated_at' : 'created_at') as SortField;
-    } catch {
-      return 'created_at';
-    }
-  });
+type ColumnKey = keyof typeof COLUMN_CONFIGS;
 
-  const [sortOrder, setSortOrder] = useState<SortOrder>(() => {
-    try {
-      const stored = localStorage.getItem('kanban-sort-order');
-      return (stored === 'asc' ? 'asc' : 'desc') as SortOrder;
-    } catch {
-      return 'desc';
-    }
-  });
+export function KanbanBoard({ tasks, sort, onCreateTask, ...column }: KanbanBoardProps) {
+  const { onSplitChange } = column;
+  const columns = useKanbanStats(tasks, sort);
+  const board = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
+  const [dragged, setDragged] = useState<{ task: KanbanTaskWithStats; x: number; y: number } | null>(null);
+  const [over, setOver] = useState<ColumnKey | null>(null);
+  const stop = useRef<(() => void) | null>(null);
+  /** The click that ends a drag means nothing. Kept until the next press, because Escape ends a drag before the button is up. */
+  const hasDragged = useRef(false);
 
-  // Persist sorting preferences to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem('kanban-sort-field', sortField);
-    } catch {
-      // Ignore localStorage errors
-    }
-  }, [sortField]);
+  useEffect(() => () => stop.current?.(), []);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('kanban-sort-order', sortOrder);
-    } catch {
-      // Ignore localStorage errors
-    }
-  }, [sortOrder]);
+  const grab = useCallback(
+    (event: ReactPointerEvent<HTMLElement>, task: KanbanTaskWithStats) => {
+      const target = event.target as HTMLElement;
+      if (event.button !== 0 || !event.currentTarget.contains(target) || target.closest('a, button:not([data-task])')) return;
+      if (event.pointerType !== 'mouse' && !target.closest('[data-grip]')) return;
 
-  const dragOverlayRef = useRef<DragOverlayHandle>(null);
-  const boardRef = useRef<HTMLDivElement>(null);
-  const columnRefs = useRef<Record<string, HTMLDivElement | null>>({
-    null: null,
-    train: null,
-    val: null,
-    test: null,
-  });
+      stop.current?.();
+      const listening = new AbortController();
+      const { clientX: startX, clientY: startY, pointerId } = event;
+      let isDragging = false;
 
-  const { tasksBySplit, columnStats } = useKanbanStats(tasks, sortField, sortOrder);
+      const contains = (element: Element, x: number, y: number) => {
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        return x >= left && x <= right && y >= top && y <= bottom;
+      };
+      // Columns that do not fit go on behind the details, where nothing may be dropped.
+      const columnAt = (x: number, y: number) => {
+        if (!board.current || !contains(board.current, x, y)) return undefined;
+        return [...board.current.children].find((column) => contains(column, x, y)) as HTMLElement | undefined;
+      };
 
-  // Use ref to avoid re-creating callback on every render
-  const handleDragStart = useCallback((taskId: number, task: KanbanTaskWithStats, config: ColumnConfig, x: number, y: number) => {
-    setIsDragging(true);
-    setDraggingTaskId(taskId);
-    dragOverlayRef.current?.show(task, config, x, y);
-  }, []);
+      const end = () => {
+        listening.abort();
+        stop.current = null;
+        if (!isDragging) return;
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        setDragged(null);
+        setOver(null);
+      };
+      stop.current = end;
 
-  // This is called frequently - uses ref, no state updates
-  const handleDragMove = useCallback((x: number, y: number) => {
-    dragOverlayRef.current?.updatePosition(x, y);
-  }, []);
+      const on = <Type extends keyof WindowEventMap>(type: Type, act: (event: WindowEventMap[Type]) => void) =>
+        window.addEventListener(type, act, { signal: listening.signal, capture: true });
 
-  const handleDragEnd = useCallback(
-    async (taskId: number, targetSplit: Split | undefined) => {
-      setIsDragging(false);
-      setDraggingTaskId(null);
-      dragOverlayRef.current?.hide();
-
-      if (targetSplit === undefined || !canManage) {
-        return;
-      }
-
-      const task = tasks.find((t) => t.id === taskId);
-      if (!task) return;
-
-      if (task.split === targetSplit) {
-        return;
-      }
-
-      try {
-        await onSplitChange(taskId, targetSplit);
-      } catch (err) {
-        console.error('Failed to update task split:', err);
-        toast.error('Failed to move task');
-      }
+      on('pointermove', (move) => {
+        if (move.pointerId !== pointerId) return;
+        if (!isDragging) {
+          if (Math.hypot(move.clientX - startX, move.clientY - startY) < DRAG_DISTANCE) return;
+          isDragging = hasDragged.current = true;
+          document.body.style.cursor = 'grabbing';
+          document.body.style.userSelect = 'none';
+          setDragged({ task, x: move.clientX, y: move.clientY });
+        }
+        if (overlay.current) overlay.current.style.transform = overlayPosition(move.clientX, move.clientY);
+        setOver((columnAt(move.clientX, move.clientY)?.dataset.split as ColumnKey) ?? null);
+      });
+      on('pointerup', (up) => {
+        if (up.pointerId !== pointerId) return;
+        const key = isDragging ? (columnAt(up.clientX, up.clientY)?.dataset.split as ColumnKey | undefined) : undefined;
+        end();
+        if (key && COLUMN_CONFIGS[key].key !== task.split) void onSplitChange(task.id, COLUMN_CONFIGS[key].key);
+      });
+      on('pointercancel', end);
+      on('keydown', (down) => {
+        if (!isDragging || down.key !== 'Escape') return;
+        // Only the drag ends, the details stay open.
+        down.preventDefault();
+        down.stopPropagation();
+        end();
+      });
     },
-    [tasks, onSplitChange, canManage]
+    [onSplitChange]
   );
 
   return (
     <>
-      {/* Sort Controls */}
-      <div className="flex justify-end mb-3">
-        <KanbanSortControls
-          sortField={sortField}
-          sortOrder={sortOrder}
-          onSortFieldChange={setSortField}
-          onSortOrderChange={setSortOrder}
-        />
-      </div>
-
-      {/* Kanban Board */}
-      <div ref={boardRef} className="grid min-h-[500px] auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2">
-        {SPLIT_ORDER.map((split, index) => {
-          const config = getColumnConfig(split);
-          const key = split === null ? 'null' : split;
-
+      <div
+        ref={board}
+        onPointerDownCapture={() => {
+          hasDragged.current = false;
+        }}
+        // A click from the keyboard has no press before it, and no detail.
+        onClickCapture={(event) => hasDragged.current && event.detail > 0 && event.stopPropagation()}
+        className="grid min-h-[28rem] snap-x auto-cols-[minmax(14rem,1fr)] grid-flow-col overflow-x-auto max-sm:auto-cols-[80vw] lg:h-full"
+      >
+        {SPLIT_ORDER.map((split) => {
+          const key = split ?? 'null';
           return (
             <KanbanColumn
               key={key}
-              config={config}
-              tasks={tasksBySplit[key]}
-              stats={columnStats[key]}
-              onTaskClick={onTaskClick}
-              isDragging={isDragging}
-              draggingTaskId={draggingTaskId}
-              columnIndex={index}
-              columnRefs={columnRefs}
-              onDragStart={handleDragStart}
-              onDragMove={handleDragMove}
-              onDragEnd={handleDragEnd}
+              {...column}
+              config={COLUMN_CONFIGS[key]}
+              tasks={columns[key]}
+              draggedId={dragged?.task.id ?? null}
+              isOver={over === key && dragged?.task.split !== split}
+              onGrab={grab}
               onCreateTask={onCreateTask}
-              canCreate={canManage}
             />
           );
         })}
       </div>
-      <DragOverlay ref={dragOverlayRef} />
+      {dragged && <DragOverlay ref={overlay} {...dragged} />}
     </>
   );
 }

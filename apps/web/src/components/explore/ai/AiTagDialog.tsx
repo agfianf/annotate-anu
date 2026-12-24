@@ -152,7 +152,7 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
       {!model ? (
         <NoModel title="No model can answer questions about images">Register a vision LLM or a Moondream model first.</NoModel>
       ) : (
-        <div className="space-y-5">
+        <div className="even-borders space-y-5">
           <ModelSelect models={models} value={model.id} onChange={setModelId} disabled={isBusy} />
           <label className="block text-sm font-medium text-gray-800">
             Question

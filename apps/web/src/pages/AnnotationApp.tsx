@@ -253,7 +253,7 @@ function AnnotationApp() {
         : <CanvasMessage kind="empty" title="Upload an image to start annotating">Use the buttons below to add files or a whole folder. They stay in this browser.</CanvasMessage>
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50">
+    <div className="even-borders relative h-screen overflow-hidden flex flex-col bg-gray-50">
       <PageHeader
         job={jobId ? {
           id: jobId, taskName: work.taskName, status: work.status, readme: work.readme, onBack: leaving.leave, isFromReview: work.isFromReview,
@@ -304,7 +304,7 @@ function AnnotationApp() {
         <main className="flex-1 min-w-0 bg-white flex flex-col border-x border-gray-200">
           {currentImage ? (
             <ImageBar
-              image={currentImage} number={index + 1} count={images.length} labels={isReadOnly ? NO_LABELS : labels} selectedLabelId={selectedLabelId} onSelectLabel={setSelectedLabelId}
+              image={currentImage} number={index + 1} count={images.length} labels={isReadOnly ? NO_LABELS : labels} selectedLabelId={selectedLabelId} onSelectLabel={setSelectedLabelId} annotations={currentAnnotations}
               onPrevious={() => goTo(index - 1)} onNext={() => goTo(index + 1)} onCopyLink={() => void copyLink()}
             >
               {panel === 'text-prompt' && promptMode === 'auto-apply' && <AIModeIndicator prompt={textPrompt} isProcessing={isAutoApplying} />}

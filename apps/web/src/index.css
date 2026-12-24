@@ -109,7 +109,16 @@
   --radius: 0.75rem;  /* Increased for modern look */
 }
 
-* {
+/* The border of anything that names no colour of its own. In a layer, so that `border-red-300` and the like win. */
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+}
+
+/* The annotation page and Explore were made while the rule above beat every border colour, and they look right that way: every edge in them is this one pale grey. */
+.even-borders,
+.even-borders * {
   border-color: hsl(var(--border));
 }
 
@@ -130,6 +139,17 @@
 /* Offset for sticky header */
 section[id] {
   scroll-margin-top: 80px;
+}
+
+/* From 1024 px the bar of `PageHeader` stays on top, and must not cover what gets the focus */
+@media (min-width: 1024px) {
+  html:has(.page-bar) {
+    scroll-padding-top: 69px;
+  }
+
+  html:has(.page-bar) section[id] {
+    scroll-margin-top: 11px;
+  }
 }
 
 body {
@@ -255,9 +275,12 @@ button[disabled] {
    ============================================================================ */
 
 /* Apply elegant scrollbar to ALL scrollable elements */
-* {
-  scrollbar-width: thin; /* Firefox */
-  scrollbar-color: hsl(var(--primary) / 0.2) transparent; /* Firefox: thumb track */
+/* Only where the rules below are not known: Chrome ignores them on anything that sets one of these two, and shows its own wide bar with arrows. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--primary) / 0.2) transparent;
+  }
 }
 
 /* Webkit browsers (Chrome, Safari, Edge) */

@@ -164,7 +164,7 @@ function ModelSettings({ model, models, onModelChange, onClose, projectId, selec
         </>
       }
     >
-      <div className="space-y-5">
+      <div className="even-borders space-y-5">
         <div>
           <ModelSelect models={models} value={model.id} onChange={onModelChange} disabled={isStarting} />
           {classes.length > 0 && (

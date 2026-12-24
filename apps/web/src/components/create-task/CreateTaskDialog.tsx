@@ -286,7 +286,7 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
               </>
             ) : (
               <>
-                <FileExplorer isPicker className="h-80" />
+                <FileExplorer className="h-80" />
                 {resolved.error && (
                   <p role="alert" className="mt-2 text-sm text-red-700">
                     The images in your selection could not be counted. {describeError(resolved.error)}{' '}

@@ -1,25 +1,41 @@
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 
 interface PageHeaderProps {
   title: ReactNode;
+  /** A short line above the title: how many there are, or what the page belongs to. */
+  small?: ReactNode;
+  /** A sentence about the page, below the bar. */
   description?: ReactNode;
   /** A back link, placed before the title. */
   back?: ReactNode;
+  /** Sections of the page, next to the title; in a row of their own where there is no room. */
+  tabs?: ReactNode;
+  /** Actions on the right, the main one last. */
   children?: ReactNode;
 }
 
-/** Title on the left, actions on the right; the actions move below the title when space runs out. */
-export function PageHeader({ title, description, back, children }: PageHeaderProps) {
+/** The bar on top of a page: 69 px, like the one of the annotation page. It stays in sight on a wide window. */
+export function PageHeader({ title, small, description, back, tabs, children }: PageHeaderProps) {
   return (
-    <header className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div className="flex min-w-0 items-start gap-2">
+    <>
+      <header className="page-bar flex min-h-[69px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 bg-white px-4 py-2.5 lg:sticky lg:top-0 lg:z-30 lg:h-[69px] lg:flex-nowrap lg:px-5 lg:py-0">
         {back}
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 [overflow-wrap:anywhere]">{title}</h1>
-          {description && <p className="mt-0.5 max-w-2xl text-sm text-gray-600">{description}</p>}
+        <div className="min-w-0 max-lg:flex-1 max-lg:basis-32">
+          {small && <p className="truncate text-xs leading-4 text-gray-600">{small}</p>}
+          <h1 title={typeof title === 'string' ? title : undefined} className="truncate text-base font-semibold leading-[21px] text-gray-900">
+            {title}
+          </h1>
         </div>
-      </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
-    </header>
+        {tabs && <div className="min-w-0 max-lg:order-last max-lg:w-full lg:ml-2 lg:shrink-0">{tabs}</div>}
+        {children && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
+      </header>
+      {description && <p className="px-4 pt-4 text-sm text-gray-600 sm:px-6">{description}</p>}
+    </>
   );
+}
+
+/** What stands below the bar, for pages that do not fill the window with a list or a gallery. */
+export function PageBody({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('p-4 sm:p-6', className)}>{children}</div>;
 }

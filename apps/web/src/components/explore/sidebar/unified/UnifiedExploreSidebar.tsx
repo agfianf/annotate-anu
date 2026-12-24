@@ -1,14 +1,16 @@
 import { SidebarConfirmDialog } from './SidebarConfirmDialog';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Database, Layers, Paintbrush, RefreshCw, Shapes, Tag, Trash2 } from '@/components/ui/icons';
+import { ChevronLeft, Database, Layers, Paintbrush, RefreshCw, Shapes, Tag, Trash2 } from '@/components/ui/icons';
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 import type { UseExploreVisibilityReturn } from '@/hooks/useExploreVisibility';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { UseDrawnAnnotationsReturn } from '@/hooks/useDrawnAnnotations';
 import type { Label } from '@/types/annotations';
 import { tagsApi, tagCategoriesApi, type NumericAggregation, type ExploreResponse, type TagCount } from '@/lib/data-management-client';
+import { FoldedSidebar, type FoldedSection } from './FoldedSidebar';
 import { UnifiedSidebarRow } from './UnifiedSidebarRow';
 import { UnifiedSidebarSection } from './UnifiedSidebarSection';
 import { TagCreationInline } from './TagCreationInline';
@@ -20,7 +22,6 @@ import { AnnotationLabelRow } from './AnnotationLabelRow';
 import { ImageUidSelector } from '../ImageUidSelector';
 import { NumericRangeFilter } from '../NumericRangeFilter';
 import { FilepathFilter } from '../FilepathFilter';
-import { DEFAULT_CHIP_COLOR } from '@/lib/colors';
 
 interface UnifiedExploreSidebarProps {
   projectId: string;
@@ -114,15 +115,24 @@ export function UnifiedExploreSidebar({
   });
   const isCollapsed = controlledCollapsed ?? internalCollapsed;
 
-  const handleToggleCollapse = useCallback(() => {
-    const newCollapsed = !isCollapsed;
-    if (onCollapseChange) {
-      onCollapseChange(newCollapsed);
-    } else {
-      setInternalCollapsed(newCollapsed);
-      localStorage.setItem('exploreSidebarCollapsed', newCollapsed.toString());
-    }
-  }, [isCollapsed, onCollapseChange]);
+  /** The section the panel was opened at from the folded strip. */
+  const [startAt, setStartAt] = useState<string | null>(null);
+  // Folded from outside: the next time it opens at the top again
+  if (isCollapsed && startAt) setStartAt(null);
+
+  const setFolded = (folded: boolean, section: string | null = null) => {
+    flushSync(() => {
+      setStartAt(section);
+      if (onCollapseChange) {
+        onCollapseChange(folded);
+      } else {
+        setInternalCollapsed(folded);
+        localStorage.setItem('exploreSidebarCollapsed', folded.toString());
+      }
+    });
+    // The button that was pressed is gone. A section takes the focus itself, once its tags are there
+    if (!section) sidebarRef.current?.querySelector('button')?.focus();
+  };
 
   // Sidebar resize state
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -205,6 +215,8 @@ export function UnifiedExploreSidebar({
     staleTime: 30000,
   });
 
+  // The API lists the tags outside of a group as one more group
+  const groups = categories?.filter(({ id, name }) => id && name !== 'uncategorized');
   const isLoading = tagsLoading || categoriesLoading;
   const isRefetching = tagsRefetching || categoriesRefetching;
 
@@ -430,36 +442,45 @@ export function UnifiedExploreSidebar({
     visibility.hideAll(allTagIds, allCategoryIds);
   };
 
+  const tagsInGroups = new Set(groups?.flatMap(({ tags = [] }) => tags.map(({ id }) => id)));
+  const filteringTags = Object.keys(filters.tagFilters);
+  const filteringGroupTags = filteringTags.filter((id) => tagsInGroups.has(id)).length;
+  const metadataFilters = [filters.imageId?.length, filters.widthRange, filters.heightRange, filters.sizeRange, filters.filepathPaths?.length];
+  const sections: FoldedSection[] = [
+    ...(projectLabels.length > 0 ? [{ title: 'Labels', icon: Shapes, count: projectLabels.length, active: Object.keys(filters.labelRanges).length }] : []),
+    { title: 'Tags', icon: Tag, count: uncategorizedTags?.length, active: filteringTags.length - filteringGroupTags },
+    { title: 'Tag groups', icon: Layers, count: groups?.length, active: filteringGroupTags },
+    { title: 'Metadata', icon: Database, active: metadataFilters.filter(Boolean).length },
+    { title: 'Display', icon: Paintbrush, active: 0 },
+  ];
+
   return (
     <div
       ref={sidebarRef}
       className={`h-full flex-shrink-0 flex flex-col bg-white border border-gray-200 shadow-lg rounded-xl font-sans text-sm text-slate-700 relative overflow-hidden z-10 ${
-        isResizing ? '' : 'transition-[width] duration-200 ease-out'
+        isResizing ? '' : 'transition-[width] duration-200 ease-out motion-reduce:transition-none'
       }`}
       style={{
         width: `${effectiveWidth}px`,
       }}
     >
-      {/* Header */}
-      <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} px-2 py-2 border-b border-gray-200`}>
-        {!isCollapsed && (
-          <h2 className="px-1 text-sm font-semibold text-gray-900">Filters and display</h2>
-        )}
-        <div className={`flex items-center gap-1 ${isCollapsed ? 'flex-col' : ''}`}>
-          {/* Collapse/Expand Toggle */}
-          <button
-            onClick={handleToggleCollapse}
-            className="p-1.5 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors"
-            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {isCollapsed ? (
-              <ChevronRight className="h-3 w-3" />
-            ) : (
-              <ChevronLeft className="h-3 w-3" />
-            )}
-          </button>
-          {!isCollapsed && (
-            <>
+      {isCollapsed ? (
+        <FoldedSidebar sections={sections} onOpen={(section) => setFolded(false, section)} />
+      ) : (
+        // As wide as the open panel from the start, so that nothing wraps and moves while the panel grows
+        <div className="flex min-h-0 flex-1 flex-col" style={{ width: `${sidebarWidth - 2}px` }}>
+          {/* Header */}
+          <div className="flex items-center justify-between px-2 py-2 border-b border-gray-200">
+            <h2 className="px-1 text-sm font-semibold text-gray-900">Filters and display</h2>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setFolded(true)}
+                className="p-1.5 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors"
+                aria-label="Fold the filters"
+                title="Fold the filters"
+              >
+                <ChevronLeft className="h-3 w-3" />
+              </button>
               <button
                 onClick={handleRefresh}
                 disabled={isRefetching}
@@ -468,372 +489,338 @@ export function UnifiedExploreSidebar({
               >
                 <RefreshCw className={`h-3 w-3 ${isRefetching ? 'animate-spin' : ''}`} />
               </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent">
-        {isCollapsed ? (
-          /* Collapsed View - Icon-only navigation */
-          <div className="flex flex-col items-center gap-2 py-4">
-            <button
-              onClick={handleToggleCollapse}
-              className="p-2 text-orange-800 hover:text-orange-700 hover:bg-orange-100 rounded-lg transition-colors"
-              title="Tags"
-            >
-              <Tag className="h-4 w-4" />
-            </button>
-            <button
-              onClick={handleToggleCollapse}
-              className="p-2 text-blue-800 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-              title="Tag groups"
-            >
-              <Layers className="h-4 w-4" />
-            </button>
-            <button
-              onClick={handleToggleCollapse}
-              className="p-2 text-brand-800 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors"
-              title="Metadata"
-            >
-              <Database className="h-4 w-4" />
-            </button>
-            <button
-              onClick={handleToggleCollapse}
-              className="p-2 text-purple-800 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
-              title="Display"
-            >
-              <Paintbrush className="h-4 w-4" />
-            </button>
+            </div>
           </div>
-        ) : isLoading ? (
-          <div className="flex items-center justify-center py-8">
-            <RefreshCw className="h-4 w-4 text-gray-500 animate-spin" />
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-100">
-            {/* Match Mode Selector - shows only when tags are filtered */}
-            <FilterModeSelector
-              includeMode={filters.includeMatchMode}
-              excludeMode={filters.excludeMatchMode}
-              onIncludeModeChange={setIncludeMatchMode}
-              onExcludeModeChange={setExcludeMatchMode}
-              hasIncludedTags={Object.values(filters.tagFilters).some(m => m === 'include')}
-              hasExcludedTags={Object.values(filters.tagFilters).some(m => m === 'exclude')}
-            />
 
-            {/* LABELS Section: labels of boxes and outlines */}
-            {projectLabels.length > 0 && (
-              <UnifiedSidebarSection
-                title="Labels"
-                icon={<Shapes className="h-3.5 w-3.5 text-cyan-500" />}
-                color="#06B6D4"
-                count={projectLabels.length}
-                tooltip="Shows only images with a box or an outline of the labels you tick"
-              >
-                <div className="space-y-0.5 px-1">
-                  {projectLabels.map((label) => (
-                    <AnnotationLabelRow
-                      key={label.id}
-                      label={label}
-                      count={labelCounts?.find(({ id }) => id === label.id)?.count}
-                      range={filters.labelRanges[label.id]}
-                      onToggle={() => onToggleLabel(label.id)}
-                      onRangeChange={(min, max) => onLabelRangeChange(label.id, min, max)}
-                    />
-                  ))}
-                </div>
-              </UnifiedSidebarSection>
-            )}
-
-            {/* TAGS Section (Uncategorized) */}
-            <UnifiedSidebarSection
-              title="Tags"
-              icon={<Tag className="h-3.5 w-3.5 text-orange-500" />}
-              color="#F97316"
-              count={uncategorizedTags?.length}
-              showAddButton={canEdit}
-              onAddClick={() => setActiveForm('tag')}
-              showVisibilityToggle
-              isVisible={visibility.isTagsSectionVisible(uncategorizedTags?.map(t => t.id) || [])}
-              onToggleVisibility={() => visibility.toggleTagsSection(uncategorizedTags?.map(t => t.id) || [])}
-            >
-              {uncategorizedTags && uncategorizedTags.length > 0 ? (
-                <div className="space-y-0.5 max-h-96 overflow-y-auto">
-                  {uncategorizedTags.map((tag) => (
-                    <UnifiedSidebarRow
-                      key={tag.id}
-                      name={tag.name}
-                      color={tag.color}
-                      onColorChange={canEdit ? (color) => updateTagColorMutation.mutate({ tagId: tag.id, color }) : undefined}
-                      count={tag.usage_count}
-                      filterMode={filters.tagFilters[tag.id] || 'idle'}
-                      isVisible={visibility.isTagVisible(tag.id)}
-                      onToggleFilter={() => onToggleTag(tag.id)}
-                      onToggleVisibility={() => visibility.toggleTag(tag.id)}
-                      actions={canDelete ? [
-                        {
-                          label: 'Delete',
-                          icon: <Trash2 className="w-3.5 h-3.5" />,
-                          onClick: () => setTagToDelete(tag.id),
-                          variant: 'danger',
-                        },
-                      ] : []}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-gray-800 py-2 px-3">No tags outside of a group</p>
-              )}
-
-              {/* Inline Tag Creation Form */}
-              {activeForm === 'tag' && (
-                <TagCreationInline
-                  onCreate={(name, color) => createTagMutation.mutateAsync({ name, color, category_id: null })}
-                  onCancel={() => setActiveForm(null)}
+          {/* Scrollable Content */}
+          <div data-scroll-area className="flex-1 overflow-y-auto">
+            {isLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <RefreshCw className="h-4 w-4 text-gray-500 animate-spin" />
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {/* Match Mode Selector - shows only when tags are filtered */}
+                <FilterModeSelector
+                  includeMode={filters.includeMatchMode}
+                  excludeMode={filters.excludeMatchMode}
+                  onIncludeModeChange={setIncludeMatchMode}
+                  onExcludeModeChange={setExcludeMatchMode}
+                  hasIncludedTags={Object.values(filters.tagFilters).some(m => m === 'include')}
+                  hasExcludedTags={Object.values(filters.tagFilters).some(m => m === 'exclude')}
                 />
-              )}
-            </UnifiedSidebarSection>
 
-            {/* TAG GROUPS Section (Categorized Tags) */}
-            <UnifiedSidebarSection
-              title="Tag groups"
-              icon={<Layers className="h-3.5 w-3.5 text-blue-500" />}
-              color="#3B82F6"
-              count={categories?.filter(cat => cat.id !== null).length}
-              showAddButton={canEdit}
-              onAddClick={() => setActiveForm('category')}
-              tooltip="An image can have one tag of each group. A new one replaces the old one."
-              showVisibilityToggle
-              isVisible={visibility.isLabelsSectionVisible(
-                categories?.filter(c => c.id && c.name !== 'uncategorized').map(c => c.id!) || []
-              )}
-              onToggleVisibility={() => visibility.toggleLabelsSection(
-                categories?.filter(c => c.id && c.name !== 'uncategorized').map(c => ({
-                  id: c.id!,
-                  tagIds: c.tags?.map(t => t.id) || []
-                })) || []
-              )}
-            >
-              {categories && categories.length > 0 ? (
-                <div className="space-y-0.5 max-h-96 overflow-y-auto">
-                  {categories.map((category) => {
-                    // Skip virtual uncategorized category (id is null) or system uncategorized category
-                    if (!category.id || category.name === 'uncategorized') return null;
+                {/* LABELS Section: labels of boxes and outlines */}
+                {projectLabels.length > 0 && (
+                  <UnifiedSidebarSection
+                    title="Labels"
+                    icon={Shapes}
+                    isStart={startAt === 'Labels'}
+                    count={projectLabels.length}
+                    tooltip="Shows only images with a box or an outline of the labels you tick"
+                  >
+                    <div className="space-y-0.5 px-1">
+                      {projectLabels.map((label) => (
+                        <AnnotationLabelRow
+                          key={label.id}
+                          label={label}
+                          count={labelCounts?.find(({ id }) => id === label.id)?.count}
+                          range={filters.labelRanges[label.id]}
+                          onToggle={() => onToggleLabel(label.id)}
+                          onRangeChange={(min, max) => onLabelRangeChange(label.id, min, max)}
+                        />
+                      ))}
+                    </div>
+                  </UnifiedSidebarSection>
+                )}
 
-                    // Store non-null category.id for type safety
-                    const categoryId = category.id;
-
-                    return (
-                      <div key={categoryId} className="space-y-0.5">
+                {/* TAGS Section (Uncategorized) */}
+                <UnifiedSidebarSection
+                  title="Tags"
+                  icon={Tag}
+                  isStart={startAt === 'Tags'}
+                  count={uncategorizedTags?.length}
+                  showAddButton={canEdit}
+                  onAddClick={() => setActiveForm('tag')}
+                  showVisibilityToggle
+                  isVisible={visibility.isTagsSectionVisible(uncategorizedTags?.map(t => t.id) || [])}
+                  onToggleVisibility={() => visibility.toggleTagsSection(uncategorizedTags?.map(t => t.id) || [])}
+                >
+                  {uncategorizedTags && uncategorizedTags.length > 0 ? (
+                    <div className="space-y-0.5 max-h-96 overflow-y-auto">
+                      {uncategorizedTags.map((tag) => (
                         <UnifiedSidebarRow
-                          name={category.display_name || category.name}
-                          color={category.color}
-                          onColorChange={canEdit ? (color) => updateCategoryMutation.mutate({ categoryId, color }) : undefined}
-                          count={category.tags?.length}
-                          filterMode={getTagFilterMode(category.tags)}
-                          isVisible={visibility.isCategoryVisible(categoryId)}
-                          onToggleFilter={() => handleToggleCategoryFilter(category.tags)}
-                          onToggleVisibility={() => visibility.toggleCategoryWithChildren(
-                            categoryId,
-                            category.tags?.map(t => t.id) || []
-                          )}
-                          expandable={true}
-                          showAddButton={canEdit}
-                          onAddClick={() => setActiveForm(`cat-${categoryId}`)}
-                          showConfigButton={canEdit}
-                          onConfigClick={() => handleOpenConfig(categoryId)}
-                          configPanelContent={
-                            configPanelOpen === categoryId ? (
-                              <CategoryConfigPanel
-                                categoryId={categoryId}
-                                category={category}
-                                projectId={projectId}
-                                onUpdate={(data) => handleUpdateCategory(categoryId, data)}
-                                onClose={handleCloseConfig}
-                                onCreateTags={(tags) => handleBatchCreateTags(categoryId, tags)}
-                              />
-                            ) : undefined
-                          }
+                          key={tag.id}
+                          name={tag.name}
+                          color={tag.color}
+                          onColorChange={canEdit ? (color) => updateTagColorMutation.mutate({ tagId: tag.id, color }) : undefined}
+                          count={tag.usage_count}
+                          filterMode={filters.tagFilters[tag.id] || 'idle'}
+                          isVisible={visibility.isTagVisible(tag.id)}
+                          onToggleFilter={() => onToggleTag(tag.id)}
+                          onToggleVisibility={() => visibility.toggleTag(tag.id)}
                           actions={canDelete ? [
                             {
                               label: 'Delete',
                               icon: <Trash2 className="w-3.5 h-3.5" />,
-                              onClick: () => setDeleteConfirm({
-                                categoryId,
-                                categoryName: category.display_name || category.name,
-                                tagCount: category.tags?.length || 0,
-                              }),
+                              onClick: () => setTagToDelete(tag.id),
                               variant: 'danger',
                             },
                           ] : []}
-                        >
-                          {/* Nested Tags */}
-                          {category.tags?.map((tag) => (
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-800 py-2 px-3">No tags outside of a group</p>
+                  )}
+
+                  {/* Inline Tag Creation Form */}
+                  {activeForm === 'tag' && (
+                    <TagCreationInline
+                      onCreate={(name, color) => createTagMutation.mutateAsync({ name, color, category_id: null })}
+                      onCancel={() => setActiveForm(null)}
+                    />
+                  )}
+                </UnifiedSidebarSection>
+
+                {/* TAG GROUPS Section (Categorized Tags) */}
+                <UnifiedSidebarSection
+                  title="Tag groups"
+                  icon={Layers}
+                  isStart={startAt === 'Tag groups'}
+                  count={groups?.length}
+                  showAddButton={canEdit}
+                  onAddClick={() => setActiveForm('category')}
+                  tooltip="An image can have one tag of each group. A new one replaces the old one."
+                  showVisibilityToggle
+                  isVisible={visibility.isLabelsSectionVisible(
+                    categories?.filter(c => c.id && c.name !== 'uncategorized').map(c => c.id!) || []
+                  )}
+                  onToggleVisibility={() => visibility.toggleLabelsSection(
+                    categories?.filter(c => c.id && c.name !== 'uncategorized').map(c => ({
+                      id: c.id!,
+                      tagIds: c.tags?.map(t => t.id) || []
+                    })) || []
+                  )}
+                >
+                  {categories && categories.length > 0 ? (
+                    <div className="space-y-0.5 max-h-96 overflow-y-auto">
+                      {categories.map((category) => {
+                        // Skip virtual uncategorized category (id is null) or system uncategorized category
+                        if (!category.id || category.name === 'uncategorized') return null;
+
+                        // Store non-null category.id for type safety
+                        const categoryId = category.id;
+
+                        return (
+                          <div key={categoryId} className="space-y-0.5">
                             <UnifiedSidebarRow
-                              key={tag.id}
-                              name={tag.name}
-                              color={tag.color || category.color}
-                              onColorChange={canEdit ? (color) => updateTagColorMutation.mutate({ tagId: tag.id, color }) : undefined}
-                              count={tag.usage_count}
-                              filterMode={filters.tagFilters[tag.id] || 'idle'}
-                              isVisible={visibility.isTagVisible(tag.id, categoryId)}
-                              onToggleFilter={() => onToggleTag(tag.id)}
-                              onToggleVisibility={() => visibility.toggleTag(tag.id)}
-                              indent={1}
+                              name={category.display_name || category.name}
+                              color={category.color}
+                              onColorChange={canEdit ? (color) => updateCategoryMutation.mutate({ categoryId, color }) : undefined}
+                              count={category.tags?.length}
+                              filterMode={getTagFilterMode(category.tags)}
+                              isVisible={visibility.isCategoryVisible(categoryId)}
+                              onToggleFilter={() => handleToggleCategoryFilter(category.tags)}
+                              onToggleVisibility={() => visibility.toggleCategoryWithChildren(
+                                categoryId,
+                                category.tags?.map(t => t.id) || []
+                              )}
+                              expandable={true}
+                              showAddButton={canEdit}
+                              onAddClick={() => setActiveForm(`cat-${categoryId}`)}
+                              showConfigButton={canEdit}
+                              onConfigClick={() => handleOpenConfig(categoryId)}
+                              configPanelContent={
+                                configPanelOpen === categoryId ? (
+                                  <CategoryConfigPanel
+                                    categoryId={categoryId}
+                                    category={category}
+                                    projectId={projectId}
+                                    onUpdate={(data) => handleUpdateCategory(categoryId, data)}
+                                    onClose={handleCloseConfig}
+                                    onCreateTags={(tags) => handleBatchCreateTags(categoryId, tags)}
+                                  />
+                                ) : undefined
+                              }
                               actions={canDelete ? [
                                 {
                                   label: 'Delete',
                                   icon: <Trash2 className="w-3.5 h-3.5" />,
-                                  onClick: () => setTagToDelete(tag.id),
+                                  onClick: () => setDeleteConfirm({
+                                    categoryId,
+                                    categoryName: category.display_name || category.name,
+                                    tagCount: category.tags?.length || 0,
+                                  }),
                                   variant: 'danger',
                                 },
                               ] : []}
-                            />
-                          ))}
+                            >
+                              {/* Nested Tags */}
+                              {category.tags?.map((tag) => (
+                                <UnifiedSidebarRow
+                                  key={tag.id}
+                                  name={tag.name}
+                                  color={tag.color || category.color}
+                                  onColorChange={canEdit ? (color) => updateTagColorMutation.mutate({ tagId: tag.id, color }) : undefined}
+                                  count={tag.usage_count}
+                                  filterMode={filters.tagFilters[tag.id] || 'idle'}
+                                  isVisible={visibility.isTagVisible(tag.id, categoryId)}
+                                  onToggleFilter={() => onToggleTag(tag.id)}
+                                  onToggleVisibility={() => visibility.toggleTag(tag.id)}
+                                  indent={1}
+                                  actions={canDelete ? [
+                                    {
+                                      label: 'Delete',
+                                      icon: <Trash2 className="w-3.5 h-3.5" />,
+                                      onClick: () => setTagToDelete(tag.id),
+                                      variant: 'danger',
+                                    },
+                                  ] : []}
+                                />
+                              ))}
 
-                          {/* Inline Tag Creation within Category */}
-                          {activeForm === `cat-${categoryId}` && (
-                            <div className="pl-4">
-                              <TagCreationInline
-                                onCreate={(name, color) =>
-                                  createTagMutation.mutateAsync({ name, color, category_id: categoryId })
-                                }
-                                onCancel={() => setActiveForm(null)}
-                                defaultColor={category.color}
-                                categoryId={categoryId}
-                              />
-                            </div>
-                          )}
-                        </UnifiedSidebarRow>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-xs text-gray-800 py-2 px-3">No tag groups yet</p>
-              )}
+                              {/* Inline Tag Creation within Category */}
+                              {activeForm === `cat-${categoryId}` && (
+                                <div className="pl-4">
+                                  <TagCreationInline
+                                    onCreate={(name, color) =>
+                                      createTagMutation.mutateAsync({ name, color, category_id: categoryId })
+                                    }
+                                    onCancel={() => setActiveForm(null)}
+                                    defaultColor={category.color}
+                                    categoryId={categoryId}
+                                  />
+                                </div>
+                              )}
+                            </UnifiedSidebarRow>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-800 py-2 px-3">No tag groups yet</p>
+                  )}
 
-              {/* Inline Category Creation Form */}
-              {activeForm === 'category' && (
-                <CategoryCreationInline
-                  onCreate={(name, color) =>
-                    createCategoryMutation.mutateAsync({ name, display_name: name, color })
-                  }
-                  onCancel={() => setActiveForm(null)}
-                />
-              )}
-            </UnifiedSidebarSection>
-
-            {/* METADATA Section */}
-            <UnifiedSidebarSection
-              title="Metadata"
-              icon={<Database className="h-3.5 w-3.5 text-gray-700" />}
-              color={DEFAULT_CHIP_COLOR}
-              defaultExpanded={true}
-              showVisibilityToggle
-              isVisible={visibility.isMetadataSectionVisible()}
-              onToggleVisibility={() => visibility.toggleMetadataSection()}
-            >
-              <div className="space-y-4 px-2 py-2">
-                {/* Image UID Selector */}
-                <ImageUidSelector
-                  projectId={projectId}
-                  selectedImageIds={filters.imageId || []}
-                  onSelectionChange={onImageUidsChange}
-                  isVisible={visibility.isMetadataVisible('imageId')}
-                  onToggleVisibility={() => visibility.toggleMetadata('imageId')}
-                  displayColor={visibility.getMetadataColor('imageId')}
-                  onColorChange={(color) => visibility.setMetadataColor('imageId', color)}
-                />
-
-                {/* Width Filter */}
-                {widthAggregation ? (
-                  <NumericRangeFilter
-                    aggregation={widthAggregation}
-                    currentRange={filters.widthRange ?? null}
-                    onRangeChange={onWidthRangeChange}
-                    onClear={onClearWidthRange}
-                    unit="px"
-                    isVisible={visibility.isMetadataVisible('width')}
-                    onToggleVisibility={() => visibility.toggleMetadata('width')}
-                    displayColor={visibility.getMetadataColor('width')}
-                    onColorChange={(color) => visibility.setMetadataColor('width', color)}
-                  />
-                ) : (
-                  <div className="text-xs text-gray-600 py-2">
-                    Width is not known for these images
-                  </div>
-                )}
-
-                {/* Height Filter */}
-                {heightAggregation ? (
-                  <NumericRangeFilter
-                    aggregation={heightAggregation}
-                    currentRange={filters.heightRange ?? null}
-                    onRangeChange={onHeightRangeChange}
-                    onClear={onClearHeightRange}
-                    unit="px"
-                    isVisible={visibility.isMetadataVisible('height')}
-                    onToggleVisibility={() => visibility.toggleMetadata('height')}
-                    displayColor={visibility.getMetadataColor('height')}
-                    onColorChange={(color) => visibility.setMetadataColor('height', color)}
-                  />
-                ) : (
-                  <div className="text-xs text-gray-600 py-2">
-                    Height is not known for these images
-                  </div>
-                )}
-
-                {/* File Size Filter */}
-                {sizeAggregation ? (() => {
-                  const sizeUnit = sizeAggregation.max_value < 1024 * 1024 ? 'KB' : 'MB';
-                  return (
-                    <NumericRangeFilter
-                      aggregation={sizeAggregation}
-                      currentRange={filters.sizeRange ?? null}
-                      onRangeChange={onSizeRangeChange}
-                      displayDivisor={sizeUnit === 'KB' ? 1024 : 1024 * 1024}
-                      onClear={onClearSizeRange}
-                      unit={sizeUnit}
-                      isVisible={visibility.isMetadataVisible('fileSize')}
-                      onToggleVisibility={() => visibility.toggleMetadata('fileSize')}
-                      displayColor={visibility.getMetadataColor('fileSize')}
-                      onColorChange={(color) => visibility.setMetadataColor('fileSize', color)}
+                  {/* Inline Category Creation Form */}
+                  {activeForm === 'category' && (
+                    <CategoryCreationInline
+                      onCreate={(name, color) =>
+                        createCategoryMutation.mutateAsync({ name, display_name: name, color })
+                      }
+                      onCancel={() => setActiveForm(null)}
                     />
-                  );
-                })() : (
-                  <div className="text-xs text-gray-600 py-2">
-                    File Size is not known for these images
+                  )}
+                </UnifiedSidebarSection>
+
+                {/* METADATA Section */}
+                <UnifiedSidebarSection
+                  title="Metadata"
+                  icon={Database}
+                  isStart={startAt === 'Metadata'}
+                  showVisibilityToggle
+                  isVisible={visibility.isMetadataSectionVisible()}
+                  onToggleVisibility={() => visibility.toggleMetadataSection()}
+                >
+                  <div className="space-y-4 px-2 py-2">
+                    {/* Image UID Selector */}
+                    <ImageUidSelector
+                      projectId={projectId}
+                      selectedImageIds={filters.imageId || []}
+                      onSelectionChange={onImageUidsChange}
+                      isVisible={visibility.isMetadataVisible('imageId')}
+                      onToggleVisibility={() => visibility.toggleMetadata('imageId')}
+                      displayColor={visibility.getMetadataColor('imageId')}
+                      onColorChange={(color) => visibility.setMetadataColor('imageId', color)}
+                    />
+
+                    {/* Width Filter */}
+                    {widthAggregation ? (
+                      <NumericRangeFilter
+                        aggregation={widthAggregation}
+                        currentRange={filters.widthRange ?? null}
+                        onRangeChange={onWidthRangeChange}
+                        onClear={onClearWidthRange}
+                        unit="px"
+                        isVisible={visibility.isMetadataVisible('width')}
+                        onToggleVisibility={() => visibility.toggleMetadata('width')}
+                        displayColor={visibility.getMetadataColor('width')}
+                        onColorChange={(color) => visibility.setMetadataColor('width', color)}
+                      />
+                    ) : (
+                      <div className="text-xs text-gray-600 py-2">
+                        Width is not known for these images
+                      </div>
+                    )}
+
+                    {/* Height Filter */}
+                    {heightAggregation ? (
+                      <NumericRangeFilter
+                        aggregation={heightAggregation}
+                        currentRange={filters.heightRange ?? null}
+                        onRangeChange={onHeightRangeChange}
+                        onClear={onClearHeightRange}
+                        unit="px"
+                        isVisible={visibility.isMetadataVisible('height')}
+                        onToggleVisibility={() => visibility.toggleMetadata('height')}
+                        displayColor={visibility.getMetadataColor('height')}
+                        onColorChange={(color) => visibility.setMetadataColor('height', color)}
+                      />
+                    ) : (
+                      <div className="text-xs text-gray-600 py-2">
+                        Height is not known for these images
+                      </div>
+                    )}
+
+                    {/* File Size Filter */}
+                    {sizeAggregation ? (() => {
+                      const sizeUnit = sizeAggregation.max_value < 1024 * 1024 ? 'KB' : 'MB';
+                      return (
+                        <NumericRangeFilter
+                          aggregation={sizeAggregation}
+                          currentRange={filters.sizeRange ?? null}
+                          onRangeChange={onSizeRangeChange}
+                          displayDivisor={sizeUnit === 'KB' ? 1024 : 1024 * 1024}
+                          onClear={onClearSizeRange}
+                          unit={sizeUnit}
+                          isVisible={visibility.isMetadataVisible('fileSize')}
+                          onToggleVisibility={() => visibility.toggleMetadata('fileSize')}
+                          displayColor={visibility.getMetadataColor('fileSize')}
+                          onColorChange={(color) => visibility.setMetadataColor('fileSize', color)}
+                        />
+                      );
+                    })() : (
+                      <div className="text-xs text-gray-600 py-2">
+                        File Size is not known for these images
+                      </div>
+                    )}
+
+                    {/* Filepath Filter */}
+                    <FilepathFilter
+                      projectId={projectId}
+                      selectedPaths={filters.filepathPaths || []}
+                      onSelectionChange={onFilepathPathsChange}
+                      isVisible={visibility.isMetadataVisible('filepath')}
+                      onToggleVisibility={() => visibility.toggleMetadata('filepath')}
+                      displayColor={visibility.getMetadataColor('filepath')}
+                      onColorChange={(color) => visibility.setMetadataColor('filepath', color)}
+                    />
                   </div>
-                )}
+                </UnifiedSidebarSection>
 
-                {/* Filepath Filter */}
-                <FilepathFilter
-                  projectId={projectId}
-                  selectedPaths={filters.filepathPaths || []}
-                  onSelectionChange={onFilepathPathsChange}
-                  isVisible={visibility.isMetadataVisible('filepath')}
-                  onToggleVisibility={() => visibility.toggleMetadata('filepath')}
-                  displayColor={visibility.getMetadataColor('filepath')}
-                  onColorChange={(color) => visibility.setMetadataColor('filepath', color)}
-                />
+                {/* DISPLAY Section - Annotation overlay options */}
+                <UnifiedSidebarSection
+                  title="Display"
+                  icon={Paintbrush}
+                  isStart={startAt === 'Display'}
+                >
+                  <DisplaySection onShowAll={handleShowAll} onHideAll={handleHideAll} visibility={visibility} drawn={drawnAnnotations} labels={projectLabels} />
+                </UnifiedSidebarSection>
               </div>
-            </UnifiedSidebarSection>
-
-            {/* DISPLAY Section - Annotation overlay options */}
-            <UnifiedSidebarSection
-              title="Display"
-              icon={<Paintbrush className="h-3.5 w-3.5 text-purple-500" />}
-              color="#A855F7"
-              defaultExpanded={true}
-            >
-              <DisplaySection onShowAll={handleShowAll} onHideAll={handleHideAll} visibility={visibility} drawn={drawnAnnotations} labels={projectLabels} />
-            </UnifiedSidebarSection>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal */}
       {deleteConfirm && (

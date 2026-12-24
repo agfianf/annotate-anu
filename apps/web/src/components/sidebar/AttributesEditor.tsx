@@ -47,7 +47,7 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
   const isRepeated = new Set(names).size < names.length
 
   return createPortal(
-    <div ref={element} role="dialog" aria-label="Attributes" className="fixed z-[9999] bg-white rounded-lg shadow-2xl border border-gray-200" style={{ width: WIDTH, ...position }}>
+    <div ref={element} role="dialog" aria-label="Attributes" className="even-borders fixed z-[9999] bg-white rounded-lg shadow-2xl border border-gray-200" style={{ width: WIDTH, ...position }}>
       <form
         onSubmit={event => {
           event.preventDefault()

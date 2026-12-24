@@ -2,8 +2,9 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { AuthLayout } from '@/components/auth/AuthLayout';
+import type { DetectionHandle } from '@/components/auth/Detection';
 import { Button } from '@/components/ui/button';
 import { PasswordField, TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
@@ -38,7 +39,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { register } = useAuth();
-  const { data: isFirstUser, isPending } = useQuery(firstUserQuery);
+  const firstUser = useQuery(firstUserQuery);
 
   const [values, setValues] = useState(EMPTY);
   const [role, setRole] = useState<(typeof ROLES)[number]['id']>('annotator');
@@ -46,9 +47,17 @@ export default function RegisterPage() {
   const [failure, setFailure] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isWaiting, setIsWaiting] = useState(false);
+  const detection = useRef<DetectionHandle>(null);
+
+  // Registering empties the cache, and the form must not change under the boxes while the page still shows.
+  const [wasFirstUser, setWasFirstUser] = useState<boolean>();
+  const isFirstUser = isLoading ? wasFirstUser : firstUser.data;
+  const isPending = firstUser.isPending && !isLoading;
 
   const field = (name: Field) => ({
     id: name,
+    className: 'h-[42px] sm:text-sm',
+    'data-part': 'Text field',
     value: values[name],
     error: errors[name],
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -69,26 +78,33 @@ export default function RegisterPage() {
     }
 
     setIsLoading(true);
+    setWasFirstUser(firstUser.data);
     try {
-      const user = await register({
+      const account = {
         ...values,
         email: values.email.trim(),
         username: values.username.trim(),
         full_name: values.full_name.trim(),
         ...(isFirstUser ? {} : { role }),
-      });
+      };
+      const [user] = await Promise.all([register(account), detection.current?.find()]);
       queryClient.setQueryData(firstUserQuery.queryKey, false);
-      if (user.is_active) void navigate({ to: '/dashboard' });
-      else setIsWaiting(true);
+      if (user.is_active) {
+        void navigate({ to: '/dashboard' });
+      } else {
+        // The next page has the same frame, and nothing in it is looked for.
+        detection.current?.clear();
+        setIsWaiting(true);
+      }
     } catch (err) {
+      detection.current?.clear();
       setFailure(describeError(err));
-    } finally {
       setIsLoading(false);
     }
   };
 
   const signInLink = (
-    <Link to="/login" className="font-semibold text-brand-700 underline-offset-2 hover:underline">
+    <Link to="/login" className="font-medium text-brand-700 underline-offset-2 hover:underline" data-part="Link">
       Sign in
     </Link>
   );
@@ -96,7 +112,7 @@ export default function RegisterPage() {
   if (isWaiting) {
     return (
       <AuthLayout title="Your account waits for approval">
-        <p className="text-gray-700">
+        <p className="text-sm text-gray-700">
           An administrator has to approve <strong className="font-semibold">{values.email.trim()}</strong> first. Ask
           them to open Users in AnnotateANU. After that you can sign in with your new password.
         </p>
@@ -117,15 +133,19 @@ export default function RegisterPage() {
           'An administrator approves new accounts before their first sign-in.'
         )
       }
+      detection={detection}
+      isWide
     >
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <TextField label="Full name" autoComplete="name" autoFocus {...field('full_name')} />
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <TextField label="Full name" autoComplete="name" autoFocus {...field('full_name')} />
+          <TextField label="Username" autoComplete="username" autoCapitalize="none" {...field('username')} />
+        </div>
         <TextField label="Email" type="email" autoComplete="email" {...field('email')} />
-        <TextField label="Username" autoComplete="username" autoCapitalize="none" {...field('username')} />
         {isFirstUser === false && (
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium text-gray-800">I am here as</legend>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3" data-part="Choice">
               {ROLES.map(({ id, name, detail }) => (
                 <label
                   key={id}
@@ -156,11 +176,17 @@ export default function RegisterPage() {
             {failure}
           </p>
         )}
-        <Button type="submit" size="lg" className="w-full" isLoading={isLoading} disabled={isPending}>
-          Create account
+        <Button
+          type="submit"
+          className={cn('mt-4 h-[42px] w-full', isLoading && 'disabled:opacity-100')}
+          isLoading={isLoading}
+          disabled={isPending}
+          data-part="Button"
+        >
+          {isLoading ? 'Creating account' : 'Create account'}
         </Button>
       </form>
-      {!isFirstUser && <p className="mt-6 text-center text-sm text-gray-700">Already have an account? {signInLink}</p>}
+      {!isFirstUser && <p className="mt-[34px] text-sm text-gray-600">Already have an account? {signInLink}</p>}
     </AuthLayout>
   );
 }

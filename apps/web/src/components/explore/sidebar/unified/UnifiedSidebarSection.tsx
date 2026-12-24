@@ -1,18 +1,17 @@
 import { ChevronDown, ChevronRight, HelpCircle, Plus } from '@/components/ui/icons';
-import { useState, type ReactNode } from 'react';
-import { VisibilityToggleButton, type VisibilityState as VisibilityStateType, type VisibilityColorTheme } from '@/components/ui/VisibilityToggleButton';
+import type { IconComponent } from '@/components/ui/icon-factory';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { VisibilityToggleButton, type VisibilityState as VisibilityStateType } from '@/components/ui/VisibilityToggleButton';
 
 interface UnifiedSidebarSectionProps {
   /** Section title */
   title: string;
   /** Icon to display next to title */
-  icon: ReactNode;
-  /** Color for left border accent (e.g., '#F97316' for orange) */
-  color: string;
+  icon: IconComponent;
   /** Optional count badge */
   count?: number;
-  /** Whether section is expanded by default */
-  defaultExpanded?: boolean;
+  /** The panel was opened at this section: on arrival it comes to the top and gets the focus. */
+  isStart?: boolean;
   /** Children to render inside section */
   children: ReactNode;
   /** Show add button in header */
@@ -27,18 +26,13 @@ interface UnifiedSidebarSectionProps {
   isVisible?: VisibilityStateType;
   /** Callback when visibility toggle is clicked */
   onToggleVisibility?: () => void;
-  /** Optional header actions to render before visibility toggle */
-  headerActions?: ReactNode;
-  /** Override the visibility toggle color theme (otherwise derived from section color) */
-  visibilityColorTheme?: VisibilityColorTheme;
 }
 
 export function UnifiedSidebarSection({
   title,
-  icon,
-  color,
+  icon: Icon,
   count,
-  defaultExpanded = true,
+  isStart = false,
   children,
   showAddButton = false,
   onAddClick,
@@ -46,107 +40,38 @@ export function UnifiedSidebarSection({
   showVisibilityToggle = false,
   isVisible = true,
   onToggleVisibility,
-  headerActions,
-  visibilityColorTheme: visibilityColorThemeOverride,
 }: UnifiedSidebarSectionProps) {
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [isExpanded, setIsExpanded] = useState(true);
+  const headerRef = useRef<HTMLButtonElement>(null);
 
-  // Determine hover and background colors based on main color
-  const isOrange = color === '#F97316';
-  const isBlue = color === '#3B82F6';
-  const isPurple = color === '#A855F7';
-  const isCyan = color === '#06B6D4';
-
-  // Derive color theme for visibility toggle (use override if provided)
-  const visibilityColorTheme: VisibilityColorTheme = visibilityColorThemeOverride
-    ?? (isOrange
-      ? 'orange'
-      : isBlue
-      ? 'blue'
-      : isPurple
-      ? 'purple'
-      : isCyan
-      ? 'cyan'
-      : 'neutral');
-  const hoverBg = isOrange
-    ? 'hover:bg-orange-50'
-    : isBlue
-    ? 'hover:bg-blue-50'
-    : isCyan
-    ? 'hover:bg-cyan-50'
-    : isPurple
-    ? 'hover:bg-purple-50'
-    : 'hover:bg-gray-50';
-  const textColor = isOrange
-    ? 'text-gray-800'
-    : isBlue
-    ? 'text-gray-800'
-    : isCyan
-    ? 'text-gray-800'
-    : isPurple
-    ? 'text-gray-800'
-    : 'text-gray-800';
-  const countColor = isOrange
-    ? 'text-orange-800'
-    : isBlue
-    ? 'text-blue-800'
-    : isCyan
-    ? 'text-cyan-800'
-    : isPurple
-    ? 'text-purple-800'
-    : 'text-gray-700';
-  const contentBg = isOrange
-    ? 'bg-orange-50/20'
-    : isBlue
-    ? 'bg-blue-50/20'
-    : isCyan
-    ? 'bg-cyan-50/20'
-    : isPurple
-    ? 'bg-purple-50/20'
-    : 'bg-gray-50/40';
-  const addButtonColors = isOrange
-    ? 'text-orange-800 hover:text-orange-600 hover:bg-orange-50'
-    : isBlue
-    ? 'text-blue-800 hover:text-blue-600 hover:bg-blue-50'
-    : isCyan
-    ? 'text-cyan-800 hover:text-cyan-600 hover:bg-cyan-50'
-    : isPurple
-    ? 'text-purple-800 hover:text-purple-600 hover:bg-purple-50'
-    : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100';
-  const chevronColor = isOrange
-    ? 'text-gray-600'
-    : isBlue
-    ? 'text-blue-400'
-    : isCyan
-    ? 'text-cyan-400'
-    : isPurple
-    ? 'text-purple-400'
-    : 'text-gray-500';
+  // Before the first paint, so the panel does not jump. Only its own scroll area moves: `scrollIntoView` would also shift the panel, which is still growing.
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const area = header?.closest('[data-scroll-area]');
+    if (!isStart || !header || !area) return;
+    area.scrollTop += header.getBoundingClientRect().top - area.getBoundingClientRect().top;
+    header.focus({ preventScroll: true });
+  }, [isStart]);
 
   return (
-    <div
-      className="border-b border-gray-100 group transition-colors"
-      style={{ borderLeftWidth: '3px', borderLeftColor: color }}
-    >
+    <div className="border-b border-gray-100 pl-[3px]">
       {/* Header */}
       <div className="flex items-center">
         {/* Title area - clickable to expand/collapse */}
         <button
+          ref={headerRef}
           onClick={() => setIsExpanded(!isExpanded)}
-          className={`flex flex-1 items-center gap-2 px-3 py-2.5 text-sm ${textColor} ${hoverBg} transition-colors`}
+          aria-expanded={isExpanded}
+          className="flex flex-1 items-center gap-2 px-3 py-2.5 text-sm text-gray-800 transition-colors hover:bg-gray-50 focus-visible:-outline-offset-2"
         >
-          {icon && (
-            <span className="opacity-70 group-hover:opacity-100 transition-opacity">
-              {icon}
-            </span>
-          )}
+          <Icon className="h-3.5 w-3.5 text-gray-600" />
           <span className="font-semibold">{title}</span>
           {count !== undefined && (
-            <span className={`text-[11px] ${countColor} font-normal`}>{count}</span>
+            <span className="text-[11px] font-normal tabular-nums text-gray-600">{count}</span>
           )}
           {tooltip && (
             <span
-              className={`${countColor} opacity-60 hover:opacity-100 cursor-help`}
+              className="cursor-help text-gray-500 hover:text-gray-800"
               title={tooltip}
               onClick={(e) => e.stopPropagation()}
             >
@@ -159,15 +84,12 @@ export function UnifiedSidebarSection({
         {showAddButton && (
           <button
             onClick={onAddClick}
-            className={`p-2 ${addButtonColors} transition-colors`}
+            className="p-2 text-gray-700 hover:text-gray-900 hover:bg-gray-100 transition-colors"
             title={`Add ${title.toLowerCase()}`}
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
         )}
-
-        {/* Header actions slot */}
-        {headerActions}
 
         {/* Visibility toggle - before chevron */}
         {showVisibilityToggle && onToggleVisibility && (
@@ -177,27 +99,22 @@ export function UnifiedSidebarSection({
             size="md"
             visibleTitle={`Hide all ${title.toLowerCase()}`}
             hiddenTitle={`Show all ${title.toLowerCase()}`}
-            colorTheme={visibilityColorTheme}
           />
         )}
 
         {/* Expand/collapse chevron - always at the end */}
         <button
           onClick={() => setIsExpanded(!isExpanded)}
-          className={`p-2 ${hoverBg} transition-colors mr-1`}
+          className="mr-1 p-2 text-gray-600 transition-colors hover:bg-gray-50"
           title={isExpanded ? 'Collapse section' : 'Expand section'}
         >
-          {isExpanded ? (
-            <ChevronDown className={`h-3.5 w-3.5 ${chevronColor}`} />
-          ) : (
-            <ChevronRight className={`h-3.5 w-3.5 ${chevronColor}`} />
-          )}
+          {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
         </button>
       </div>
 
       {/* Content */}
       {isExpanded && (
-        <div className={`px-1 pb-3 pt-1 ${contentBg} animate-in slide-in-from-top-1 duration-200`}>
+        <div className="px-1 pb-3 pt-1 animate-in slide-in-from-top-1 duration-200">
           {children}
         </div>
       )}

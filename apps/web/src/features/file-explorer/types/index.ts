@@ -18,21 +18,8 @@ export interface DirectoryListResponse {
   hasMore: boolean
 }
 
-// Tree node with UI state
-export interface TreeNode extends FileItem {
-  isExpanded: boolean
-  isLoading: boolean
-  children?: TreeNode[]
-  depth: number
-}
-
 // Selection types
 export type SelectionState = 'none' | 'partial' | 'full'
-
-export interface FileSelection {
-  selectedPaths: Set<string>
-  indeterminatePaths: Set<string>
-}
 
 // Upload types
 export interface UploadFailure {
@@ -54,24 +41,9 @@ export interface ImageInfo {
   height: number
   size: number
   mimeType: string
-  thumbnailUrl: string
 }
 
 // Component props
 export interface FileExplorerProps {
-  selectionMode?: 'single' | 'multiple'
-  /** Only choose files: no uploading, deleting or making folders. The selection is read from the store. */
-  isPicker?: boolean
-  initialPath?: string
   className?: string
-}
-
-export interface FileTreeNodeProps {
-  item: FileItem
-  depth: number
-  selectionMode: 'single' | 'multiple'
-  isExpanded: boolean
-  onToggleExpand: (path: string) => void
-  onNavigate: (path: string) => void
-  onMouseEnterFolder?: (path: string) => () => void
 }

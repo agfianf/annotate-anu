@@ -1,16 +1,29 @@
 # Changelog
 
-What changes in AnnotateANU for the people who use it or run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). All four apps share one version number. The app shows it at the bottom of the sidebar.
+What changes in AnnotateANU for the people who use it or run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). All four apps share one version number. The app shows it in the account menu at the bottom left, and on a phone in the main menu.
 
 ## [Unreleased]
 
 ### Added
 
 - **Landing page:** the crystal logo turns above the headline, lights up when the search finds something, and can be spun and dragged. The pause button stops it together with the photos.
-- **Sidebar and mobile menu:** the logo in the app turns too, and looks at the pointer when it comes near. It stays visible when you point at it; the arrow that closes the sidebar is now on the right.
+- **App and mobile menu:** the logo in the app turns too, and looks at the pointer when it comes near.
+- **Home** opens with your next jobs as pictures, returned work first with the reviewer's words, next to the jobs that wait for your review and your projects.
+- **Projects** show a cover made of their own annotated pictures, with labels, people and progress. They can be put in order by last change, name or progress.
+- **Tasks:** search and filters, pictures on every task, and a panel with the details and jobs of the task you click. A double click opens its jobs page.
+- **Files** shows the images of a folder as a gallery. Drag across images to select them, or click the lower half of one to open it at full size with its details.
+- **Annotation page:** the labels are buttons above the image, each with its number key. When there are too many, the rest are in a list with a search. The size of the image is shown when you point at its name.
+- **Sign in:** a click on a field, and signing in, draw detection boxes on the form. They appear at once, without movement, for people who asked their system for less motion.
 
 ### Changed
 
+- **New frame:** a narrow menu with icons on the left and one bar on top of every page. A project's sections are in that bar, which leaves more room for the images in Explore. Your profile, signing out and the version number are in the menu behind your initials at the bottom left.
+- **Labels and tags** have soft colours with dark text instead of full ones. Outlines on the images keep the full colour.
+- **Explore:** the filter panel is quieter, and folds to a strip that opens it again at any section.
+- **Annotation list:** rows with a warning keep the warning sign but have no red or yellow background any more.
+- **Annotation page:** the two scroll bars round the page are gone.
+- **Tasks:** the split of a task is changed in its menu or in the details, and the number of jobs is in the details and on the board. Its last change is now also the last annotation in it.
+- **Files:** selecting every image in a folder no longer selects the folder itself, so deleting them leaves the folder.
 - **Crystal logo:** it now runs smoothly on computers without a graphics card, and also turns in browsers without 3D support, where it used to be a still picture.
 
 ## [0.1.0] - 2026-12-24

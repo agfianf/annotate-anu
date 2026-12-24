@@ -1,8 +1,8 @@
 import type { NumericAggregation } from '@/lib/data-management-client';
 import { ChevronDown, ChevronRight, Eye, EyeOff } from '@/components/ui/icons';
 import { useRef, useState } from 'react';
-import { ColorBorderWrapper } from '@/components/ui/ColorBorderWrapper';
 import { DEFAULT_CHIP_COLOR } from '@/lib/colors';
+import { ColorDot } from './ColorDot';
 
 interface NumericRangeFilterProps {
   aggregation: NumericAggregation;
@@ -25,17 +25,18 @@ export function NumericRangeFilter(props: NumericRangeFilterProps) {
   // A new committed source cancels an obsolete edit, including a pending pointer gesture.
   // Counts alone do not replace drafts. Expansion survives resets and facet changes.
   const source = JSON.stringify([props.currentRange, props.aggregation.min_value, props.aggregation.max_value, props.displayDivisor]);
-  return <ColorBorderWrapper color={props.displayColor ?? DEFAULT_CHIP_COLOR} onColorChange={props.onColorChange ?? (() => {})} title={title} className="border-b border-brand-100">
+  return <div className="border-b border-gray-200 pl-[7px]">
     <div className="flex items-center justify-between px-3 py-2">
-      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex flex-1 items-center gap-2 text-xs text-brand-900">
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex flex-1 items-center gap-2 text-xs text-gray-800">
         {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}{title}
       </button>
-      {props.onToggleVisibility && <button type="button" aria-label={`${props.isVisible === false ? 'Show' : 'Hide'} ${title} on thumbnails`} onClick={props.onToggleVisibility} className="p-2 text-brand-600">
+      {props.onToggleVisibility && props.isVisible !== false && <ColorDot name={title} color={props.displayColor ?? DEFAULT_CHIP_COLOR} onChange={props.onColorChange} />}
+      {props.onToggleVisibility && <button type="button" aria-label={`${props.isVisible === false ? 'Show' : 'Hide'} ${title} on thumbnails`} onClick={props.onToggleVisibility} className={`rounded p-2 ${props.isVisible === false ? 'text-gray-500' : 'text-brand-700'}`}>
         {props.isVisible === false ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
       </button>}
     </div>
     {expanded && <RangeEditor key={source} {...props} />}
-  </ColorBorderWrapper>;
+  </div>;
 }
 
 function RangeEditor({ aggregation, currentRange, onRangeChange, onClear, unit = '', displayDivisor = 1, integer = ['width', 'height', 'file_size'].includes(aggregation.name) }: NumericRangeFilterProps) {
@@ -96,7 +97,7 @@ function RangeEditor({ aggregation, currentRange, onRangeChange, onClear, unit =
   return <div className="px-3 pb-4 space-y-3 text-xs">
     {!valid || !histogram.length ? <p>No values available.</p> : <>
       <div className="flex justify-between text-[11px] text-gray-800"><span>{format(lower)}–{format(upper)} {unit}</span><span>Average {format(mean)} {unit}</span></div>
-      <div className="h-16 relative border-b border-brand-200 touch-none" aria-label={`${title} histogram`}
+      <div className="h-16 relative border-b border-gray-300 touch-none" aria-label={`${title} histogram`}
         onPointerDown={event => { if (event.button !== 0) return; drag.current = binAt(event); event.currentTarget.setPointerCapture(event.pointerId); }}
         onPointerUp={event => { if (drag.current !== null) selectBins(drag.current, binAt(event)); drag.current = null; }}
         onPointerCancel={() => { drag.current = null; }}>
@@ -122,7 +123,7 @@ function RangeEditor({ aggregation, currentRange, onRangeChange, onClear, unit =
         <input type="text" inputMode="decimal" aria-label={`${title} ${bound === 'min' ? 'minimum' : 'maximum'}`} value={draft[bound]}
           onChange={event => updateDraft({ ...draftRef.current, [bound]: event.target.value })}
           onBlur={commitDraft} onKeyDown={event => { if (event.key === 'Enter') commitDraft(); if (event.key === 'Escape') cancel(); }}
-          className="w-full border border-brand-200 bg-white px-2 py-1 focus-visible:outline-brand-600" />
+          className="w-full border border-gray-300 bg-white px-2 py-1 focus-visible:outline-brand-600" />
       </label>)}
     </>}
     {error && <p role="alert" className="text-red-700">{error}</p>}

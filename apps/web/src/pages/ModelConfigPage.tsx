@@ -8,7 +8,7 @@ import { ModelRow } from '@/components/models/ModelRow'
 import { RegisterModelDialog } from '@/components/models/RegisterModelDialog'
 import { Button } from '@/components/ui/button'
 import { Cpu, Plus } from '@/components/ui/icons'
-import { PageHeader } from '@/components/ui/PageHeader'
+import { PageBody, PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { useAuth } from '@/contexts/AuthContext'
 import { useModelRegistry } from '@/hooks/useModelRegistry'
@@ -52,7 +52,7 @@ export default function ModelConfigPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6">
+    <div>
       <PageHeader
         title="Models"
         description="Models that help with annotating, next to the built-in SAM3."
@@ -64,6 +64,7 @@ export default function ModelConfigPage() {
           </Button>
         )}
       </PageHeader>
+      <PageBody className="max-w-5xl space-y-6">
 
       <section aria-labelledby="registered-models" className="surface overflow-hidden">
         <h2 id="registered-models" className="border-b border-gray-200 px-5 py-3 font-semibold text-gray-900">
@@ -116,6 +117,7 @@ export default function ModelConfigPage() {
         confirmText="Delete model"
         isDangerous
       />
+      </PageBody>
     </div>
   )
 }

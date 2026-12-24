@@ -44,7 +44,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
   const definitions = label?.attributeDefinitions ?? []
   const attributeCount = Object.keys(annotation.attributes ?? {}).length
   return createPortal(
-    <div ref={element} className="fixed z-[9999] w-56 rounded-lg shadow-xl border border-gray-200 bg-white overflow-hidden">
+    <div ref={element} className="even-borders fixed z-[9999] w-56 rounded-lg shadow-xl border border-gray-200 bg-white overflow-hidden">
       {isEditing ? (
         <DefinedAttributes
           definitions={definitions} attributes={annotation.attributes ?? {}} onCancel={() => setIsEditing(false)}

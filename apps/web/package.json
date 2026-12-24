@@ -30,7 +30,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^15.0.3",
-    "immer": "^11.2.14",
     "jszip": "^3.10.2",
     "konva": "^10.14.0",
     "mdast-util-directive": "^3.1.0",

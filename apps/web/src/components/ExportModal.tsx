@@ -150,7 +150,7 @@ export function ExportModal({ isOpen, onClose, images, annotations, labels }: Ex
   const suffix = task === 'segment' ? 'Seg' : 'Detect'
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Export Annotations" maxWidth="2xl">
-      <div className="space-y-6">
+      <div className="even-borders space-y-6">
         <dl className="grid grid-cols-3 gap-4">
           <Figure name="Images">{images.length}</Figure>
           <Figure name="Annotations">{annotations.length}</Figure>
