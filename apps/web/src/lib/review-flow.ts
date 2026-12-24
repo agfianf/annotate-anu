@@ -34,11 +34,11 @@ export interface JudgedItem {
 export interface ReviewState {
   /** What is left to judge and loaded, the next one first. */
   queue: QCItem[]
-  /** How many are left to judge, loaded or not. */
-  remaining: number
+  /** How many are left to judge, loaded or not. Null until the server said so. */
+  remaining: number | null
   /** What was judged, in the order of the film strip, the last one at the end. */
   judged: JudgedItem[]
-  /** The image on screen. */
+  /** The image on screen. None while the one to show is still loading, so that no verdict lands on another. */
   current: QCItem | undefined
   /** Set when the image on screen was judged already. */
   revisited: JudgedItem | null
@@ -98,6 +98,10 @@ export class ReviewFlow {
   private readonly held = new Set<string>()
   /** Images to show first as soon as they are loaded. */
   private first: string[] = []
+  /** Nothing is on screen until those are there. */
+  private isBringing = false
+  /** The image of a link that is still to be shown. */
+  private link: string | null = null
   private openKey: string | null = null
   private position = 0
   private isLookOnly = false
@@ -107,6 +111,8 @@ export class ReviewFlow {
   private lastLoad = 0
   private emptyLoads = 0
   private serverStats: QCStats | undefined
+  /** How often a verdict brought the counts. */
+  private answers = 0
   private state: ReviewState
 
   constructor(api: ReviewApi, events: ReviewEvents) {
@@ -116,6 +122,7 @@ export class ReviewFlow {
       api,
       onChange: () => this.emit(),
       onStats: (stats) => {
+        this.answers++
         this.serverStats = stats
       },
       onFailed: (error, wanted) => events.onFailed(error, wanted),
@@ -148,6 +155,11 @@ export class ReviewFlow {
     this.isLookOnly = isLookOnly
   }
 
+  /** The image to show once the first ones are loaded. */
+  setLink(itemKey: string) {
+    this.link = itemKey
+  }
+
   /** Resolves to false when the images could not be loaded. */
   async load(): Promise<boolean> {
     const thisLoad = ++this.lastLoad
@@ -173,18 +185,21 @@ export class ReviewFlow {
       if (thisLoad !== this.lastLoad) return true
       this.loadError = error
       this.isLoading = false
+      this.isBringing = false
       this.emit()
       return false
     }
     if (thisLoad !== this.lastLoad) return true
     this.take(result.items, result.remaining, found, unknown)
     this.isLoading = false
+    this.isBringing = false
     this.hasLoaded = true
     // All that came was judged while it was loading. A few tries, in case the server keeps saying the same.
     const isShort = this.queue.length === 0 && this.remaining > 0
     this.emptyLoads = isShort ? this.emptyLoads + 1 : 0
     if (isShort && this.emptyLoads < 3) return this.load()
-    this.emit()
+    if (this.link !== null) await this.openLink(this.link)
+    else this.emit()
     return true
   }
 
@@ -216,8 +231,10 @@ export class ReviewFlow {
       for (const { item_key } of found) this.held.add(item_key)
       const missing = this.first.length - found.length
       this.first = []
-      this.queue = [...found, ...all.filter((item) => !found.includes(item))]
-      this.openKey = null
+      // After a load that failed the person went on, and keeps the image on screen.
+      const front = !this.isBringing && this.queue.length > 0 ? [all[0], ...found.filter((item) => item !== all[0])] : found
+      this.queue = [...front, ...all.filter((item) => !front.includes(item))]
+      if (this.isBringing) this.openKey = null
       if (missing > 0) this.events.onMissing(missing)
     } else {
       this.queue = all
@@ -263,6 +280,7 @@ export class ReviewFlow {
 
   /** Takes the last verdict of this visit back, with its reason, and shows that image. */
   undo() {
+    if (this.isWaiting) return
     const last = this.history.pop()
     const judged = last && this.judged.get(last.key)
     if (!last || !judged) return
@@ -291,8 +309,9 @@ export class ReviewFlow {
     return done
   }
 
-  /** Shows images first whose verdict was taken back. Resolves to false when the images could not be loaded. */
+  /** Shows images first whose verdict was taken back. Resolves to false when the images could not be loaded; then the others go on, and these come up with a later load. */
   bringBack(keys: string[]): Promise<boolean> {
+    this.isBringing = true
     this.first = [...keys, ...this.first.filter((key) => !keys.includes(key))]
     return this.load()
   }
@@ -329,11 +348,18 @@ export class ReviewFlow {
   /** Shows the image of a link, judged or not. */
   async openLink(itemKey: string) {
     if (!this.queue.some((item) => item.item_key === itemKey) && !this.judged.has(itemKey)) {
+      this.link = itemKey
+      this.emit()
       const item = await this.look(itemKey)
-      if (!item) return this.events.onLinkMissing()
+      if (!item) {
+        this.link = null
+        this.emit()
+        return this.events.onLinkMissing()
+      }
       if (this.isLookOnly) this.queue = [item, ...this.queue]
       else this.judged.set(itemKey, { item, vote: null, isEarlier: true })
     }
+    this.link = null
     this.show(itemKey)
   }
 
@@ -394,20 +420,29 @@ export class ReviewFlow {
     return this.outbox.pending + this.outbox.failed.length
   }
 
+  /** Why a verdict could not be saved. */
+  get saveError(): unknown {
+    return this.outbox.firstError
+  }
+
   /** Leaves without what is not saved. */
   discard() {
     this.outbox.discard()
   }
 
   private async refreshStats() {
-    const before = this.serverStats
+    const before = this.answers
     try {
       const stats = await this.api.stats()
       // A verdict that was answered meanwhile knows better.
-      if (this.serverStats === before) this.setStats(stats)
+      if (this.answers === before) this.setStats(stats)
     } catch {
       // The next verdict brings them.
     }
+  }
+
+  private get isWaiting() {
+    return this.isBringing || this.link !== null
   }
 
   private asking(): ReviewState['asking'] {
@@ -427,16 +462,16 @@ export class ReviewFlow {
     const revisited = (this.openKey !== null && this.judged.get(this.openKey)) || null
     return {
       queue: this.queue,
-      remaining: this.remaining,
+      remaining: this.hasLoaded ? this.remaining : null,
       judged: [...this.judged.values()],
-      current: revisited?.item ?? this.queue[this.position],
+      current: this.isWaiting ? undefined : (revisited?.item ?? this.queue[this.position]),
       revisited,
       position: this.position,
-      asking: this.isLookOnly ? null : this.asking(),
-      canUndo: this.history.length > 0,
+      asking: this.isLookOnly || this.isWaiting ? null : this.asking(),
+      canUndo: this.history.length > 0 && !this.isWaiting,
       isLoading: this.isLoading,
       loadError: this.loadError,
-      isDone: this.hasLoaded && !this.isLoading && !this.loadError && this.queue.length === 0,
+      isDone: this.hasLoaded && !this.isLoading && !this.isWaiting && !this.loadError && this.queue.length === 0,
       pending: this.outbox.pending,
       failed: this.outbox.failed,
       stats: withUnsaved(this.serverStats, this.outbox.unsaved),

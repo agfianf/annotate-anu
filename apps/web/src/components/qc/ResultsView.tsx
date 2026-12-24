@@ -73,6 +73,10 @@ export function ResultsView({ sessionId, stats, total, left, thing, tab, onTab, 
     startOver()
     onTab(next)
   }
+  const chooseReason = (next: string) => {
+    setReason(next)
+    startOver()
+  }
   const onSelect = useCallback((itemKey: string) => {
     setSelected((before) => {
       const next = new Set(before)
@@ -140,10 +144,7 @@ export function ResultsView({ sessionId, stats, total, left, thing, tab, onTab, 
             label="Filter by reason"
             value={reason}
             disabled={!reasons?.length && !reason}
-            onChange={(next) => {
-              setReason(next)
-              startOver()
-            }}
+            onChange={chooseReason}
             className="max-w-56 disabled:cursor-default disabled:text-gray-500 disabled:hover:border-gray-300"
           >
             <option value="">Any reason</option>
@@ -178,7 +179,18 @@ export function ResultsView({ sessionId, stats, total, left, thing, tab, onTab, 
       <div className={cn('mt-1.5 rounded-xl border border-gray-200 bg-white p-2.5 max-sm:p-1.5', chosen.length > 0 && 'max-lg:mb-16')}>
         {data ? (
           items.length === 0 ? (
-            <EmptyState icon={CheckCircle2} title={tab === 'needs' ? 'Nothing needs work' : 'Nothing in this list'} />
+            reason ? (
+              <EmptyState
+                title={`No ${thing} here has this reason`}
+                action={
+                  <Button variant="outline" onClick={() => chooseReason('')}>
+                    Show any reason
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState icon={CheckCircle2} title={tab === 'needs' ? 'Nothing needs work' : 'Nothing in this list'} />
+            )
           ) : (
             <Gallery
               key={`${tab} ${reason}`}

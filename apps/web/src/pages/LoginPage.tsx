@@ -14,6 +14,7 @@ import { safeRedirect } from '@/lib/navigation';
 import { plural } from '@/lib/plural';
 import { firstUserQuery } from '@/lib/queries';
 import { cn } from '@/lib/utils';
+import { unsavedVerdicts } from '@/lib/verdict-savers';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,7 +23,7 @@ export default function LoginPage() {
   // Signing in resets this at once, while the page still shows for a moment.
   const [hadExpired] = useState(auth.hasExpired);
   const hasExpired = auth.hasExpired || hadExpired;
-  const [unsaved] = useState(() => unsavedEdits());
+  const [unsaved] = useState(() => ({ edits: unsavedEdits(), verdicts: unsavedVerdicts() }));
   // When this check fails, signing in goes on as usual.
   const { data: isFirstUser } = useQuery(firstUserQuery);
 
@@ -71,9 +72,9 @@ export default function LoginPage() {
       {hasExpired && (
         <div role="status" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           <p>Your session ended. Sign in again to continue.</p>
-          {unsaved > 0 && (
+          {unsaved.edits + unsaved.verdicts > 0 && (
             <p className="mt-1 font-medium">
-              {plural(unsaved, 'change')} {unsaved === 1 ? 'is' : 'are'} waiting to be saved. Keep this tab open.
+              {[unsaved.edits > 0 && plural(unsaved.edits, 'change'), unsaved.verdicts > 0 && plural(unsaved.verdicts, 'verdict')].filter(Boolean).join(' and ')} {unsaved.edits + unsaved.verdicts === 1 ? 'is' : 'are'} waiting to be saved. Keep this tab open.
             </p>
           )}
         </div>

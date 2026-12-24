@@ -14,7 +14,7 @@ function review(count: number, { page = Infinity, isOld = false } = {}) {
   const log: string[] = []
   const asked: string[] = []
   const events = { failed: 0, missing: 0, linkMissing: 0, settled: 0 }
-  const control = { offline: false, held: [] as (() => void)[], hold: false, queueFails: false }
+  const control = { slow: null as Promise<void> | null, offline: false, held: [] as (() => void)[], hold: false, queueFails: false }
   const answer = async (line: string, change: () => void) => {
     log.push(line)
     if (control.hold) await new Promise<void>((resolve) => control.held.push(resolve))
@@ -25,6 +25,7 @@ function review(count: number, { page = Infinity, isOld = false } = {}) {
   const flow = new ReviewFlow(
     {
       queue: async (limit, withJudged) => {
+        if (control.slow) await control.slow
         if (control.queueFails) throw new Error('Network Error')
         asked.push(`queue ${limit}`)
         const open = all.filter(({ item_key }) => withJudged || !votes.has(item_key))
@@ -37,6 +38,7 @@ function review(count: number, { page = Infinity, isOld = false } = {}) {
       undo: (key) => answer(`${key} undo`, () => votes.delete(key)),
       find: async (key) => {
         asked.push(`find ${key}`)
+        if (control.slow) await control.slow
         return isOld ? undefined : (all.find(({ item_key }) => item_key === key) ?? null)
       },
       stats: async () => ({ ...STATS, reviewed: votes.size }),
@@ -412,4 +414,87 @@ test('counts include votes on their way', () => {
   const good = { verdict: 'good' as const, tag: null }
   const bad = { verdict: 'bad' as const, tag: null }
   assert.deepEqual(withUnsaved(stats, [{ wanted: good, saved: null }, { wanted: good, saved: bad }, { wanted: null, saved: good }])?.by_verdict, { good: 3, bad: 0 })
+})
+
+/** Holds every answer until it is let go. */
+const gate = () => {
+  let open = () => {}
+  const slow = new Promise<void>((resolve) => (open = resolve))
+  return { slow, open }
+}
+
+test('nothing can be judged until the images to judge again are there', async () => {
+  const { flow, votes, log, control, at } = review(40)
+  await flow.load()
+  for (let count = 0; count < 3; count++) flow.judge('good')
+  await tick()
+  await tick()
+  assert.equal(at(), 'p4')
+  await flow.takeBack(['p2'])
+  log.length = 0
+  const { slow, open } = gate()
+  control.slow = slow
+  const isBack = flow.bringBack(['p2'])
+  assert.deepEqual([at(), flow.getState().isDone, flow.getState().canUndo, flow.getState().asking], [undefined, false, false, null])
+  flow.judge('bad')
+  flow.undo()
+  control.slow = null
+  open()
+  assert.equal(await isBack, true)
+  assert.deepEqual([at(), log, votes.has('p4')], ['p2', [], false])
+  flow.judge('bad')
+  assert.equal(at(), 'p4')
+  await tick()
+  assert.deepEqual(log, ['p2 bad'])
+})
+
+test('when the images to judge again cannot be loaded, the person goes on, and they come up without pushing in', async () => {
+  const { flow, control, at } = review(40)
+  await flow.load()
+  for (let count = 0; count < 3; count++) flow.judge('good')
+  await tick()
+  await tick()
+  await flow.takeBack(['p2'])
+  control.queueFails = true
+  assert.equal(await flow.bringBack(['p2']), false)
+  assert.equal(at(), 'p4')
+  flow.judge('good')
+  assert.equal(at(), 'p5')
+  control.queueFails = false
+  await flow.load()
+  assert.deepEqual(flow.getState().queue.slice(0, 3).map(({ item_key }) => item_key), ['p5', 'p2', 'p6'])
+})
+
+test('nothing is on screen until the image of a link is there', async () => {
+  const { flow, votes, control, at } = review(5)
+  votes.set('p3', 'bad')
+  flow.setLink('p3')
+  control.queueFails = true
+  assert.equal(await flow.load(), false)
+  assert.ok(flow.getState().loadError)
+  control.queueFails = false
+  const seen = new Set<string | undefined>()
+  flow.subscribe(() => seen.add(at()))
+  await flow.load()
+  assert.deepEqual([...seen], [undefined, 'p3'])
+  const { slow, open } = gate()
+  control.slow = slow
+  const isOpen = flow.openLink('gone')
+  assert.equal(at(), undefined)
+  flow.judge('good')
+  open()
+  await isOpen
+  assert.deepEqual([at(), votes.get('p3')], ['p3', 'bad'])
+})
+
+test('how many are left is not known before the server said so', async () => {
+  const { flow, control } = review(5)
+  control.queueFails = true
+  await flow.load()
+  assert.equal(flow.getState().remaining, null)
+  control.queueFails = false
+  await flow.load()
+  control.queueFails = true
+  await flow.load()
+  assert.equal(flow.getState().remaining, 5)
 })

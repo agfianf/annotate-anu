@@ -84,10 +84,12 @@ export class VerdictOutbox {
     this.options.onChange()
   }
 
-  /** Takes back a vote that may or may not be on the server, and waits until that is done. When it fails, the vote just stays. */
+  /** Takes back a vote that may or may not be on the server, and waits until that is done. When it fails, the vote just stays, and what was not saved before still is not. */
   async withdraw(itemKey: string): Promise<boolean> {
     let entry = this.entries.get(itemKey)
-    if (!entry) this.entries.set(itemKey, (entry = { key: itemKey, imageId: undefined, wanted: null, saved: undefined, isSending: false }))
+    if (!entry) this.entries.set(itemKey, (entry = { key: itemKey, imageId: undefined, wanted: null, saved: null, isSending: false }))
+    const before = entry.wanted
+    const wasSaved = entry.error === undefined && isSame(entry.saved, before)
     entry.saved = undefined
     this.want(itemKey, null)
     const isDone = await new Promise<boolean>((resolve) => {
@@ -95,7 +97,9 @@ export class VerdictOutbox {
       this.checkSettled()
     })
     if (entry.error !== undefined) {
-      this.entries.delete(itemKey)
+      // On its way when it was taken back, it can have arrived first.
+      if (wasSaved || isSame(entry.saved, before)) this.entries.delete(itemKey)
+      else entry.wanted = before
       this.options.onChange()
     }
     return isDone
@@ -137,9 +141,14 @@ export class VerdictOutbox {
     return [...this.entries.values()].filter((entry) => entry.error !== undefined).map((entry) => entry.key)
   }
 
+  /** Why the first of them failed. */
+  get firstError(): unknown {
+    return [...this.entries.values()].find((entry) => entry.error !== undefined)?.error
+  }
+
   /** How many items still wait for an answer. */
   get pending(): number {
-    return [...this.entries.values()].filter((entry) => entry.error === undefined && (entry.isSending || !isSame(entry.saved, entry.wanted))).length
+    return [...this.entries.values()].filter((entry) => entry.error === undefined && !entry.isGivenUp && (entry.isSending || !isSame(entry.saved, entry.wanted))).length
   }
 
   /** Votes the counts of the server do not have yet, without those that failed. */

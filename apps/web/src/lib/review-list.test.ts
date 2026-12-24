@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ListedVerdict, QCSession, VerdictItem } from './qc-client'
-import { batchesOf, countInTab, filterReviews, itemOf, labelsOn, progressOf, readResults, verdictText, type ResultsStart } from './review-list.ts'
+import { batchesOf, countInTab, filterReviews, itemOf, labelsOn, leftText, progressOf, readResults, verdictText, type ResultsStart } from './review-list.ts'
 
 const review = (change: Partial<QCSession> = {}): QCSession => ({
   id: 'a', project_id: 1, name: 'Batch 2 check', mode: 'instance', job_id: 110, config: { replicas: 1, agreement_threshold: 0.6, max_votes: 3 }, created_by: null, created_at: '2026-12-20T10:00:00Z',
@@ -12,19 +12,31 @@ const stats = (reviewed: number) => ({ ...review().stats!, reviewed })
 const result = (key: string): VerdictItem => ({ item_key: key, verdict: 'refine', image_id: key, job_id: 1, filename: key, s3_key: key, crop_url: null })
 
 test('how far a review is', () => {
-  assert.deepEqual(progressOf(review()), { judged: 140, total: 196, left: 56, isFinished: false })
-  assert.deepEqual(progressOf(review({ stats: stats(196) })), { judged: 196, total: 196, left: 0, isFinished: true })
-  assert.deepEqual(progressOf(review({ stats: stats(200) })), { judged: 200, total: 200, left: 0, isFinished: true })
+  assert.deepEqual(progressOf(review()), { judged: 140, total: 196, left: 56, toSettle: 0, isFinished: false })
+  assert.deepEqual(progressOf(review({ stats: stats(196) })), { judged: 196, total: 196, left: 0, toSettle: 0, isFinished: true })
+  assert.deepEqual(progressOf(review({ stats: stats(200) })), { judged: 200, total: 200, left: 0, toSettle: 0, isFinished: true })
   assert.equal(progressOf(review({ stats: stats(0), total_items: 0 })).isFinished, false)
 })
 
 test('a review of crops never mixes crops and images', () => {
   const crops = review({ mode: 'roi' })
-  assert.deepEqual(progressOf(crops), { judged: 140, total: null, left: null, isFinished: false })
-  assert.deepEqual(progressOf(crops, 212), { judged: 140, total: 212, left: 72, isFinished: false })
+  assert.deepEqual(progressOf(crops), { judged: 140, total: null, left: null, toSettle: 0, isFinished: false })
+  assert.deepEqual(progressOf(crops, 212), { judged: 140, total: 212, left: 72, toSettle: 0, isFinished: false })
   assert.equal(progressOf(crops, 140).isFinished, true)
-  assert.deepEqual(progressOf({ ...crops, total_crops: 150 }), { judged: 140, total: 150, left: 10, isFinished: false })
+  assert.deepEqual(progressOf({ ...crops, total_crops: 150 }), { judged: 140, total: 150, left: 10, toSettle: 0, isFinished: false })
   assert.equal(progressOf({ ...crops, total_crops: 0, stats: stats(0) }).isFinished, false)
+})
+
+test('a review is not finished while other reviewers are wanted', () => {
+  const two = { replicas: 2, agreement_threshold: 0.6, max_votes: 3 }
+  const waiting = progressOf(review({ config: two, stats: { ...stats(196), settled: 190 } }))
+  assert.deepEqual([waiting.left, waiting.toSettle, waiting.isFinished, leftText(waiting)], [0, 6, false, '6 need another verdict'])
+  assert.equal(leftText(progressOf(review({ config: two, stats: { ...stats(196), settled: 195 } }))), '1 needs another verdict')
+  const done = progressOf(review({ config: two, stats: { ...stats(196), settled: 196 } }))
+  assert.deepEqual([done.isFinished, leftText(done)], [true, 'All done'])
+  // With one reviewer the first verdict is enough, also when a second one disagrees.
+  assert.equal(progressOf(review({ stats: { ...stats(196), settled: 195 } })).isFinished, true)
+  assert.equal(leftText(progressOf(review())), '56 left')
 })
 
 test('needs work holds everything but the good ones', () => {

@@ -24,7 +24,8 @@ const nameOf = (label: ROIClass | undefined) => label?.label_name ?? 'No label'
 interface ROITileGridProps {
   sessionId: string
   mayOnlyLook: boolean
-  onStats: (stats: QCStats) => void
+  /** These have a verdict now. */
+  onJudged: (itemKeys: string[], stats: QCStats) => void
   /** Crops whose verdict was taken back. They are shown by themselves first, because the buttons judge every crop in the grid. */
   again: string[]
   /** Nothing is left in any label. */
@@ -34,7 +35,7 @@ interface ROITileGridProps {
 /**
  * Odd-one-out review: crops of one label, click the ones that do not belong, then confirm the rest or give the wrong ones their real label.
  */
-export function ROITileGrid({ sessionId, mayOnlyLook, onStats, again, onDone }: ROITileGridProps) {
+export function ROITileGrid({ sessionId, mayOnlyLook, onJudged, again, onDone }: ROITileGridProps) {
   const [classes, setClasses] = useState<ROIClass[]>([])
   const [activeClass, setActiveClass] = useState<string | null>(null)
   const [tiles, setTiles] = useState<ROITile[]>([])
@@ -206,7 +207,7 @@ export function ROITileGrid({ sessionId, mayOnlyLook, onStats, again, onDone }: 
       const judged = new Set(items.map(({ item_key }) => item_key))
       // Those of a set to judge again that have no verdict yet stay by themselves.
       wanted.current = wanted.current.filter(({ item_key }) => !judged.has(item_key))
-      onStats(result.stats)
+      onJudged([...judged], result.stats)
       toast.success(`Saved ${plural(result.recorded, 'verdict')}`)
       await reload()
     } catch (error) {

@@ -10,7 +10,7 @@ import { Trash2, UploadCloud } from '@/components/ui/icons'
 import { Preview } from '@/components/ui/Preview'
 import { plural } from '@/lib/format'
 import type { QCSession } from '@/lib/qc-client'
-import type { ReviewProgress } from '@/lib/review-list'
+import { leftText, type ReviewProgress } from '@/lib/review-list'
 import { reviewPicturesQuery } from '@/lib/review-queries'
 import { cn } from '@/lib/utils'
 import { reviewSearch } from './links'
@@ -34,7 +34,7 @@ interface ReviewRowProps {
 }
 
 export const ReviewRow = memo(function ReviewRow({ review, project, progress, batch, isChosen, mayOnlyLook, canManage, onChoose, onPublish, onDelete }: ReviewRowProps) {
-  const { judged, total, left, isFinished } = progress
+  const { judged, total, isFinished } = progress
   const where = whereOf(review, project)
   const step = stepOf(progress, mayOnlyLook)
   return (
@@ -64,7 +64,7 @@ export const ReviewRow = memo(function ReviewRow({ review, project, progress, ba
           <>
             <p className="mb-1.5 flex justify-between gap-2">
               <span className="truncate text-gray-600">{total === null ? `${plural(judged, 'crop')} judged` : `${judged.toLocaleString()} of ${total.toLocaleString()} judged`}</span>
-              <span className="shrink-0 font-semibold text-gray-900">{isFinished ? 'All done' : left !== null && `${left.toLocaleString()} left`}</span>
+              <span className="shrink-0 font-semibold text-gray-900">{leftText(progress)}</span>
             </p>
             <VerdictBar stats={review.stats} total={total} />
           </>

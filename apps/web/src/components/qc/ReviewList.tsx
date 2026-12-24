@@ -40,7 +40,7 @@ function readFolded(): string[] {
 }
 
 const NO_REVIEWS: QCSession[] = []
-const dataOf = (results: { data: number | undefined }[]) => results.map((result) => result.data)
+const totalsOf = (results: { data: { total: number } | undefined }[]) => results.map(({ data }) => data?.total)
 
 export function ReviewList() {
   const navigate = useNavigate()
@@ -66,7 +66,7 @@ export function ReviewList() {
   // The newest reviews tell whether the server has pictures at all. Without them no row keeps room for any.
   const { isError: hasNoPictures } = useQuery(reviewPicturesQuery([...batches.values()][0] ?? []))
   const crops = useMemo(() => reviews.filter(({ mode, total_items, total_crops }) => mode === 'roi' && total_items !== 0 && total_crops === undefined), [reviews])
-  const cropCounts = useQueries({ queries: crops.map(({ id }) => cropCountQuery(id)), combine: dataOf })
+  const cropCounts = useQueries({ queries: crops.map(({ id }) => cropCountQuery(id)), combine: totalsOf })
   const progress = useMemo(() => {
     const cropsIn = new Map(crops.map(({ id }, index) => [id, cropCounts[index]]))
     return new Map(reviews.map((review) => [review.id, progressOf(review, cropsIn.get(review.id))]))

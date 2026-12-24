@@ -23,7 +23,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 - **New frame:** a narrow menu with icons on the left and one bar on top of every page. A project's sections are in that bar, which leaves more room for the images in Explore. Your profile, signing out and the version number are in the menu behind your initials at the bottom left.
 - **Deleting a label** now tells you how many annotations in how many images go with it.
-- **Quality:** a verdict shows the next image at once and is saved behind it. If saving fails, the page says so and tries again when you ask, and it warns before you leave with verdicts that are not saved.
+- **Quality:** a verdict shows the next image at once and is saved behind it. If saving fails, the page says so and tries again when you ask, and it warns before you leave or sign out with verdicts that are not saved.
 - **Members** are added, changed and removed by the owner of a project or an admin. Maintainers no longer see buttons for it, which the server always refused.
 - **Labels and tags** have soft colours with dark text instead of full ones, and the other way round in the dark theme. Outlines on the images keep the full colour.
 - **Explore:** the filter panel is quieter, and folds to a strip that opens it again at any section.

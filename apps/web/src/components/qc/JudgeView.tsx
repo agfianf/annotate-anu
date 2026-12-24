@@ -1,7 +1,7 @@
 /** Judging image after image: the image, the film strip, what is on the image and the verdicts. */
 
 import { Link } from '@tanstack/react-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { ChevronDown, Edit2 } from '@/components/ui/icons'
 import { CountBadge } from '@/components/ui/ListGroup'
@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/ui/PageState'
 import { SoftTag } from '@/components/ui/SoftTag'
 import { VisibilityToggleButton } from '@/components/ui/VisibilityToggleButton'
 import { useDetailsCover } from '@/components/tasks/details-cover'
+import { isDoubleClick, type Click } from '@/lib/double-click'
 import { VERDICTS, type QCItem, type Verdict } from '@/lib/qc-client'
 import type { ReviewFlow, ReviewState } from '@/lib/review-flow'
 import { labelsOn } from '@/lib/review-list'
@@ -33,6 +34,11 @@ const NOTHING: ReadonlySet<string> = new Set()
 export const COLUMNS = 'grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto_auto] lg:grid-cols-[minmax(0,1fr)_272px] lg:grid-rows-[minmax(0,1fr)_auto]'
 export const STAGE = 'bg-gray-200 dark:bg-gray-950 lg:row-span-2'
 
+/** A key that is held presses its button only once. */
+const ignoreHeldKey = (event: KeyboardEvent) => {
+  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
+}
+
 interface JudgeViewProps {
   sessionId: string
   flow: ReviewFlow
@@ -47,6 +53,7 @@ export function JudgeView({ sessionId, flow, state, mayOnlyLook, placeholders }:
   const [hidden, setHidden] = useState(NOTHING)
   const [ready, setReady] = useState(NOTHING)
   const onReady = useCallback((itemKey: string) => setReady((before) => (before.has(itemKey) ? before : new Set(before).add(itemKey))), [])
+  const lastClick = useRef<Click | null>(null)
   const onShow = useCallback((itemKey: string) => flow.show(itemKey), [flow])
 
   if (!current) {
@@ -63,6 +70,14 @@ export function JudgeView({ sessionId, flow, state, mayOnlyLook, placeholders }:
   const layers = [current, ...near, ...(before && !near.includes(before) ? [before] : [])]
   // An older server names no thumbnail, and has no lists by reason either.
   const canGiveReasons = !mayOnlyLook && current.thumbnail_url !== undefined
+
+  // The next image is there at once, so the second half of a double click would judge it unseen.
+  const onVerdict = (verdict: Verdict, event: MouseEvent) => {
+    const click = { target: verdict, time: event.timeStamp }
+    if (isDoubleClick(lastClick.current, click, event.detail)) return
+    lastClick.current = click
+    flow.judge(verdict)
+  }
 
   const toggle = (label: string) =>
     setHidden((labels) => {
@@ -105,7 +120,7 @@ export function JudgeView({ sessionId, flow, state, mayOnlyLook, placeholders }:
       <div className="min-w-0 bg-white lg:border-l lg:border-gray-200">
         {mayOnlyLook ? (
           <div className="grid gap-2.5 border-t border-gray-200 px-4 py-3">
-            <LookOnlyPager position={position} count={queue.length} hasMore={state.remaining > queue.length} onMove={(by) => flow.move(by)} />
+            <LookOnlyPager position={position} count={queue.length} hasMore={(state.remaining ?? 0) > queue.length} onMove={(by) => flow.move(by)} />
             <LookOnlyNote />
           </div>
         ) : (
@@ -126,7 +141,8 @@ export function JudgeView({ sessionId, flow, state, mayOnlyLook, placeholders }:
                   <button
                     key={verdict}
                     type="button"
-                    onClick={() => flow.judge(verdict)}
+                    onClick={(event) => onVerdict(verdict, event)}
+                    onKeyDown={ignoreHeldKey}
                     aria-keyshortcuts={key}
                     aria-pressed={revisited ? revisited.vote?.verdict === verdict : undefined}
                     className={cn(

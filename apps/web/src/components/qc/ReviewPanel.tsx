@@ -8,7 +8,7 @@ import { ListGroup } from '@/components/ui/ListGroup'
 import { Preview } from '@/components/ui/Preview'
 import { formatDate } from '@/lib/format'
 import { VERDICTS, type QCSession } from '@/lib/qc-client'
-import { countOf, VERDICT_ORDER, type ReviewProgress } from '@/lib/review-list'
+import { countOf, leftText, VERDICT_ORDER, type ReviewProgress } from '@/lib/review-list'
 import { REVIEW_PICTURES, reviewPicturesQuery } from '@/lib/review-queries'
 import { cn } from '@/lib/utils'
 import { reviewSearch } from './links'
@@ -56,7 +56,7 @@ export function ReviewPanel({ review, project, progress, batch, mayOnlyLook, can
       <div className="px-[18px] py-3">
         {batch && total !== 0 && <Pictures reviewId={review.id} batch={batch} />}
         <p className="mb-3 text-xs tabular-nums text-gray-600">
-          {total === 0 ? 'No annotated images yet. They appear here as soon as somebody annotates one.' : isFinished ? 'Everything is judged' : left === null ? 'Next to judge' : `Next to judge, ${left.toLocaleString()} left`}
+          {total === 0 ? 'No annotated images yet. They appear here as soon as somebody annotates one.' : isFinished ? 'Everything is judged' : left === null ? 'Next to judge' : left === 0 ? `Everything is judged, ${leftText(progress)}` : `Next to judge, ${leftText(progress)}`}
         </p>
         <Link to="/dashboard/qc" search={reviewSearch(review.id, isFinished ? { show: 'needs' } : {})} className={cn(buttonVariants(), 'h-9 w-full')}>
           {!isFinished && <Play />}

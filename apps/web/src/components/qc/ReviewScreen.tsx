@@ -2,12 +2,13 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { CheckCircle2 } from '@/components/ui/icons'
 import { useAuth } from '@/contexts/AuthContext'
+import { getStoredUser } from '@/lib/api-client'
 import { isDialogOpen } from '@/hooks/useDialog'
 import { useProjectRoles } from '@/hooks/useProjectRoles'
 import { getApiErrorMessage } from '@/lib/api-error'
@@ -17,6 +18,7 @@ import { countInTab, countOf, isResultTab, itemOf, progressOf, REASONS, VERDICT_
 import { cropCountQuery, invalidateReview, reviewQuery } from '@/lib/review-queries'
 import { canManageReview, hasProjectRole } from '@/lib/roles'
 import { VerdictOutbox, type Vote } from '@/lib/verdict-outbox'
+import { flowFor, holdFlow, retryVerdictsOf, unsavedVerdicts } from '@/lib/verdict-savers'
 import { JudgeSkeleton, JudgeView } from './JudgeView'
 import { reviewSearch } from './links'
 import { Reasons } from './Reasons'
@@ -28,6 +30,22 @@ import { UnsavedVerdicts } from './UnsavedVerdicts'
 
 const KEYS: Record<string, Verdict> = {
   a: 'bad', arrowleft: 'bad', s: 'refine', arrowdown: 'refine', d: 'good', arrowright: 'good',
+}
+
+// Also for verdicts that wait for their user to sign in again.
+window.addEventListener('beforeunload', (event) => {
+  if (unsavedVerdicts(getStoredUser()?.id) > 0) event.preventDefault()
+})
+window.addEventListener('online', () => {
+  const user = getStoredUser()
+  if (user) retryVerdictsOf(user.id)
+})
+
+/** Requests carry the session that this browser has at the moment, which another tab may have changed. */
+async function asUser<T>(userId: string, send: () => Promise<T>): Promise<T> {
+  const current = getStoredUser()?.id
+  if (current !== userId) throw new Error(current ? 'Somebody else is signed in now. Sign in as before to save these verdicts.' : 'You are signed out. Sign in again to save.')
+  return send()
 }
 
 /** One message however many fail. How many is said on the page, where it stays until they are saved. */
@@ -73,18 +91,20 @@ export function ReviewScreen({ sessionId }: { sessionId: string }) {
   )
 }
 
+/** The first list that has something in it. */
+const bestTab = (stats: QCStats | undefined): ResultTab => (countInTab(stats, 'needs') > 0 || countOf(stats, 'good') === 0 ? 'needs' : 'good')
+
 /** Which part of a review is open is in the address, so that going back works. */
-function useReviewPlace(sessionId: string, stats: QCStats | undefined) {
+function useReviewPlace(sessionId: string) {
   const navigate = useNavigate()
   const { show, image } = useSearch({ strict: false }) as { show?: unknown; image?: string }
-  // The first tab that has something in it, for whoever arrives without naming one.
-  const best: ResultTab = countInTab(stats, 'needs') > 0 || countOf(stats, 'good') === 0 ? 'needs' : 'good'
   const go = useCallback((search: { show?: ResultTab }, replace: boolean) => void navigate({ to: '/dashboard/qc', search: reviewSearch(sessionId, search), replace, resetScroll: false }), [navigate, sessionId])
   return {
     image,
     isResults: isResultTab(show),
-    tab: isResultTab(show) ? show : best,
-    openResults: () => go({ show: best }, false),
+    /** Null for whoever arrives without naming one. */
+    tab: isResultTab(show) ? show : null,
+    openResults: (tab: ResultTab) => go({ show: tab }, false),
     chooseTab: (tab: ResultTab) => go({ show: tab }, true),
     leaveResults: useCallback((replace = false) => go({}, replace), [go]),
   }
@@ -118,44 +138,47 @@ const NoImages = () => (
 function ImageReview({ session, mayOnlyLook }: ReviewProps) {
   const sessionId = session.id
   const queryClient = useQueryClient()
-  const [flow] = useState(
-    () =>
-      new ReviewFlow(
+  const place = useReviewPlace(sessionId)
+  const linked = place.image
+  const [userId] = useState(() => getStoredUser()?.id ?? '')
+  const [flow] = useState(() =>
+    flowFor(userId, sessionId, () => {
+      const created: ReviewFlow = new ReviewFlow(
         {
           queue: (limit, withJudged) => qcClient.getQueue(sessionId, limit, withJudged),
-          save: (item_key, image_id, { verdict, tag }) => qcClient.recordVerdict(sessionId, { item_key, image_id, verdict, tag }).then(({ stats }) => stats),
-          undo: (itemKey) => qcClient.undo(sessionId, itemKey).then(({ stats }) => stats),
+          save: (item_key, image_id, { verdict, tag }) => asUser(userId, () => qcClient.recordVerdict(sessionId, { item_key, image_id, verdict, tag })).then(({ stats }) => stats),
+          undo: (itemKey) => asUser(userId, () => qcClient.undo(sessionId, itemKey)).then(({ stats }) => stats),
           find: (itemKey) => qcClient.findItem(sessionId, itemKey),
           stats: () => qcClient.getSession(sessionId).then(({ stats }) => stats!),
         },
         {
           onFailed: sayFailed,
-          onSettled: () => invalidateReview(queryClient, sessionId),
+          onSettled: () => invalidateReview(queryClient, sessionId, created.getState().stats),
           onMissing: (count) => void toast(`Your ${count === 1 ? 'verdict was' : 'verdicts were'} taken back. ${count === 1 ? 'The image comes up later, unless it has' : `${count.toLocaleString()} of the images come up later, unless they have`} no annotations left.`),
           onLinkMissing: () => void toast('That image is not among those of this review that could be loaded.'),
         }
       )
+      if (linked) created.setLink(linked)
+      return created
+    })
   )
+  useEffect(() => holdFlow(userId, sessionId, flow), [userId, sessionId, flow])
   const state = useSyncExternalStore(flow.subscribe, flow.getState)
-  const place = useReviewPlace(sessionId, state.stats)
   const { leaveResults } = place
+  const best = bestTab(state.stats)
   const mayPublish = useMayPublish(session)
   const [placeholders, setPlaceholders] = useState(() => (mayOnlyLook ? 0 : Math.min(LAST_JUDGED, session.stats?.reviewed ?? 0)))
 
   useEffect(() => flow.setStats(session.stats), [flow, session.stats])
 
-  const linked = useRef(place.image)
   useEffect(() => {
     flow.setLookOnly(mayOnlyLook)
     let isGone = false
     void flow.load().then(async (isLoaded) => {
       if (isGone) return
       if (!isLoaded) return setPlaceholders(0)
-      const link = linked.current
-      linked.current = undefined
-      if (link) await flow.openLink(link)
       if (!mayOnlyLook) {
-        const earlier = await readEarlier(session, flow.getState().remaining).catch(() => [])
+        const earlier = await readEarlier(session, flow.getState().remaining ?? 0).catch(() => [])
         if (!isGone && earlier.length > 0) flow.setEarlier(earlier)
       }
       if (!isGone) setPlaceholders(0)
@@ -166,20 +189,6 @@ function ImageReview({ session, mayOnlyLook }: ReviewProps) {
     // The review is read again after verdicts, which must not load its images again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow, mayOnlyLook])
-
-  useEffect(() => {
-    const onOnline = () => flow.retry()
-    const onLeave = (event: BeforeUnloadEvent) => {
-      const { pending, failed } = flow.getState()
-      if (pending > 0 || failed.length > 0) event.preventDefault()
-    }
-    window.addEventListener('online', onOnline)
-    window.addEventListener('beforeunload', onLeave)
-    return () => {
-      window.removeEventListener('online', onOnline)
-      window.removeEventListener('beforeunload', onLeave)
-    }
-  }, [flow])
 
   // Verdicts that could not be saved are not finished with. The results say so, and offer to save them again.
   const isResults = place.isResults || (state.isDone && !state.revisited && !mayOnlyLook)
@@ -237,7 +246,7 @@ function ImageReview({ session, mayOnlyLook }: ReviewProps) {
         total={total}
         mayPublish={mayPublish}
         isResults={isResults}
-        onResults={place.openResults}
+        onResults={() => place.openResults(best)}
         undo={mayOnlyLook ? undefined : { isPossible: state.canUndo, run: undo }}
       />
       {isEmpty && !place.isResults ? (
@@ -249,7 +258,7 @@ function ImageReview({ session, mayOnlyLook }: ReviewProps) {
           total={total}
           left={mayOnlyLook ? Math.max(0, total - (stats?.reviewed ?? 0)) : state.isLoading && state.queue.length === 0 ? null : state.remaining}
           thing="image"
-          tab={place.tab}
+          tab={place.tab ?? best}
           onTab={place.chooseTab}
           isSaving={state.pending > 0}
           onContinue={place.isResults && !state.isDone ? () => leaveResults() : undefined}
@@ -293,38 +302,53 @@ function CropReview({ session, mayOnlyLook }: ReviewProps) {
   const queryClient = useQueryClient()
   const [live, setLive] = useState<QCStats | null>(null)
   const stats = live ?? session.stats
-  const place = useReviewPlace(sessionId, stats)
+  const place = useReviewPlace(sessionId)
+  const best = bestTab(stats)
   const mayPublish = useMayPublish(session)
-  const { data: crops } = useQuery({ ...cropCountQuery(sessionId), enabled: session.total_items !== 0 && session.total_crops === undefined })
-  const progress = progressOf({ ...session, stats }, crops)
-  /** Nothing is left for this person, which only the grid finds out. */
+  /** Nothing is left for this person, as the grid found out. */
   const [isDone, setIsDone] = useState(false)
-  /** Crops whose verdict was taken back, to be shown by themselves. */
+  // The counts of the review are everybody's. What is left for this person is only known from their own crops.
+  const { data: crops, isLoading: isCounting } = useQuery({ ...cropCountQuery(sessionId), enabled: session.total_items !== 0 && (session.total_crops === undefined || (place.isResults && !isDone)) })
+  const progress = progressOf({ ...session, stats }, crops?.total)
+  const left = mayOnlyLook ? progress.left : isDone ? 0 : (crops?.left ?? null)
+  /** Crops whose verdict was taken back and that have no new one yet, to be shown by themselves. */
   const [again, setAgain] = useState<string[]>([])
 
   const onStats = useCallback(
     (next: QCStats) => {
       setLive(next)
-      invalidateReview(queryClient, sessionId)
+      invalidateReview(queryClient, sessionId, next)
     },
     [queryClient, sessionId]
   )
-  const [outbox] = useState(
-    () =>
-      new VerdictOutbox({
-        api: {
-          save: () => Promise.reject(new Error('Crops are judged in the grid')),
-          undo: (itemKey) => qcClient.undo(sessionId, itemKey).then((result) => result.stats),
-        },
-        onChange: () => undefined,
-        onStats,
-        onFailed: sayFailed,
-        onIdle: (overlapped) => {
-          // The last answer can miss one that ran beside it.
-          if (overlapped) void qcClient.getSession(sessionId).then((fresh) => fresh.stats && onStats(fresh.stats), () => undefined)
-        },
-      })
+  const onJudged = useCallback(
+    (itemKeys: string[], next: QCStats) => {
+      setAgain((keys) => keys.filter((key) => !itemKeys.includes(key)))
+      onStats(next)
+    },
+    [onStats]
   )
+  const [outbox] = useState(() => {
+    let last: QCStats | undefined
+    return new VerdictOutbox({
+      api: {
+        save: () => Promise.reject(new Error('Crops are judged in the grid')),
+        undo: (itemKey) => qcClient.undo(sessionId, itemKey).then((result) => result.stats),
+      },
+      onChange: () => undefined,
+      onStats: (next) => {
+        last = next
+      },
+      onFailed: sayFailed,
+      // Once for all of them: the lists on screen are read again after it.
+      onIdle: (overlapped) => {
+        const say = (next = last) => next && onStats(next)
+        // The last answer can miss one that ran beside it.
+        if (overlapped) void qcClient.getSession(sessionId).then(({ stats: fresh }) => say(fresh), () => say())
+        else say()
+      },
+    })
+  })
 
   const judgeAgain = async (itemKeys: string[]) => {
     const isBack = await Promise.all(itemKeys.map((key) => outbox.withdraw(key)))
@@ -338,7 +362,7 @@ function CropReview({ session, mayOnlyLook }: ReviewProps) {
   const { total } = progress
   return (
     <Frame>
-      <ReviewHeader session={session} stats={stats} total={total} mayPublish={mayPublish} isResults={place.isResults || isDone} onResults={place.openResults} />
+      <ReviewHeader session={session} stats={stats} total={total} mayPublish={mayPublish} isResults={place.isResults || isDone} onResults={() => place.openResults(best)} />
       {session.total_items === 0 && !place.isResults ? (
         <NoImages />
       ) : place.isResults || isDone ? (
@@ -346,16 +370,16 @@ function CropReview({ session, mayOnlyLook }: ReviewProps) {
           sessionId={sessionId}
           stats={stats}
           total={total}
-          left={isDone ? 0 : progress.left}
+          left={left}
           thing="crop"
-          tab={place.tab}
+          tab={place.tab ?? best}
           onTab={place.chooseTab}
           isSaving={false}
-          onContinue={place.isResults && !isDone && progress.left !== 0 ? () => place.leaveResults() : undefined}
+          onContinue={place.isResults && !isDone && (mayOnlyLook || (!isCounting && left !== 0)) ? () => place.leaveResults() : undefined}
           onJudgeAgain={mayOnlyLook ? undefined : judgeAgain}
         />
       ) : (
-        <ROITileGrid sessionId={sessionId} mayOnlyLook={mayOnlyLook} onStats={onStats} again={again} onDone={() => setIsDone(true)} />
+        <ROITileGrid sessionId={sessionId} mayOnlyLook={mayOnlyLook} onJudged={onJudged} again={again} onDone={() => setIsDone(true)} />
       )}
     </Frame>
   )

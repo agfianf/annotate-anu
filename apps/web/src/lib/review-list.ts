@@ -33,7 +33,10 @@ export interface ReviewProgress {
   judged: number
   /** Null while it is not known. */
   total: number | null
+  /** Without a verdict of anybody. */
   left: number | null
+  /** Judged, but another reviewer is wanted. */
+  toSettle: number
   isFinished: boolean
 }
 
@@ -45,8 +48,14 @@ export function progressOf(review: QCSession, crops?: number): ReviewProgress {
   const total = review.mode === 'roi' ? (review.total_items === 0 ? 0 : (review.total_crops ?? crops ?? null)) : (review.total_items ?? 0)
   // Images can lose their annotations after they were judged.
   const shown = total === null ? null : Math.max(total, judged)
-  return { judged, total: shown, left: shown === null ? null : shown - judged, isFinished: shown !== null && shown > 0 && judged >= shown }
+  // With one reviewer each verdict settles its image. With more, some of them can still be waited for, and the server does not say whose.
+  const toSettle = review.config.replicas > 1 && review.stats ? Math.max(0, judged - review.stats.settled) : 0
+  return { judged, total: shown, left: shown === null ? null : shown - judged, toSettle, isFinished: shown !== null && shown > 0 && judged >= shown && toSettle === 0 }
 }
+
+/** What there is still to do, in a few words. */
+export const leftText = ({ left, toSettle, isFinished }: ReviewProgress) =>
+  isFinished ? 'All done' : left === 0 && toSettle > 0 ? `${toSettle.toLocaleString()} ${toSettle === 1 ? 'needs' : 'need'} another verdict` : left === null ? '' : `${left.toLocaleString()} left`
 
 export function filterReviews(reviews: QCSession[], text: string, projectId: number | undefined, projectName: (id: number) => string): QCSession[] {
   const words = text.trim().toLowerCase()

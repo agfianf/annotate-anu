@@ -4,14 +4,16 @@ import { Modal } from './ui/Modal';
 
 interface SignOutDialogProps {
   /** Annotation changes that could not be stored. */
-  unsaved: number;
+  edits: number;
+  /** Verdicts of quality reviews that could not be stored. */
+  verdicts: number;
   reason: string;
   onStay: () => void;
   onSignOut: () => void;
 }
 
 /** Signing out forgets what is not stored, so that the next person at this browser does not get it. */
-export const SignOutDialog = ({ unsaved, reason, onStay, onSignOut }: SignOutDialogProps) => (
+export const SignOutDialog = ({ edits, verdicts, reason, onStay, onSignOut }: SignOutDialogProps) => (
   <Modal
     isOpen
     onClose={onStay}
@@ -25,7 +27,7 @@ export const SignOutDialog = ({ unsaved, reason, onStay, onSignOut }: SignOutDia
     }
   >
     <p className="leading-relaxed text-gray-700">
-      <strong className="font-semibold text-gray-900">{plural(unsaved, 'annotation change')}</strong> could not be saved and {unsaved === 1 ? 'is' : 'are'} lost when you sign out. {reason}
+      <strong className="font-semibold text-gray-900">{[edits > 0 && plural(edits, 'annotation change'), verdicts > 0 && plural(verdicts, 'verdict')].filter(Boolean).join(' and ')}</strong> could not be saved and {edits + verdicts === 1 ? 'is' : 'are'} lost when you sign out. {reason}
     </p>
   </Modal>
 );

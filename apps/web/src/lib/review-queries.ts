@@ -1,7 +1,7 @@
 /** The cached reads of the quality pages. */
 
 import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query'
-import { qcClient, type ListedVerdict } from './qc-client'
+import { qcClient, type ListedVerdict, type QCStats } from './qc-client'
 import { reviewsQuery } from './queries'
 import { FIRST_RESULTS, readResults } from './review-list'
 
@@ -35,11 +35,15 @@ function inTurn<T>(run: () => Promise<T>): Promise<T> {
   return result
 }
 
-/** How many crops a review of crops has, for an older server that does not say it with the review. */
+/** How many crops this person still has to judge, and how many there are, which an older server does not say with the review. */
 export const cropCountQuery = (sessionId: string) =>
   queryOptions({
     queryKey: ['review-crops', sessionId],
-    queryFn: () => inTurn(async () => (await qcClient.getROITiles(sessionId, null, 1)).classes.reduce((sum, { count }) => sum + count, 0)),
+    queryFn: () =>
+      inTurn(async () => {
+        const { remaining, classes } = await qcClient.getROITiles(sessionId, null, 1)
+        return { left: remaining, total: classes.reduce((sum, { count }) => sum + count, 0) }
+      }),
     staleTime: 60_000,
     retry: false,
   })
@@ -56,10 +60,12 @@ export const reviewResultsQuery = (sessionId: string, verdicts: ListedVerdict[],
     staleTime: 60_000,
   })
 
-/** After verdicts changed. The list on screen is read again where it is, the others start again from their first page. */
-export function invalidateReview(client: QueryClient, sessionId: string) {
+/** After verdicts changed. The list on screen is read again where it is, also when it has to wait for other verdicts first; the others start again from their first page. `stats` are the counts as they are now, for whoever comes back to the review. */
+export function invalidateReview(client: QueryClient, sessionId: string, stats: QCStats | undefined) {
+  if (stats) client.setQueryData(reviewQuery(sessionId).queryKey, (review) => review && { ...review, stats })
+  void client.invalidateQueries({ queryKey: cropCountQuery(sessionId).queryKey })
   void client.invalidateQueries({ queryKey: reviewsQuery.queryKey })
   void client.invalidateQueries({ queryKey: ['previews', 'reviews'] })
-  void client.invalidateQueries({ queryKey: ['review-items', sessionId], type: 'active' })
-  void client.resetQueries({ queryKey: ['review-items', sessionId], type: 'inactive' })
+  void client.invalidateQueries({ queryKey: ['review-items', sessionId], predicate: (query) => query.getObserversCount() > 0 })
+  void client.resetQueries({ queryKey: ['review-items', sessionId], predicate: (query) => query.getObserversCount() === 0 })
 }
