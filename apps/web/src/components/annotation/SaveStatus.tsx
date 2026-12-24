@@ -21,7 +21,7 @@ function StatusText({ saveState, annotationStatus }: Pick<SaveStatusProps, 'save
   if (pending > 0) return <span className="text-gray-700">{pending} pending</span>
   if (annotationStatus === 'loading') return <span className="text-gray-600">Loading...</span>
   if (annotationStatus === 'error') return <span className="text-red-700">Not loaded</span>
-  if (lastSavedAt !== null) return <span className="flex items-center gap-1.5 text-emerald-700" title={`Last saved at ${new Date(lastSavedAt).toLocaleTimeString()}`}><Check className="w-3.5 h-3.5" />Saved</span>
+  if (lastSavedAt !== null) return <span className="flex items-center gap-1.5 text-success-700" title={`Last saved at ${new Date(lastSavedAt).toLocaleTimeString()}`}><Check className="w-3.5 h-3.5" />Saved</span>
   return <span className="text-gray-600">Up to date</span>
 }
 
@@ -30,14 +30,14 @@ export function SaveStatus({ saveState, annotationStatus, isOnline, config, onCo
   return (
     <div className="shrink-0 flex items-center gap-3 px-3 py-1.5 glass rounded-lg border border-gray-200 text-xs">
       {isOnline
-        ? <span title="Connected"><Cloud className="w-4 h-4 text-emerald-600" aria-label="Connected" /></span>
+        ? <span title="Connected"><Cloud className="w-4 h-4 text-success-600" aria-label="Connected" /></span>
         : <span title="No connection. Changes are kept and saved once it is back."><CloudOff className="w-4 h-4 text-amber-600" aria-label="No connection" /></span>}
       {/* As wide as its longest text, so that the header does not move with every save */}
       <span role="status" className="w-[84px] shrink-0 whitespace-nowrap"><StatusText saveState={saveState} annotationStatus={annotationStatus} /></span>
       <select
         value={config.intervalMs}
         onChange={event => onConfigChange({ ...config, intervalMs: +event.target.value })}
-        className="bg-white border border-gray-200 rounded px-1.5 py-0.5 text-gray-700 focus:outline-none focus:border-emerald-500 focus-visible:ring-1 focus-visible:ring-emerald-500"
+        className="bg-white border border-gray-200 rounded px-1.5 py-0.5 text-gray-700 focus:outline-none focus:border-brand-500 focus-visible:ring-1 focus-visible:ring-brand-500"
         title="Auto-save interval"
         aria-label="Auto-save interval"
       >
@@ -45,7 +45,7 @@ export function SaveStatus({ saveState, annotationStatus, isOnline, config, onCo
       </select>
       {/* Otherwise it is saved by itself */}
       {hasFailed && (
-        <button onClick={onSaveNow} disabled={saveState.phase === 'saving'} className="px-2 py-0.5 bg-emerald-700 hover:bg-emerald-800 disabled:bg-gray-400 text-white rounded transition-colors">
+        <button onClick={onSaveNow} disabled={saveState.phase === 'saving'} className="px-2 py-0.5 bg-primary hover:bg-primary-hover disabled:bg-gray-400 text-white rounded transition-colors">
           Sync now
         </button>
       )}

@@ -23,7 +23,7 @@ const COLUMN_COUNT = COLUMNS.length + 2
 
 const TYPE_ICONS = { rectangle: Square, polygon: Shapes, point: Circle } as const
 
-const confidenceColor = (confidence: number) => confidence >= 0.8 ? 'text-green-700' : confidence >= 0.6 ? 'text-yellow-700' : 'text-red-600'
+const confidenceColor = (confidence: number) => confidence >= 0.8 ? 'text-green-800' : confidence >= 0.6 ? 'text-yellow-700' : 'text-red-600'
 
 const shortArea = (area: number) => area >= 10000 ? `${(area / 1000).toFixed(0)}K` : area >= 1000 ? `${(area / 1000).toFixed(1)}K` : `${Math.round(area)}`
 
@@ -32,7 +32,7 @@ const threshold = (tiny: TinyThresholdSettings, level: 'Critical' | 'Warning') =
 
 function Checkbox({ checked }: { checked: boolean | 'some' }) {
   return (
-    <span className={`w-3.5 h-3.5 border-2 rounded flex items-center justify-center ${checked ? `border-emerald-500 ${checked === 'some' ? 'bg-emerald-500/50' : 'bg-emerald-500'}` : 'border-gray-400'}`}>
+    <span className={`w-3.5 h-3.5 border-2 rounded flex items-center justify-center ${checked ? `border-brand-500 ${checked === 'some' ? 'bg-brand-500/50' : 'bg-brand-500'}` : 'border-gray-400'}`}>
       {checked && <Check className="w-2.5 h-2.5 text-white" strokeWidth={4} />}
     </span>
   )
@@ -54,7 +54,7 @@ function LineButton({ label, active, className = '', onClick, children, ...rest 
       aria-label={label}
       tabIndex={active ? 0 : -1}
       onClick={event => { event.stopPropagation(); onClick(event) }}
-      className={`p-1 rounded transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${className}`}
+      className={`p-1 rounded transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${className}`}
       {...rest}
     >
       {children}
@@ -189,7 +189,7 @@ export function AnnotationsTable({
     return (
       <tr
         key={group.key} data-line={group.key} aria-rowindex={index + 2} aria-expanded={group.expanded} tabIndex={active ? 0 : -1} onFocus={() => setActiveKey(group.key)}
-        className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600"
+        className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
       >
         <th colSpan={COLUMN_COUNT} scope="rowgroup" className="sticky z-10 h-7 p-0 bg-gray-100 border-b border-gray-200 font-normal" style={{ top: LINE }}>
           <div className="flex items-center gap-1 pl-0.5 pr-1.5">
@@ -198,13 +198,13 @@ export function AnnotationsTable({
             </LineButton>
             <button
               type="button" tabIndex={active ? 0 : -1} aria-expanded={group.expanded} onClick={() => toggleExpanded(group)}
-              className="flex-1 min-w-0 flex items-center gap-1.5 py-0.5 rounded text-left text-xs font-medium text-gray-800 hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-emerald-600"
+              className="flex-1 min-w-0 flex items-center gap-1.5 py-0.5 rounded text-left text-xs font-medium text-gray-800 hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-brand-600"
             >
               {group.expanded ? <ChevronDown className="w-4 h-4 shrink-0 text-gray-600" /> : <ChevronRight className="w-4 h-4 shrink-0 text-gray-600" />}
               <span className="w-3 h-3 rounded shrink-0" style={{ backgroundColor: color }} />
               <span className="truncate" title={name}>{name}</span>
             </button>
-            <span className="px-1.5 bg-emerald-100 text-emerald-800 text-xs font-medium rounded-full">{group.rows.length}</span>
+            <span className="px-1.5 bg-brand-100 text-brand-800 text-xs font-medium rounded-full">{group.rows.length}</span>
             <LineButton label={visible ? `Hide all ${name}` : `Show all ${name}`} active={active} onClick={() => onBulkToggleVisibility(group.rows.map(row => row.id))} className="hover:bg-gray-200">
               {visible ? <Eye className="w-4 h-4 text-gray-600" /> : <EyeOff className="w-4 h-4 text-gray-500" />}
             </LineButton>
@@ -218,21 +218,21 @@ export function AnnotationsTable({
     const selected = selectedIds.has(row.id)
     const active = row.id === reachable
     const Icon = TYPE_ICONS[row.type] ?? Shapes
-    const color = selected ? 'bg-emerald-50 hover:bg-emerald-100 shadow-[inset_2px_0_0_var(--color-emerald-500)]'
+    const color = selected ? 'bg-brand-50 hover:bg-brand-100 shadow-[inset_2px_0_0_var(--color-brand-500)]'
       : row.isCritical ? 'bg-red-50/50 hover:bg-red-50' : row.isWarning ? 'bg-amber-50/50 hover:bg-amber-50' : 'hover:bg-gray-50'
     const cell = 'h-7 px-1 py-0 border-b border-gray-100 whitespace-nowrap overflow-hidden'
     return (
       <tr
         key={row.id} data-line={row.id} aria-rowindex={index + 2} aria-selected={selected} tabIndex={active ? 0 : -1} onFocus={() => setActiveKey(row.id)}
         onClick={event => toggleShape(row.id, event.shiftKey)}
-        className={`cursor-pointer select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 ${color}`}
+        className={`cursor-pointer select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 ${color}`}
       >
         <td className={cell}><Checkbox checked={selected} /></td>
         <td className={`${cell} text-gray-600 tabular-nums`}>{row.index}</td>
         <td className={`${cell} text-gray-600`}><span title={row.type}><Icon className="w-3.5 h-3.5" aria-label={row.type} /></span></td>
         <td className={cell}>
           {row.isAutoGenerated
-            ? <span title="AI generated"><Sparkles className="w-3.5 h-3.5 text-emerald-600" aria-label="AI generated" /></span>
+            ? <span title="AI generated"><Sparkles className="w-3.5 h-3.5 text-brand-600" aria-label="AI generated" /></span>
             : <span title="Manual"><User className="w-3.5 h-3.5 text-gray-500" aria-label="Manual" /></span>}
         </td>
         <td className={`${cell} tabular-nums`}>
@@ -243,7 +243,7 @@ export function AnnotationsTable({
         <td className={`${cell} tabular-nums`}><AreaShare row={row} tiny={tinyThresholdSettings} /></td>
         <td className={cell}>
           <div className="flex justify-end">
-            {!isReadOnly && <LineButton label={row.hasAttributes ? 'Edit attributes' : 'Add attributes'} active={active} onClick={event => onEditAttributes(row.id, event.currentTarget)} className={`hover:bg-gray-200 ${row.hasAttributes ? 'text-emerald-600' : 'text-gray-500'}`}>
+            {!isReadOnly && <LineButton label={row.hasAttributes ? 'Edit attributes' : 'Add attributes'} active={active} onClick={event => onEditAttributes(row.id, event.currentTarget)} className={`hover:bg-gray-200 ${row.hasAttributes ? 'text-brand-600' : 'text-gray-500'}`}>
               <Settings2 className="w-3.5 h-3.5" />
             </LineButton>}
             <LineButton label={row.isVisible ? 'Hide' : 'Show'} active={active} onClick={() => onToggleVisibility(row.id)} className="hover:bg-gray-200 text-gray-500">
@@ -275,10 +275,10 @@ export function AnnotationsTable({
                 <th key={key} aria-sort={direction} className="sticky top-0 z-20 h-7 p-0 bg-gray-50 border-b border-gray-200">
                   <button
                     type="button" title={`${name}. Click to sort`} onClick={() => setSorting(nextSorting(sorting, key))}
-                    className="w-full h-full px-1 flex items-center gap-0.5 text-[11px] font-medium text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600"
+                    className="w-full h-full px-1 flex items-center gap-0.5 text-[11px] font-medium text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
                   >
                     {title}
-                    {direction && (direction === 'ascending' ? <ArrowUp className="w-3 h-3 text-emerald-700" /> : <ArrowDown className="w-3 h-3 text-emerald-700" />)}
+                    {direction && (direction === 'ascending' ? <ArrowUp className="w-3 h-3 text-brand-700" /> : <ArrowDown className="w-3 h-3 text-brand-700" />)}
                   </button>
                 </th>
               )

@@ -67,7 +67,7 @@ export function ImageZoom({
       };
 
   const shadowClass = shadow && isHovered && !prefersReducedMotion
-    ? 'shadow-2xl shadow-emerald-500/10'
+    ? 'shadow-2xl shadow-brand-500/10'
     : 'shadow-lg';
 
   return (

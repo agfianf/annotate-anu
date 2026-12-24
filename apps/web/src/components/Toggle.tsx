@@ -32,8 +32,8 @@ export default function Toggle({ checked, onChange, label, 'aria-label': ariaLab
                 />
                 <span
                     className={cn(
-                        'rounded-full bg-gray-400 transition-colors duration-150 peer-checked:bg-emerald-600',
-                        'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-600',
+                        'rounded-full bg-gray-400 transition-colors duration-150 peer-checked:bg-brand-600',
+                        'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600',
                         sizes.track
                     )}
                 />

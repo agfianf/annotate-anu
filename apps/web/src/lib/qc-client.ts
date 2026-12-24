@@ -8,7 +8,7 @@ export type Verdict = 'good' | 'refine' | 'bad'
 export type ListedVerdict = Verdict | 'disputed'
 
 export const VERDICT_LISTS: Record<ListedVerdict, { label: string; tone: string }> = {
-  good: { label: 'Good', tone: 'text-emerald-700' },
+  good: { label: 'Good', tone: 'text-success-700' },
   refine: { label: 'Refine', tone: 'text-amber-800' },
   bad: { label: 'Bad', tone: 'text-red-700' },
   disputed: { label: 'Disputed', tone: 'text-purple-700' },

@@ -11,7 +11,7 @@ export function AIModeIndicator({ prompt, isProcessing }: AIModeIndicatorProps) 
   return (
     <div
       role="status"
-      className="flex min-w-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800"
+      className="flex min-w-0 items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-800"
     >
       {isProcessing ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 shrink-0" />}
       <span className="truncate">

@@ -120,7 +120,7 @@ export const FileTreeNode = memo(function FileTreeNode({
   return (
     <>
       <div
-        className="flex items-center py-1.5 px-2 cursor-pointer transition-colors hover:bg-emerald-50/60"
+        className="flex items-center py-1.5 px-2 cursor-pointer transition-colors hover:bg-brand-50/60"
         style={{ paddingLeft }}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
@@ -150,7 +150,7 @@ export const FileTreeNode = memo(function FileTreeNode({
         )}
 
         {/* Icon */}
-        <Icon className={`mr-2 h-4 w-4 shrink-0 ${item.type === 'directory' ? 'text-emerald-600' : 'text-gray-500'}`} />
+        <Icon className={`mr-2 h-4 w-4 shrink-0 ${item.type === 'directory' ? 'text-brand-600' : 'text-gray-500'}`} />
 
         {/* Name: for a folder it is the button that keyboards and screen readers open it with */}
         {item.type === 'directory' ? (

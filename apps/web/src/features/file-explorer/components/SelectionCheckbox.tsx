@@ -32,10 +32,10 @@ export const SelectionCheckbox = memo(function SelectionCheckbox({
         transition-colors duration-150
         ${
           state === 'full'
-            ? 'bg-emerald-600 border-emerald-600 text-white'
+            ? 'bg-brand-600 border-brand-600 text-white'
             : state === 'partial'
-              ? 'bg-emerald-100 border-emerald-600 text-emerald-600'
-              : 'bg-white border-gray-400 hover:border-emerald-600'
+              ? 'bg-brand-100 border-brand-600 text-brand-600'
+              : 'bg-white border-gray-400 hover:border-brand-600'
         }
         ${className}
       `}

@@ -51,7 +51,7 @@ function Avatar({ name, className }: { name: string; className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        'flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[0.6875rem] font-semibold text-emerald-700',
+        'flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[0.6875rem] font-semibold text-brand-700',
         className
       )}
     >
@@ -196,7 +196,7 @@ export default function AssigneeDropdown({
         aria-label={`${label}: ${selectedName ?? noneLabel}`}
         className={cn(
           'flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white text-left transition-colors',
-          'enabled:hover:border-emerald-400 disabled:cursor-default disabled:border-transparent disabled:bg-transparent',
+          'enabled:hover:border-brand-400 disabled:cursor-default disabled:border-transparent disabled:bg-transparent',
           SIZES[size]
         )}
       >
@@ -261,14 +261,14 @@ export default function AssigneeDropdown({
                   <button
                     type="button"
                     onClick={() => void refetch()}
-                    className="mt-2 block w-full font-medium text-emerald-600 hover:underline"
+                    className="mt-2 block w-full font-medium text-brand-600 hover:underline"
                   >
                     Try again
                   </button>
                 </li>
               ) : !members && isFetching ? (
                 <li className="flex items-center justify-center gap-2 py-6 text-gray-600">
-                  <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                  <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
                   Loading members
                 </li>
               ) : (
@@ -288,8 +288,8 @@ export default function AssigneeDropdown({
                       onPointerMove={() => setActive(index)}
                       className={cn(
                         'flex cursor-pointer items-center gap-2.5 px-3 py-2 text-gray-900',
-                        option.id === ADD && 'mt-1 border-t border-gray-100 pt-3 font-medium text-emerald-700',
-                        index === active && 'bg-emerald-50'
+                        option.id === ADD && 'mt-1 border-t border-gray-100 pt-3 font-medium text-brand-700',
+                        index === active && 'bg-brand-50'
                       )}
                     >
                       {option.id === ADD ? (
@@ -301,7 +301,7 @@ export default function AssigneeDropdown({
                       )}
                       <span className="min-w-0 flex-1 truncate">{option.name}</span>
                       {option.detail && <span className="text-xs text-gray-600">{option.detail}</span>}
-                      {option.id === value && <Check className="h-4 w-4 shrink-0 text-emerald-600" />}
+                      {option.id === value && <Check className="h-4 w-4 shrink-0 text-brand-600" />}
                     </li>
                   ))}
                 </>

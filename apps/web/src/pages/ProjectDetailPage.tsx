@@ -73,7 +73,7 @@ export default function ProjectDetailPage() {
     const backToProjects = (
       <Link
         to="/dashboard/projects"
-        className="inline-flex h-10 items-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+        className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
       >
         Go to your projects
       </Link>

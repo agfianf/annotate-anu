@@ -80,11 +80,11 @@ function getDensityColor(bucket: string): string {
   if (bucket === '6-10') return '#10B981';       // Emerald - moderate
   if (bucket === '11-20') return '#06B6D4';      // Cyan - many
   if (bucket === '21+') return '#8B5CF6';        // Purple - very many
-  return '#10B981';                               // Default emerald
+  return '#10B981';
 }
 
 const densityHistogramTheme: HistogramTheme<DensityBucket> = {
-  ...HISTOGRAM_THEMES.emerald,
+  ...HISTOGRAM_THEMES.brand,
   getFill: (entry) => getDensityColor(entry.bucket),
   cellClassName: 'transition-opacity hover:opacity-100',
 };
@@ -226,7 +226,7 @@ export function CoverageSection({
           label="Annotated"
           value={data.annotated_images}
           subtitle={`${coveragePercentage.toFixed(1)}%`}
-          color="emerald"
+          color="green"
         />
         <StatCard
           icon={AlertCircle}

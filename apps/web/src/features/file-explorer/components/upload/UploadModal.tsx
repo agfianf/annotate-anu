@@ -75,7 +75,7 @@ export function UploadModal({ onClose, initialDestination }: UploadModalProps) {
             </p>
             <div className="h-2 overflow-hidden rounded-full bg-gray-200">
               <div
-                className="h-full origin-left rounded-full bg-emerald-500 transition-transform duration-200 ease-out"
+                className="h-full origin-left rounded-full bg-brand-500 transition-transform duration-200 ease-out"
                 style={{ transform: `scaleX(${progress.done / progress.total})` }}
               />
             </div>

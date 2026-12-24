@@ -22,7 +22,7 @@ interface AnnotationContextMenuProps {
   onAttributesChange: (id: string, attributes: Attributes) => void
 }
 
-const itemClass = 'w-full px-3 py-1.5 flex items-center gap-2 text-xs text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600'
+const itemClass = 'w-full px-3 py-1.5 flex items-center gap-2 text-xs text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600'
 
 const Swatch = ({ color }: { color: string }) => <span className="w-3 h-3 rounded-sm shrink-0 border border-gray-400/50" style={{ backgroundColor: color }} />
 
@@ -79,7 +79,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
               const isCurrent = id === annotation.labelId
               return (
                 <button
-                  key={id} role="menuitemradio" aria-checked={isCurrent} className={`${itemClass} ${isCurrent ? 'bg-emerald-50 text-emerald-800' : 'text-gray-700 hover:bg-gray-100'}`}
+                  key={id} role="menuitemradio" aria-checked={isCurrent} className={`${itemClass} ${isCurrent ? 'bg-brand-50 text-brand-800' : 'text-gray-700 hover:bg-gray-100'}`}
                   aria-label={name} aria-keyshortcuts={i < 9 ? `${i + 1}` : undefined} onClick={() => choose(id)}
                 >
                   <Swatch color={color} />
@@ -103,7 +103,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
   )
 }
 
-const fieldClass = 'w-full px-2 py-1 text-xs bg-white border border-gray-300 rounded focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600'
+const fieldClass = 'w-full px-2 py-1 text-xs bg-white border border-gray-300 rounded focus:outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600'
 
 function AttributeField({ definition: { name, type, options, min, max }, value, onChange }: { definition: LabelAttributeDefinition; value: AttributeValue | undefined; onChange: (value: AttributeValue | undefined) => void }) {
   const text = value === undefined ? '' : String(value)
@@ -141,7 +141,7 @@ function DefinedAttributes({ definitions, attributes, onSave, onCancel }: { defi
       </div>
       <div className="flex justify-end gap-1.5 text-xs">
         <button type="button" onClick={onCancel} className="px-2 py-1 text-gray-700 hover:bg-gray-100 rounded">Cancel</button>
-        <button type="submit" className="px-2 py-1 bg-emerald-700 text-white rounded hover:bg-emerald-800">Save</button>
+        <button type="submit" className="px-2 py-1 bg-primary text-white rounded hover:bg-primary-hover">Save</button>
       </div>
     </form>
   )

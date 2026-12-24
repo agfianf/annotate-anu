@@ -19,8 +19,8 @@ export function ReturnedNote({ reason }: { reason: string }) {
 
 /** An approved job is finished. Whoever may still change it is told that this changes accepted work. */
 export const ApprovedNote = ({ mayCorrect }: { mayCorrect: boolean | undefined }) => (
-  <div role="note" className="shrink-0 flex items-start gap-3 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-950">
-    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+  <div role="note" className="shrink-0 flex items-start gap-3 border-b border-success-200 bg-success-50 px-4 py-2 text-sm text-success-950">
+    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-700" />
     <p className="min-w-0 flex-1"><strong className="font-semibold">Approved:</strong> {mayCorrect ? 'what you change here changes accepted work.' : mayCorrect === false ? 'this job is finished, so you can look at it but not change it. A maintainer can return it.' : 'this job is finished.'}</p>
   </div>
 )

@@ -20,6 +20,7 @@ import { AnnotationLabelRow } from './AnnotationLabelRow';
 import { ImageUidSelector } from '../ImageUidSelector';
 import { NumericRangeFilter } from '../NumericRangeFilter';
 import { FilepathFilter } from '../FilepathFilter';
+import { DEFAULT_CHIP_COLOR } from '@/lib/colors';
 
 interface UnifiedExploreSidebarProps {
   projectId: string;
@@ -493,7 +494,7 @@ export function UnifiedExploreSidebar({
             </button>
             <button
               onClick={handleToggleCollapse}
-              className="p-2 text-emerald-800 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+              className="p-2 text-brand-800 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors"
               title="Metadata"
             >
               <Database className="h-4 w-4" />
@@ -728,8 +729,8 @@ export function UnifiedExploreSidebar({
             {/* METADATA Section */}
             <UnifiedSidebarSection
               title="Metadata"
-              icon={<Database className="h-3.5 w-3.5 text-emerald-500" />}
-              color="#10B981"
+              icon={<Database className="h-3.5 w-3.5 text-gray-700" />}
+              color={DEFAULT_CHIP_COLOR}
               defaultExpanded={true}
               showVisibilityToggle
               isVisible={visibility.isMetadataSectionVisible()}
@@ -885,13 +886,13 @@ export function UnifiedExploreSidebar({
       {/* Resize handle - disabled when collapsed */}
       {!isCollapsed && (
         <div
-          className={`absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-emerald-500 active:bg-emerald-600 transition-colors group ${
-            isResizing ? 'bg-emerald-600' : 'bg-transparent'
+          className={`absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-brand-500 active:bg-brand-600 transition-colors group ${
+            isResizing ? 'bg-brand-600' : 'bg-transparent'
           }`}
           onMouseDown={startResizing}
           title="Drag to resize"
         >
-          <div className="absolute top-1/2 right-0 -translate-y-1/2 w-1 h-12 bg-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity rounded-l" />
+          <div className="absolute top-1/2 right-0 -translate-y-1/2 w-1 h-12 bg-brand-400 opacity-0 group-hover:opacity-100 transition-opacity rounded-l" />
         </div>
       )}
     </div>

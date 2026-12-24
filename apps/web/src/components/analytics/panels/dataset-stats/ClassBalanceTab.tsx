@@ -7,6 +7,7 @@ import { useAnalyticsToast } from '@/hooks/useAnalyticsToast';
 import { cn } from '@/lib/utils';
 import { SECTION_CARD_CLASS, TAB_CONTENT_CLASS } from './layout';
 import { SectionCard } from './SectionCard';
+import { DEFAULT_TAG_COLOR } from '@/lib/colors';
 
 /**
  * Types for grouped tag chart
@@ -72,8 +73,8 @@ function CategoryDropdown({
         ref={buttonRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full h-8 px-3 py-1.5 text-xs text-gray-700 bg-white/80 border border-emerald-200/50 rounded-lg
-                   hover:bg-emerald-50/50 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500
+        className="w-full h-8 px-3 py-1.5 text-xs text-gray-700 bg-white/80 border border-brand-200/50 rounded-lg
+                   hover:bg-brand-50/50 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500
                    flex items-center justify-between"
       >
         <span className="flex items-center gap-1.5 truncate">
@@ -93,7 +94,7 @@ function CategoryDropdown({
             exit={prefersReducedMotion ? {} : { opacity: 0, y: -8 }}
             transition={{ duration: prefersReducedMotion ? 0.01 : 0.15 }}
             className="absolute top-full left-0 right-0 mt-1 max-h-60 overflow-y-auto z-50
-                       bg-white/95 backdrop-blur-sm border border-emerald-200/50 rounded-lg shadow-xl"
+                       bg-white/95 backdrop-blur-sm border border-brand-200/50 rounded-lg shadow-xl"
           >
             {allOptions.map((option) => {
               const isSelected = option.id === selectedCategoryId;
@@ -102,7 +103,7 @@ function CategoryDropdown({
                   key={option.id || 'all'}
                   onClick={() => { onSelect(option.id); setIsOpen(false); }}
                   className={`px-3 py-2 text-xs cursor-pointer flex items-center justify-between gap-2
-                             ${isSelected ? 'bg-emerald-100/50 font-semibold' : 'hover:bg-emerald-50/50'}`}
+                             ${isSelected ? 'bg-brand-100/50 font-semibold' : 'hover:bg-brand-50/50'}`}
                 >
                   <div className="flex items-center gap-1.5 truncate">
                     {option.color && (
@@ -110,7 +111,7 @@ function CategoryDropdown({
                     )}
                     <span>{option.name}</span>
                   </div>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                  {isSelected && <Check className="w-3.5 h-3.5 text-brand-600" />}
                 </div>
               );
             })}
@@ -132,7 +133,7 @@ function BalanceScoreBadge({
   imbalanceLevel: 'balanced' | 'moderate' | 'severe';
 }) {
   const colors = {
-    balanced: { bg: 'bg-emerald-50/80', border: 'border-emerald-200/50', text: 'text-emerald-700', circle: '#10B981' },
+    balanced: { bg: 'bg-success-50/80', border: 'border-success-200/50', text: 'text-success-700', circle: 'var(--color-success-500)' },
     moderate: { bg: 'bg-yellow-50/80', border: 'border-yellow-200/50', text: 'text-yellow-700', circle: '#F59E0B' },
     severe: { bg: 'bg-red-50/80', border: 'border-red-200/50', text: 'text-red-700', circle: '#EF4444' },
   };
@@ -192,7 +193,7 @@ export function ClassBalanceTab({
       groups.get(categoryKey)!.tags.push({
         name: tag.name,
         count: tag.count,
-        color: tag.color || '#10B981',
+        color: tag.color || DEFAULT_TAG_COLOR,
         tag_id: tag.tag_id,
       });
       if (tag.count > maxCount) maxCount = tag.count;
@@ -255,7 +256,7 @@ export function ClassBalanceTab({
       <SectionCard
         title="Tag Distribution"
         icon={TagIcon}
-        iconColor="text-emerald-400"
+        iconColor="text-brand-500"
         badge={<span className="text-[10px] text-gray-500">Click to filter</span>}
       >
         <div className="max-h-80 overflow-y-auto space-y-1">
@@ -271,7 +272,7 @@ export function ClassBalanceTab({
                   onKeyDown={(e) => e.key === 'Enter' && handleTagClick(tag)}
                 >
                   <div className="w-1 h-4 flex-shrink-0 rounded-sm" style={{ backgroundColor: group.category_color }} />
-                  <span className="w-20 min-w-[80px] text-[11px] text-gray-300 truncate font-medium" title={tag.name}>{tag.name}</span>
+                  <span className="w-20 min-w-[80px] text-[11px] text-gray-700 truncate font-medium" title={tag.name}>{tag.name}</span>
                   <div className="flex-1 h-4 bg-white/10 rounded">
                     <div
                       className="h-full rounded transition-all duration-300"
@@ -284,7 +285,10 @@ export function ClassBalanceTab({
               {groupIndex < groupedTagData.length - 1 && (
                 <div className="flex items-center gap-1.5 py-1 my-0.5">
                   <div className="flex-1 border-t border-dashed border-white/20" />
-                  <span className="text-[10px] font-semibold px-1.5" style={{ color: group.category_color }}>{group.category_name}</span>
+                  <span className="flex items-center gap-1 px-1.5 text-[10px] font-semibold text-gray-700">
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: group.category_color }} />
+                    {group.category_name}
+                  </span>
                   <div className="flex-1 border-t border-dashed border-white/20" />
                 </div>
               )}
@@ -301,7 +305,7 @@ export function ClassBalanceTab({
         )}>
           <div className="flex items-center gap-1.5 mb-2">
             <AlertTriangle className={cn('w-3.5 h-3.5', data.imbalance_level === 'severe' ? 'text-red-400' : 'text-yellow-400')} />
-            <span className="text-xs font-semibold text-gray-300">
+            <span className="text-xs font-semibold text-gray-700">
               {data.imbalance_level === 'severe' ? 'Severe' : 'Moderate'} Imbalance Detected
             </span>
           </div>

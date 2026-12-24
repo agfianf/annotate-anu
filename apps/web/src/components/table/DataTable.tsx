@@ -117,8 +117,8 @@ export function DataTable<Row extends RowData>({
                         className="-mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors hover:bg-gray-200/70 hover:text-gray-900"
                       >
                         {title}
-                        {direction === 'asc' && <ArrowUp className="h-3 w-3 text-emerald-600" />}
-                        {direction === 'desc' && <ArrowDown className="h-3 w-3 text-emerald-600" />}
+                        {direction === 'asc' && <ArrowUp className="h-3 w-3 text-brand-600" />}
+                        {direction === 'desc' && <ArrowDown className="h-3 w-3 text-brand-600" />}
                       </button>
                     ) : (
                       title
@@ -142,7 +142,7 @@ export function DataTable<Row extends RowData>({
                 onRowClick(row.original);
               }}
               className={cn(
-                'cursor-pointer border-b border-gray-100 transition-colors last:border-0 hover:bg-emerald-50/60',
+                'cursor-pointer border-b border-gray-100 transition-colors last:border-0 hover:bg-brand-50/60',
                 isDimmed?.(row.original) && 'bg-gray-50 text-gray-600'
               )}
             >
@@ -181,7 +181,7 @@ export function ProgressCell({ done, total }: { done: number; total: number }) {
         <span className="font-medium text-gray-900">{share}%</span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200" aria-hidden="true">
-        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${share}%` }} />
+        <div className="h-full rounded-full bg-brand-500" style={{ width: `${share}%` }} />
       </div>
     </div>
   );

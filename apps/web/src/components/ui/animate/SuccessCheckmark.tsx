@@ -17,9 +17,9 @@ interface SuccessCheckmarkProps {
 
   /**
    * Color variant
-   * @default 'emerald'
+   * @default 'success'
    */
-  variant?: 'emerald' | 'green' | 'blue';
+  variant?: 'success' | 'green' | 'blue';
 
   /**
    * Additional className
@@ -37,7 +37,7 @@ interface SuccessCheckmarkProps {
 export function SuccessCheckmark({
   show,
   size = 'md',
-  variant = 'emerald',
+  variant = 'success',
   className = '',
 }: SuccessCheckmarkProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -49,7 +49,7 @@ export function SuccessCheckmark({
   };
 
   const colorClasses = {
-    emerald: 'text-emerald-600',
+    success: 'text-success-600',
     green: 'text-green-600',
     blue: 'text-blue-600',
   };

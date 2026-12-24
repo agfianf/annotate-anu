@@ -45,9 +45,9 @@ export function OverviewTab({
         animate={{ opacity: 1, y: 0 }}
         className="grid grid-cols-3 gap-2"
       >
-        <div className="p-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-center">
+        <div className="p-2.5 rounded-lg border border-gray-200 bg-gray-50 text-center">
           <div className="text-[10px] text-gray-500 uppercase font-medium">Images</div>
-          <div className="text-base font-bold text-emerald-600">{data.total_images?.toLocaleString() || '-'}</div>
+          <div className="text-base font-bold text-gray-900">{data.total_images?.toLocaleString() || '-'}</div>
         </div>
         <div className="p-2.5 rounded-lg border border-blue-500/30 bg-blue-500/10 text-center">
           <div className="text-[10px] text-gray-500 uppercase font-medium">Tags</div>
@@ -55,14 +55,14 @@ export function OverviewTab({
         </div>
         <div className="p-2.5 rounded-lg border border-purple-500/30 bg-purple-500/10 text-center">
           <div className="text-[10px] text-gray-500 uppercase font-medium">Balance</div>
-          <div className={cn('text-base font-bold', balanceScore >= 70 ? 'text-emerald-600' : balanceScore >= 40 ? 'text-amber-600' : 'text-red-600')}>
+          <div className={cn('text-base font-bold', balanceScore >= 70 ? 'text-success-600' : balanceScore >= 40 ? 'text-amber-600' : 'text-red-600')}>
             {balanceScore.toFixed(0)}%
           </div>
         </div>
       </motion.div>
 
       {/* File Size Section */}
-      <SectionCard title="Storage" icon={HardDrive} iconColor="text-emerald-400">
+      <SectionCard title="Storage" icon={HardDrive} iconColor="text-brand-500">
         <StatRow label="Average" value={formatFileSize(data.file_size_stats.avg)} />
         <StatRow label="Range" value={`${formatFileSize(data.file_size_stats.min)} - ${formatFileSize(data.file_size_stats.max)}`} />
         {data.file_size_stats.median && <StatRow label="Median" value={formatFileSize(data.file_size_stats.median)} />}

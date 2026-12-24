@@ -17,8 +17,8 @@ function CheckRow({ checked, onChange, children, detail }: {
   detail: string;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-gray-200 px-3 py-2.5 transition-colors hover:border-emerald-400 has-checked:border-emerald-600 has-checked:bg-emerald-50 has-disabled:cursor-not-allowed has-disabled:opacity-70">
-      <input type="checkbox" checked={checked} onChange={onChange} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-gray-200 px-3 py-2.5 transition-colors hover:border-brand-400 has-checked:border-brand-600 has-checked:bg-brand-50 has-disabled:cursor-not-allowed has-disabled:opacity-70">
+      <input type="checkbox" checked={checked} onChange={onChange} className="mt-0.5 h-4 w-4 accent-brand-600" />
       <span>
         <span className="block text-sm font-medium text-gray-900">{children}</span>
         <span className="block text-xs text-gray-600">{detail}</span>

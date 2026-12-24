@@ -100,7 +100,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
 
         <div className="grid grid-cols-2 gap-3">
           <label className="cursor-pointer">
-            <div className="h-24 border-2 border-dashed border-gray-300 hover:border-emerald-500 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors bg-white hover:bg-emerald-50">
+            <div className="h-24 border-2 border-dashed border-gray-300 hover:border-brand-500 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors bg-white hover:bg-brand-50">
               <FolderOpen className="w-5 h-5 text-gray-400" />
               <span className="text-sm text-gray-700">Select folder</span>
             </div>
@@ -113,7 +113,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
           </label>
 
           <label className="cursor-pointer">
-            <div className="h-24 border-2 border-dashed border-gray-300 hover:border-emerald-500 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors bg-white hover:bg-emerald-50">
+            <div className="h-24 border-2 border-dashed border-gray-300 hover:border-brand-500 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors bg-white hover:bg-brand-50">
               <Upload className="w-5 h-5 text-gray-400" />
               <span className="text-sm text-gray-700">Select files</span>
             </div>
@@ -143,7 +143,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
                 ['Polygons', preview?.segmentationCount ?? 0],
               ] as const).map(([label, count]) => (
                 <div key={label} className="glass rounded p-2 border border-gray-200/50">
-                  <div className="text-lg font-bold text-emerald-600">{count}</div>
+                  <div className="text-lg font-bold text-brand-600">{count}</div>
                   <div className="text-xs text-gray-600">{label}</div>
                 </div>
               ))}
@@ -184,7 +184,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
           <Button
             onClick={handleImport}
             disabled={!result || result.annotations.length === 0 || isImporting}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="bg-primary hover:bg-primary-hover text-white"
           >
             {isImporting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             Import {result?.annotations.length ?? 0} Annotations

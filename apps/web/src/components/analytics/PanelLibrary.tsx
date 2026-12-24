@@ -134,7 +134,7 @@ export const PanelLibrary = memo(function PanelLibrary({
         ref={triggerRef}
         onClick={handleOpen}
         type="button"
-        className="flex h-10 items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 transition-colors hover:border-emerald-300 hover:bg-accent hover:text-accent-foreground"
+        className="flex h-10 items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 transition-colors hover:border-brand-300 hover:bg-accent hover:text-accent-foreground"
         aria-expanded={isOpen}
         aria-haspopup="menu"
       >
@@ -175,12 +175,12 @@ export const PanelLibrary = memo(function PanelLibrary({
                         <button
                           key={panel.type}
                           onClick={() => handleSelectPanel(panel.type)}
-                          className="w-full flex items-start gap-3 p-3 rounded-lg hover:bg-emerald-50 focus:bg-emerald-50 focus:outline-none transition-colors text-left border border-transparent hover:border-emerald-200"
+                          className="w-full flex items-start gap-3 p-3 rounded-lg hover:bg-brand-50 focus:bg-brand-50 focus:outline-none transition-colors text-left border border-transparent hover:border-brand-200"
                           role="menuitem"
                           aria-label={`Add ${panel.name} panel`}
                         >
-                          <div className="p-2 rounded-lg bg-emerald-50 flex-shrink-0">
-                            <Icon className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                          <div className="p-2 rounded-lg bg-brand-50 flex-shrink-0">
+                            <Icon className="w-4 h-4 text-brand-600" aria-hidden="true" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="font-medium text-sm text-gray-900">{panel.name}</div>

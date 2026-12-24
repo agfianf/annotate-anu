@@ -96,7 +96,7 @@ export function SpatialHeatmap({ data }: { data: AnnotationAnalysisResponse }) {
 
       ctx.beginPath();
       ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#10B981';
+      ctx.fillStyle = '#0e0e10';
       ctx.fill();
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
@@ -156,7 +156,7 @@ export function SpatialHeatmap({ data }: { data: AnnotationAnalysisResponse }) {
           icon={Target}
           label="Center"
           value={hasHeatmapData ? `${data.center_of_mass.x.toFixed(2)}, ${data.center_of_mass.y.toFixed(2)}` : '-'}
-          color="emerald"
+          color="brand"
         />
         <StatCard
           icon={Grid3X3}

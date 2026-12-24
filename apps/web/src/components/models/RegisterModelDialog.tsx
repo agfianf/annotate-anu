@@ -118,7 +118,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
               type="checkbox"
               checked={isBuiltIn}
               onChange={(event) => setModel({ ...model, endpoint_url: event.target.checked ? builtInUrl : '' })}
-              className="mt-0.5 h-4 w-4 accent-emerald-600"
+              className="mt-0.5 h-4 w-4 accent-brand-600"
             />
             <span className="text-sm">
               <span className="font-medium text-gray-900">Use made-up results instead of a server</span>
@@ -140,7 +140,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
                 type === 'moondream' ? (
                   <>
                     The cloud service, or a server of your own. The server of this app must be able to reach it. A key for the cloud comes from{' '}
-                    <a href="https://console.moondream.ai" target="_blank" rel="noopener noreferrer" className="font-medium text-emerald-800 underline">
+                    <a href="https://console.moondream.ai" target="_blank" rel="noopener noreferrer" className="font-medium text-brand-800 underline">
                       console.moondream.ai
                     </a>
                     .

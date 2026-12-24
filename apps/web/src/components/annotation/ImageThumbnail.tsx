@@ -54,12 +54,12 @@ export function ImageThumbnail({ image, position, isCurrent, store, unsaved, onS
         aria-label={`Image ${position}: ${image.displayName}${count > 0 ? `, ${plural(count, 'annotation')}` : ''}`}
         aria-current={isCurrent}
         tabIndex={isCurrent ? 0 : -1}
-        className={`block w-full h-full rounded overflow-hidden border-3 transition-[transform,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-          isCurrent ? 'border-emerald-400 ring-2 ring-emerald-500/60 shadow-md shadow-emerald-500/30 scale-110' : 'border-gray-600 hover:border-gray-500'
+        className={`block w-full h-full rounded overflow-hidden border-3 transition-[transform,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+          isCurrent ? 'border-brand-400 ring-2 ring-brand-500/60 shadow-md shadow-brand-500/30 scale-110' : 'border-gray-600 hover:border-gray-500'
         }`}
       >
         {url ? <img src={url} alt="" draggable={false} className="w-full h-full object-cover bg-gray-900" /> : <span className="block w-full h-full bg-gray-300 animate-pulse" />}
-        {count > 0 && <span className="absolute top-1 right-1 bg-emerald-700 text-white text-xs px-1.5 py-0.5 rounded">{count}</span>}
+        {count > 0 && <span className="absolute top-1 right-1 bg-primary text-white text-xs px-1.5 py-0.5 rounded">{count}</span>}
         {unsaved && <UnsavedBadge {...unsaved} />}
       </button>
       {onRemove && (

@@ -16,7 +16,7 @@ interface DuplicatesModalProps {
 
 const scopeClass = (active: boolean) =>
   `flex-1 px-3 py-1.5 text-sm rounded transition-colors border ${
-    active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-gray-900 border-gray-300 hover:bg-gray-100'
+    active ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-gray-900 border-gray-300 hover:bg-gray-100'
   }`;
 
 export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRemove, onSelect }: DuplicatesModalProps) {
@@ -68,7 +68,7 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label htmlFor="duplicates-iou" className="text-sm font-medium text-gray-800">Overlap threshold (IoU)</label>
-            <span className="text-sm text-emerald-600 font-mono">{iouThreshold.toFixed(2)}</span>
+            <span className="text-sm text-brand-600 font-mono">{iouThreshold.toFixed(2)}</span>
           </div>
           <input
             id="duplicates-iou"
@@ -78,7 +78,7 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
             step="0.05"
             value={iouThreshold}
             onChange={(e) => setIouThreshold(parseFloat(e.target.value))}
-            className="w-full accent-emerald-600"
+            className="w-full accent-brand-600"
           />
           <p className="text-xs text-gray-600">
             Lower removes more aggressively. An annotation almost entirely inside another is always treated as a duplicate.
@@ -90,7 +90,7 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
             type="checkbox"
             checked={sameLabelOnly}
             onChange={(e) => setSameLabelOnly(e.target.checked)}
-            className="w-4 h-4 accent-emerald-600"
+            className="w-4 h-4 accent-brand-600"
           />
           Only compare annotations with the same label
         </label>
@@ -105,7 +105,7 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
             <span className="flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading the annotations of all images...</span>
           ) : (
             <>
-              <span className="font-bold text-emerald-600">{duplicates.length}</span>
+              <span className="font-bold text-brand-600">{duplicates.length}</span>
               {' '}duplicate{duplicates.length === 1 ? '' : 's'} across <span className="font-bold">{groups.length}</span> cluster{groups.length === 1 ? '' : 's'}.
             </>
           )}

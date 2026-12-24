@@ -41,7 +41,7 @@ interface FilterBarProps {
 
 const chipClass = 'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-gray-300 bg-white pl-2.5 pr-0.5 text-xs text-gray-800';
 const textButton =
-  'inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-50 disabled:pointer-events-none disabled:opacity-50';
+  'inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-brand-800 transition-colors hover:bg-brand-50 disabled:pointer-events-none disabled:opacity-50';
 
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (

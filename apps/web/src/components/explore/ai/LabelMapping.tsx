@@ -71,7 +71,7 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
         <legend className="mb-2 text-sm font-medium text-gray-800">The classes become</legend>
         {TARGETS.map(({ id, name }) => (
           <label key={id} className="flex cursor-pointer items-center gap-2 text-sm text-gray-800">
-            <input type="radio" name="tag-target" checked={target === id} onChange={() => mapping.setTarget(id)} className="h-4 w-4 accent-emerald-600" />
+            <input type="radio" name="tag-target" checked={target === id} onChange={() => mapping.setTarget(id)} className="h-4 w-4 accent-brand-600" />
             {name}
           </label>
         ))}

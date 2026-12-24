@@ -67,7 +67,7 @@ export function RunProgress({ label, done, total, failed }: RunProgressProps) {
         </span>
       </div>
       <div role="progressbar" aria-label={label} aria-valuenow={share} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-200">
-        <div className="h-full origin-left rounded-full bg-emerald-500 transition-transform duration-300 ease-out" style={{ transform: `scaleX(${share / 100})` }} />
+        <div className="h-full origin-left rounded-full bg-brand-500 transition-transform duration-300 ease-out" style={{ transform: `scaleX(${share / 100})` }} />
       </div>
       {failed > 0 && <p className="mt-1.5 text-sm text-red-700">{failed.toLocaleString()} failed</p>}
     </div>

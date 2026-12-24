@@ -27,7 +27,7 @@ import { VerdictList } from './VerdictList'
 const VERDICTS: { id: Verdict; label: string; key: string; icon: typeof Wrench; tone: string }[] = [
   { id: 'bad', label: 'Bad', key: 'A', icon: ThumbsDown, tone: 'bg-red-600 hover:bg-red-700' },
   { id: 'refine', label: 'Refine', key: 'S', icon: Wrench, tone: 'bg-amber-700 hover:bg-amber-800' },
-  { id: 'good', label: 'Good', key: 'D', icon: CheckCircle2, tone: 'bg-emerald-600 hover:bg-emerald-700' },
+  { id: 'good', label: 'Good', key: 'D', icon: CheckCircle2, tone: 'bg-success-600 hover:bg-success-700' },
 ]
 const KEYS: Record<string, Verdict> = {
   a: 'bad', arrowleft: 'bad', s: 'refine', arrowdown: 'refine', d: 'good', arrowright: 'good',
@@ -254,7 +254,7 @@ function InstanceReview({ sessionId, mayOnlyLook, stats, onStats, onUndoCount, u
           action={
             <Link
               to="/dashboard/qc"
-              className="inline-flex h-10 items-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+              className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
             >
               Back to the reviews
             </Link>
@@ -351,7 +351,7 @@ export function ReviewScreen({ sessionId }: { sessionId: string }) {
   if (!session && error) {
     const isMissing = (error as { response?: { status?: number } }).response?.status === 404
     const back = (
-      <Link to="/dashboard/qc" className="font-medium text-emerald-700 hover:underline">
+      <Link to="/dashboard/qc" className="font-medium text-brand-700 hover:underline">
         All reviews
       </Link>
     )

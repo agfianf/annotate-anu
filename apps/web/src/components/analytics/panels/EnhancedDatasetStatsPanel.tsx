@@ -50,7 +50,7 @@ export default function EnhancedDatasetStatsPanel({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-48">
-        <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />
+        <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
       </div>
     );
   }
@@ -75,7 +75,7 @@ export default function EnhancedDatasetStatsPanel({
   return (
     <div className="h-full flex flex-col">
       {/* Tab Navigation */}
-      <div className="flex border-b border-emerald-500/20 mb-4">
+      <div className="flex border-b border-brand-500/20 mb-4">
         {TABS.map((tab) => (
           <button
             key={tab.id}
@@ -84,8 +84,8 @@ export default function EnhancedDatasetStatsPanel({
               'flex items-center gap-1.5 px-3 py-2 text-sm transition-colors',
               'border-b-2 -mb-px',
               activeTab === tab.id
-                ? 'border-emerald-400 text-emerald-300'
-                : 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-600'
+                ? 'border-brand-500 text-brand-600'
+                : 'border-transparent text-gray-500 hover:text-gray-800 hover:border-gray-300'
             )}
           >
             <tab.icon className="h-3.5 w-3.5" />

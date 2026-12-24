@@ -43,7 +43,7 @@ export function ExploreToolbar({
           onClick={onTogglePanel}
           aria-expanded={isPanelOpen}
           title={isPanelOpen ? 'Close the filters (Esc)' : 'Filter by tag, label, size or folder, and choose what is drawn on the images'}
-          className={isPanelOpen ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : ''}
+          className={isPanelOpen ? 'border-brand-600 bg-brand-50 text-brand-900' : ''}
         >
           <SlidersHorizontal />
           Filters

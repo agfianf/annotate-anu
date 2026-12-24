@@ -398,7 +398,7 @@ export function VirtualizedImageGrid({
                       <button
                         type="button"
                         onClick={onRetryNextPage}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                         style={{ minHeight: 24 }}
                       >
                         <RefreshCw className="w-4 h-4" />

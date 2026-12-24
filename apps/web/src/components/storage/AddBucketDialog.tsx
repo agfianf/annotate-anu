@@ -123,7 +123,7 @@ export function AddBucketDialog({ onClose, onAdded }: { onClose: () => void; onA
                 type="checkbox"
                 checked={form.use_ssl}
                 onChange={(event) => setForm({ ...form, use_ssl: event.target.checked })}
-                className="h-4 w-4 accent-emerald-600"
+                className="h-4 w-4 accent-brand-600"
               />
               Encrypted connection (TLS)
             </label>

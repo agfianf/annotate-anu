@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Tooltip, TooltipContent } from '@/components/ui/Tooltip'
 
 const ACTIVE = {
-  emerald: 'bg-emerald-600 ring-emerald-500/40',
+  primary: 'bg-primary ring-gray-900/25',
   purple: 'bg-purple-600 ring-purple-500/40',
   blue: 'bg-blue-600 ring-blue-500/40',
   orange: 'bg-orange-700 ring-orange-500/40',
@@ -28,7 +28,7 @@ export interface ToolButtonProps {
 }
 
 /** A tool with an explanation beside it, shown while the pointer or the keyboard is on it. */
-export function ToolButton({ icon, name, description, shortcut, onClick, isActive, color = 'emerald', blocked, hasPanel }: ToolButtonProps) {
+export function ToolButton({ icon, name, description, shortcut, onClick, isActive, color = 'primary', blocked, hasPanel }: ToolButtonProps) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
 
@@ -54,7 +54,7 @@ export function ToolButton({ icon, name, description, shortcut, onClick, isActiv
         onFocus={event => { if (event.currentTarget.matches(':focus-visible')) setOpen(true) }}
         onBlur={() => setOpen(false)}
         onKeyDown={event => { if (event.key === 'Escape') setOpen(false) }}
-        className={`w-10 h-10 shrink-0 flex items-center justify-center rounded transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${look}`}
+        className={`w-10 h-10 shrink-0 flex items-center justify-center rounded transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${look}`}
       >
         {icon}
       </button>

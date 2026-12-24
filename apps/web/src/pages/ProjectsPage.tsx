@@ -122,7 +122,7 @@ export default function ProjectsPage() {
             <li
               key={project.id}
               className={cn(
-                'surface relative flex min-h-[8.5rem] flex-col p-5 transition-[border-color,box-shadow] duration-150 outline-2 outline-offset-2 outline-transparent hover:border-emerald-400 hover:shadow-md has-[h2_a:focus-visible]:outline-emerald-600',
+                'surface relative flex min-h-[8.5rem] flex-col p-5 transition-[border-color,box-shadow] duration-150 outline-2 outline-offset-2 outline-transparent hover:border-brand-400 hover:shadow-md has-[h2_a:focus-visible]:outline-brand-600',
                 project.is_archived && 'bg-gray-50'
               )}
             >
@@ -130,7 +130,7 @@ export default function ProjectsPage() {
                 <span
                   className={cn(
                     'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold',
-                    project.is_archived ? 'bg-gray-200 text-gray-700' : 'bg-emerald-100 text-emerald-700'
+                    project.is_archived ? 'bg-gray-200 text-gray-700' : 'bg-brand-100 text-brand-700'
                   )}
                 >
                   {project.name.charAt(0).toUpperCase()}

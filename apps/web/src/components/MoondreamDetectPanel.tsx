@@ -66,7 +66,7 @@ export function MoondreamDetectPanel({ labels, selectedLabelId, currentImage, on
       color="cyan" icon={Target} title="Moondream Detect" onClose={onClose}
       intro="Describe any object to detect. Moondream uses zero-shot detection to find objects without pre-training."
       footer={found && (
-        <RunButton color="emerald" icon={Check} blocked={found.chosen.size === 0 ? 'Choose at least one result' : !labelId && 'Select a label first'} onClick={() => void add()}>
+        <RunButton color="primary" icon={Check} blocked={found.chosen.size === 0 ? 'Choose at least one result' : !labelId && 'Select a label first'} onClick={() => void add()}>
           Add {found.chosen.size} Annotation{found.chosen.size !== 1 ? 's' : ''}
         </RunButton>
       )}

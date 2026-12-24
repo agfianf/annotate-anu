@@ -30,7 +30,7 @@ export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: Mode
   const state = !model.is_active
     ? { text: 'Turned off', dot: 'bg-gray-500' }
     : model.is_healthy
-      ? { text: 'Answers', dot: 'bg-emerald-600' }
+      ? { text: 'Answers', dot: 'bg-success-600' }
       : model.last_health_check
         ? { text: 'Does not answer', dot: 'bg-red-600' }
         : { text: 'Not checked yet', dot: 'bg-amber-600' }
@@ -52,7 +52,7 @@ export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: Mode
         {abilities.length > 0 && (
           <ul aria-label="What it can do" className="mt-2 flex flex-wrap gap-1.5">
             {abilities.map(([key, name]) => (
-              <li key={key} className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs text-emerald-900">
+              <li key={key} className="rounded-md bg-brand-50 px-2 py-0.5 text-xs text-brand-900">
                 {name}
               </li>
             ))}

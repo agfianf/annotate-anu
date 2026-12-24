@@ -126,7 +126,7 @@ export function ConfidenceRangeSlider({
       {/* Slider track */}
       <div
         ref={sliderRef}
-        className={`relative h-3 rounded-sm outline-offset-4 outline-emerald-600 has-[:focus-visible]:outline-2 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+        className={`relative h-3 rounded-sm outline-offset-4 outline-brand-600 has-[:focus-visible]:outline-2 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         onMouseMove={handleSliderMouseMove}
         onMouseLeave={handleSliderMouseLeave}
       >

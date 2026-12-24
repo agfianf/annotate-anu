@@ -2,6 +2,7 @@ import type { NumericAggregation } from '@/lib/data-management-client';
 import { ChevronDown, ChevronRight, Eye, EyeOff } from '@/components/ui/icons';
 import { useRef, useState } from 'react';
 import { ColorBorderWrapper } from '@/components/ui/ColorBorderWrapper';
+import { DEFAULT_CHIP_COLOR } from '@/lib/colors';
 
 interface NumericRangeFilterProps {
   aggregation: NumericAggregation;
@@ -24,12 +25,12 @@ export function NumericRangeFilter(props: NumericRangeFilterProps) {
   // A new committed source cancels an obsolete edit, including a pending pointer gesture.
   // Counts alone do not replace drafts. Expansion survives resets and facet changes.
   const source = JSON.stringify([props.currentRange, props.aggregation.min_value, props.aggregation.max_value, props.displayDivisor]);
-  return <ColorBorderWrapper color={props.displayColor ?? '#10B981'} onColorChange={props.onColorChange ?? (() => {})} title={title} className="border-b border-emerald-100">
+  return <ColorBorderWrapper color={props.displayColor ?? DEFAULT_CHIP_COLOR} onColorChange={props.onColorChange ?? (() => {})} title={title} className="border-b border-brand-100">
     <div className="flex items-center justify-between px-3 py-2">
-      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex flex-1 items-center gap-2 text-xs text-emerald-900">
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex flex-1 items-center gap-2 text-xs text-brand-900">
         {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}{title}
       </button>
-      {props.onToggleVisibility && <button type="button" aria-label={`${props.isVisible === false ? 'Show' : 'Hide'} ${title} on thumbnails`} onClick={props.onToggleVisibility} className="p-2 text-emerald-600">
+      {props.onToggleVisibility && <button type="button" aria-label={`${props.isVisible === false ? 'Show' : 'Hide'} ${title} on thumbnails`} onClick={props.onToggleVisibility} className="p-2 text-brand-600">
         {props.isVisible === false ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
       </button>}
     </div>
@@ -95,7 +96,7 @@ function RangeEditor({ aggregation, currentRange, onRangeChange, onClear, unit =
   return <div className="px-3 pb-4 space-y-3 text-xs">
     {!valid || !histogram.length ? <p>No values available.</p> : <>
       <div className="flex justify-between text-[11px] text-gray-800"><span>{format(lower)}–{format(upper)} {unit}</span><span>Average {format(mean)} {unit}</span></div>
-      <div className="h-16 relative border-b border-emerald-200 touch-none" aria-label={`${title} histogram`}
+      <div className="h-16 relative border-b border-brand-200 touch-none" aria-label={`${title} histogram`}
         onPointerDown={event => { if (event.button !== 0) return; drag.current = binAt(event); event.currentTarget.setPointerCapture(event.pointerId); }}
         onPointerUp={event => { if (drag.current !== null) selectBins(drag.current, binAt(event)); drag.current = null; }}
         onPointerCancel={() => { drag.current = null; }}>
@@ -103,13 +104,13 @@ function RangeEditor({ aggregation, currentRange, onRangeChange, onClear, unit =
           aria-label={`${title} ${format(bin.bucket_start)} to ${format(bin.bucket_end)} ${unit}: ${bin.count} images`}
           title={`${format(bin.bucket_start)}–${format(bin.bucket_end)} ${unit}: ${bin.count} images`}
           onClick={event => { if (event.detail === 0) selectBins(index, index); }}
-          className="absolute bottom-0 border-r border-white bg-emerald-500 focus-visible:outline-2 focus-visible:outline-emerald-900"
+          className="absolute bottom-0 border-r border-white bg-brand-500 focus-visible:outline-2 focus-visible:outline-brand-900"
           style={{ left: `${position(bin.bucket_start)}%`, width: `${span > 0 ? (bin.bucket_end - bin.bucket_start) / span * 100 : 100}%`, height: `${bin.count ? Math.max(5, bin.count / maximumCount * 100) : 0}%`, opacity: bin.bucket_start >= values.min && bin.bucket_start <= values.max ? 1 : 0.3 }} />)}
       </div>
       {(['min', 'max'] as const).map(bound => <label key={bound} className="block space-y-1">
         <span>{bound === 'min' ? 'Minimum' : 'Maximum'} {title} {unit}</span>
         <input type="range" aria-label={`${title} ${bound === 'min' ? 'minimum' : 'maximum'} slider`} min={lower} max={upper} step={integer ? 1 : span / 100 || 1}
-          disabled={span === 0} value={Number.isFinite(values[bound]) ? values[bound] : lower} className="w-full accent-emerald-600 touch-none"
+          disabled={span === 0} value={Number.isFinite(values[bound]) ? values[bound] : lower} className="w-full accent-brand-600 touch-none"
           onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
           onChange={event => {
             const other = Number(draftRef.current[bound === 'min' ? 'max' : 'min']) * displayDivisor;
@@ -121,10 +122,10 @@ function RangeEditor({ aggregation, currentRange, onRangeChange, onClear, unit =
         <input type="text" inputMode="decimal" aria-label={`${title} ${bound === 'min' ? 'minimum' : 'maximum'}`} value={draft[bound]}
           onChange={event => updateDraft({ ...draftRef.current, [bound]: event.target.value })}
           onBlur={commitDraft} onKeyDown={event => { if (event.key === 'Enter') commitDraft(); if (event.key === 'Escape') cancel(); }}
-          className="w-full border border-emerald-200 bg-white px-2 py-1 focus-visible:outline-emerald-600" />
+          className="w-full border border-brand-200 bg-white px-2 py-1 focus-visible:outline-brand-600" />
       </label>)}
     </>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
-    {currentRange !== null && <button type="button" className="w-full border border-dashed border-emerald-300 py-1 text-emerald-700" onClick={() => { cancel(); if (onClear) onClear(); else onRangeChange(lower, upper); }}>Reset range</button>}
+    {currentRange !== null && <button type="button" className="w-full border border-dashed border-brand-300 py-1 text-brand-700" onClick={() => { cancel(); if (onClear) onClear(); else onRangeChange(lower, upper); }}>Reset range</button>}
   </div>;
 }

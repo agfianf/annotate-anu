@@ -25,7 +25,7 @@ export interface ButtonProps
   magnetic?: boolean;
   /**
    * Color for ripple effect
-   * @default 'rgba(16, 185, 129, 0.5)' for default variant
+   * @default white on dark buttons, ink on light ones
    */
   rippleColor?: string;
 }
@@ -39,9 +39,9 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const defaultRippleColor =
       variant === 'destructive'
         ? 'rgba(239, 68, 68, 0.5)'
-        : variant === 'secondary'
-        ? 'rgba(154, 186, 18, 0.5)'
-        : 'rgba(16, 185, 129, 0.5)'; // emerald
+        : !variant || variant === 'default'
+        ? 'rgb(255 255 255 / 0.35)'
+        : 'hsl(var(--primary) / 0.15)';
 
     const { children, disabled, ...restProps } = props;
     const button = (

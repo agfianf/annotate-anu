@@ -18,7 +18,7 @@ export function AppToaster() {
         style: {
           background: 'white',
           border: '1px solid var(--color-gray-200)',
-          boxShadow: '0 8px 24px rgb(6 78 59 / 0.14)',
+          boxShadow: '0 8px 24px hsl(var(--primary) / 0.14)',
           color: 'var(--color-gray-900)',
           fontSize: '0.875rem',
           fontWeight: 500,
@@ -26,7 +26,7 @@ export function AppToaster() {
           padding: '10px 14px',
           borderRadius: '12px',
         },
-        success: { iconTheme: { primary: '#078058', secondary: 'white' } },
+        success: { iconTheme: { primary: 'var(--color-success-600)', secondary: 'white' } },
         // Long enough to read a reason.
         error: { duration: 6000, iconTheme: { primary: '#d8000b', secondary: 'white' } },
       }}

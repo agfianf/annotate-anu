@@ -3,7 +3,7 @@
  * Prevents duplicate toasts in React StrictMode by using:
  * - Toast ID to prevent duplicates
  * - Debounce window (100ms) for rapid successive calls
- * - Liquid glass styling (emerald gradient + backdrop blur)
+ * - Liquid glass styling (white + backdrop blur)
  */
 
 import { useRef, useCallback } from 'react';
@@ -15,15 +15,15 @@ interface ToastOptions {
 }
 
 /**
- * Liquid glass toast styling (emerald theme)
+ * Liquid glass toast styling
  */
 const LIQUID_GLASS_STYLE = {
-  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 253, 244, 0.98) 100%)',
+  background: 'rgba(255, 255, 255, 0.95)',
   backdropFilter: 'blur(16px)',
   WebkitBackdropFilter: 'blur(16px)',
-  border: '1px solid rgba(16, 185, 129, 0.3)',
-  boxShadow: '0 8px 32px rgba(16, 185, 129, 0.15), 0 0 0 1px rgba(255, 255, 255, 0.5) inset',
-  color: '#065f46', // emerald-800
+  border: '1px solid hsl(var(--border))',
+  boxShadow: '0 8px 32px hsl(var(--primary) / 0.12)',
+  color: 'hsl(var(--foreground))',
   fontWeight: 500,
   padding: '12px 16px',
   borderRadius: '12px',

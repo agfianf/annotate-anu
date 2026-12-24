@@ -33,7 +33,7 @@ function UploadButton({ folder = false, onUpload }: { folder?: boolean; onUpload
   return (
     <label
       title={folder ? 'Upload entire folder of images' : 'Upload image files'}
-      className="h-20 w-20 shrink-0 cursor-pointer rounded border-2 border-dashed border-gray-300 bg-white text-gray-600 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700 focus-within:border-emerald-600 focus-within:text-emerald-700 flex flex-col items-center justify-center gap-1 transition-colors"
+      className="h-20 w-20 shrink-0 cursor-pointer rounded border-2 border-dashed border-gray-300 bg-white text-gray-600 hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-within:border-brand-600 focus-within:text-brand-700 flex flex-col items-center justify-center gap-1 transition-colors"
     >
       <Icon className="w-5 h-5" />
       <span className="text-xs">{folder ? 'Folder' : 'Files'}</span>
@@ -54,7 +54,7 @@ export function ImageGallery({ images, currentImageId, store, unsaved, isCollaps
           <span className="font-medium text-gray-700">Image Gallery</span>
           <span className="text-gray-600">({images.length} images)</span>
         </span>
-        {current >= 0 && <span className="text-emerald-700 font-medium tabular-nums">{current + 1} / {images.length}</span>}
+        {current >= 0 && <span className="text-brand-700 font-medium tabular-nums">{current + 1} / {images.length}</span>}
       </button>
       {!isCollapsed && (
         <div className="h-24 flex items-center px-4 gap-3">

@@ -108,7 +108,7 @@ export function DimensionsTab({
         </div>
         <div className="text-center">
           <div className="text-[8px] text-gray-500 uppercase">Variance</div>
-          <div className={cn('text-xs font-bold', data.dimension_variance < 0.3 ? 'text-emerald-600' : data.dimension_variance < 0.6 ? 'text-amber-600' : 'text-red-600')}>
+          <div className={cn('text-xs font-bold', data.dimension_variance < 0.3 ? 'text-success-600' : data.dimension_variance < 0.6 ? 'text-amber-600' : 'text-red-600')}>
             {data.dimension_variance < 0.3 ? 'Low' : data.dimension_variance < 0.6 ? 'Med' : 'High'}
           </div>
         </div>
@@ -163,7 +163,7 @@ export function DimensionsTab({
       {/* Recommendation - Compact */}
       {data.recommended_resize && (
         <div className={cn(SECTION_CARD_CLASS, 'flex items-center justify-between p-2')}>
-          <span className="text-[10px] text-emerald-600 font-medium">Recommended:</span>
+          <span className="text-[10px] text-brand-600 font-medium">Recommended:</span>
           <span className="text-xs font-bold text-gray-800">{data.recommended_resize.width}×{data.recommended_resize.height}px</span>
         </div>
       )}

@@ -68,7 +68,7 @@ const JobTitle = ({ id, taskName, status, readme, onBack, isFromReview }: JobInf
     {readme !== null && (
       <Link
         to="/dashboard/projects/$projectId" params={{ projectId: String(readme) }} search={{ tab: 'readme' }} target="_blank" title="How to work in this project (opens in a new tab)" aria-label="README of the project"
-        className="shrink-0 h-9 px-2 flex items-center gap-1.5 rounded-lg text-sm font-medium text-emerald-800 hover:bg-emerald-50 transition-colors"
+        className="shrink-0 h-9 px-2 flex items-center gap-1.5 rounded-lg text-sm font-medium text-brand-800 hover:bg-brand-50 transition-colors"
       >
         <BookOpen className="w-4 h-4" />
         <span className="max-xl:hidden">README</span>
@@ -84,7 +84,7 @@ export function PageHeader({ job, imageNumber, imageCount, annotationCount, chil
         {job ? <JobTitle {...job} /> : (
           <Link to="/" className="flex items-center gap-2 hover:opacity-90 transition-opacity" title="Return to home" aria-label="AnnotateANU - Return to home">
             <CrystalLogo size={40} />
-            <span className="text-xl font-bold text-emerald-700 max-lg:hidden">AnnotateANU</span>
+            <span className="text-xl font-bold text-foreground max-lg:hidden">AnnotateANU</span>
           </Link>
         )}
       </div>

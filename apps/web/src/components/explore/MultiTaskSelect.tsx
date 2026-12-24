@@ -96,13 +96,13 @@ export function MultiTaskSelect({
             type="button"
             onClick={handleClearAll}
             className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 ${
-              selectedTaskIds.length === 0 ? 'text-emerald-600 font-medium' : 'text-gray-700'
+              selectedTaskIds.length === 0 ? 'text-brand-600 font-medium' : 'text-gray-700'
             }`}
           >
             <div
               className={`w-4 h-4 rounded border flex items-center justify-center ${
                 selectedTaskIds.length === 0
-                  ? 'bg-emerald-500 border-emerald-500'
+                  ? 'bg-brand-500 border-brand-500'
                   : 'border-gray-300'
               }`}
             >
@@ -126,7 +126,7 @@ export function MultiTaskSelect({
               <div
                 className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
                   selectedTaskIds.includes(task.id)
-                    ? 'bg-emerald-500 border-emerald-500'
+                    ? 'bg-brand-500 border-brand-500'
                     : 'border-gray-300'
                 }`}
               >

@@ -31,7 +31,7 @@ export function KanbanSortControls({
             px-2 py-1 rounded-md text-xs font-medium transition-all
             flex items-center gap-1
             ${sortField === 'created_at'
-              ? 'bg-white text-emerald-700 shadow-sm'
+              ? 'bg-white text-brand-700 shadow-sm'
               : 'text-gray-600 hover:text-gray-900'
             }
           `}
@@ -45,7 +45,7 @@ export function KanbanSortControls({
             px-2 py-1 rounded-md text-xs font-medium transition-all
             flex items-center gap-1
             ${sortField === 'updated_at'
-              ? 'bg-white text-emerald-700 shadow-sm'
+              ? 'bg-white text-brand-700 shadow-sm'
               : 'text-gray-600 hover:text-gray-900'
             }
           `}

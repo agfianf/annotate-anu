@@ -47,12 +47,18 @@ export const HISTOGRAM_THEMES = {
     },
     selectedStroke: '#9A3412',
   },
-  emerald: {
+  brand: {
+    gradient: {
+      from: 'var(--color-brand-400)',
+      to: 'var(--color-brand-500)',
+      selectedFrom: 'var(--color-brand-600)',
+      selectedTo: 'var(--color-brand-700)',
+    },
     selectionBackground: {
-      selected: 'rgba(16, 185, 129, 0.12)',
+      selected: 'color-mix(in srgb, var(--color-brand-500) 12%, transparent)',
       unselected: 'rgba(60, 60, 60, 0.05)',
     },
-    selectedStroke: '#065F46',
+    selectedStroke: 'var(--color-brand-800)',
   },
   blue: {
     gradient: {

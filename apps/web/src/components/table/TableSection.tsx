@@ -50,7 +50,7 @@ export default function TableSection({ config, tasks, stats, onCreateTask, canMa
         {title}
         <span className="text-sm text-gray-600">No tasks</span>
         {canManage && onCreateTask && (
-          <Button variant="ghost" size="sm" className="ml-auto text-emerald-600" onClick={() => onCreateTask(config.key)}>
+          <Button variant="ghost" size="sm" className="ml-auto text-brand-600" onClick={() => onCreateTask(config.key)}>
             <Plus />
             Add a task
           </Button>

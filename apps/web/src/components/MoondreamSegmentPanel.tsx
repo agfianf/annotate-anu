@@ -56,7 +56,7 @@ export function MoondreamSegmentPanel({ labels, selectedLabelId, currentImage, o
     <Panel
       color="teal" icon={Scissors} title="Moondream Segment" onClose={onClose}
       intro="Describe an object to get a precise segmentation mask (polygon). Great for detailed object outlines."
-      footer={outline && <RunButton color="emerald" icon={Check} blocked={!labelId && 'Select a label first'} onClick={() => void add()}>Add as Polygon Annotation</RunButton>}
+      footer={outline && <RunButton color="primary" icon={Check} blocked={!labelId && 'Select a label first'} onClick={() => void add()}>Add as Polygon Annotation</RunButton>}
     >
       <TextField {...common} field={field} name="Object to Segment" placeholder="e.g., dog, person, car" presets={PRESETS} value={query} onChange={setQuery} onEnter={() => void segment()} />
       <LabelField {...common} name="Assign Label" labels={labels} value={labelId} onChange={setLabelId} />

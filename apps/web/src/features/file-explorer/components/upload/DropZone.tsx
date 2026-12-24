@@ -62,7 +62,7 @@ export function DropZone({
       className={cn(
         'rounded-xl border-2 border-dashed text-center transition-colors duration-150',
         isCompact ? 'px-4 py-2.5' : 'px-6 py-8',
-        isDragActive ? 'border-emerald-500 bg-emerald-50' : 'border-gray-300'
+        isDragActive ? 'border-brand-500 bg-brand-50' : 'border-gray-300'
       )}
     >
       <input {...getInputProps()} aria-label="Choose image files" />
@@ -77,7 +77,7 @@ export function DropZone({
         multiple
       />
       <div className={cn('flex items-center justify-center gap-x-4 gap-y-3', isCompact ? 'flex-wrap' : 'flex-col')}>
-        {!isCompact && <Upload className={cn('h-8 w-8', isDragActive ? 'text-emerald-600' : 'text-gray-500')} />}
+        {!isCompact && <Upload className={cn('h-8 w-8', isDragActive ? 'text-brand-600' : 'text-gray-500')} />}
         <p className="text-sm font-medium text-gray-800">
           {isDragActive ? 'Drop the images here' : isCompact ? 'Drop more images here, or' : 'Drop images or a folder here, or'}
         </p>

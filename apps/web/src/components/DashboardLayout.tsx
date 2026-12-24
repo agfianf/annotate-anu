@@ -1,6 +1,6 @@
 /**
  * Dashboard Layout
- * White glassmorphism sidebar with emerald green accents
+ * White sidebar on a pale page. Near-black marks where you are, blue what you can follow
  */
 
 import {
@@ -84,10 +84,10 @@ export default function DashboardLayout() {
   };
 
   return (
-    <div className="min-h-screen max-w-full overflow-x-clip bg-gradient-to-br from-emerald-50 via-white to-emerald-50">
+    <div className="min-h-screen max-w-full overflow-x-clip bg-canvas">
       <a
         href="#main"
-        className="sr-only z-[60] rounded-lg bg-white px-4 py-2 font-medium text-emerald-700 shadow-lg focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+        className="sr-only z-[60] rounded-lg bg-white px-4 py-2 font-medium text-brand-700 shadow-lg focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
       >
         Skip to the page
       </a>
@@ -96,11 +96,11 @@ export default function DashboardLayout() {
         <div className="flex items-center justify-between px-4 py-3">
           <Link to="/" className="flex items-center gap-2">
             <CrystalLogo size={40} />
-            <span className="font-bold text-emerald-600 text-xl">AnnotateANU</span>
+            <span className="font-bold text-foreground text-xl">AnnotateANU</span>
           </Link>
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 text-gray-600 hover:text-emerald-600"
+            className="p-2 text-gray-600 hover:text-foreground"
             aria-label={isMobileMenuOpen ? 'Close the menu' : 'Open the menu'}
             aria-expanded={isMobileMenuOpen}
           >
@@ -118,8 +118,8 @@ export default function DashboardLayout() {
                 onClick={() => setIsMobileMenuOpen(false)}
                 className={`flex items-center gap-3 px-4 py-3 rounded-xl mb-1 transition-all ${
                   isActive(item.path)
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : 'text-gray-600 hover:bg-emerald-50 hover:text-emerald-600'
+                    ? 'bg-gray-200/70 text-foreground'
+                    : 'text-gray-600 hover:bg-gray-100 hover:text-foreground'
                 }`}
               >
                 {item.icon}
@@ -139,7 +139,7 @@ export default function DashboardLayout() {
 
       <div className="flex">
         {/* Desktop Sidebar */}
-        <aside className={`hidden lg:flex flex-col shrink-0 glass border-r border-gray-200 sticky top-0 h-screen overflow-y-auto transition-[width] duration-200 ease-out motion-reduce:transition-none ${effectiveCollapsed ? 'w-20' : 'w-72'}`}>
+        <aside className={`hidden lg:flex flex-col shrink-0 bg-white border-r border-gray-200 sticky top-0 h-screen overflow-y-auto transition-[width] duration-200 ease-out motion-reduce:transition-none ${effectiveCollapsed ? 'w-20' : 'w-72'}`}>
           {/* Logo */}
           <div className={`border-b border-gray-200 transition-all ${effectiveCollapsed ? 'p-4' : 'p-6'}`}>
             <button
@@ -152,9 +152,9 @@ export default function DashboardLayout() {
               {!effectiveCollapsed && (
                 <>
                   <CrystalLogo size={28} className="transition-opacity group-hover:opacity-0" />
-                  <span className="font-bold text-emerald-600 text-xl transition-opacity">AnnotateANU</span>
+                  <span className="font-bold text-foreground text-xl transition-opacity">AnnotateANU</span>
                   <ChevronLeft
-                    className="absolute left-0 w-7 h-7 text-emerald-600 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                    className="absolute left-0 w-7 h-7 text-foreground opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
                   />
                 </>
               )}
@@ -162,7 +162,7 @@ export default function DashboardLayout() {
                 <>
                   <CrystalLogo size={28} className="transition-opacity group-hover:opacity-0" />
                   <ChevronRight
-                    className="absolute left-1/2 -translate-x-1/2 w-7 h-7 text-emerald-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute left-1/2 -translate-x-1/2 w-7 h-7 text-foreground opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                 </>
               )}
@@ -173,17 +173,17 @@ export default function DashboardLayout() {
           <div className={`border-b border-gray-200 transition-all ${effectiveCollapsed ? 'p-2' : 'p-4'}`}>
             <div
               className={`flex items-center rounded-lg transition-all ${
-                effectiveCollapsed ? 'w-12 h-12 justify-center bg-emerald-50' : 'gap-3 px-3 py-2 bg-emerald-50'
+                effectiveCollapsed ? 'w-12 h-12 justify-center bg-gray-100' : 'gap-3 px-3 py-2 bg-gray-100'
               }`}
               title={effectiveCollapsed ? `${user?.full_name || user?.username} (${user?.role})` : ''}
             >
               {effectiveCollapsed ? (
-                <div className="w-8 h-8 rounded-full bg-emerald-200 flex items-center justify-center text-emerald-700 font-semibold text-sm">
+                <div className="w-8 h-8 rounded-full bg-gray-300/70 flex items-center justify-center text-foreground font-semibold text-sm">
                   {user?.full_name?.charAt(0).toUpperCase() || user?.username?.charAt(0).toUpperCase()}
                 </div>
               ) : (
                 <>
-                  <div className="w-10 h-10 rounded-full bg-emerald-200 flex items-center justify-center text-emerald-700 font-semibold flex-shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-gray-300/70 flex items-center justify-center text-foreground font-semibold flex-shrink-0">
                     {user?.full_name?.charAt(0).toUpperCase() || user?.username?.charAt(0).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -208,8 +208,8 @@ export default function DashboardLayout() {
                   effectiveCollapsed ? 'w-12 h-12 justify-center' : 'gap-3 px-4 py-2.5'
                 } ${
                   isActive(item.path)
-                    ? 'bg-emerald-100 text-emerald-700 shadow-sm'
-                    : 'text-gray-600 hover:bg-emerald-50 hover:text-emerald-600'
+                    ? 'bg-gray-200/70 text-foreground'
+                    : 'text-gray-600 hover:bg-gray-100 hover:text-foreground'
                 }`}
               >
                 <span className="flex-shrink-0">{item.icon}</span>

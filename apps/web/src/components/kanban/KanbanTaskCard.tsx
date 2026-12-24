@@ -128,7 +128,7 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
       onPointerDown={handlePointerDown}
       className={`
         group relative bg-white rounded-xl border-2 p-3 select-none
-        ${isDragging ? 'border-emerald-400 border-dashed' : config.colors.border}
+        ${isDragging ? 'border-brand-400 border-dashed' : config.colors.border}
         ${isDragging ? '' : 'cursor-grab active:cursor-grabbing hover:shadow-md'}
         transition-colors
       `}
@@ -140,7 +140,7 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
           onClick();
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute top-2 right-2 p-1.5 rounded-lg text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 transition-opacity opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 z-10"
+        className="absolute top-2 right-2 p-1.5 rounded-lg text-gray-400 hover:text-brand-600 hover:bg-brand-50 transition-opacity opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 z-10"
         aria-label={`Open ${task.name}`}
         title="Open"
       >
@@ -182,11 +182,11 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
           <div className="flex items-center gap-1 ml-auto">
             <div className="w-12 h-1 bg-gray-200 rounded-full overflow-hidden">
               <div
-                className="h-full bg-emerald-500 rounded-full"
+                className="h-full bg-brand-500 rounded-full"
                 style={{ width: `${task.completion_percentage}%` }}
               />
             </div>
-            <span className="text-emerald-600 font-medium">
+            <span className="text-brand-600 font-medium">
               {task.completion_percentage}%
             </span>
           </div>
@@ -198,7 +198,7 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
         <StatusBadge status={task.status} />
         {task.assignee && (
           <div className="flex items-center gap-1.5">
-            <div className="w-5 h-5 rounded-full bg-emerald-100 flex items-center justify-center text-xs font-medium text-emerald-700">
+            <div className="w-5 h-5 rounded-full bg-brand-100 flex items-center justify-center text-xs font-medium text-brand-700">
               {task.assignee.full_name?.charAt(0) || task.assignee.username?.charAt(0)?.toUpperCase() || '?'}
             </div>
           </div>

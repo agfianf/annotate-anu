@@ -35,7 +35,7 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
         onClick={() => setAnchor(open => open ? null : button.current)}
         className="min-w-0 glass flex items-center gap-2 px-3 py-1.5 hover:bg-white/80 rounded-lg transition-colors text-sm shadow-sm whitespace-nowrap [&_svg]:shrink-0"
       >
-        <Sparkles className="w-4 h-4 text-emerald-600" />
+        <Sparkles className="w-4 h-4 text-brand-600" />
         <span className="text-gray-900 font-medium truncate max-w-44">{selectedModel?.name ?? 'Select Model'}</span>
         {selectedModel && !selectedModel.is_healthy && <Health model={selectedModel} />}
         <ChevronDown className={`w-4 h-4 text-gray-600 transition-transform ${anchor ? 'rotate-180' : ''}`} />
@@ -48,7 +48,7 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
 const Health = ({ model }: { model: AvailableModel }) => (
   <span
     role="img" title={model.is_healthy ? 'Healthy' : 'Unhealthy'} aria-label={model.is_healthy ? 'healthy' : 'unhealthy'}
-    className={`w-2 h-2 shrink-0 rounded-full ${model.is_healthy ? 'bg-emerald-500' : 'bg-red-500'}`}
+    className={`w-2 h-2 shrink-0 rounded-full ${model.is_healthy ? 'bg-success-500' : 'bg-red-500'}`}
   />
 )
 
@@ -67,7 +67,7 @@ function besideAnchor(anchor: HTMLElement): CSSProperties {
   return { right: innerWidth - right, ...(upward ? { bottom: innerHeight - top + 4 } : { top: bottom + 4 }) }
 }
 
-const focusClass = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600'
+const focusClass = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600'
 
 function ModelMenu({ selectedModel, allModels, onSelectModel, onOpenSettings, onRefresh, anchor, onClose }: Omit<ModelSelectorProps, 'isLoading'> & { anchor: HTMLElement; onClose: () => void }) {
   const element = usePopover(onClose, anchor)
@@ -88,13 +88,13 @@ function ModelMenu({ selectedModel, allModels, onSelectModel, onOpenSettings, on
           return (
             <button
               key={model.id} role="menuitemradio" aria-checked={isSelected} onClick={choose(() => onSelectModel(model.id))}
-              className={`w-full px-3 py-2.5 text-left hover:bg-gray-50 transition-colors ${focusClass} ${isSelected ? 'bg-emerald-50' : ''}`}
+              className={`w-full px-3 py-2.5 text-left hover:bg-gray-50 transition-colors ${focusClass} ${isSelected ? 'bg-brand-50' : ''}`}
             >
               <span className="flex items-center gap-2">
-                <span className={`font-medium min-w-0 truncate ${isSelected ? 'text-emerald-800' : 'text-gray-900'}`}>{model.name}</span>
-                {model.type === 'builtin' && <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 text-xs rounded">Built-in</span>}
+                <span className={`font-medium min-w-0 truncate ${isSelected ? 'text-brand-800' : 'text-gray-900'}`}>{model.name}</span>
+                {model.type === 'builtin' && <span className="px-1.5 py-0.5 bg-brand-100 text-brand-800 text-xs rounded">Built-in</span>}
                 <span className="flex-1" />
-                {isSelected && <Check className="w-4 h-4 text-emerald-700" />}
+                {isSelected && <Check className="w-4 h-4 text-brand-700" />}
                 <Health model={model} />
               </span>
               {model.description && <span className="block text-xs text-gray-600 mt-0.5 line-clamp-1">{model.description}</span>}
@@ -107,7 +107,7 @@ function ModelMenu({ selectedModel, allModels, onSelectModel, onOpenSettings, on
       </div>
       {onOpenSettings && (
         <div className="px-3 py-2 border-t border-gray-200">
-          <button role="menuitem" onClick={onOpenSettings} className={`w-full px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded text-sm font-medium transition-colors flex items-center justify-center gap-2 ${focusClass}`}>
+          <button role="menuitem" onClick={onOpenSettings} className={`w-full px-3 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-800 rounded text-sm font-medium transition-colors flex items-center justify-center gap-2 ${focusClass}`}>
             <Settings className="w-4 h-4" />
             Manage Models
           </button>

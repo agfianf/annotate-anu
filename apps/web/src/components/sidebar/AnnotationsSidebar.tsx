@@ -79,7 +79,7 @@ export function AnnotationsSidebar({
           <Shapes className="w-5 h-5 text-gray-600" />
           <span className="text-xs text-gray-700 font-medium tabular-nums">{annotations.length}</span>
         </div>
-        {selectedIds.size > 0 && <span className="text-xs text-emerald-700 font-medium tabular-nums" title={`${selectedIds.size} selected`}>{selectedIds.size}</span>}
+        {selectedIds.size > 0 && <span className="text-xs text-brand-700 font-medium tabular-nums" title={`${selectedIds.size} selected`}>{selectedIds.size}</span>}
       </div>
     )
   }
@@ -94,7 +94,7 @@ export function AnnotationsSidebar({
   return (
     <>
       <aside aria-label="Annotations" className="glass-strong border-l border-gray-200 flex flex-col shrink-0 relative max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-20 max-md:max-w-full max-md:bg-white max-md:shadow-xl" style={{ width }}>
-        <div {...handle} title="Drag to resize" className="absolute left-0 top-0 bottom-0 w-1 cursor-ew-resize touch-none hover:bg-emerald-500/50 focus-visible:bg-emerald-500 focus-visible:outline-none transition-colors z-30" />
+        <div {...handle} title="Drag to resize" className="absolute left-0 top-0 bottom-0 w-1 cursor-ew-resize touch-none hover:bg-brand-500/50 focus-visible:bg-brand-500 focus-visible:outline-none transition-colors z-30" />
 
         <div className="px-4 py-3 border-b border-gray-200 shrink-0 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2"><Shapes className="w-5 h-5" />Annotations</h2>
@@ -114,8 +114,8 @@ export function AnnotationsSidebar({
             <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
               <Shapes className="w-4 h-4" />
               Objects
-              <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 text-xs rounded-full">{rows.length}</span>
-              {selectedIds.size > 0 && <span className="px-1.5 py-0.5 bg-emerald-700 text-white text-xs rounded-full">{selectedIds.size} sel</span>}
+              <span className="px-1.5 py-0.5 bg-brand-100 text-brand-800 text-xs rounded-full">{rows.length}</span>
+              {selectedIds.size > 0 && <span className="px-1.5 py-0.5 bg-brand-700 text-white text-xs rounded-full">{selectedIds.size} sel</span>}
             </span>
             <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${closed.objects ? '-rotate-90' : ''}`} />
           </button>

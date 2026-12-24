@@ -95,7 +95,7 @@ export function ColorPickerPopup({
             }}
             className={`w-8 h-8 rounded transition-transform duration-150 ${
               selectedColor === color
-                ? 'ring-2 ring-emerald-500 ring-offset-1 scale-110'
+                ? 'ring-2 ring-brand-500 ring-offset-1 scale-110'
                 : 'hover:scale-105'
             }`}
             style={{ backgroundColor: color }}
@@ -129,7 +129,7 @@ export function ColorPickerPopup({
               }
             }}
             placeholder="#268BEB"
-            className="flex-1 h-7 px-2 text-xs font-mono border border-gray-300 rounded focus:border-emerald-500 focus:outline-none"
+            className="flex-1 h-7 px-2 text-xs font-mono border border-gray-300 rounded focus:border-brand-500 focus:outline-none"
           />
         </div>
       </div>

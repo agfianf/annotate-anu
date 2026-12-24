@@ -46,7 +46,7 @@ export default function ProjectTabs({ projectId, activeTab, onIntent }: ProjectT
             onFocus={() => onIntent?.(id)}
             className={cn(
               'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2 sm:px-4',
-              isActive ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900'
+              isActive ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900'
             )}
           >
             <Icon className="hidden h-4 w-4 sm:block" />

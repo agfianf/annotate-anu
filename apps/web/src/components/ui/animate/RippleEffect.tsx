@@ -15,7 +15,7 @@ interface RippleEffectProps
   extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'> {
   /**
    * Color of the ripple effect
-   * @default 'rgba(16, 185, 129, 0.5)' (emerald)
+   * @default the brand colour, see through
    */
   color?: string;
 
@@ -46,12 +46,12 @@ interface RippleEffectProps
  * Automatically respects prefers-reduced-motion
  *
  * @example
- * <RippleEffect color="rgba(16, 185, 129, 0.5)">
+ * <RippleEffect color="rgba(255, 255, 255, 0.35)">
  *   <button>Click me</button>
  * </RippleEffect>
  */
 export function RippleEffect({
-  color = 'rgba(16, 185, 129, 0.5)',
+  color = 'color-mix(in srgb, var(--color-brand-500) 35%, transparent)',
   duration = 0.6,
   children,
   className = '',

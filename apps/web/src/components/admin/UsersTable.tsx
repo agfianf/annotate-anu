@@ -35,7 +35,7 @@ export default function UsersTable({
     <div className="flex items-center gap-3">
       <span
         aria-hidden="true"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 font-semibold text-emerald-700"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-700"
       >
         {nameOf(user).charAt(0).toUpperCase()}
       </span>

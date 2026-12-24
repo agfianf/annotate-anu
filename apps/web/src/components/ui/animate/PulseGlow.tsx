@@ -16,7 +16,7 @@ interface PulseGlowProps {
 
   /**
    * Glow color
-   * @default emerald (#10b981)
+   * @default the brand colour
    */
   color?: string;
 
@@ -44,7 +44,7 @@ interface PulseGlowProps {
  * Automatically respects prefers-reduced-motion
  *
  * @example
- * <PulseGlow active={isSelected} color="#10b981">
+ * <PulseGlow active={isSelected}>
  *   <div className="annotation-item">Selected Annotation</div>
  * </PulseGlow>
  */

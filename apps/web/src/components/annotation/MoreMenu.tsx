@@ -40,7 +40,7 @@ function Menu({ items, anchor, onClose }: { items: MenuItem[]; anchor: HTMLEleme
             onClose()
             onClick()
           }}
-          className={`w-full px-3 py-2 flex items-center gap-2 text-sm text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 [&_svg]:size-4 [&_svg]:shrink-0 ${isDanger ? 'text-red-700 hover:bg-red-50' : 'text-gray-800 hover:bg-gray-100'}`}
+          className={`w-full px-3 py-2 flex items-center gap-2 text-sm text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 [&_svg]:size-4 [&_svg]:shrink-0 ${isDanger ? 'text-red-700 hover:bg-red-50' : 'text-gray-800 hover:bg-gray-100'}`}
         >
           {icon}
           {name}

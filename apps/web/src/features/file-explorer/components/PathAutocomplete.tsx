@@ -167,7 +167,7 @@ export function PathAutocomplete({
                 onClick={() => selectFolder(folder)}
                 className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-gray-100 transition-colors ${
                   index === selectedIndex
-                    ? 'bg-emerald-50 text-emerald-600'
+                    ? 'bg-brand-50 text-brand-600'
                     : 'text-gray-900'
                 }`}
               >

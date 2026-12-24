@@ -89,10 +89,10 @@ export function ExportDiffModal({
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="px-6 py-4 border-b border-gray-200/50 flex items-center justify-between bg-gradient-to-r from-emerald-50/50 to-transparent">
+            <div className="px-6 py-4 border-b border-gray-200/50 flex items-center justify-between bg-gradient-to-r from-brand-50/50 to-transparent">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-emerald-100 rounded-lg">
-                  <ArrowRight className="w-5 h-5 text-emerald-600" />
+                <div className="p-2 bg-brand-100 rounded-lg">
+                  <ArrowRight className="w-5 h-5 text-brand-600" />
                 </div>
                 <div>
                   <h2 className="text-xl font-semibold text-gray-900">Compare Exports</h2>
@@ -275,7 +275,7 @@ function ExportHeader({ export_, label }: { export_: Export; label: string }) {
           {label}
         </span>
         {export_.version_number && (
-          <span className="px-1.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-700 rounded">
+          <span className="px-1.5 py-0.5 text-xs font-medium bg-brand-100 text-brand-700 rounded">
             v{export_.version_number}
           </span>
         )}

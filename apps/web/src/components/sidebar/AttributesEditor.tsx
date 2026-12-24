@@ -28,7 +28,7 @@ function besideAnchor(anchor: HTMLElement) {
   }
 }
 
-const fieldClass = 'min-w-0 px-1.5 py-1 text-xs rounded border border-gray-300 bg-white text-gray-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600'
+const fieldClass = 'min-w-0 px-1.5 py-1 text-xs rounded border border-gray-300 bg-white text-gray-800 focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600'
 
 interface AttributesEditorProps {
   attributes: Record<string, AttributeValue>
@@ -87,7 +87,7 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
           ))}
           <button
             type="button" onClick={() => setLines([...lines, { id: Math.max(-1, ...lines.map(line => line.id)) + 1, name: '', value: '', type: 'text' }])}
-            className="w-full py-1.5 text-xs font-medium rounded transition-colors text-emerald-800 hover:bg-emerald-50 flex items-center justify-center gap-1 border border-dashed border-emerald-500"
+            className="w-full py-1.5 text-xs font-medium rounded transition-colors text-brand-800 hover:bg-brand-50 flex items-center justify-center gap-1 border border-dashed border-brand-500"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Attribute
@@ -96,7 +96,7 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
         </div>
         <div className="flex gap-2 px-3 py-2 border-t border-gray-200 text-xs font-medium">
           <button type="button" onClick={onClose} className="flex-1 py-1.5 rounded transition-colors text-gray-700 hover:bg-gray-100">Cancel</button>
-          <button type="submit" disabled={isRepeated} className="flex-1 py-1.5 rounded transition-colors bg-emerald-700 hover:bg-emerald-800 disabled:bg-gray-400 text-white flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" />Save</button>
+          <button type="submit" disabled={isRepeated} className="flex-1 py-1.5 rounded transition-colors bg-primary hover:bg-primary-hover disabled:bg-gray-400 text-white flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" />Save</button>
         </div>
       </form>
     </div>,

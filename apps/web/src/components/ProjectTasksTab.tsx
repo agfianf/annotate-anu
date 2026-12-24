@@ -127,7 +127,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
               aria-pressed={view === id}
               className={cn(
                 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                view === id ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                view === id ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
               )}
             >
               <Icon className="h-4 w-4" />
