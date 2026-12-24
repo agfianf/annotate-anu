@@ -8,16 +8,18 @@ import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/Modal';
-import { describeError, getApiErrorMessage } from '@/lib/api-error';
+import { readTags, toTags } from '@/lib/ai-tags';
+import { describeError, getApiErrorMessage, takesNoMoreRequests } from '@/lib/api-error';
+import { byomClient } from '@/lib/byom-client';
 import { getAbsoluteThumbnailUrl, projectImagesApi, sharedImagesApi, tagsApi } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
 import { fetchImageAsBlob } from '@/lib/image-fetch';
 import { MoondreamClient } from '@/lib/moondream-client';
+import { answersQuestions } from '@/lib/vision-models';
 import type { AvailableModel } from '@/types/byom';
 import { ModelSelect, NoModel, RunError, RunProgress } from './AiDialogParts';
 
 const LIST_ALL = 'List all visible objects, features, and characteristics of this image. Return the result as a JSON array of strings.';
-const MAX_TAG_LENGTH = 50;
 /** Between two questions, to stay under the limits of hosted models. */
 const PAUSE = 500;
 
@@ -39,16 +41,11 @@ interface Run {
   found: Map<string, string[]>;
 }
 
-/** The names in an answer, which is a JSON list or, with less obedient models, prose with commas. */
-function readTags(answer: string): string[] {
-  let names: unknown;
-  try {
-    names = JSON.parse(answer);
-  } catch {
-    names = undefined;
-  }
-  const list = Array.isArray(names) ? names.map(String) : answer.replace(/[[\]"']/g, '').split(/[,\n]/);
-  return [...new Set(list.map((name) => name.trim().toLowerCase()).filter((name) => name && name.length < MAX_TAG_LENGTH))];
+/** Moondream is asked from here, every other model by the server, which keeps its key. */
+async function askForTags(model: AvailableModel, image: File, question: string): Promise<string[]> {
+  if (model.provider !== 'moondream') return toTags((await byomClient.query(model.id, image, question)).answers);
+  const client = new MoondreamClient({ baseUrl: model.endpoint_url, apiKey: model.auth_token });
+  return readTags((await client.query({ image, question: question || LIST_ALL })).answer);
 }
 
 export function AiTagDialog({ isOpen, onClose, ...props }: AiTagDialogProps) {
@@ -58,7 +55,7 @@ export function AiTagDialog({ isOpen, onClose, ...props }: AiTagDialogProps) {
 
 function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: Omit<AiTagDialogProps, 'isOpen'>) {
   const queryClient = useQueryClient();
-  const models = availableModels.filter((model) => model.provider === 'moondream' || model.capabilities?.supports_query);
+  const models = availableModels.filter(answersQuestions);
   const [modelId, setModelId] = useState(models[0]?.id ?? '');
   const [question, setQuestion] = useState('');
   const [skipTagged, setSkipTagged] = useState(false);
@@ -76,7 +73,6 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
     isStopped.current = false;
     setSaveError(null);
     setDropped(new Set());
-    const client = new MoondreamClient({ baseUrl: model.endpoint_url, apiKey: model.auth_token });
     const current: Run = { state: 'asking', done: 0, failed: 0, found: new Map() };
     setRun({ ...current });
 
@@ -88,16 +84,15 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
           const url = getAbsoluteThumbnailUrl(image.thumbnail_url);
           if (!url) throw new Error('The image has no preview.');
           const blob = await fetchImageAsBlob(url);
-          const { answer } = await client.query({
-            image: new File([blob], image.filename, { type: blob.type }),
-            question: question.trim() || LIST_ALL,
-          });
-          for (const name of readTags(answer)) current.found.set(name, [...(current.found.get(name) ?? []), imageId]);
+          const tags = await askForTags(model, new File([blob], image.filename, { type: blob.type }), question.trim());
+          for (const name of tags) current.found.set(name, [...(current.found.get(name) ?? []), imageId]);
           if (index < selectedImageIds.length - 1) await new Promise((resolve) => setTimeout(resolve, PAUSE));
         }
       } catch (error) {
         current.failed += 1;
         current.reason = describeError(error);
+        // The server has waited already as long as it makes sense to
+        if (takesNoMoreRequests(error)) isStopped.current = true;
       }
       current.done += 1;
       setRun({ ...current });
@@ -164,7 +159,7 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
       footer={footer}
     >
       {!model ? (
-        <NoModel title="No model can answer questions about images">Register a Moondream model first.</NoModel>
+        <NoModel title="No model can answer questions about images">Register a vision LLM or a Moondream model first.</NoModel>
       ) : (
         <div className="space-y-5">
           <ModelSelect models={models} value={model.id} onChange={setModelId} disabled={isBusy} />
@@ -174,6 +169,7 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
               disabled={isBusy}
+              maxLength={2000}
               placeholder="Which animals are in this image?"
               aria-describedby="question-note"
               className="field mt-1.5 font-normal"

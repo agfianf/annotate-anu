@@ -12,8 +12,10 @@ from app.schemas.inference.response import (
     ClassPrediction,
     InferenceResponse,
     MaskPolygon,
+    QueryResponse,
 )
 from app.schemas.models.base import ModelBase
+from app.services.vision_llm import VisionLlmService, speaks_chat
 
 
 class UnsupportedByModelError(ValueError):
@@ -26,6 +28,7 @@ class InferenceProxyService:
     This service routes inference requests to either:
     - The built-in SAM3 API (api-inference)
     - External BYOM model endpoints
+    - Vision LLMs behind the chat completions format, through VisionLlmService
 
     All responses are normalized to the standard InferenceResponse format.
     """
@@ -41,6 +44,7 @@ class InferenceProxyService:
         self.sam3_url = sam3_url.rstrip("/")
         self.timeout = 120.0  # 2 minutes for model inference
         self._client: httpx.AsyncClient | None = None
+        self.vision_llm = VisionLlmService(self._get_client)
 
     def _get_client(self) -> httpx.AsyncClient:
         """Return the shared HTTP client, creating it on first use.
@@ -110,6 +114,9 @@ class InferenceProxyService:
                 simplify_tolerance,
                 return_visualization,
             )
+
+        if speaks_chat(model):
+            return await self.vision_llm.find(model, image_bytes, text_prompt)
 
         # Check if this is a mock segmenter
         is_mock_segmenter = (
@@ -358,6 +365,12 @@ class InferenceProxyService:
             top_k,
         )
 
+    async def query(self, model: ModelBase, image_bytes: bytes, question: str) -> QueryResponse:
+        """Ask a vision LLM about an image. Without a question it says what can be seen."""
+        if not speaks_chat(model):
+            raise UnsupportedByModelError(f"Model {model.name} does not answer questions")
+        return await self.vision_llm.query(model, image_bytes, question)
+
     async def _mock_detect(
         self,
         model: ModelBase,
@@ -468,6 +481,14 @@ class InferenceProxyService:
             class_filter=class_filter,
         )
 
+    @staticmethod
+    def _refuse_vision_llm(model: ModelBase) -> None:
+        """What is posted as a form means nothing to them, whatever their capabilities say."""
+        if speaks_chat(model):
+            raise UnsupportedByModelError(
+                f"Model {model.name} is a vision LLM, which finds objects by name and answers questions only"
+            )
+
     async def _byom_classify(
         self,
         model: ModelBase,
@@ -496,6 +517,8 @@ class InferenceProxyService:
         ClassificationResponse
             Classification result
         """
+        self._refuse_vision_llm(model)
+
         # Get custom endpoint path from config
         classification_path = "/classify"
         response_mapping = None
@@ -756,6 +779,8 @@ class InferenceProxyService:
         InferenceResponse
             Normalized response
         """
+        self._refuse_vision_llm(model)
+
         # Get custom endpoint path from config, default to /inference
         inference_path = "/inference"
         response_mapping = None

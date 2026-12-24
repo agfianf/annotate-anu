@@ -21,6 +21,12 @@ const VISION_LANGUAGE_ABILITIES: typeof ABILITIES = [
   { key: 'supports_query', name: 'Questions about an image', description: 'Used for tagging with AI' },
 ]
 
+/** What the server knows to ask a vision LLM for. */
+const VISION_LLM_ABILITIES: typeof ABILITIES = [
+  { key: 'supports_text_prompt', name: 'Objects by name', description: 'Boxes for anything you can describe' },
+  { key: 'supports_query', name: 'Questions about an image', description: 'Used for tagging with AI' },
+]
+
 const OUTPUT_TYPES: { key: OutputType; name: string }[] = [
   { key: 'bbox', name: 'Boxes' },
   { key: 'polygon', name: 'Polygons' },
@@ -53,16 +59,17 @@ interface TechnicalFieldsProps {
   model: ModelRegistrationRequest
   onChange: (update: (model: ModelRegistrationRequest) => ModelRegistrationRequest) => void
   isVisionLanguageModel: boolean
+  isVisionLlm: boolean
 }
 
-export function TechnicalFields({ model, onChange, isVisionLanguageModel }: TechnicalFieldsProps) {
+export function TechnicalFields({ model, onChange, isVisionLanguageModel, isVisionLlm }: TechnicalFieldsProps) {
   const capabilities = model.capabilities!
   const endpoint = model.endpoint_config!
   const setCapabilities = (change: (capabilities: ModelCapabilities) => Partial<ModelCapabilities>) =>
     onChange((previous) => ({ ...previous, capabilities: { ...previous.capabilities!, ...change(previous.capabilities!) } }))
 
   const showVisionLanguage = isVisionLanguageModel || VISION_LANGUAGE_ABILITIES.some(({ key }) => capabilities[key])
-  const abilities = showVisionLanguage ? [...ABILITIES, ...VISION_LANGUAGE_ABILITIES] : ABILITIES
+  const abilities = isVisionLlm ? VISION_LLM_ABILITIES : showVisionLanguage ? [...ABILITIES, ...VISION_LANGUAGE_ABILITIES] : ABILITIES
 
   return (
     <div className="space-y-6">
@@ -81,23 +88,25 @@ export function TechnicalFields({ model, onChange, isVisionLanguageModel }: Tech
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend className={legend}>What it returns</legend>
-        <div className="flex flex-wrap gap-x-4">
-          {OUTPUT_TYPES.map(({ key, name }) => (
-            <Checkbox
-              key={key}
-              name={name}
-              checked={capabilities.output_types.includes(key)}
-              onChange={() =>
-                setCapabilities(({ output_types }) => ({
-                  output_types: output_types.includes(key) ? output_types.filter((type) => type !== key) : [...output_types, key],
-                }))
-              }
-            />
-          ))}
-        </div>
-      </fieldset>
+      {!isVisionLlm && (
+        <fieldset>
+          <legend className={legend}>What it returns</legend>
+          <div className="flex flex-wrap gap-x-4">
+            {OUTPUT_TYPES.map(({ key, name }) => (
+              <Checkbox
+                key={key}
+                name={name}
+                checked={capabilities.output_types.includes(key)}
+                onChange={() =>
+                  setCapabilities(({ output_types }) => ({
+                    output_types: output_types.includes(key) ? output_types.filter((type) => type !== key) : [...output_types, key],
+                  }))
+                }
+              />
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <TextField
         label="Path of the prediction endpoint"
@@ -109,41 +118,58 @@ export function TechnicalFields({ model, onChange, isVisionLanguageModel }: Tech
         hint="Added to the address above."
       />
 
-      <fieldset>
-        <legend className="text-sm font-medium text-gray-800">Where to find the results in its answer</legend>
-        <p className="mb-3 text-sm text-gray-600">Put a dot between levels, as in predictions.boxes.</p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {ANSWER_FIELDS.map(({ key, name, example, hint }) => (
-            <TextField
-              key={key}
-              label={name}
-              value={endpoint.response_mapping?.[key] ?? ''}
-              placeholder={example}
-              hint={hint}
-              onChange={(event) =>
-                onChange((previous) => ({
-                  ...previous,
-                  endpoint_config: {
-                    ...previous.endpoint_config!,
-                    response_mapping: { ...previous.endpoint_config!.response_mapping, [key]: event.target.value || undefined } as ResponseMapping,
-                  },
-                }))
-              }
-            />
-          ))}
-        </div>
-      </fieldset>
-
-      <div>
-        <p className={legend}>Classes it knows</p>
-        <TagInput
-          value={capabilities.classes ?? []}
-          onChange={(classes) => setCapabilities(() => ({ classes: classes.length > 0 ? classes : undefined }))}
-          placeholder="car, person, truck"
-          aria-label="Classes it knows"
+      {isVisionLlm ? (
+        <TextField
+          label="Longest side of an image, in pixels"
+          type="number"
+          min={256}
+          max={8192}
+          value={endpoint.max_image_side ?? ''}
+          onChange={(event) => {
+            const max_image_side = event.target.valueAsNumber || undefined
+            onChange((previous) => ({ ...previous, endpoint_config: { ...previous.endpoint_config!, max_image_side } }))
+          }}
+          hint="Larger images are made smaller before they are sent. More pixels show small objects better, take longer and cost more."
         />
-        <p className="mt-1.5 text-sm text-gray-600">Optional. Press comma or Enter after each class.</p>
-      </div>
+      ) : (
+        <>
+          <fieldset>
+            <legend className="text-sm font-medium text-gray-800">Where to find the results in its answer</legend>
+            <p className="mb-3 text-sm text-gray-600">Put a dot between levels, as in predictions.boxes.</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {ANSWER_FIELDS.map(({ key, name, example, hint }) => (
+                <TextField
+                  key={key}
+                  label={name}
+                  value={endpoint.response_mapping?.[key] ?? ''}
+                  placeholder={example}
+                  hint={hint}
+                  onChange={(event) =>
+                    onChange((previous) => ({
+                      ...previous,
+                      endpoint_config: {
+                        ...previous.endpoint_config!,
+                        response_mapping: { ...previous.endpoint_config!.response_mapping, [key]: event.target.value || undefined } as ResponseMapping,
+                      },
+                    }))
+                  }
+                />
+              ))}
+            </div>
+          </fieldset>
+
+          <div>
+            <p className={legend}>Classes it knows</p>
+            <TagInput
+              value={capabilities.classes ?? []}
+              onChange={(classes) => setCapabilities(() => ({ classes: classes.length > 0 ? classes : undefined }))}
+              placeholder="car, person, truck"
+              aria-label="Classes it knows"
+            />
+            <p className="mt-1.5 text-sm text-gray-600">Optional. Press comma or Enter after each class.</p>
+          </div>
+        </>
+      )}
     </div>
   )
 }
