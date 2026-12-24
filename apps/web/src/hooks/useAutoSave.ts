@@ -73,7 +73,11 @@ export function useAutoSave(jobId: string | null) {
   const queryClient = useQueryClient()
   const saver = useMemo(() => jobId === null ? null : saverFor(userId, jobId, () => createSaver(userId, jobId, initialConfig, () => {
     // Quality and the small pictures show shapes too. The last edits are often stored only after the user went back there
-    for (const queryKey of [['review-items'], ['previews']]) void queryClient.invalidateQueries({ queryKey })
+    for (const queryKey of [['review-items'], ['previews']]) {
+      // A first answer still on its way may be from before this save, and would count as new
+      const isFirst = ({ state }: { state: { data: unknown; fetchStatus: string } }) => state.data === undefined && state.fetchStatus === 'fetching'
+      void queryClient.cancelQueries({ queryKey, predicate: isFirst }).then(() => queryClient.invalidateQueries({ queryKey }))
+    }
   })), [userId, jobId, initialConfig, queryClient])
   const state = useSyncExternalStore(
     useCallback((listener: () => void) => saver?.subscribe(listener) ?? (() => {}), [saver]),

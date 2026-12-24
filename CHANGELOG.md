@@ -39,6 +39,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.
 - **Export:** COCO files hold the attributes of every annotation, under `attributes`. They were left out without a word. YOLO files have no place for them.
 - **Annotation page:** what you type in Edit Attributes goes into the field right away. It used to go to the page, where it could change labels, draw a box or show another image.
+- **Annotation page:** Delete in the menu of an annotation deletes that annotation. It deleted the selected one, which could be another.
 - **Annotation page:** Auto-Detect works with a model whose classes nobody filled in. It stopped the page before.
 - **Text prompt on many images:** an image with nothing to find no longer counts as failed, shapes that were there already are not reported as new, and the list of images shows their pictures.
 - **Explore:** Shift and a click selects all images up to the one you clicked again, instead of the text between them.
