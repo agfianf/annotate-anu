@@ -8,11 +8,12 @@ interface ImageViewerOptions {
   projectId: string;
   images: SharedImage[];
   hasNextPage: boolean;
-  isFetchingNextPage: boolean;
+  /** Any reading of the gallery, the loaded pages included. */
+  isFetching: boolean;
   fetchNextPage: () => void;
 }
 
-export function useImageViewer({ projectId, images, hasNextPage, isFetchingNextPage, fetchNextPage }: ImageViewerOptions) {
+export function useImageViewer({ projectId, images, hasNextPage, isFetching, fetchNextPage }: ImageViewerOptions) {
   const navigate = useNavigate();
 
   /**
@@ -79,9 +80,10 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetchingNextP
     }
     if (hasNextPage) {
       setIsAdvancingViewer(true);
-      fetchNextPage();
+      // While the loaded pages are read again, the effect below asks as soon as that is done
+      if (!isFetching) fetchNextPage();
     }
-  }, [currentImageIndex, images, hasNextPage, fetchNextPage]);
+  }, [currentImageIndex, images, hasNextPage, isFetching, fetchNextPage]);
 
   // Once the next page has landed, step into it. Adjusted during render: the new image is shown in
   // the same pass as the page that brought it.
@@ -89,7 +91,7 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetchingNextP
     if (currentImageIndex >= 0 && currentImageIndex < images.length - 1) {
       setIsAdvancingViewer(false);
       setViewerImageId(images[currentImageIndex + 1].id);
-    } else if (!isFetchingNextPage && !hasNextPage) {
+    } else if (!isFetching && !hasNextPage) {
       setIsAdvancingViewer(false);
     }
   }
@@ -97,9 +99,9 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetchingNextP
   // Fetch the next page as the review approaches the end of the loaded images, so stepping
   // through the viewer does not stall at every page boundary.
   useEffect(() => {
-    if (currentImageIndex < 0 || !hasNextPage || isFetchingNextPage) return;
+    if (currentImageIndex < 0 || !hasNextPage || isFetching) return;
     if (currentImageIndex >= images.length - 5) fetchNextPage();
-  }, [currentImageIndex, images.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [currentImageIndex, images.length, hasNextPage, isFetching, fetchNextPage]);
 
   const handleAnnotate = useCallback(
     (imageId: string, jobId: number) => {

@@ -39,6 +39,13 @@ export function needsPagesAgain(query: { queryKey: readonly unknown[]; state: { 
   return String(query.queryKey[2]).includes('tag_ids') || query.state.fetchStatus !== 'idle';
 }
 
+/**
+ * Whether tags can be written into a query. Writing makes it count as fresh, so one that waits to be read again is left alone: it may hold the wrong images, not only old tags. After a failed next page the loaded pages are still in use, and nothing else would bring them the new tags.
+ */
+export function canTakeTags(query: { isActive: () => boolean; state: { isInvalidated: boolean; fetchStatus: string } }): boolean {
+  return !query.state.isInvalidated || (query.isActive() && query.state.fetchStatus === 'idle');
+}
+
 /** Whether the next page is on its way. It will be added to the pages as they are now, without what is written into them until it arrives. */
 export function isLoadingMore({ state }: { state: { fetchStatus: string; fetchMeta?: { fetchMore?: unknown } | null } }): boolean {
   return state.fetchStatus !== 'idle' && !!state.fetchMeta?.fetchMore;

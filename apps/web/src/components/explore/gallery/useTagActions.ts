@@ -4,7 +4,7 @@ import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-
 import { useCallback, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { EXPLORE_QUERY_KEY, isLoadingMore, MOST_IMAGES_TO_REFRESH, needsPagesAgain, withTags } from '@/lib/explore-cache';
+import { canTakeTags, EXPLORE_QUERY_KEY, isLoadingMore, MOST_IMAGES_TO_REFRESH, needsPagesAgain, withTags } from '@/lib/explore-cache';
 import { plural } from '@/lib/format';
 import {
     projectImagesApi,
@@ -47,7 +47,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
   /** Writes tags into the loaded pages, which the grid and the open viewer both read. */
   const writeTags = useCallback(
     (tagsById: ReadonlyMap<string, TagType[]>) => {
-      queryClient.setQueriesData<InfiniteData<ExploreResponse>>({ queryKey: [EXPLORE_QUERY_KEY] }, (data) =>
+      queryClient.setQueriesData<InfiniteData<ExploreResponse>>({ queryKey: [EXPLORE_QUERY_KEY], predicate: canTakeTags }, (data) =>
         withTags(data, tagsById)
       );
     },
@@ -119,10 +119,9 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     mutationFn: ({ imageId, tagId }: { imageId: string; tagId: string }) =>
       projectImagesApi.removeTag(Number(projectId), imageId, tagId),
     onSuccess: (updatedTags, variables) => {
-      // The response is the image's new tag list
-      noteChange([variables.imageId]);
+      // The response is the image's new tag list. Read once more after it, because the answers of two quick changes do not know of each other.
       writeTags(new Map([[variables.imageId, updatedTags]]));
-      void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY], predicate: needsPagesAgain });
+      void refreshTags([variables.imageId]);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
       toast.success('Tag removed');
     },

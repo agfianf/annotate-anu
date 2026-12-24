@@ -22,6 +22,8 @@ interface VirtualizedImageGridProps {
   spacing?: number; // Gap between images
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
+  /** Any reading of the gallery, the loaded pages included. */
+  isFetching: boolean;
   fetchNextPage: () => void;
   onRemoveTag?: (imageId: string, tagId: string) => void;
   /** Optional visibility state for filtering displayed tags */
@@ -73,6 +75,7 @@ export function VirtualizedImageGrid({
   spacing = 4,
   hasNextPage,
   isFetchingNextPage,
+  isFetching,
   fetchNextPage,
   onRemoveTag,
   visibility,
@@ -164,7 +167,8 @@ export function VirtualizedImageGrid({
       layout.rows.length > 0 &&
       lastVisibleIndex >= layout.rows.length - rowsAhead &&
       hasNextPage &&
-      !isFetchingNextPage &&
+      // Asking while the loaded pages are read again would stop that and leave them as they were
+      !isFetching &&
       !nextPageError
     ) {
       fetchNextPage();
@@ -174,7 +178,7 @@ export function VirtualizedImageGrid({
     layout.rows.length,
     rowsAhead,
     hasNextPage,
-    isFetchingNextPage,
+    isFetching,
     nextPageError,
     fetchNextPage,
   ]);

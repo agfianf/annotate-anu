@@ -27,6 +27,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Members** are added, changed and removed by the owner of a project or an admin. Maintainers no longer see buttons for it, which the server always refused.
 - **Labels and tags** have soft colours with dark text instead of full ones, and the other way round in the dark theme. Outlines on the images keep the full colour.
 - **Explore:** the filter panel is quieter, and folds to a strip that opens it again at any section.
+- **Explore is faster in big projects:** the counts beside the gallery appear up to seven times sooner after you set a filter, the next images load before you reach the end, and changing the tags of a few images no longer reads the whole gallery again. A tab in the background loads the first images only, where it used to load the whole project.
 - **Annotation list:** rows with a warning keep the warning sign but have no red or yellow background any more.
 - **Annotation page:** the two scroll bars round the page are gone.
 - **Tasks:** the split of a task is changed in its menu or in the details, and the number of jobs is in the details and on the board. Its last change is now also the last annotation in it.

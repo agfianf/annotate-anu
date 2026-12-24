@@ -115,7 +115,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     [hasSelection, getTagsFromSelectedImages]
   );
 
-  const viewer = useImageViewer({ projectId, images, hasNextPage: !!hasNextPage, isFetchingNextPage, fetchNextPage });
+  const viewer = useImageViewer({ projectId, images, hasNextPage: !!hasNextPage, isFetching, fetchNextPage });
   const { viewerImage, currentImageIndex, openImageViewer, resumeImage, dismissResume, setViewerImageSnapshot } = viewer;
 
   const { viewError, handleDismissViewError, handleCopyViewLink } = useSavedView({
@@ -249,6 +249,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
               spacing={2}
               hasNextPage={hasNextPage}
               isFetchingNextPage={isFetchingNextPage}
+              isFetching={isFetching}
               fetchNextPage={fetchNextPage}
               nextPageError={nextPageError}
               onRetryNextPage={fetchNextPage}
