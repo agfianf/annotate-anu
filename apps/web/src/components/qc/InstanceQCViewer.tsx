@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ImageOff } from '@/components/ui/icons'
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage'
+import { getTextColorForBackground } from '@/lib/colors'
+import { plural } from '@/lib/format'
 import type { QCItem } from '@/lib/qc-client'
 
 interface InstanceQCViewerProps {
@@ -51,10 +53,10 @@ export function InstanceQCViewer({ item, imageUrl, fillOpacity = 0.3 }: Instance
   return (
     <div className="relative w-full h-full bg-gray-950 rounded-lg overflow-hidden">
       {failed || error ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400 gap-2">
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-300 gap-2">
           <ImageOff className="w-8 h-8" />
-          <p className="text-sm">Image file could not be loaded</p>
-          <p className="text-xs font-mono text-gray-500">{item.s3_key}</p>
+          <p className="text-sm">This image file could not be loaded. You can still judge the annotations.</p>
+          <p className="text-xs text-gray-300">{item.s3_key}</p>
         </div>
       ) : (
         <>
@@ -101,12 +103,12 @@ export function InstanceQCViewer({ item, imageUrl, fillOpacity = 0.3 }: Instance
       {labelNames.length > 0 && (
         <div className="absolute top-2 left-2 flex flex-wrap gap-1.5">
           {labelNames.map((name) => {
-            const shape = item.shapes.find((s) => (s.label_name || 'unlabelled') === name)
+            const color = item.shapes.find((s) => (s.label_name || 'unlabelled') === name)?.label_color || '#10b981'
             return (
               <span
                 key={name}
-                className="px-2 py-0.5 rounded text-xs font-medium text-white shadow"
-                style={{ backgroundColor: shape?.label_color || '#10b981' }}
+                className="px-2 py-0.5 rounded text-xs font-medium shadow"
+                style={{ backgroundColor: color, color: getTextColorForBackground(color) }}
               >
                 {name}
               </span>
@@ -115,8 +117,8 @@ export function InstanceQCViewer({ item, imageUrl, fillOpacity = 0.3 }: Instance
         </div>
       )}
 
-      <div className="absolute bottom-2 left-2 text-xs text-white/70 font-mono bg-black/40 px-2 py-0.5 rounded">
-        {item.filename} · {item.shapes.length} shape{item.shapes.length === 1 ? '' : 's'}
+      <div className="absolute bottom-2 left-2 text-xs text-white bg-black/60 px-2 py-0.5 rounded">
+        {item.filename}, {plural(item.shapes.length, 'annotation')}
       </div>
     </div>
   )

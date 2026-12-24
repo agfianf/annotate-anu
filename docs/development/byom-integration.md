@@ -21,6 +21,8 @@ Your endpoint must accept an image and return a JSON payload that includes:
 
 If your response uses different field names, map them with `response_mapping`.
 
+The endpoint receives the image file as it was uploaded. Phones store many photos on their side with an EXIF note how to turn them; apply that note before running the model (`ImageOps.exif_transpose` in Pillow), because positions must refer to the picture as a browser shows it. SAM3 and model-server do this already.
+
 ## Register a Model
 
 ```bash
@@ -50,6 +52,8 @@ curl -X POST http://localhost:8001/api/v1/models \
     }
   }'
 ```
+
+The stored token belongs to the address it was entered for. When `PATCH /api/v1/models/<model_id>` changes `endpoint_url` without a new `auth_token`, the old token is removed and the answer's message says so. `inference_path` and `health_path` must start with `/`.
 
 ## Health Checks
 

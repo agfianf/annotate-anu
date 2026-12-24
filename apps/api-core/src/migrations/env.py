@@ -1,5 +1,6 @@
 """Alembic migration environment configuration for PostgreSQL."""
 
+import os
 from logging.config import fileConfig
 
 from alembic import context
@@ -38,8 +39,6 @@ if config.config_file_name is not None:
 
 # Set sqlalchemy.url from settings unless running in test mode
 # Tests can set TESTING_DATABASE_URL env var to override
-import os
-
 testing_url = os.environ.get("TESTING_DATABASE_URL")
 if testing_url:
     config.set_main_option("sqlalchemy.url", testing_url)

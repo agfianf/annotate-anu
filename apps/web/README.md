@@ -1,160 +1,49 @@
-# SAM3 Annotation Platform - Frontend
+# Web app
 
-React-based annotation platform for image labeling, inspired by T-REX Label and MakeSense.ai.
+The AnnotateANU user interface: React 19, TypeScript, Vite 8, Tailwind 4, Konva for the annotation canvas, TanStack Router, Query, Table and Virtual, and HugeIcons.
 
-## Features
+## Run it
 
-- **Local-First Architecture** - All data stored in your browser (IndexedDB), works offline, complete privacy
-- **Manual Annotation Tools** - Rectangle, polygon, and point drawing with full editing capabilities
-- **AI-Assisted Segmentation** - SAM3-powered text and bounding box prompts with three modes:
-  - Single: Manual prompt submission
-  - Auto-Apply: Automatic segmentation when switching images
-  - Batch: Process multiple images at once
-- **Smart Annotation Management** - Filter by type, sort by confidence, bulk operations (delete, relabel, visibility toggle)
-- **Export Ready** - COCO JSON and YOLO format export
-- **Keyboard Shortcuts** - Fast navigation and tool switching
-- **Responsive Canvas** - Zoom, pan, and edit annotations with smooth Konva-based rendering
-
-## Tech Stack
-
-- **React 18** + **TypeScript**
-- **Vite** - Fast build tool and dev server
-- **Konva** + **React-Konva** - Canvas manipulation for annotations
-- **IndexedDB** - Local browser storage for images and annotations
-- **Tailwind CSS** - Utility-first styling
-- **Axios** - HTTP client for API calls
-- **Lucide React** - Icon library
-
-## Development
-
-### Prerequisites
-
-- Node.js 18+ and npm
-
-### Quick Start
+`make docker-up` from the repository root starts the whole stack with this app on http://localhost:18712. To run only the web app on the host you need Node 22.12 or newer:
 
 ```bash
-# Install dependencies
-npm install
-
-# Copy environment variables
 cp .env.example .env
-
-# Start development server
+npm ci
 npm run dev
-
-# Open http://localhost:5173
 ```
 
-### Environment Variables
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server with hot reload |
+| `npm run build` | Typecheck and production build; there is no separate typecheck script |
+| `npm run lint` | ESLint |
+| `npm test` | Unit tests (`node:test`, files named `*.test.ts` next to the code) |
 
-Create a `.env` file:
+`VITE_SAM3_API_URL` and `VITE_CORE_API_URL` are built into the browser bundle, so they must be addresses the browser can reach, never container names.
 
-```bash
-# Backend API URL
-VITE_API_URL=http://localhost:8000
+## Where things are
 
-# Environment
-VITE_ENV=development
-```
+| Path | Contents |
+| --- | --- |
+| `src/routes/__root.tsx` | Every route, declared by hand. A new page is unreachable until it is added here |
+| `src/pages/` | One component per route |
+| `src/components/` | Page parts: `canvas/` and `sidebar/` for the annotation page, `explore/`, `export/`, `analytics/`, `qc/`, `admin/`, and shared controls in `ui/` |
+| `src/features/file-explorer/` | File share browser and uploads |
+| `src/hooks/` | Data loading, filters, shortcuts, autosave |
+| `src/lib/` | API clients (`*-client.ts`), annotation conversion and sync, export formats |
+| `src/index.css` | Tailwind theme tokens and shared styles |
 
-### Available Scripts
+Icons come from `src/components/ui/icons.tsx`, and every colour choice uses `src/components/ui/ColorPickerPopup.tsx`.
 
-```bash
-npm run dev          # Start dev server (port 5173)
-npm run build        # Build for production
-npm run preview      # Preview production build
-npm run lint         # Run ESLint
-```
+## Browser tests
 
-## Project Structure
+They use Puppeteer and are run by hand.
 
-```
-frontend/
-├── src/
-│   ├── components/
-│   │   ├── Canvas.tsx       # Main annotation canvas
-│   │   ├── Toolbar.tsx      # Tool selection sidebar
-│   │   └── Sidebar.tsx      # Annotations list
-│   ├── App.tsx              # Main application
-│   ├── App.css
-│   ├── index.css            # Tailwind directives
-│   └── main.tsx             # Entry point
-├── public/
-├── Dockerfile               # Multi-stage build (Vite + Nginx)
-├── nginx.conf               # Nginx configuration for production
-├── package.json
-├── vite.config.ts
-└── tailwind.config.js
-```
+| Script | What it needs |
+| --- | --- |
+| `node tests/browser-regressions.mjs`, `node tests/sidebar-workflows.mjs` | Nothing; each starts its own page with fake API answers. Run one at a time, they share a port |
+| `node tests/journey-bench.mjs --base <url>` | A running stack filled by `apps/api-core/bench/seed_realistic.py`; prints how long the main journeys take |
 
-## How It Works
+## Production image
 
-The platform uses a **local-first architecture** where all your data stays in your browser:
-
-- **Images** - Stored as blobs in IndexedDB. Upload once, access anytime without re-uploading
-- **Annotations** - Automatically saved to IndexedDB as you draw. Supports rectangles, polygons, and points with full metadata (confidence scores, timestamps, visibility)
-- **Labels** - Color-coded categories stored locally with grouping support
-- **Privacy** - No server-side storage. Your images and annotations never leave your browser unless you explicitly export them
-
-**Benefits:**
-- Work offline after initial load
-- No file size limits from server
-- Complete data privacy
-- Instant save and load
-- Export when you're ready (COCO JSON, YOLO formats)
-
-## Annotation Tools
-
-**Manual Tools:**
-- **Select** - Select and modify existing annotations (drag, resize, delete)
-- **Rectangle** - Draw bounding boxes
-- **Polygon** - Draw custom polygon shapes
-- **Point** - Add single point annotations
-
-**AI-Assisted Tools:**
-- **Text Prompt** - Describe what to segment (e.g., "person", "car"), SAM3 generates masks
-- **Bounding Box Prompt** - Draw rough boxes, SAM3 refines into precise polygons
-
-**Prompt Modes:**
-- **Single** - Submit one prompt at a time
-- **Auto-Apply** - Automatically segment when switching images (after first run)
-- **Batch** - Process multiple selected images with the same prompt
-
-**Management:**
-- Filter annotations by type (manual/AI-generated)
-- Sort by creation date or confidence score
-- Bulk operations (delete, change label, toggle visibility)
-- Low-confidence annotation cleanup
-
-## Docker Deployment
-
-The frontend is containerized using a multi-stage Docker build:
-
-1. **Build stage**: Uses Node.js to build the Vite app
-2. **Production stage**: Serves static files with Nginx
-
-See root `docker-compose.yml` for full setup.
-
-## API Integration
-
-The frontend communicates with the SAM3 backend API:
-
-- **Endpoint**: `/api/v1/sam3/inference/*`
-- **Features**: Text prompts, bounding box inference, batch processing
-
-## Future Enhancements
-
-- CVAT integration for advanced labeling
-- Pascal VOC export format
-- Multi-user collaboration and cloud sync
-- Annotation history and versioning with undo/redo beyond current session
-- Video annotation support
-- Custom model integration (bring your own segmentation model)
-
-## References
-
-- [T-REX Label](https://www.trexlabel.com/)
-- [MakeSense.ai](https://www.makesense.ai/)
-- [React Konva](https://konvajs.org/docs/react/)
-- [Vite](https://vite.dev/)
+`docker build --target production .` builds the app and serves it with nginx (`nginx.conf`). Files under `/assets/` have a hash in their name and are cached for a year; `index.html` is checked on every visit, so users get a new version right after a deploy. `/api/v1/sam3/` is passed to the SAM3 service and the rest of `/api/v1/` to api-core.

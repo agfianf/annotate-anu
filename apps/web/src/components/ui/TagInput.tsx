@@ -11,9 +11,10 @@ interface TagInputProps {
   onChange: (tags: string[]) => void
   placeholder?: string
   className?: string
+  'aria-label'?: string
 }
 
-export function TagInput({ value, onChange, placeholder, className = '' }: TagInputProps) {
+export function TagInput({ value, onChange, placeholder, className = '', 'aria-label': ariaLabel }: TagInputProps) {
   const [inputValue, setInputValue] = useState('')
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -77,6 +78,7 @@ export function TagInput({ value, onChange, placeholder, className = '' }: TagIn
       {/* Input field */}
       <input
         type="text"
+        aria-label={ariaLabel}
         value={inputValue}
         onChange={(e) => setInputValue(e.target.value)}
         onKeyDown={handleKeyDown}

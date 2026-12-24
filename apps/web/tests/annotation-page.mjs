@@ -1,0 +1,1145 @@
+// Pins what the annotation page does and, above all, what it stores. Needs a stack seeded by apps/api-core/bench/seed_realistic.py.
+//
+//   node tests/annotation-page.mjs --base http://localhost:28743 --api http://localhost:28753 [--only undo,paste] [--read-only] [--jobs 90,91,89]
+//
+// Every writing test gets its own image of the job, which it first clears and fills with known shapes, so runs do not depend on each other. --read-only runs only the tests that change nothing.
+import assert from 'node:assert/strict'
+import { AnnotationPage, Api, arg, flag, launch, until, wait } from './annotation-driver.mjs'
+
+const base = arg('base', 'http://localhost:28743')
+const jobs = arg('jobs', '90,91,89').split(',')
+const only = arg('only', '').split(',').filter(Boolean)
+const api = new Api(arg('api', 'http://localhost:28753'))
+await api.login()
+const browser = await launch()
+const job = jobs[0]
+const images = await api.images(job)
+// The digit keys follow the order in which labels were made
+const labels = (await api.labels(job)).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.name < b.name ? -1 : 1))
+const [red, blue, green] = labels.map(l => l.id)
+const labelName = id => labels.find(l => l.id === id).name
+
+const tests = []
+/** `size` picks the kind of image the test needs; each writing test takes the next free one. */
+const test = (name, run, { writes = true, start } = {}) => tests.push({ name, run, writes, start })
+
+// All fixtures fit a 1920x1080 image. D overlaps A and comes later, so it is on top.
+const A = { type: 'rectangle', labelId: red, x: 200, y: 200, width: 300, height: 200 }
+const B = { type: 'rectangle', labelId: blue, x: 760, y: 320, width: 240, height: 180 }
+const C = { type: 'polygon', labelId: green, points: [[1200, 300], [1500, 320], [1450, 600], [1180, 560]] }
+const D = { type: 'rectangle', labelId: blue, x: 350, y: 300, width: 300, height: 200 }
+
+const near = (actual, expected, tolerance, what) => {
+  assert.equal(actual.length, expected.length, `${what}: ${JSON.stringify(actual)} against ${JSON.stringify(expected)}`)
+  actual.forEach((v, i) => assert.ok(Math.abs(v - expected[i]) <= tolerance, `${what}: ${JSON.stringify(actual)} is not within ${tolerance} of ${JSON.stringify(expected)}`))
+}
+const rect = s => [s.x, s.y, s.width, s.height]
+/** One screen pixel, in image pixels, plus rounding. */
+const px = p => 1.5 / p.scale
+const byKey = (list, key) => list.find(s => s.frontendId?.startsWith(key))
+const same = (a, b) => JSON.stringify(strip(a)) === JSON.stringify(strip(b))
+const strip = list => list.map(s => ({ ...s, attributes: undefined })).sort((a, b) => a.id < b.id ? -1 : 1)
+
+/** What the page shows after a reload is what the API stores: number of shapes, and the place of each given shape. */
+async function reloaded(p, image) {
+  await p.saved()
+  const stored = await api.stored(image)
+  await p.open(image.job_id, image)
+  await until(() => p.header(), h => h.annotations === stored.length, 'shapes after reload')
+  return stored
+}
+
+/* ---------- selecting and looking; these change nothing ---------- */
+
+test('select by click, clear by clicking empty space', async ({ p }) => {
+  await p.click(260, 250)
+  assert.equal(await p.selected(), 1)
+  near(await p.corners(), [200, 200, 500, 400], 1, 'corners of A')
+  await p.click(1000, 900)
+  assert.equal(await p.selected(), 0)
+  assert.equal(await p.corners(), null)
+  await p.click(1300, 450)
+  near(await p.corners(), [1180, 300, 1500, 600], 1, 'corners of the polygon')
+  // The outline has a tolerance: 3 screen pixels outside still hits.
+  await p.click(1000, 900)
+  await p.click(760 - 3 / p.scale, 400)
+  near(await p.corners(), [760, 320, 1000, 500], 1, 'corners of B')
+})
+
+test('where shapes overlap, the later one is hit, and a selected one wins', async ({ p }) => {
+  await p.click(420, 350)
+  near(await p.corners(), [350, 300, 650, 500], 1, 'D is on top of A')
+  await p.click(1000, 900)
+  await p.click(260, 250)
+  near(await p.corners(), [200, 200, 500, 400], 1, 'A')
+  await p.click(420, 350)
+  near(await p.corners(), [200, 200, 500, 400], 1, 'selected A stays in front')
+})
+
+test('shift-click adds and removes', async ({ p }) => {
+  await p.click(260, 250)
+  await p.click(880, 400, { shift: true })
+  assert.equal(await p.selected(), 2)
+  await p.click(1300, 450, { shift: true })
+  assert.equal(await p.selected(), 3)
+  await p.click(880, 400, { shift: true })
+  assert.equal(await p.selected(), 2)
+})
+
+test('rubber band selects what it touches; shift adds', async ({ p }) => {
+  await p.drag([700, 250], [900, 420])
+  assert.equal(await p.selected(), 1)
+  near(await p.corners(), [760, 320, 1000, 500], 1, 'B')
+  await p.drag([1100, 200], [1250, 350], { shift: true })
+  assert.equal(await p.selected(), 2)
+  await p.drag([50, 100], [1600, 700])
+  assert.equal(await p.selected(), 4)
+  await p.drag([1100, 800], [1300, 1000])
+  assert.equal(await p.selected(), 0)
+})
+
+test('hover shows the tooltip, its buttons work, leaving hides it', async ({ p, stored }) => {
+  const tip = () => p.page.evaluate(() => {
+    const el = [...document.querySelectorAll('body > div.fixed')].find(d => /Copy ID|Copy annotation ID|Copy all/i.test([...d.querySelectorAll('button')].map(b => b.title + b.getAttribute('aria-label') + b.innerText).join(' ')) && d.querySelectorAll('button').length < 6)
+    if (!el) return null
+    const b = el.getBoundingClientRect()
+    return { text: el.innerText, x: b.x, y: b.y, w: b.width, h: b.height, visible: getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0' }
+  })
+  await wait(800)
+  await p.move(1000, 900)
+  assert.equal(await tip(), null)
+  await p.move(870, 390)
+  await p.move(880, 400)
+  const shown = await until(tip, t => t?.visible, 'tooltip')
+  assert.match(shown.text, new RegExp(labelName(blue)))
+  assert.match(shown.text, /240 × 180/)
+  // Into the tooltip: it stays and its buttons can be used.
+  await p.page.mouse.move(shown.x + shown.w / 2, shown.y + shown.h / 2, { steps: 4 })
+  await wait(300)
+  assert.ok(await tip(), 'tooltip stays while the pointer is on it')
+  const press = async pattern => {
+    await p.page.evaluate(source => {
+      const b = [...document.querySelectorAll('body > div button')].find(b => new RegExp(source, 'i').test(`${b.title} ${b.getAttribute('aria-label') ?? ''} ${b.innerText}`))
+      b.click()
+    }, pattern)
+    await wait(200)
+    return p.page.evaluate(() => navigator.clipboard.readText())
+  }
+  assert.equal(await press('Copy ID'), byKey(stored, 'fixture-1').frontendId)
+  const json = JSON.parse(await press('Copy all'))
+  near([json.geometry.x, json.geometry.y, json.geometry.width, json.geometry.height], [760, 320, 240, 180], 0.1, 'copied geometry')
+  assert.equal(json.label, labelName(blue))
+  await p.move(1000, 900)
+  await until(tip, t => t === null, 'tooltip gone', 3000)
+})
+
+test('keyboard next and previous show the right image and count', async ({ p, image }) => {
+  const i = image.sequence_number
+  await p.key('f')
+  await until(() => p.header(), h => h.number === i + 2, 'next image')
+  await p.ready(images[i + 1])
+  await until(() => p.header(), h => h.annotations === expected[1], 'count of the next image')
+  await p.key('d')
+  await until(() => p.header(), h => h.number === i + 1 && h.annotations === expected[0], 'back again')
+  // Fast: eight steps without waiting end on the eighth image.
+  for (let k = 0; k < 8; k++) await p.page.keyboard.press('f')
+  await p.ready(images[i + 8])
+  await until(() => p.header(), h => h.number === i + 9 && h.annotations === expected[8], 'after eight fast steps')
+  await until(() => p.page.evaluate(() => location.search), s => s.includes(images[i + 8].shared_image_id), 'address bar')
+}, { writes: false })
+
+/* ---------- editing; every change is read back through the API ---------- */
+
+test('move a box and a polygon', async ({ p, image, stored }) => {
+  await p.click(880, 400)
+  await p.drag([880, 400], [980, 460])
+  await p.click(1300, 450)
+  await p.drag([1300, 450], [1240, 520])
+  const now = await until(() => api.stored(image), s => !same(s, stored) && byKey(s, 'fixture-2').points[0][1] > 340 && byKey(s, 'fixture-1').x > 800, 'moves stored')
+  near(rect(byKey(now, 'fixture-1')), [860, 380, 240, 180], px(p), 'B moved, same size')
+  near(byKey(now, 'fixture-2').points.flat(), C.points.map(([x, y]) => [x - 60, y + 70]).flat(), px(p), 'C moved')
+  near(rect(byKey(now, 'fixture-0')), rect(A), 0.01, 'A untouched')
+  await reloaded(p, image)
+  await p.click(980, 460)
+  near(await p.corners(), [860, 380, 1100, 560], px(p) + 1, 'B after reload')
+})
+
+test('move several shapes together', async ({ p, image, stored }) => {
+  await p.click(880, 400)
+  await p.click(1300, 450, { shift: true })
+  await p.drag([880, 400], [920, 500])
+  const now = await until(() => api.stored(image), s => byKey(s, 'fixture-1').y > 400 && byKey(s, 'fixture-2').points[0][1] > 380, 'group move stored')
+  near(rect(byKey(now, 'fixture-1')), [800, 420, 240, 180], px(p), 'B')
+  near(byKey(now, 'fixture-2').points.flat(), C.points.map(([x, y]) => [x + 40, y + 100]).flat(), px(p), 'C')
+  assert.equal(now.length, stored.length)
+})
+
+test('resize a box by its corner', async ({ p, image }) => {
+  await p.click(880, 400)
+  await wait(100)
+  await p.drag([1000, 500], [1100, 620])
+  const now = await until(() => api.stored(image), s => byKey(s, 'fixture-1').width > 300, 'resize stored')
+  near(rect(byKey(now, 'fixture-1')), [760, 320, 340, 300], px(p), 'B')
+  await reloaded(p, image)
+  await p.click(1050, 580)
+  near(await p.corners(), [760, 320, 1100, 620], px(p) + 1, 'B after reload')
+})
+
+test('drag, remove and insert a polygon point', async ({ p, image }) => {
+  await p.click(1300, 450)
+  await p.drag([1500, 320], [1600, 250])
+  let now = await until(() => api.stored(image), s => byKey(s, 'fixture-2').points[1][0] > 1550, 'point move stored')
+  near(byKey(now, 'fixture-2').points.flat(), [1200, 300, 1600, 250, 1450, 600, 1180, 560], px(p), 'one point moved')
+  // Ctrl+click just inside the left edge inserts a point there.
+  await p.click(1194, 430, { ctrl: true })
+  now = await until(() => api.stored(image), s => byKey(s, 'fixture-2').points.length === 5, 'inserted point stored')
+  near(byKey(now, 'fixture-2').points[4], [1194, 430], px(p), 'new point sits on the last edge')
+  await p.click(1600, 250, { count: 2 })
+  now = await until(() => api.stored(image), s => byKey(s, 'fixture-2').points.length === 4, 'removed point stored')
+  near(byKey(now, 'fixture-2').points.flat(), [1200, 300, 1450, 600, 1180, 560, 1194, 430], px(p), 'the double-clicked point is gone')
+})
+
+test('draw a box with two clicks', async ({ p, image, stored }) => {
+  await p.key('r')
+  await p.click(1000, 700)
+  await p.click(1200, 850)
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'new box stored')
+  const added = now.find(s => !stored.some(o => o.id === s.id))
+  near(rect(added), [1000, 700, 200, 150], px(p), 'new box')
+  assert.equal(added.labelId, red)
+  assert.equal((await p.header()).annotations, stored.length + 1)
+  // Escape drops a started box; a tiny one is refused.
+  await p.click(300, 700)
+  await p.key('Escape')
+  await p.click(700, 800)
+  await p.click(702, 802)
+  await until(() => p.text(), t => /too small/i.test(t), 'too small message')
+  await wait(1500)
+  assert.equal((await api.stored(image)).length, stored.length + 1)
+  await reloaded(p, image)
+  await p.click(1100, 770)
+  near(await p.corners(), [1000, 700, 1200, 850], px(p) + 1, 'after reload')
+})
+
+test('draw a box by dragging; Escape gives it up', async ({ p, image, stored }) => {
+  await p.key('r')
+  await p.drag([1300, 700], [1400, 800])
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'dragged box stored')
+  near(rect(now.find(s => !stored.some(o => o.id === s.id))), [1300, 700, 100, 100], px(p), 'dragged box')
+  await p.move(300, 700)
+  await p.page.mouse.down()
+  await p.move(500, 900)
+  await p.key('Escape')
+  await p.page.mouse.up()
+  await p.move(600, 950)
+  await wait(1500)
+  assert.equal((await api.stored(image)).length, stored.length + 1)
+})
+
+test('a box drawn up and left is stored the right way round', async ({ p, image, stored }) => {
+  await p.key('n')
+  await p.click(1200, 850)
+  await p.click(1000, 700)
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'new box stored')
+  near(rect(now.find(s => !stored.some(o => o.id === s.id))), [1000, 700, 200, 150], px(p), 'new box')
+})
+
+test('draw a polygon, closing on the first point', async ({ p, image, stored }) => {
+  await p.key('p')
+  const points = [[900, 700], [1100, 720], [1150, 900], [920, 880]]
+  for (const [x, y] of points) { await p.click(x, y); await wait(350) }
+  await p.click(900, 700)
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'polygon stored')
+  near(now.find(s => !stored.some(o => o.id === s.id)).points.flat(), points.flat(), px(p), 'polygon')
+  // Escape drops a started one.
+  await p.click(300, 700)
+  await wait(350)
+  await p.click(400, 700)
+  await p.key('Escape')
+  await wait(1500)
+  assert.equal((await api.stored(image)).length, stored.length + 1)
+})
+
+test('draw a polygon, finishing with a double click', async ({ p, image, stored }) => {
+  await p.key('p')
+  const points = [[900, 700], [1100, 720], [1150, 900]]
+  for (const [x, y] of points) { await p.click(x, y); await wait(450) }
+  await p.click(920, 880, { count: 2 })
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'polygon stored')
+  const added = now.find(s => !stored.some(o => o.id === s.id)).points
+  near(added.slice(0, 4).flat(), [...points, [920, 880]].flat(), px(p), 'polygon')
+  assert.ok(added.slice(4).every(([x, y]) => Math.abs(x - 920) < px(p) && Math.abs(y - 880) < px(p)), 'nothing but the last corner follows')
+})
+
+test('delete by key, from the list and from the menu', async ({ p, image }) => {
+  await p.click(880, 400)
+  await p.key('Delete')
+  await until(() => api.stored(image), s => s.length === 3 && !byKey(s, 'fixture-1'), 'key delete stored')
+  await p.click(1300, 450)
+  await p.click(260, 250, { shift: true })
+  await p.key('Delete')
+  await until(() => api.stored(image), s => s.length === 1 && !!byKey(s, 'fixture-3'), 'group delete stored')
+  await p.click(500, 400, { button: 'right' })
+  await until(() => p.text(), t => /change label/i.test(t), 'menu')
+  await p.clickButton('Delete', 'body > div.fixed')
+  await until(() => api.stored(image), s => s.length === 0, 'menu delete stored')
+  await reloaded(p, image)
+})
+
+test('undo and redo a drawn box', async ({ p, image, stored }) => {
+  await p.key('r')
+  await p.click(1000, 700)
+  await p.click(1200, 850)
+  await until(() => api.stored(image), s => s.length === stored.length + 1, 'box stored')
+  await p.key('z', 'Control')
+  await until(() => p.header(), h => h.annotations === stored.length, 'undo on the page')
+  await until(() => api.stored(image), s => same(s, stored), 'undo stored, nothing else touched')
+  await p.key('y', 'Control')
+  await until(() => p.header(), h => h.annotations === stored.length + 1, 'redo on the page')
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'redo stored')
+  near(rect(now.find(s => !stored.some(o => o.id === s.id))), [1000, 700, 200, 150], px(p), 'redone box')
+  await p.saved()
+})
+
+test('undo past the start keeps what was there', async ({ p, image, stored }) => {
+  await p.key('r')
+  await p.click(1000, 700)
+  await p.click(1200, 850)
+  await until(() => api.stored(image), s => s.length === stored.length + 1, 'box stored')
+  for (let i = 0; i < 4; i++) await p.key('z', 'Control')
+  await wait(2500)
+  await p.saved()
+  assert.ok(same(await api.stored(image), stored), 'the shapes that were there before are all still stored')
+  assert.equal((await p.header()).annotations, stored.length)
+})
+
+test('undo a move and a delete', async ({ p, image, stored }) => {
+  await p.click(880, 400)
+  await p.drag([880, 400], [980, 460])
+  await until(() => api.stored(image), s => byKey(s, 'fixture-1').x > 800, 'move stored')
+  await p.key('z', 'Control')
+  const back = await until(() => api.stored(image), s => byKey(s, 'fixture-1').x < 800, 'undone move stored')
+  near(rect(byKey(back, 'fixture-1')), rect(B), 0.1, 'B is back')
+  await p.click(1300, 450)
+  await p.key('Delete')
+  await until(() => api.stored(image), s => s.length === stored.length - 1, 'delete stored')
+  await p.key('z', 'Control')
+  await until(() => p.header(), h => h.annotations === stored.length, 'deleted shape is back on the page')
+  const now = await until(() => api.stored(image), s => s.length === stored.length, 'deleted shape is stored again')
+  near(byKey(now, 'fixture-2').points.flat(), C.points.flat(), 0.1, 'C is back')
+  // Saving still works afterwards.
+  await p.click(260, 250)
+  await p.key('Delete')
+  await until(() => api.stored(image), s => s.length === stored.length - 1 && !byKey(s, 'fixture-0'), 'later change stored')
+  await p.saved()
+})
+
+// Label changes are not in the undo history of the original page.
+test('undo a label change', async ({ p, image }) => {
+  await p.click(880, 400)
+  await p.click(880, 400, { button: 'right' })
+  await p.clickButton(labelName(green), 'body > div.fixed')
+  await until(() => api.stored(image), s => byKey(s, 'fixture-1').labelId === green, 'label stored')
+  await p.key('z', 'Control')
+  const now = await until(() => api.stored(image), s => byKey(s, 'fixture-1').labelId === blue, 'old label stored')
+  assert.equal(now.length, 4)
+})
+
+test('copy and paste a box and a polygon at the pointer', async ({ p, image, stored }) => {
+  await p.click(880, 400)
+  await p.key('c', 'Control')
+  await p.move(1000, 700)
+  await p.key('v', 'Control')
+  let now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'pasted box stored')
+  const box = now.find(s => !stored.some(o => o.id === s.id))
+  near(rect(box), [1000, 700, 240, 180], px(p), 'pasted box')
+  await p.click(1300, 450)
+  await p.key('c', 'Control')
+  await p.move(700, 800)
+  await p.key('v', 'Control')
+  now = await until(() => api.stored(image), s => s.length === stored.length + 2, 'pasted polygon stored')
+  const poly = now.find(s => s.type === 'polygon' && !stored.some(o => o.id === s.id))
+  near(poly.points.flat(), C.points.map(([x, y]) => [x - 1340 + 700, y - 450 + 800]).flat(), px(p), 'pasted polygon is centred on the pointer')
+})
+
+test('hide and show one shape and a whole label', async ({ p, image, stored }) => {
+  await p.click(880, 400)
+  // The selected row's own eye button.
+  const eye = title => p.page.evaluate(t => {
+    const row = [...document.querySelectorAll('[aria-selected="true"], tr.bg-emerald-50')].find(r => r.querySelector('button'))
+    const b = [...row.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.title).startsWith(t))
+    b.click()
+  }, title)
+  await eye('Hide')
+  await wait(200)
+  await p.click(1000, 900)
+  await p.click(880, 400)
+  assert.equal(await p.selected(), 0, 'a hidden shape cannot be hit')
+  await p.drag([50, 100], [1600, 700])
+  assert.equal(await p.selected(), 3, 'nor caught by the rubber band')
+  await p.click(1000, 900)
+  assert.equal((await p.header()).annotations, 4)
+  await p.saved()
+  assert.ok(same(await api.stored(image), stored), 'hiding stores no change')
+  // Hidden is a view setting: after a reload everything shows.
+  await reloaded(p, image)
+  await p.click(880, 400)
+  assert.equal(await p.selected(), 1)
+  await p.click(1000, 900)
+  await p.clickButton('Hide all')
+  await wait(200)
+  await p.drag([50, 100], [1600, 700])
+  assert.ok(await p.selected() < 4, 'a hidden label is not caught')
+})
+
+test('change the label from the menu and for a selection', async ({ p, image }) => {
+  await p.click(880, 400, { button: 'right' })
+  await until(() => p.text(), t => /change label/i.test(t), 'menu')
+  await p.clickButton(labelName(green), 'body > div.fixed')
+  await until(() => api.stored(image), s => byKey(s, 'fixture-1').labelId === green, 'label stored')
+  await p.click(260, 250)
+  await p.click(1300, 450, { shift: true })
+  await p.page.evaluate(id => {
+    const select = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => /change label/i.test(o.text)))
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, id)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  }, blue)
+  await p.clickButton('Apply')
+  const now = await until(() => api.stored(image), s => byKey(s, 'fixture-0').labelId === blue && byKey(s, 'fixture-2').labelId === blue, 'group label stored')
+  near(rect(byKey(now, 'fixture-0')), rect(A), 0.01, 'geometry untouched')
+  near(byKey(now, 'fixture-2').points.flat(), C.points.flat(), 0.01, 'geometry untouched')
+  assert.equal(now.length, 4)
+})
+
+test('a digit changes the label of the selection in one step, and otherwise picks the label for new shapes', async ({ p, image, stored }) => {
+  const digit = id => `${labels.findIndex(l => l.id === id) + 1}`
+  await p.click(260, 250)
+  await p.click(1300, 450, { shift: true })
+  await p.key(digit(blue))
+  await until(() => api.stored(image), s => byKey(s, 'fixture-0').labelId === blue && byKey(s, 'fixture-2').labelId === blue, 'both labels stored')
+  await p.key('z', 'Control')
+  await until(() => api.stored(image), s => same(s, stored), 'both labels undone in one step')
+  await p.click(1000, 900)
+  await p.key(digit(green))
+  await drawBoxes(p, spots.slice(0, 1))
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'the new box')
+  assert.equal(now.find(s => !stored.some(o => o.id === s.id)).labelId, green)
+  await p.key('v')
+  await p.click(880, 400, { button: 'right' })
+  await until(() => p.text(), t => /change label/i.test(t), 'menu')
+  await p.key(digit(red))
+  await until(() => api.stored(image), s => byKey(s, 'fixture-1').labelId === red, 'label chosen in the menu by its digit')
+  assert.ok(!/change label/i.test(await p.page.evaluate(() => document.querySelector('[role=menu]')?.innerText ?? '')), 'the menu is closed')
+  // Kept for the next visit
+  await p.saved()
+  await p.open(image.job_id, image)
+  await until(() => p.page.evaluate(() => document.querySelector('main select').value), v => v === green, 'the label last chosen for new shapes')
+})
+
+test('a new label does not change what the digits mean', async ({ p, image }) => {
+  const project = (await api.call(`/jobs/${image.job_id}`)).project_id
+  const options = () => p.page.evaluate(() => [...document.querySelector('main select').options].map(o => o.text))
+  const before = await options()
+  assert.deepEqual(before, labels.map(({ name }, i) => i < 9 ? `${name} (${i + 1})` : name))
+  const added = await api.call(`/projects/${project}/labels`, { method: 'POST', body: JSON.stringify({ name: 'aardvark', color: '#123456' }) })
+  try {
+    await p.open(image.job_id, image)
+    assert.deepEqual(await options(), [...before, before.length < 9 ? `aardvark (${before.length + 1})` : 'aardvark'])
+  } finally {
+    await api.call(`/projects/${project}/labels/${added.id}`, { method: 'DELETE' })
+  }
+})
+
+/** Run with a label that somebody else adds to the project of the image's job, and remove it afterwards. */
+async function withNewLabel(image, name, run) {
+  const project = (await api.call(`/jobs/${image.job_id}`)).project_id
+  const added = await api.call(`/projects/${project}/labels`, { method: 'POST', body: JSON.stringify({ name, color: '#123456' }) })
+  const remove = () => api.call(`/projects/${project}/labels/${added.id}`, { method: 'DELETE' })
+  try {
+    await run(added, remove)
+  } finally {
+    await remove().catch(() => {})
+  }
+}
+/** An image some steps on, which the page has not loaded yet as a neighbour or for the gallery, and the way there. */
+async function furtherOn(p, image) {
+  const list = await api.images(image.job_id)
+  const at = list.findIndex(({ id }) => id === image.id)
+  const steps = at + 25 < list.length ? 25 : -25
+  return { far: list[at + steps], go: async () => { for (let i = 0; i < 25; i++) await p.page.keyboard.press(steps > 0 ? 'f' : 'd') } }
+}
+const ORPHANS = 'Orphaned Annotations Detected'
+
+test('exports number the classes by name, not in the order of the digits', async ({ p, image }) => {
+  await withNewLabel(image, 'aardvark', async () => {
+    // The page does not know the new label yet; the export has to find out
+    const names = (await api.labels(image.job_id)).map(({ name }) => name)
+    assert.equal(names[0], 'aardvark')
+    await p.clickButton('Export')
+    const preview = () => p.page.evaluate(() => document.querySelector('[role=dialog] pre')?.textContent)
+    const coco = JSON.parse(await until(preview, Boolean, 'the preview', 60000))
+    assert.deepEqual(coco.categories.map(({ name }) => name), names)
+    await p.page.evaluate(() => [...document.querySelectorAll('[role=dialog] label')].find(l => l.textContent.includes('Training-ready dataset')).click())
+    const yaml = await until(preview, text => text.includes('data.yaml'), 'the preview of the dataset')
+    assert.deepEqual([...yaml.matchAll(/^ +\d+: (.*)$/gm)].map(match => match[1]), names)
+  })
+})
+
+test('a label added by somebody else is not taken for a deleted one', async ({ p, image }) => {
+  const { far, go } = await furtherOn(p, image)
+  await withNewLabel(image, 'latecomer', async added => {
+    await api.reset(far.job_id, far, [A, { ...B, labelId: added.id }])
+    await go()
+    await until(() => p.header(), h => h.annotations === 2, 'the shapes of that image')
+    await until(() => p.page.evaluate(() => [...document.querySelector('main select').options].some(o => o.text.startsWith('latecomer'))), Boolean, 'the new label')
+    assert.ok(!(await p.text()).includes(ORPHANS))
+    await p.saved()
+    assert.equal(byKey(await api.stored(far), 'fixture-1').labelId, added.id)
+  })
+})
+
+test('without an answer about the labels nothing is called deleted, and with one it is', async ({ p, image }) => {
+  const { far, go } = await furtherOn(p, image)
+  await withNewLabel(image, 'short-lived', async (added, remove) => {
+    await api.reset(far.job_id, far, [A, { ...B, labelId: added.id }])
+    let isDown = true
+    await p.page.setRequestInterception(true)
+    p.page.on('request', r => isDown && new RegExp(`/jobs/${image.job_id}$`).test(r.url()) && r.method() === 'GET' ? r.abort() : r.continue())
+    await go()
+    await until(() => p.header(), h => h.annotations === 2, 'the shapes of that image')
+    await wait(3000)
+    assert.ok(!(await p.text()).includes(ORPHANS))
+    await remove()
+    isDown = false
+    await until(() => p.text(), t => t.includes(ORPHANS) && t.includes('1 annotation with deleted labels'), 'the question about the deleted label', 20000)
+    await p.clickButton('Delete Orphans')
+    await until(() => p.header(), h => h.annotations === 1, 'only the other shape')
+    await p.saved()
+    assert.equal((await api.stored(far)).length, 1)
+  })
+})
+
+test('export says why it stops when no label is left', async ({ p, image }) => {
+  await p.page.setRequestInterception(true)
+  p.page.on('request', async r => {
+    if (r.method() !== 'GET' || !new RegExp(`/jobs/${image.job_id}$`).test(r.url())) return r.continue()
+    // The job as it is once its project has no labels, without deleting those the other tests need
+    const answer = await api.call(`/jobs/${image.job_id}`)
+    await r.respond({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }, body: JSON.stringify({ data: { ...answer, labels: [] }, message: '', status_code: 200, meta: null }) })
+  })
+  await p.clickButton('Export')
+  await until(() => p.text(), text => text.includes('some annotations have a label that was deleted'), 'the reason', 60000)
+})
+
+test('labels typed for a new project keep their order', async ({ p }) => {
+  await p.page.goto(`${base}/dashboard/projects`, { waitUntil: 'networkidle2' })
+  await p.clickButton('New project')
+  await p.page.type('#projectName', `Order of labels ${Date.now()}`)
+  await p.page.type('#projectLabels', 'zebra, person, car, bicycle, ant')
+  await p.clickButton('Create project')
+  const url = await until(() => p.page.url(), url => /projects\/\d+/.test(url), 'the new project')
+  const id = url.match(/projects\/(\d+)/)[1]
+  const made = await api.call(`/projects/${id}/labels`)
+  await api.call(`/projects/${id}/archive`, { method: 'POST' })
+  await api.call(`/projects/${id}`, { method: 'DELETE' })
+  assert.deepEqual(made.sort((a, b) => a.created_at < b.created_at ? -1 : 1).map(({ name }) => name), ['zebra', 'person', 'car', 'bicycle', 'ant'])
+})
+
+test('what was just drawn is selected, and does not get in the way of the next shape', async ({ p, image, stored }) => {
+  const digit = id => `${labels.findIndex(l => l.id === id) + 1}`
+  const added = list => list.filter(s => !stored.some(o => o.id === s.id))
+  await p.key('r')
+  await p.click(1000, 700)
+  await p.click(1200, 850)
+  assert.equal(await p.selected(), 1)
+  await p.key(digit(green))
+  await p.key('ArrowRight', 'Shift')
+  let now = await until(() => api.stored(image), s => added(s)[0]?.labelId === green && added(s)[0].x > 1005, 'its new label and place')
+  const first = added(now)[0]
+  near(rect(first), [1010, 700, 200, 150], px(p), 'moved by ten')
+  // From its corner, where the handle would be, from inside it, and by dragging
+  await p.click(1210, 850)
+  await p.click(1400, 950)
+  await p.drag([1050, 750], [1150, 820])
+  assert.equal(await p.selected(), 1, 'only the last one')
+  now = await until(() => api.stored(image), s => added(s).length === 3, 'all three')
+  near(rect(added(now).find(s => s.id === first.id)), rect(first), 0.01, 'the first one is as it was')
+  assert.ok(added(now).some(s => Math.abs(s.x - 1210) < 3 && Math.abs(s.width - 190) < 4), 'the one from its corner')
+  assert.ok(added(now).some(s => Math.abs(s.x - 1050) < 3 && Math.abs(s.width - 100) < 4), 'the one inside it')
+  await p.key('Escape')
+  assert.equal(await p.selected(), 0, 'Escape clears the selection')
+  // With the keyboard alone
+  await p.key('Enter')
+  assert.equal(await p.selected(), 1)
+  await p.key('p')
+  for (const [x, y] of [[300, 700], [500, 700], [400, 900]]) await p.click(x, y)
+  await p.key('Enter')
+  assert.equal(await p.selected(), 1)
+  await until(() => api.stored(image), s => added(s).length === 5 && added(s).some(s => s.type === 'polygon'), 'the polygon')
+})
+
+test('after choosing in the label dropdown the shortcuts work again', async ({ p, image, next }) => {
+  await (await p.page.$('main select')).click()
+  await wait(200)
+  await p.key('ArrowDown')
+  await p.key('Enter')
+  await until(() => p.page.evaluate(() => document.querySelector('main select').value), v => v === labels[1].id, 'the second label')
+  assert.equal(await p.focused(), 'page')
+  await p.key('f')
+  await p.ready(next)
+  // With the keyboard alone, the dropdown keeps the focus until the choice is made
+  await p.page.focus('main select')
+  await p.key('ArrowDown')
+  await p.key('ArrowDown')
+  assert.equal(await p.page.evaluate(() => document.querySelector('main select').value), labels[3].id)
+  await p.key('Enter')
+  assert.equal(await p.focused(), 'page')
+  await p.key('d')
+  await p.ready(image)
+})
+
+test('edit attributes', async ({ p, image }) => {
+  await p.click(880, 400)
+  await p.page.evaluate(() => {
+    const row = [...document.querySelectorAll('[aria-selected="true"], tr.bg-emerald-50')].find(r => r.querySelector('button'))
+    const b = [...row.querySelectorAll('button')].find(b => /attributes/i.test(b.getAttribute('aria-label') || b.title))
+    b.click()
+  })
+  await p.clickButton('Add Attribute')
+  await p.page.type('input[placeholder^="key" i]', 'plate')
+  await p.page.type('input[placeholder^="value" i]', 'AB 12')
+  await p.clickButton('Save')
+  const now = await until(() => api.stored(image), s => byKey(s, 'fixture-1').attributes?.plate === 'AB 12', 'attribute stored')
+  near(rect(byKey(now, 'fixture-1')), rect(B), 0.01, 'geometry untouched')
+})
+
+test('the save state is shown', async ({ p, image }) => {
+  await p.click(880, 400)
+  await p.key('Delete')
+  await until(() => p.text(), t => /1 pending|1 unsaved change/i.test(t), 'waiting change is announced', 3000)
+  await until(() => p.text(), t => /\bSaved\b/.test(t), 'save is announced', 9000)
+  await until(() => api.stored(image), s => s.length === 3, 'stored')
+}, { start: { autosaveMs: 3000 } })
+
+/* ---------- saving under bad conditions ---------- */
+
+/** Handle save requests by hand: `act` gets the request, and answers, delays or fails it. */
+async function onSave(p, act) {
+  const cdp = await p.page.createCDPSession()
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/annotations/sync', requestStage: 'Request' }, { urlPattern: '*/annotations/sync', requestStage: 'Response' }] })
+  let n = 0
+  cdp.on('Fetch.requestPaused', async e => {
+    if (e.request.method === 'OPTIONS') return cdp.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {})
+    const answered = e.responseStatusCode !== undefined || e.responseErrorReason !== undefined
+    if (!answered) n++
+    const go = () => cdp.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {})
+    const fail = () => cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {})
+    const refuse = status => cdp.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: status, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: btoa('{"detail":"test"}') }).catch(() => {})
+    await act({ n, answered, go, fail, refuse })
+  })
+  return { count: () => n, stop: () => cdp.detach() }
+}
+
+const drawBoxes = async (p, spots) => {
+  await p.key('r')
+  for (const [x, y] of spots) { await p.click(x, y); await p.click(x + 100, y + 80) }
+}
+const spots = [[1000, 700], [1150, 700], [1300, 700], [1450, 700]]
+const boxesAt = (list, places) => places.every(([x, y]) => list.filter(s => s.type === 'rectangle' && Math.abs(s.x - x) < 5 && Math.abs(s.y - y) < 5 && Math.abs(s.width - 100) < 5).length === 1)
+
+test('edits made during a slow save are all stored once', async ({ p, image, stored }) => {
+  await onSave(p, async ({ answered, go }) => { if (!answered) await wait(1500); await go() })
+  await drawBoxes(p, spots.slice(0, 2))
+  await wait(1000)
+  await drawBoxes(p, spots.slice(2))
+  await p.key('v')
+  await p.click(1050, 740)
+  await p.drag([1050, 740], [1050, 840])
+  await p.click(1200, 740)
+  await p.key('Delete')
+  const want = [[1000, 800], spots[2], spots[3]]
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 3 && boxesAt(s, want), 'all edits stored', 25000)
+  assert.equal(now.length, stored.length + 3)
+  await p.saved()
+  await wait(1500)
+  assert.equal((await api.stored(image)).length, stored.length + 3, 'and only once')
+})
+
+test('a refused save is shown and retried', async ({ p, image, stored }) => {
+  await onSave(p, async ({ n, answered, go, refuse }) => { if (!answered && n <= 2) await refuse(500); else await go() })
+  await drawBoxes(p, spots.slice(0, 2))
+  await until(() => p.text(), t => /Save failed|Sync Error|Not saved|Failed to save/i.test(t), 'failure is shown')
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 2, 'stored after the retry', 30000)
+  assert.ok(boxesAt(now, spots.slice(0, 2)))
+  await p.saved()
+})
+
+test('a save whose answer is lost is not stored twice', async ({ p, image, stored }) => {
+  await onSave(p, async ({ n, answered, go, fail }) => { if (answered && n === 1) await fail(); else await go() })
+  await drawBoxes(p, spots.slice(0, 2))
+  await until(() => api.stored(image), s => s.length >= stored.length + 2, 'stored')
+  await wait(4000)
+  await p.saved()
+  const now = await api.stored(image)
+  assert.equal(now.length, stored.length + 2, 'no duplicates')
+  assert.ok(boxesAt(now, spots.slice(0, 2)))
+  // The page knows the stored ones: editing one changes it instead of adding another.
+  await p.key('v')
+  await p.click(1050, 740)
+  await p.drag([1050, 740], [1050, 840])
+  const moved = await until(() => api.stored(image), s => boxesAt(s, [[1000, 800]]), 'later edit stored')
+  assert.equal(moved.length, stored.length + 2)
+})
+
+test('one change the server cannot accept does not block the others', async ({ p, image, stored }) => {
+  // Somebody else deletes B while this page still shows it.
+  await api.call(`/jobs/${image.job_id}/annotations/sync`, { method: 'POST', body: JSON.stringify({ images: { [image.id]: { detections: { created: [], updated: [], deleted: [byKey(stored, 'fixture-1').id] } } } }) })
+  await until(() => api.stored(image), s => s.length === stored.length - 1, 'deleted elsewhere')
+  await p.click(880, 400)
+  await p.drag([880, 400], [980, 460])
+  await drawBoxes(p, spots.slice(0, 1))
+  await until(() => api.stored(image), s => boxesAt(s, spots.slice(0, 1)), 'the new box is stored anyway', 20000)
+})
+
+test('drawing and switching at once stores on the right image', async ({ p, image, next, stored }) => {
+  const before = await api.stored(next)
+  await drawBoxes(p, spots.slice(0, 2))
+  await p.page.keyboard.press('f')
+  await p.ready(next)
+  await drawBoxes(p, spots.slice(2))
+  await p.page.keyboard.press('d')
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 2, 'first image')
+  assert.ok(boxesAt(now, spots.slice(0, 2)))
+  const other = await until(() => api.stored(next), s => s.length === before.length + 2, 'second image')
+  assert.ok(boxesAt(other, spots.slice(2)), `boxes at ${JSON.stringify(other.map(s => [s.x, s.y, s.width, s.height]))}`)
+})
+
+test('shapes on two images that share an ID stay apart', async ({ p, image, next }) => {
+  await api.reset(image.job_id, image, [{ ...A, key: '1700000000000' }, { ...B, key: '1700000000001' }])
+  await api.reset(next.job_id, next, [{ ...A, key: '1700000000000' }, { ...B, key: '1700000000001' }])
+  await p.open(image.job_id, image)
+  await wait(4000)
+  await p.click(260, 250)
+  await p.click(880, 400, { shift: true })
+  await p.key('Delete')
+  await until(() => api.stored(image), s => s.length === 0, 'deleted on this image')
+  assert.equal((await api.stored(next)).length, 2, 'and only there')
+})
+
+test('leaving for another page of the app keeps pending changes', async ({ p, image, stored }) => {
+  await drawBoxes(p, spots.slice(0, 2))
+  // Browser back inside the single-page app: no page unload happens.
+  await p.page.evaluate(() => history.back())
+  await wait(600)
+  await until(() => api.stored(image), s => s.length === stored.length + 2, 'stored after leaving', 8000)
+}, { start: { autosaveMs: 30000 } })
+
+test('the message about a failed save goes when saving works', async ({ p, image, stored }) => {
+  let broken = true
+  await onSave(p, async ({ answered, go, refuse }) => { if (!answered && broken) await refuse(500); else await go() })
+  await drawBoxes(p, spots.slice(0, 1))
+  await p.clickButton('Back to the jobs')
+  await p.clickButton('Save & Leave')
+  await until(() => p.text(), t => /could not be saved/i.test(t), 'the failure')
+  assert.ok(p.page.url().includes('/annotation'), 'still on the page')
+  broken = false
+  await p.clickButton('Save & Leave')
+  await until(() => p.page.url(), url => url.includes('/tasks/'), 'the job list')
+  await wait(1200)
+  assert.ok(!/could not be saved/i.test(await p.text()), 'no old message on the next page')
+  assert.equal((await api.stored(image)).length, stored.length + 1)
+}, { start: { autosaveMs: 30000 } })
+
+/* ---------- whose edits they are ---------- */
+
+/** Open the image from the job list, so that both pages belong to one document and going between them keeps what is in memory. */
+async function fromJobList(p, image) {
+  await p.clickButton('Back to the jobs')
+  await until(() => p.page.url(), url => url.includes('/tasks/'), 'the job list')
+  await p.page.evaluate(() => { window.sameDocument = true; history.back() })
+  await p.ready(image)
+}
+
+/** End the session as the server would, at the next request. */
+const endSession = p => p.page.evaluate(() => { for (const token of ['access_token', 'refresh_token']) localStorage.setItem(token, 'ended') })
+
+/** Two boxes that are not stored, and the user on the dashboard. Leaving the page itself would save or ask, so the session ends and the user signs in again elsewhere. */
+async function unsavedOnDashboard(p, user) {
+  await drawBoxes(p, spots.slice(0, 2))
+  await p.page.evaluate(() => { window.sameDocument = true })
+  await endSession(p)
+  await p.page.keyboard.press('f')
+  await until(() => p.page.url(), url => url.includes('/login?redirect='), 'the sign-in page')
+  await p.page.evaluate(() => history.replaceState({}, '', '/login'))
+  await p.signIn(user)
+  await until(() => p.page.url(), url => url.endsWith('/dashboard'), 'the dashboard')
+  await wait(500)
+}
+
+/** From the landing page, where signing out ends. */
+async function goToSignIn(p) {
+  await until(() => p.page.evaluate(() => {
+    const link = [...document.querySelectorAll('a[href="/login"]')].find(a => a.offsetParent !== null)
+    link?.click()
+    return !!link
+  }), Boolean, 'the way to sign in')
+}
+
+const staysLoaded = async p => assert.ok(await p.page.evaluate(() => window.sameDocument), 'the app was not loaded anew')
+
+test('signing out with edits that cannot be saved asks first, and nothing of them is sent for the next user', async ({ p, image, stored }) => {
+  let broken = true
+  const saves = await onSave(p, async ({ answered, go, refuse }) => { if (!answered && broken) await refuse(500); else await go() })
+  await unsavedOnDashboard(p, 'admin@example.com')
+  await p.clickButton('Sign out')
+  await until(() => p.text(), t => t.includes('2 annotation changes could not be saved'), 'the question')
+  await until(() => p.focused(), name => name === 'Stay signed in', 'the focus on the harmless answer')
+  await p.key('Enter')
+  assert.ok(p.page.url().includes('/dashboard'), 'still signed in')
+  await p.clickButton('Sign out')
+  await until(() => p.text(), t => t.includes('2 annotation changes could not be saved'), 'the question again')
+  await p.clickButton('Sign out without saving')
+  await goToSignIn(p)
+  const before = saves.count()
+  broken = false
+  await p.signIn('annotator1@example.com')
+  await wait(6000)
+  await staysLoaded(p)
+  assert.equal(saves.count(), before, 'nothing is sent')
+  assert.ok(same(await api.stored(image), stored), 'nothing is stored')
+}, { start: { autosaveMs: 30000 } })
+
+test('signing out while a save is slow waits for it', async ({ p, image, stored }) => {
+  await onSave(p, async ({ answered, go }) => { if (!answered) await wait(2500); await go() })
+  await unsavedOnDashboard(p, 'admin@example.com')
+  await p.clickButton('Sign out')
+  await until(() => p.text(), t => t.includes('Saving your annotations'), 'why it takes a moment')
+  await goToSignIn(p)
+  const now = await api.stored(image)
+  assert.equal(now.length, stored.length + 2)
+  assert.ok(boxesAt(now, spots.slice(0, 2)))
+}, { start: { autosaveMs: 30000 } })
+
+test('when the session ends, the edits wait for the same user and no other', async ({ p, image, stored }) => {
+  await fromJobList(p, image)
+  await endSession(p)
+  await drawBoxes(p, spots.slice(0, 2))
+  await until(() => p.page.url(), url => url.includes('/login?redirect='), 'the sign-in page')
+  const said = await until(() => p.text(), t => t.includes('Your session ended.'), 'why to sign in again')
+  assert.ok(/\d changes? (is|are) waiting to be saved\. Keep this tab open\./.test(said), 'what is waiting')
+  await p.signIn('annotator1@example.com')
+  await wait(4000)
+  assert.ok(same(await api.stored(image), stored), 'not stored by another user')
+  await staysLoaded(p)
+  // That user leaves again, and the first one is back
+  await p.page.evaluate(() => history.pushState({}, '', '/dashboard'))
+  await until(() => p.clickButton('Sign out').then(() => true, () => false), Boolean, 'the dashboard')
+  await goToSignIn(p)
+  await p.signIn('admin@example.com')
+  assert.ok(same(await api.stored(image), stored), 'not stored yet')
+  await p.page.evaluate(url => history.pushState({}, '', url), `/annotation?jobId=${image.job_id}&imageId=${image.shared_image_id}`)
+  await p.ready(image)
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 2, 'stored once the user is back')
+  assert.ok(boxesAt(now, spots.slice(0, 2)))
+  await until(() => p.header(), h => h.annotations === stored.length + 2, 'and shown')
+  await staysLoaded(p)
+})
+
+test('browser Back with edits that cannot be saved asks like the arrow of the page', async ({ p, image, stored }) => {
+  const saves = await onSave(p, async ({ answered, go, refuse }) => { if (!answered) await refuse(500); else await go() })
+  await p.clickButton('Back to the jobs')
+  await until(() => p.page.url(), url => url.includes('/tasks/'), 'the job list')
+  // As the router does it: from the index it knows how far to go when a step back is not allowed
+  await p.page.evaluate(url => {
+    window.sameDocument = true
+    history.pushState({ ...history.state, key: 'page', __TSR_key: 'page', __TSR_index: (history.state?.__TSR_index ?? 0) + 1 }, '', url)
+  }, `/annotation?jobId=${image.job_id}&imageId=${image.shared_image_id}`)
+  await p.ready(image)
+  await drawBoxes(p, spots.slice(0, 2))
+  const back = async () => {
+    await p.page.evaluate(() => history.back())
+    await until(() => p.text(), t => t.includes('2 changes are not stored yet'), 'the question')
+  }
+  await back()
+  await p.clickButton('Stay on Page')
+  await until(() => p.text(), t => !t.includes('are not stored yet'), 'the question to go')
+  await until(() => p.page.url(), url => url.includes('/annotation'), 'the page')
+  assert.equal((await p.header()).annotations, stored.length + 2)
+  await back()
+  await p.clickButton('Save & Leave')
+  await until(() => p.text(), t => t.includes('The changes could not be saved. Try again, or leave without them.'), 'the failure')
+  assert.ok((await p.text()).includes('2 changes are not stored yet'), 'still asking')
+  await p.clickButton('Discard Changes')
+  await until(() => p.page.url(), url => url.includes('/tasks/'), 'the job list')
+  const before = saves.count()
+  await wait(3000)
+  assert.equal(saves.count(), before, 'nothing is sent any more')
+  await staysLoaded(p)
+}, { start: { autosaveMs: 30000 } })
+
+test('a shape drawn before the stored ones arrive survives', async ({ p, image, next, stored }) => {
+  const cdp = await p.page.createCDPSession()
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: `*/images/${image.id}/annotations*` }] })
+  cdp.on('Fetch.requestPaused', async e => { await wait(4000); await cdp.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {}) })
+  await p.open(next.job_id, next)
+  await p.page.keyboard.press('d')
+  await p.ready(image)
+  await drawBoxes(p, spots.slice(0, 1))
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'stored')
+  assert.ok(boxesAt(now, spots.slice(0, 1)))
+  await until(() => p.header(), h => h.annotations === stored.length + 1, 'old and new shapes are both shown', 12000)
+})
+
+test('annotations that fail to load are not shown as an empty image', async ({ p, image, next }) => {
+  const cdp = await p.page.createCDPSession()
+  let broken = true
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: `*/images/${image.id}/annotations*` }] })
+  cdp.on('Fetch.requestPaused', e => void (broken && e.request.method !== 'OPTIONS'
+    ? cdp.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 500, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }] })
+    : cdp.send('Fetch.continueRequest', { requestId: e.requestId })).catch(() => {}))
+  await p.open(next.job_id, next)
+  await p.page.keyboard.press('d')
+  await until(() => p.text(), t => /could not be loaded|couldn.t load/i.test(t), 'the failure is shown', 15000)
+  broken = false
+  await p.clickButton('Try again')
+  await until(() => p.header(), h => h?.annotations === 4, 'loaded after trying again')
+})
+
+/* ---------- the job as a whole ---------- */
+
+const setStatus = (id, status) => api.call(`/jobs/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) })
+const offersToFinish = p => p.page.evaluate(() => [...document.querySelectorAll('header button')].some(b => b.getAttribute('aria-label') === 'Mark as done'))
+
+test('a job is handed in from the page: saved first, and asked about at its last image', async ({ p, image, stored }) => {
+  const id = image.job_id
+  await setStatus(id, 'in_progress')
+  const last = (id === +job ? images : await api.images(id)).at(-1)
+  await p.open(id, image)
+  assert.ok(await offersToFinish(p))
+  await drawBoxes(p, spots.slice(0, 1))
+  await p.clickButton('Mark as done')
+  const { total_images, annotated_images } = await api.call(`/jobs/${id}`)
+  await until(() => p.text(), t => t.includes(`${total_images - annotated_images} images of ${total_images} have no annotations`), 'the question about empty images')
+  assert.equal((await api.stored(image)).length, stored.length + 1, 'saved before asking')
+  await p.clickButton('Keep working')
+  assert.equal((await api.call(`/jobs/${id}`)).status, 'in_progress')
+  await p.open(id, last)
+  await p.key('f')
+  await until(() => p.text(), t => t.includes('That was the last image'), 'the offer at the last image')
+  await p.clickButton('Mark as done', '[role=dialog]')
+  await until(() => p.page.url(), url => url.includes('/tasks/'), 'the job list')
+  await until(() => p.text(), t => t.includes(`Job #${id} is done`), 'the message')
+  assert.notEqual((await api.call(`/jobs/${id}`)).status, 'in_progress')
+  // Sent back by the reviewer, who says why
+  await api.call(`/jobs/${id}/approve`, { method: 'POST', body: JSON.stringify({ is_approved: false, rejection_reason: 'Boxes 1-3 have the wrong label' }) })
+  await p.open(id, image)
+  await until(() => p.text(), t => t.includes('Returned: Boxes 1-3 have the wrong label'), 'the note')
+  await p.clickButton('Hide the reviewer')
+  assert.ok(!(await p.text()).includes('Returned:'))
+  await setStatus(id, 'in_progress')
+}, { start: { autosaveMs: 30000 } })
+
+test('only those who may finish a job are offered to', async ({ p, image }) => {
+  const id = image.job_id
+  await setStatus(id, 'in_progress')
+  const { assignee_id } = await api.call(`/jobs/${id}`)
+  const members = await Promise.all([1, 2].map(async n => {
+    const user = `annotator${n}@example.com`
+    const own = new Api(api.url)
+    await own.login(user)
+    return { user, id: (await own.call('/auth/me')).id }
+  }))
+  for (const { user, id: userId } of members) {
+    const other = new AnnotationPage(browser, base, api)
+    try {
+      await other.start({ user })
+      await other.open(id, image)
+      await wait(500)
+      assert.equal(await offersToFinish(other), userId === assignee_id, user)
+    } finally {
+      await other.close()
+    }
+  }
+  await setStatus(id, 'review')
+  await p.open(id, image)
+  await wait(500)
+  assert.ok(!await offersToFinish(p), 'not for a job in review')
+  await setStatus(id, 'in_progress')
+})
+
+/** Names of the buttons in the header. */
+const headerButtons = p => p.page.evaluate(() => [...document.querySelectorAll('header button')].map(b => b.getAttribute('aria-label') || b.innerText.trim()))
+const approve = (id, body) => api.call(`/jobs/${id}/approve`, { method: 'POST', body: JSON.stringify(body) })
+
+test('a finished job is accepted or returned from its page', async ({ p, image }) => {
+  const id = image.job_id
+  await setStatus(id, 'completed')
+  try {
+    await p.open(id, image)
+    const names = await until(() => headerButtons(p), all => all.includes('Accept'), 'the decision')
+    assert.ok(names.includes('Return') && !names.includes('Mark as done'))
+    assert.ok((await p.text()).includes('Completed'))
+    await p.clickButton('Accept')
+    await until(() => p.page.url(), url => url.includes('/tasks/'), 'the job list')
+    assert.equal((await api.call(`/jobs/${id}`)).status, 'approved')
+    await p.open(id, image)
+    await until(() => p.text(), t => t.includes('Approved: what you change here changes accepted work.'), 'the note for a maintainer')
+    const approved = await headerButtons(p)
+    assert.ok(approved.includes('Return') && !approved.includes('Accept'))
+    await p.clickButton('Return')
+    await p.page.type('#return-reason', 'The truck on the left is missing')
+    await p.clickButton('Return job')
+    await until(() => p.page.url(), url => url.includes('/tasks/'), 'the job list')
+    const { status, rejection_reason } = await api.call(`/jobs/${id}`)
+    assert.deepEqual([status, rejection_reason], ['in_progress', 'The truck on the left is missing'])
+  } finally {
+    await setStatus(id, 'in_progress')
+  }
+})
+
+test('an approved job can be looked at but not changed by an annotator', async ({ p, image, stored }) => {
+  const id = image.job_id
+  await setStatus(id, 'completed')
+  await approve(id, { is_approved: true })
+  const other = new AnnotationPage(browser, base, api)
+  try {
+    await other.start({ user: 'annotator1@example.com' })
+    const saves = await onSave(other, ({ go }) => go())
+    await other.open(id, image)
+    await until(() => other.text(), t => t.includes('Approved: this job is finished'), 'the note')
+    const buttons = await headerButtons(other)
+    for (const name of ['Return', 'Accept', 'Mark as done', 'More actions']) assert.ok(!buttons.includes(name), name)
+    const blocked = await other.page.evaluate(() => [...document.querySelectorAll('button[aria-disabled="true"]')].map(b => b.getAttribute('aria-label')))
+    for (const name of ['Rectangle', 'Polygon', 'Magic Select', 'Text Prompt', 'Bbox Prompt', 'Undo']) assert.ok(blocked.includes(name), name)
+    assert.ok(!blocked.includes('Select') && !blocked.includes('Zoom In'))
+    await other.click(880, 400)
+    assert.equal(await other.selected(), 1, 'selecting still works')
+    await other.drag([880, 400], [980, 500])
+    await other.key('ArrowRight')
+    await other.key('Delete')
+    await other.key('c', 'Control')
+    await other.key('v', 'Control')
+    await other.key('1')
+    await drawBoxes(other, spots.slice(0, 1))
+    await other.click(880, 400, { button: 'right' })
+    assert.ok(!/change label/i.test(await other.text()), 'no menu')
+    assert.ok(!(await other.page.evaluate(() => [...document.querySelectorAll('aside button')].some(b => /^(delete|clear all)/i.test(b.getAttribute('aria-label') || b.innerText)))), 'nothing to delete with')
+    await wait(2500)
+    assert.equal(saves.count(), 0, 'nothing is sent')
+    assert.equal((await other.header()).annotations, stored.length)
+    assert.deepEqual(other.problems, [])
+    // A maintainer may still correct it
+    await p.open(id, image)
+    await p.click(880, 400)
+    await p.key('Delete')
+    await until(() => api.stored(image), s => s.length === stored.length - 1, 'the correction')
+  } finally {
+    await other.close()
+    await setStatus(id, 'in_progress')
+  }
+})
+
+test('from the list of a quality review to an image and back', async ({ p, image }) => {
+  const { project_id } = await api.call(`/jobs/${image.job_id}`)
+  const review = await api.call('/qc/sessions', { method: 'POST', body: JSON.stringify({ project_id, name: 'There and back', job_id: image.job_id }) })
+  const isReview = url => url.includes('/dashboard/qc') && url.includes(review.id)
+  try {
+    const { items: [item] } = await api.call(`/qc/sessions/${review.id}/queue`)
+    await api.call(`/qc/sessions/${review.id}/verdict`, { method: 'POST', body: JSON.stringify({ item_key: item.item_key, verdict: 'bad', image_id: item.image_id }) })
+    await p.page.goto(`${base}/dashboard/qc?sessionId=${review.id}`, { waitUntil: 'domcontentloaded' })
+    await until(() => p.clickButton('1 bad').then(() => true, () => false), Boolean, 'the list of bad images')
+    const link = '[role=dialog] a[href*="/annotation"]'
+    await p.page.waitForSelector(link)
+    await p.page.evaluate(selector => { window.sameDocument = true; document.querySelector(selector).click() }, link)
+    await until(() => headerButtons(p), all => all.includes('Back to the review'), 'the annotation page')
+    await until(() => p.text(), t => /Image \d+ of \d+/.test(t), 'the image')
+    await p.key('f')
+    const address = new URL(p.page.url()).searchParams
+    assert.deepEqual([address.get('from'), address.get('session')], ['qc', review.id], 'the next image keeps the way back')
+    await p.clickButton('Back to the review')
+    await until(() => p.page.url(), isReview, 'the review')
+    await p.page.waitForSelector(link)
+    await staysLoaded(p)
+    // From a copied address there is nothing to go back to in this tab
+    await p.page.goto(`${base}/annotation?jobId=${image.job_id}&imageId=${image.shared_image_id}&from=qc&session=${review.id}`, { waitUntil: 'domcontentloaded' })
+    await p.ready(image)
+    await p.clickButton('Back to the review')
+    await until(() => p.page.url(), isReview, 'the review again')
+  } finally {
+    await api.call(`/qc/sessions/${review.id}`, { method: 'DELETE' })
+  }
+})
+
+test('deleting everything names what it deletes, and undo brings it back', async ({ p, image, stored }) => {
+  const id = image.job_id
+  const all = id === +job ? images : await api.images(id)
+  const before = []
+  for (const each of all) before.push(await api.stored(each))
+  const shapes = before.flat().length, onImages = before.filter(list => list.length > 0).length
+  await p.clickButton('More actions')
+  await p.clickButton('Delete all annotations of this job')
+  await until(() => p.text(), t => t.includes(`${shapes.toLocaleString('en-US')} annotations on ${onImages} images`), 'the number of annotations and images', 30000)
+  await until(() => p.focused(), name => name === 'Cancel', 'the focus on the harmless answer')
+  await p.key('Enter')
+  assert.equal((await p.header()).annotations, stored.length)
+  try {
+    await p.clickButton('More actions')
+    await p.clickButton('Delete all annotations of this job')
+    await until(() => p.text(), t => t.includes('This deletes'), 'the question')
+    await p.clickButton(`Delete ${shapes.toLocaleString('en-US')} annotations`)
+    await until(async () => (await api.call(`/jobs/${id}`)).annotated_images, n => n === 0, 'everything to be deleted', 60000)
+    assert.equal((await api.labels(id)).length, labels.length)
+    await p.key('z', 'Control')
+    const now = await until(() => api.stored(image), s => s.length === stored.length, 'this image to be restored')
+    near(rect(byKey(now, 'fixture-1')), rect(B), 0.01, 'at its place')
+  } finally {
+    await p.saved().catch(() => {})
+    for (const [i, each] of all.entries()) if (before[i].length > 0) await api.reset(id, each, before[i].map(s => ({ ...s, key: s.frontendId })))
+  }
+}, { start: { autosaveMs: 800 } })
+
+/* ---------- run ---------- */
+
+// Neighbouring 1920x1080 images, so switching between them is covered with the same coordinates.
+const pairs = []
+for (const j of jobs) {
+  const list = j === job ? images : await api.images(j)
+  for (let i = 0; i + 1 < list.length; i++) if (list[i].width === 1920 && list[i + 1].width === 1920) pairs.push([list[i], list[++i]])
+}
+let expected = []
+let taken = 0
+let failed = 0
+for (const t of tests) {
+  if (only.length && !only.some(o => t.name.includes(o))) continue
+  if (flag('read-only') && t.writes) continue
+  const started = performance.now()
+  const p = new AnnotationPage(browser, base, api)
+  try {
+    let context
+    if (t.writes) {
+      if (taken === pairs.length) throw new Error('no image left for this test: name more jobs with --jobs')
+      const [image, next] = pairs[taken++]
+      await api.reset(next.job_id, next, [A])
+      context = { image, next, stored: await api.reset(image.job_id, image, [A, B, C, D]) }
+    } else {
+      const image = images[10]
+      expected = await Promise.all(images.slice(10, 20).map(async i => (await api.stored(i)).length))
+      context = { image }
+    }
+    await p.start(t.start)
+    await p.open(context.image.job_id, context.image)
+    await until(() => p.header(), h => h.annotations === (context.stored?.length ?? expected[0]), 'shapes on opening')
+    await t.run({ p, ...context })
+    assert.deepEqual(p.problems, [])
+    console.log(`ok    ${t.name} (${Math.round((performance.now() - started) / 100) / 10} s)`)
+  } catch (error) {
+    failed++
+    console.log(`FAIL  ${t.name}\n      ${[...error.message.split('\n'), ...p.notes.slice(-8)].join('\n      ')}`)
+    if (arg('shots')) await p.page?.screenshot({ path: `${arg('shots')}/${t.name.replace(/\W+/g, '-')}.png` }).catch(() => {})
+  } finally {
+    await p.close().catch(() => {})
+  }
+}
+await browser.close()
+console.log(failed ? `${failed} failed` : 'all passed')
+process.exit(failed ? 1 : 0)

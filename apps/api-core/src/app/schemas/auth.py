@@ -58,7 +58,9 @@ class UserUpdate(BaseModel):
     """Schema for updating user profile."""
 
     full_name: str | None = Field(None, max_length=255, description="Full name")
-    current_password: str | None = Field(None, description="Current password (required for password change)")
+    current_password: str | None = Field(
+        None, description="Current password (required for password change)"
+    )
     new_password: str | None = Field(None, min_length=8, max_length=100, description="New password")
     confirm_new_password: str | None = Field(None, description="Confirm new password")
 

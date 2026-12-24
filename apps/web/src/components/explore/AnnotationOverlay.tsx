@@ -8,7 +8,7 @@
 import { memo, useId, useMemo } from 'react';
 import type { BboxPreview, PolygonPreview } from '../../lib/data-management-client';
 import type { AnnotationDisplayState, DimLevel, StrokeOpacityLevel } from '../../hooks/useExploreVisibility';
-import type { AnnotationVisibilityPredicate } from '../../hooks/useAnnotationFilters';
+import type { AnnotationVisibilityPredicate } from '../../hooks/useDrawnAnnotations';
 import { getTextColorForBackground } from '../../lib/colors';
 
 // Stroke width mapping (relative to viewBox 0-1)
@@ -107,7 +107,7 @@ const defaultDisplayOptions: AnnotationDisplayState = {
 };
 
 // Font styling for annotation labels - compact top-left positioning
-const LABEL_FONT_FAMILY = "'Source Sans 3', 'Source Sans Pro', sans-serif";
+const LABEL_FONT_FAMILY = "'Source Sans 3 Variable', 'Source Sans 3', sans-serif";
 const LABEL_FONT_SIZE = 0.018;  // Slightly larger for readability
 const LABEL_FONT_WEIGHT = '600';
 const LABEL_PADDING_X = 0.006;  // Horizontal padding

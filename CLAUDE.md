@@ -1,16 +1,17 @@
 # CLAUDE.md
 
-**AnnotateANU** — self-hosted image annotation. SAM3-assisted segmentation plus BYOM inference, a React/Konva canvas, and two FastAPI services.
+**AnnotateANU** — self-hosted image annotation. SAM3-assisted segmentation plus BYOM inference, a React/Konva canvas, and three FastAPI services.
 
 ## Architecture
 
-Three apps in `apps/`, run together by `docker/docker-compose.yml`:
+Four apps in `apps/`, run together by `docker/docker-compose.yml`:
 
 | Path | Responsibility | Compose service | Container | Host port → container port |
 | --- | --- | --- | --- | --- |
 | `apps/api-inference` | SAM3 segmentation: text, bbox, and batch prompts | `backend` | `anu-backend-inference-dev` | 18710 → 8000 |
 | `apps/api-core` | Auth, projects, tasks, jobs, analytics, BYOM registry, exports | `api-core` | `anu-api-core-dev` | 18711 → 8001 |
-| `apps/web` | React 18 + Vite + TypeScript + Tailwind + Konva UI | `frontend` | `anu-frontend-dev` | 18712 → 5173 |
+| `apps/web` | React 19 + Vite + TypeScript + Tailwind + Konva UI | `frontend` | `anu-frontend-dev` | 18712 → 5173 |
+| `apps/model-server` | Runs uploaded `.pt` models for BYOM inference | `model-server` | `anu-model-server-dev` | not published (8002 on the compose network) |
 
 Also running: `anu-api-core-worker-dev` (Celery), `anu-postgres-dev` (5432), `anu-redis-dev` (internal only).
 
@@ -31,7 +32,7 @@ make docker-up                       # start the dev stack — the normal way to
 make docker-down
 make docker-rebuild                  # build → down → up
 make docker-rebuild-service service=frontend   # rebuild and restart one service
-make docker-logs service=backend     # backend | api-core | api-core-worker | frontend | postgres | redis
+make docker-logs service=backend     # backend | api-core | api-core-worker | model-server | frontend | postgres | redis
 make docker-restart service=frontend
 make docker-shell service=api-core
 make frontend-clear-cache            # clear Vite cache and restart the frontend container
@@ -51,7 +52,7 @@ cd apps/web && npm run build         # tsc -b && vite build
 
 - `npm run build` is the **only** frontend typecheck — there is no separate `typecheck` script. Run it after any non-trivial frontend change.
 - `apps/web` requires **Node >= 22.12.0** (`engines` in `package.json`, and the `frontend-*` and `install` Makefile targets run a `check-node` guard). This host's default `node` is v18, so on the host run `nvm use 22` first, or run `npm run build` / `npm run lint` inside the container via `make docker-shell service=frontend`.
-- `make backend-test` is currently broken: it runs `pytest src/tests/` in `apps/api-inference`, and that directory does not exist. Only `apps/api-core/src/tests` has tests.
+- Tests: `make core-test` (api-core, starts throwaway Postgres containers), `make backend-test` (api-inference, no GPU needed), `cd apps/model-server && uv run --frozen pytest -q src/tests`, and `cd apps/web && npm test` (unit tests in `src/**/*.test.ts`). Browser tests are the scripts in `apps/web/tests`, run by hand.
 
 ## Required configuration
 
@@ -67,8 +68,8 @@ Exact env var names, which are easy to get wrong:
 
 - It is `JWT_SECRET_KEY`, not `JWT_SECRET`.
 - `VITE_*` values are baked into the browser bundle, so they must be host-reachable URLs (`http://localhost:18711`), never container names.
-- Every client reads `VITE_CORE_API_URL`. `classification-client.ts` used to read `VITE_API_CORE_URL`, an unset variable that silently fell through to a stale hardcoded port; that is fixed, and the hardcoded fallbacks across the client layer now match the 1871x block.
-- Changing a host port means updating `ports:` in `docker/docker-compose.yml`, `apps/web/.env`, `CORS_ORIGINS` in `apps/api-core/.env`, and the URLs echoed by the `Makefile`, in lockstep.
+- SAM3 callers (`sam3-client.ts`, `useModelRegistry.ts`) read `VITE_SAM3_API_URL`; api-core callers read `VITE_CORE_API_URL`. Do not use `VITE_API_CORE_URL`: nothing sets it, so it silently falls through to the hardcoded fallback. Those fallbacks use the 1871x block, except `getExportDownloadUrl()` in `export-client.ts`, which falls back to a relative URL.
+- Changing a host port means updating `ports:`, `CORS_ORIGINS`, and the `frontend-prod` `VITE_*` build args in `docker/docker-compose.yml`, `apps/web/.env`, `CORS_ORIGINS` in `apps/api-core/.env`, and the URLs echoed by the `Makefile`, in lockstep. The compose `CORS_ORIGINS` overrides the `.env` value at runtime.
 
 **Committed config is generic; machine-specific config is not.** Everything tracked in git points at `localhost`. Anything specific to one host — a LAN or VPN address, remapped ports, GPU device ids — belongs in `docker/docker-compose.override.yml`, which is gitignored. Copy `docker/docker-compose.override.example.yml` to start, and never put a real host address in a tracked file.
 

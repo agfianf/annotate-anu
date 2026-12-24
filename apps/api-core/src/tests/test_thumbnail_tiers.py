@@ -7,6 +7,7 @@ The ladder is defined once, in `settings.SHARE_THUMBNAIL_SIZES` (`app/config.py`
 `app.main` cannot be imported on a dev host (`PermissionError: /data`), so the router test builds a bare `FastAPI()` around the share router, as the other router tests here do.
 """
 
+import os
 from pathlib import Path
 
 import pytest
@@ -185,6 +186,45 @@ def test_endpoint_rejects_an_unknown_size_as_before(client):
     """Unlisted sizes are rejected by the query pattern before the service sees them."""
     assert client.get("/api/v1/share/thumbnail/photo.jpg", params={"size": "5x"}).status_code == 422
     assert client.get("/api/v1/share/thumbnail/photo.jpg", params={"size": "3"}).status_code == 422
+
+
+# ============================================================================
+# Caching
+# ============================================================================
+def test_a_thumbnail_the_browser_has_is_not_sent_again(client, tmp_path):
+    first = client.get("/api/v1/share/thumbnail/photo.jpg")
+    assert first.headers["cache-control"] == "private, max-age=86400"
+    known = {"If-None-Match": first.headers["etag"]}
+    again = client.get("/api/v1/share/thumbnail/photo.jpg", headers=known)
+    assert (again.status_code, again.content) == (304, b"")
+    assert again.headers["etag"] == first.headers["etag"]
+
+    source = _write_image(tmp_path / "share" / "photo.jpg", (800, 800))
+    later = source.stat().st_mtime + 60
+    os.utime(source, (later, later))
+    changed = client.get("/api/v1/share/thumbnail/photo.jpg", headers=known)
+    assert changed.status_code == 200 and changed.content != first.content
+
+
+def test_a_broken_image_does_not_tell_where_it_is_stored(client, tmp_path):
+    (tmp_path / "share" / "broken.jpg").write_bytes(b"not an image")
+    answer = client.get("/api/v1/share/thumbnail/broken.jpg")
+    assert answer.status_code == 500
+    assert str(tmp_path) not in answer.text
+
+
+async def test_a_failed_render_leaves_no_file_behind(thumb_service, tmp_path, monkeypatch):
+    """A half-written thumbnail would be newer than its source, and so be served from then on."""
+    _write_image(tmp_path / "share" / "photo.jpg", LARGE_SOURCE)
+
+    def save_half(self, target, *args, **kwargs):
+        Path(target).write_bytes(b"half")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Image.Image, "save", save_half)
+    with pytest.raises(RuntimeError):
+        await thumb_service.get_or_create_thumbnail("photo.jpg", "2x")
+    assert list((tmp_path / "cache").iterdir()) == []
 
 
 # ============================================================================

@@ -7,7 +7,8 @@ from pydantic import BaseModel
 
 from app.helpers.logger import logger
 from app.helpers.response_api import JsonResponse
-from app.schemas.sam3 import BatchInferenceResult, InferenceResult
+from app.integrations.sam3.inference import ImageNotPreparedError
+from app.schemas.sam3 import BatchInferenceResult, InferenceResult, PreparedImage
 
 router = APIRouter(prefix="/api/v1/sam3", tags=["SAM3 Inference"])
 
@@ -23,6 +24,43 @@ def _json_response(payload: BaseModel, status_code: int = status.HTTP_200_OK) ->
     return Response(content=payload.model_dump_json(), media_type="application/json", status_code=status_code)
 
 
+def _require_image(image: UploadFile | None, image_key: str | None) -> None:
+    if image is None and not image_key:
+        raise ValueError("Send an image, or the image_key of a prepared one")
+
+
+_NOT_PREPARED = HTTPException(
+    status_code=status.HTTP_409_CONFLICT,
+    detail="The image is no longer prepared. Send the request again with the image.",
+)
+
+IMAGE_KEY = Form(None, description="Key from /prepare, instead of sending the image again. 409 when it has expired")
+
+
+@router.post(
+    "/prepare",
+    response_model=JsonResponse[PreparedImage, None],
+    status_code=status.HTTP_200_OK,
+    description="Compute and cache an image's features ahead of the first prompt. The returned image_key can replace the image in text, bbox and point requests while the image stays cached.",
+)
+async def prepare_image(
+    request: Request,
+    image: UploadFile = File(..., description="Image file to prepare"),
+    for_points: bool = Form(False, description="Prepare for point prompts instead of text and box prompts"),
+):
+    """Encode an image before the user prompts it."""
+    try:
+        prepared = await request.state.sam3_inference.prepare(image, for_points)
+        return _json_response(
+            JsonResponse(data=PreparedImage(**prepared), message="Image prepared", status_code=status.HTTP_200_OK)
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.error(f"Error preparing image: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Preparing the image failed")
+
+
 @router.post(
     "/inference/text",
     response_model=JsonResponse[InferenceResult, None],
@@ -31,7 +69,8 @@ def _json_response(payload: BaseModel, status_code: int = status.HTTP_200_OK) ->
 )
 async def inference_text(
     request: Request,
-    image: UploadFile = File(..., description="Image file to process"),
+    image: UploadFile | None = File(None, description="Image file to process"),
+    image_key: str | None = IMAGE_KEY,
     text_prompt: str = Form(..., description="Text description of objects to segment"),
     threshold: float = Form(0.5, ge=0.0, le=1.0, description="Detection confidence threshold"),
     mask_threshold: float = Form(0.5, ge=0.0, le=1.0, description="Mask generation threshold"),
@@ -46,8 +85,10 @@ async def inference_text(
         FastAPI request object
     response : Response
         FastAPI response object
-    image : UploadFile
+    image : UploadFile | None
         Uploaded image file
+    image_key : str | None
+        Key of a prepared image, used when no image is sent
     text_prompt : str
         Text description of objects to segment
     threshold : float
@@ -65,12 +106,14 @@ async def inference_text(
         Inference results with job ID and detection data
     """
     try:
+        _require_image(image, image_key)
         # Get inference instance from app state
         sam3_inference = request.state.sam3_inference
 
         # Run inference
         result = await sam3_inference.inference_text(
             image_file=image,
+            image_key=image_key,
             text_prompt=text_prompt,
             threshold=threshold,
             mask_threshold=mask_threshold,
@@ -89,6 +132,8 @@ async def inference_text(
             )
         )
 
+    except ImageNotPreparedError:
+        raise _NOT_PREPARED
     except ValueError as e:
         logger.error(f"Validation error in text inference: {e}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -105,7 +150,8 @@ async def inference_text(
 )
 async def inference_bbox(
     request: Request,
-    image: UploadFile = File(..., description="Image file to process"),
+    image: UploadFile | None = File(None, description="Image file to process"),
+    image_key: str | None = IMAGE_KEY,
     bounding_boxes: str = Form(..., description="JSON array of bounding boxes: [[x1,y1,x2,y2,label], ...]"),
     threshold: float = Form(0.5, ge=0.0, le=1.0, description="Detection confidence threshold"),
     mask_threshold: float = Form(0.5, ge=0.0, le=1.0, description="Mask generation threshold"),
@@ -120,8 +166,10 @@ async def inference_bbox(
         FastAPI request object
     response : Response
         FastAPI response object
-    image : UploadFile
+    image : UploadFile | None
         Uploaded image file
+    image_key : str | None
+        Key of a prepared image, used when no image is sent
     bounding_boxes : str
         JSON string of bounding boxes
     threshold : float
@@ -139,6 +187,7 @@ async def inference_bbox(
         Inference results
     """
     try:
+        _require_image(image, image_key)
         # Parse bounding boxes JSON
         try:
             boxes_data = json.loads(bounding_boxes)
@@ -155,6 +204,7 @@ async def inference_bbox(
         # Run inference
         result = await sam3_inference.inference_bbox(
             image_file=image,
+            image_key=image_key,
             bounding_boxes=boxes,
             box_labels=labels,
             threshold=threshold,
@@ -174,6 +224,8 @@ async def inference_bbox(
             )
         )
 
+    except ImageNotPreparedError:
+        raise _NOT_PREPARED
     except ValueError as e:
         logger.error(f"Validation error in bbox inference: {e}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -274,7 +326,8 @@ async def inference_batch(
 )
 async def inference_point(
     request: Request,
-    image: UploadFile = File(..., description="Image file to process"),
+    image: UploadFile | None = File(None, description="Image file to process"),
+    image_key: str | None = IMAGE_KEY,
     points: str = Form(..., description="JSON array of [x, y] click points"),
     point_labels: str | None = Form(None, description="JSON array of 1 (foreground) / 0 (background)"),
     simplify_tolerance: float = Form(1.5, ge=0.0, le=10.0, description="Polygon simplification tolerance"),
@@ -283,8 +336,10 @@ async def inference_point(
 
     Parameters
     ----------
-    image : UploadFile
+    image : UploadFile | None
         Uploaded image file
+    image_key : str | None
+        Key of a prepared image, used when no image is sent
     points : str
         JSON array of [x, y] points
     point_labels : str | None
@@ -298,6 +353,7 @@ async def inference_point(
         Best instance mask for the clicked object
     """
     try:
+        _require_image(image, image_key)
         parsed_points = json.loads(points)
         if not parsed_points:
             raise ValueError("At least one point is required")
@@ -309,6 +365,7 @@ async def inference_point(
         sam3_inference = request.state.sam3_inference
         result = await sam3_inference.inference_point(
             image_file=image,
+            image_key=image_key,
             points=parsed_points,
             point_labels=parsed_labels,
             simplify_tolerance=simplify_tolerance,
@@ -325,6 +382,8 @@ async def inference_point(
     except json.JSONDecodeError as e:
         logger.error(f"Invalid JSON in point inference: {e}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid JSON: {e}")
+    except ImageNotPreparedError:
+        raise _NOT_PREPARED
     except ValueError as e:
         logger.error(f"Validation error in point inference: {e}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

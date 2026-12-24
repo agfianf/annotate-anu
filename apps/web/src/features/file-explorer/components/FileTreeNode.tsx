@@ -8,6 +8,7 @@ import {
   Image,
 } from '@/components/ui/icons'
 import { useQueryClient } from '@tanstack/react-query'
+import { plural } from '@/lib/format'
 import { useDirectoryContents } from '../hooks/useFileTree'
 import { useFileSelectionStore } from '../stores/fileSelectionStore'
 import { SelectionCheckbox } from './SelectionCheckbox'
@@ -69,11 +70,11 @@ export const FileTreeNode = memo(function FileTreeNode({
     }
   }, [item.type, isExpanded, children, queryClient, updateIndeterminateStates])
 
+  // A file has nothing to open, so a click anywhere on its row selects it.
   const handleClick = useCallback(() => {
-    if (item.type === 'directory') {
-      onToggleExpand(item.path)
-    }
-  }, [item, onToggleExpand])
+    if (item.type === 'directory') onToggleExpand(item.path)
+    else if (selectionMode === 'multiple') toggleSelect(item.path, false, queryClient)
+  }, [item, onToggleExpand, selectionMode, toggleSelect, queryClient])
 
   const handleDoubleClick = useCallback(() => {
     if (item.type === 'directory') {
@@ -119,7 +120,7 @@ export const FileTreeNode = memo(function FileTreeNode({
   return (
     <>
       <div
-        className="flex items-center py-1.5 px-2 hover:bg-gray-100 cursor-pointer group"
+        className="flex items-center py-1.5 px-2 cursor-pointer transition-colors hover:bg-emerald-50/60"
         style={{ paddingLeft }}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
@@ -143,24 +144,35 @@ export const FileTreeNode = memo(function FileTreeNode({
           <SelectionCheckbox
             state={selectionState}
             onChange={handleCheckboxChange}
-            className="mr-2"
+            className="mr-2.5"
+            label={`Select ${item.name}`}
           />
         )}
 
         {/* Icon */}
-        <Icon className="w-4 h-4 mr-2 text-gray-600" />
+        <Icon className={`mr-2 h-4 w-4 shrink-0 ${item.type === 'directory' ? 'text-emerald-600' : 'text-gray-500'}`} />
 
-        {/* Name */}
-        <span className="flex-1 truncate text-sm">{item.name}</span>
+        {/* Name: for a folder it is the button that keyboards and screen readers open it with */}
+        {item.type === 'directory' ? (
+          <button
+            type="button"
+            aria-expanded={isExpanded}
+            className="min-w-0 flex-1 truncate rounded text-left text-sm text-gray-900"
+          >
+            {item.name}
+          </button>
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{item.name}</span>
+        )}
 
         {/* Metadata */}
         {item.type === 'directory' && item.childrenCount !== undefined && (
-          <span className="text-xs text-gray-400 mr-2">
-            {item.childrenCount} items
+          <span className="mr-2 text-xs text-gray-600">
+            {plural(item.childrenCount, 'item')}
           </span>
         )}
         {item.type === 'file' && item.size !== undefined && (
-          <span className="text-xs text-gray-400 mr-2">
+          <span className="mr-2 text-xs tabular-nums text-gray-600">
             {formatFileSize(item.size)}
           </span>
         )}

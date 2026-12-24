@@ -4,11 +4,10 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.image_quality import quality_jobs
-
 
 QualityJobStatus = Literal["pending", "processing", "completed", "failed", "cancelled"]
 
@@ -46,9 +45,7 @@ class QualityJobRepository:
         return dict(row._mapping) if row else None
 
     @staticmethod
-    async def get_active_for_project(
-        connection: AsyncConnection, project_id: int
-    ) -> dict | None:
+    async def get_active_for_project(connection: AsyncConnection, project_id: int) -> dict | None:
         """Get the active (pending/processing) quality job for a project."""
         stmt = (
             select(quality_jobs)
@@ -62,9 +59,7 @@ class QualityJobRepository:
         return dict(row._mapping) if row else None
 
     @staticmethod
-    async def get_latest_for_project(
-        connection: AsyncConnection, project_id: int
-    ) -> dict | None:
+    async def get_latest_for_project(connection: AsyncConnection, project_id: int) -> dict | None:
         """Get the most recent quality job for a project."""
         stmt = (
             select(quality_jobs)
@@ -119,26 +114,6 @@ class QualityJobRepository:
             .values(
                 processed_count=processed_count,
                 failed_count=failed_count,
-                updated_at=datetime.now(timezone.utc),
-            )
-            .returning(quality_jobs)
-        )
-        result = await connection.execute(stmt)
-        row = result.fetchone()
-        return dict(row._mapping) if row else None
-
-    @staticmethod
-    async def update_celery_task_id(
-        connection: AsyncConnection,
-        job_id: UUID,
-        celery_task_id: str,
-    ) -> dict | None:
-        """Update the Celery task ID for a quality job."""
-        stmt = (
-            update(quality_jobs)
-            .where(quality_jobs.c.id == job_id)
-            .values(
-                celery_task_id=celery_task_id,
                 updated_at=datetime.now(timezone.utc),
             )
             .returning(quality_jobs)

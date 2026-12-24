@@ -4,9 +4,8 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
-from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.dependencies.database import get_async_transaction_conn
+from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import annotation_image_permission
 from app.helpers.response_api import JsonResponse
 from app.schemas.annotation import (
@@ -38,7 +37,7 @@ router = APIRouter(prefix="/api/v1/images/{image_id}/annotations", tags=["Annota
 @router.get("", response_model=JsonResponse[ImageAnnotationsResponse, None])
 async def get_all_annotations(
     image: Annotated[dict, Depends(annotation_image_permission)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Get all annotations for an image."""
 
@@ -66,7 +65,7 @@ async def get_all_annotations(
 async def create_tag(
     image: Annotated[dict, Depends(annotation_image_permission)],
     payload: ImageTagCreate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Create an image tag."""
     tag = (await AnnotationService.create_many(connection, image, "tags", [payload.model_dump()]))[
@@ -84,7 +83,7 @@ async def create_tag(
 async def create_tags_bulk(
     image: Annotated[dict, Depends(annotation_image_permission)],
     payload: BulkTagCreate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Bulk create image tags."""
     items = [t.model_dump() for t in payload.tags]
@@ -101,7 +100,7 @@ async def create_tags_bulk(
 async def delete_tags_bulk(
     image: Annotated[dict, Depends(annotation_image_permission)],
     payload: BulkAnnotationDelete,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Bulk delete image tags."""
     count = await AnnotationService.delete_many(connection, image, "tags", payload.ids)
@@ -115,7 +114,7 @@ async def delete_tags_bulk(
 async def delete_tag(
     image: Annotated[dict, Depends(annotation_image_permission)],
     tag_id: UUID,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete an image tag."""
     await AnnotationService.delete_many(connection, image, "tags", [tag_id])
@@ -132,7 +131,7 @@ async def delete_tag(
 async def create_detection(
     image: Annotated[dict, Depends(annotation_image_permission)],
     payload: DetectionCreate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Create a detection (bounding box)."""
     det = (
@@ -150,7 +149,7 @@ async def create_detection(
 async def create_detections_bulk(
     image: Annotated[dict, Depends(annotation_image_permission)],
     payload: BulkDetectionCreate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Bulk create detections."""
     items = [d.model_dump() for d in payload.detections]
@@ -168,7 +167,7 @@ async def update_detection(
     image: Annotated[dict, Depends(annotation_image_permission)],
     detection_id: UUID,
     payload: DetectionUpdate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Update a detection."""
     updated = await AnnotationService.update(
@@ -189,7 +188,7 @@ async def update_detection(
 async def delete_detections_bulk(
     image: Annotated[dict, Depends(annotation_image_permission)],
     payload: BulkAnnotationDelete,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Bulk delete detections."""
     count = await AnnotationService.delete_many(connection, image, "detections", payload.ids)
@@ -205,7 +204,7 @@ async def delete_detections_bulk(
 async def delete_detection(
     image: Annotated[dict, Depends(annotation_image_permission)],
     detection_id: UUID,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete a detection."""
     await AnnotationService.delete_many(connection, image, "detections", [detection_id])
@@ -222,7 +221,7 @@ async def delete_detection(
 async def create_segmentation(
     image: Annotated[dict, Depends(annotation_image_permission)],
     payload: SegmentationCreate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Create a segmentation."""
     seg = (
@@ -242,7 +241,7 @@ async def create_segmentation(
 async def create_segmentations_bulk(
     image: Annotated[dict, Depends(annotation_image_permission)],
     payload: BulkSegmentationCreate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Bulk create segmentations."""
     items = [s.model_dump() for s in payload.segmentations]
@@ -260,7 +259,7 @@ async def update_segmentation(
     image: Annotated[dict, Depends(annotation_image_permission)],
     seg_id: UUID,
     payload: SegmentationUpdate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Update a segmentation."""
     updated = await AnnotationService.update(
@@ -281,7 +280,7 @@ async def update_segmentation(
 async def delete_segmentation(
     image: Annotated[dict, Depends(annotation_image_permission)],
     seg_id: UUID,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete a segmentation."""
     await AnnotationService.delete_many(connection, image, "segmentations", [seg_id])
@@ -298,7 +297,7 @@ async def delete_segmentation(
 async def create_keypoints(
     image: Annotated[dict, Depends(annotation_image_permission)],
     payload: KeypointCreate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Create keypoints."""
     kp = (
@@ -317,7 +316,7 @@ async def update_keypoints(
     image: Annotated[dict, Depends(annotation_image_permission)],
     kp_id: UUID,
     payload: KeypointUpdate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Update keypoints."""
     updated = await AnnotationService.update(
@@ -338,7 +337,7 @@ async def update_keypoints(
 async def delete_keypoints(
     image: Annotated[dict, Depends(annotation_image_permission)],
     kp_id: UUID,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete keypoints."""
     await AnnotationService.delete_many(connection, image, "keypoints", [kp_id])

@@ -24,7 +24,6 @@ from app.services.export import (
     count_export_images,
 )
 from tests.test_explore_filters import gallery  # noqa: F401
-from tests.test_storage_access import db_engine  # noqa: F401
 
 
 def snapshot(**values) -> FilterSnapshot:
@@ -44,8 +43,8 @@ async def preview(gallery, mode: str, **values):  # noqa: F811
 
 
 def unannotated(preview_result) -> list[int]:
-    """The numbers the preview's "no annotations" warnings report, if any."""
-    return [int(w.split()[0]) for w in preview_result.warnings if "no annotations" in w]
+    """The numbers the preview's "without annotations" warnings report, if any."""
+    return [int(w.split()[0]) for w in preview_result.warnings if "without annotations" in w]
 
 
 # ============================================================================

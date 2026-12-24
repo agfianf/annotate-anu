@@ -1,19 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
-import { Modal } from './ui/Modal'
-import { Button } from './ui/button'
-import type { ImageData, Annotation, Label } from '@/types/annotations'
-import { exportToCOCO, downloadCOCO } from '@/lib/coco-export'
-import {
-  buildYOLODatasetZip,
-  downloadBlob,
-  DEFAULT_SPLIT_RATIOS,
-  splitImages,
-  type SplitRatios,
-} from '@/lib/yolo-dataset-export'
-import { exportToYOLO, downloadYOLOFiles, getYOLOPreview, hasPolygonAnnotations } from '@/lib/yolo-export'
-import type { YOLOTask } from '@/lib/yolo-export'
 import { Download, Loader2 } from '@/components/ui/icons'
+import { downloadCOCO, exportToCOCO } from '@/lib/coco-export'
+import { imageBlob } from '@/lib/image-file'
+import { retried } from '@/lib/retry'
+import { buildYOLODatasetZip, DEFAULT_SPLIT_RATIOS, downloadBlob, splitImages, type SplitRatios } from '@/lib/yolo-dataset-export'
+import { downloadYOLOFiles, exportToYOLO, getYOLOPreview, hasPolygonAnnotations, withUniqueNames, type YOLOTask } from '@/lib/yolo-export'
+import type { Annotation, ImageData, Label } from '@/types/annotations'
+import { Button } from './ui/button'
+import { Modal } from './ui/Modal'
 
 interface ExportModalProps {
   isOpen: boolean
@@ -25,381 +20,212 @@ interface ExportModalProps {
 
 type ExportFormat = 'coco' | 'yolo' | 'dataset'
 
-export function ExportModal({
-  isOpen,
-  onClose,
-  images,
-  annotations,
-  labels,
-}: ExportModalProps) {
+const FORMATS = [
+  { value: 'coco', name: 'COCO JSON', description: 'Common Objects in Context format (single JSON file)' },
+  { value: 'yolo', name: 'YOLO', description: 'One .txt file per image + classes.txt' },
+  { value: 'dataset', name: 'Training-ready dataset (YOLO11)', description: 'Images + labels split into train/val/test with data.yaml' },
+] as const
+
+const TASKS = [
+  { value: 'segment', name: 'Segmentation', description: 'Normalized polygon points. Rectangles export as their four corners; points are omitted.' },
+  { value: 'detect', name: 'Detection', description: 'Bounding boxes only. Polygons are reduced to their bounding box.' },
+] as const
+
+const fieldClass = 'w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-600'
+
+function Choice<T extends string>({ legend, options, value, onChange }: { legend: string; options: readonly { value: T; name: string; description: string }[]; value: T; onChange: (value: T) => void }) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium text-gray-800 mb-3">{legend}</legend>
+      <div className="space-y-2">
+        {options.map(option => (
+          <label key={option.value} className="flex items-center gap-3 cursor-pointer">
+            <input type="radio" name={legend} checked={option.value === value} onChange={() => onChange(option.value)} className="w-4 h-4 shrink-0 accent-emerald-700" />
+            <span>
+              <span className="block text-gray-900 font-medium">{option.name}</span>
+              <span className="block text-sm text-gray-700">{option.description}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+const Figure = ({ name, children }: { name: string; children: ReactNode }) => (
+  <div className="flex flex-col-reverse rounded-lg p-3 text-center bg-white/70 border border-gray-200">
+    <dt className="text-sm text-gray-700">{name}</dt>
+    <dd className="text-xl font-bold text-emerald-700">{children}</dd>
+  </div>
+)
+
+function cocoPreview(images: ImageData[], annotations: Annotation[], labels: Label[]) {
+  const data = exportToCOCO(images, annotations, labels)
+  return JSON.stringify({
+    info: { description: 'SAM3 Annotation Export', images_count: data.images.length, annotations_count: data.annotations.length, categories_count: data.categories.length },
+    sample_image: data.images[0] || null,
+    sample_annotation: data.annotations[0] || null,
+    categories: data.categories,
+  }, null, 2)
+}
+
+const datasetPreview = (name: string, labels: Label[], split: { val: number; test: number }) => [
+  `# ${name}/data.yaml`,
+  'path: .',
+  'train: images/train',
+  `val: images/${split.val > 0 ? 'val' : 'train'}`,
+  ...(split.test > 0 ? ['test: images/test'] : []),
+  '',
+  'names:',
+  ...labels.map((label, i) => `  ${i}: ${label.name}`),
+  '',
+  '# structure',
+  'images/{train,val,test}/*.jpg',
+  'labels/{train,val,test}/*.txt',
+  'data.yaml',
+  'classes.txt',
+].join('\n')
+
+export function ExportModal({ isOpen, onClose, images, annotations, labels }: ExportModalProps) {
+  const hasPolygons = useMemo(() => hasPolygonAnnotations(annotations), [annotations])
   const [format, setFormat] = useState<ExportFormat>('coco')
-  const [yoloTask, setYoloTask] = useState<YOLOTask>('detect')
+  // Polygon datasets default to segmentation so masks are not silently flattened to boxes
+  const [chosenTask, setTask] = useState<YOLOTask | null>(null)
+  const task = chosenTask ?? (hasPolygons ? 'segment' : 'detect')
   const [pathPrefix, setPathPrefix] = useState('')
   const [ratios, setRatios] = useState<SplitRatios>(DEFAULT_SPLIT_RATIOS)
   const [seed, setSeed] = useState(42)
   const [datasetName, setDatasetName] = useState('dataset')
   const [includeEmptyImages, setIncludeEmptyImages] = useState(false)
-  const [isBuilding, setIsBuilding] = useState(false)
+  const [progress, setProgress] = useState<string | null>(null)
+  const running = useRef<AbortController | null>(null)
+  useEffect(() => () => running.current?.abort(), [])
 
-  const hasPolygons = hasPolygonAnnotations(annotations)
+  const split = useMemo(() => {
+    const annotated = new Set(annotations.map(a => a.imageId))
+    const usable = includeEmptyImages ? images : images.filter(image => annotated.has(image.id))
+    const { train, val, test } = splitImages(usable, ratios, seed)
+    return { total: usable.length, train: train.length, val: val.length, test: test.length }
+  }, [images, annotations, ratios, seed, includeEmptyImages])
 
-  // Polygon datasets default to segmentation so masks are not silently flattened to boxes
-  useEffect(() => {
-    setYoloTask(hasPolygons ? 'segment' : 'detect')
-  }, [hasPolygons])
+  const prefixed = useMemo(() => pathPrefix ? images.map(image => ({ ...image, name: pathPrefix + image.name })) : images, [images, pathPrefix])
+  const preview = useMemo(() => {
+    if (format === 'dataset') return datasetPreview(datasetName || 'dataset', labels, split)
+    return format === 'coco' ? cocoPreview(prefixed, annotations, labels) : getYOLOPreview(withUniqueNames(images), annotations, labels, 15, task)
+  }, [format, datasetName, labels, split, prefixed, images, annotations, task])
 
-  const previewSplits = useMemo(() => {
-    if (format !== 'dataset') return null
-    const annotatedIds = new Set(annotations.map(a => a.imageId))
-    const usable = includeEmptyImages ? images : images.filter(i => annotatedIds.has(i.id))
-    const split = splitImages(usable, ratios, seed)
-    return { usable: usable.length, train: split.train.length, val: split.val.length, test: split.test.length }
-  }, [format, images, annotations, ratios, seed, includeEmptyImages])
+  const exportDataset = async () => {
+    const controller = new AbortController()
+    running.current = controller
+    const name = datasetName || 'dataset'
+    try {
+      const { blob, summary } = await buildYOLODatasetZip(
+        images, annotations, labels, { task, ratios, seed, datasetName: name, includeEmptyImages },
+        (image, signal) => retried(() => imageBlob(image, signal), signal),
+        { signal: controller.signal, onProgress: (done, total) => setProgress(done < total ? `Reading images ${done}/${total}` : 'Building ZIP...') },
+      )
+      downloadBlob(blob, `${name}_yolo_${task}.zip`)
+      toast.success(`Exported ${summary.totalImages} images (${summary.counts.train}/${summary.counts.val}/${summary.counts.test})`)
+    } finally {
+      controller.abort()
+    }
+  }
 
-  const handleExport = async () => {
-    if (format === 'dataset') {
-      setIsBuilding(true)
-      try {
-        const { blob, summary } = await buildYOLODatasetZip(images, annotations, labels, {
-          task: yoloTask,
-          ratios,
-          seed,
-          datasetName,
-          includeEmptyImages,
-        })
-        downloadBlob(blob, `${datasetName}_yolo_${yoloTask}.zip`)
-        toast.success(`Exported ${summary.totalImages} images (${summary.counts.train}/${summary.counts.val}/${summary.counts.test})`)
-      } catch (error) {
-        console.error('Dataset export failed:', error)
-        toast.error(error instanceof Error ? error.message : 'Dataset export failed')
-        setIsBuilding(false)
-        return
-      }
-      setIsBuilding(false)
+  const runExport = async () => {
+    setProgress('Exporting...')
+    try {
+      if (format === 'dataset') await exportDataset()
+      else if (format === 'coco') await downloadCOCO(exportToCOCO(prefixed, annotations, labels), 'annotations.json')
+      else await downloadYOLOFiles(exportToYOLO(withUniqueNames(images), annotations, labels, task))
       onClose()
-      return
-    }
-
-    if (format === 'coco') {
-      // Add path prefix to image filenames if provided
-      const modifiedImages = pathPrefix
-        ? images.map(img => ({ ...img, name: pathPrefix + img.name }))
-        : images
-
-      const cocoData = exportToCOCO(modifiedImages, annotations, labels)
-      await downloadCOCO(cocoData, 'annotations.json')
-    } else {
-      const yoloData = exportToYOLO(images, annotations, labels, yoloTask)
-      await downloadYOLOFiles(yoloData)
-    }
-
-    onClose()
-  }
-
-  const getPreview = () => {
-    if (format === 'dataset') {
-      const names = labels.map((l, i) => `  ${i}: ${l.name}`).join('\n')
-      return [
-        `# ${datasetName}/data.yaml`,
-        'path: .',
-        'train: images/train',
-        `val: images/${previewSplits && previewSplits.val > 0 ? 'val' : 'train'}`,
-        ...(previewSplits && previewSplits.test > 0 ? ['test: images/test'] : []),
-        '',
-        'names:',
-        names,
-        '',
-        '# structure',
-        'images/{train,val,test}/*.jpg',
-        'labels/{train,val,test}/*.txt',
-        'data.yaml',
-        'classes.txt',
-      ].join('\n')
-    }
-    if (format === 'coco') {
-      const modifiedImages = pathPrefix
-        ? images.map(img => ({ ...img, name: pathPrefix + img.name }))
-        : images
-
-      const cocoData = exportToCOCO(modifiedImages, annotations, labels)
-
-      // Show a preview of the COCO JSON structure
-      const preview = {
-        info: {
-          description: 'SAM3 Annotation Export',
-          images_count: cocoData.images.length,
-          annotations_count: cocoData.annotations.length,
-          categories_count: cocoData.categories.length,
-        },
-        sample_image: cocoData.images[0] || null,
-        sample_annotation: cocoData.annotations[0] || null,
-        categories: cocoData.categories,
-      }
-
-      return JSON.stringify(preview, null, 2)
-    } else {
-      return getYOLOPreview(images, annotations, labels, 15, yoloTask)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      console.error('Export failed:', error)
+      toast.error(error instanceof Error ? `Export failed: ${error.message}` : 'Export failed')
+    } finally {
+      setProgress(null)
     }
   }
 
-  const totalAnnotations = annotations.length
-  const totalImages = images.length
-  const totalLabels = labels.length
-
+  const suffix = task === 'segment' ? 'Seg' : 'Detect'
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Export Annotations" maxWidth="2xl">
       <div className="space-y-6">
-        {/* Stats */}
-        <div className="grid grid-cols-3 gap-4">
-          <div className="glass rounded-lg p-3 text-center border border-gray-200/30">
-            <div className="text-2xl font-bold text-emerald-500">{totalImages}</div>
-            <div className="text-sm text-gray-700">Images</div>
-          </div>
-          <div className="glass rounded-lg p-3 text-center border border-gray-200/30">
-            <div className="text-2xl font-bold text-emerald-500">{totalAnnotations}</div>
-            <div className="text-sm text-gray-700">Annotations</div>
-          </div>
-          <div className="glass rounded-lg p-3 text-center border border-gray-200/30">
-            <div className="text-2xl font-bold text-emerald-500">{totalLabels}</div>
-            <div className="text-sm text-gray-700">Labels</div>
-          </div>
-        </div>
+        <dl className="grid grid-cols-3 gap-4">
+          <Figure name="Images">{images.length}</Figure>
+          <Figure name="Annotations">{annotations.length}</Figure>
+          <Figure name="Labels">{labels.length}</Figure>
+        </dl>
 
-        {/* Format Selection */}
-        <div>
-          <label className="block text-sm font-medium text-gray-800 mb-3">
-            Export Format
-          </label>
-          <div className="space-y-2">
-            <label className="flex items-center space-x-3 cursor-pointer">
-              <input
-                type="radio"
-                name="format"
-                value="coco"
-                checked={format === 'coco'}
-                onChange={(e) => setFormat(e.target.value as ExportFormat)}
-                className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 focus:ring-offset-white"
-              />
-              <div>
-                <div className="text-gray-900 font-medium">COCO JSON</div>
-                <div className="text-sm text-gray-700">
-                  Common Objects in Context format (single JSON file)
-                </div>
-              </div>
-            </label>
-
-            <label className="flex items-center space-x-3 cursor-pointer">
-              <input
-                type="radio"
-                name="format"
-                value="yolo"
-                checked={format === 'yolo'}
-                onChange={(e) => setFormat(e.target.value as ExportFormat)}
-                className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 focus:ring-offset-white"
-              />
-              <div>
-                <div className="text-gray-900 font-medium">YOLO</div>
-                <div className="text-sm text-gray-700">
-                  One .txt file per image + classes.txt
-                </div>
-              </div>
-            </label>
-
-            <label className="flex items-center space-x-3 cursor-pointer">
-              <input
-                type="radio"
-                name="format"
-                value="dataset"
-                checked={format === 'dataset'}
-                onChange={(e) => setFormat(e.target.value as ExportFormat)}
-                className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 focus:ring-offset-white"
-              />
-              <div>
-                <div className="text-gray-900 font-medium">Training-ready dataset (YOLO11)</div>
-                <div className="text-sm text-gray-700">
-                  Images + labels split into train/val/test with data.yaml
-                </div>
-              </div>
-            </label>
-          </div>
-        </div>
+        <Choice legend="Export Format" options={FORMATS} value={format} onChange={setFormat} />
 
         {format === 'dataset' && (
-          <div className="space-y-4 p-4 glass rounded-lg border border-gray-200/50">
+          <div className="space-y-4 p-4 rounded-lg border border-gray-200">
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm font-medium text-gray-800 mb-1">Dataset name</label>
-                <input
-                  value={datasetName}
-                  onChange={(e) => setDatasetName(e.target.value.replace(/[^\w-]/g, '_') || 'dataset')}
-                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded text-gray-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-800 mb-1">Shuffle seed</label>
-                <input
-                  type="number"
-                  value={seed}
-                  onChange={(e) => setSeed(parseInt(e.target.value, 10) || 0)}
-                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded text-gray-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
+              <label className="block text-sm font-medium text-gray-800">
+                Dataset name
+                <input value={datasetName} placeholder="dataset" onChange={event => setDatasetName(event.target.value.replace(/[^\w-]/g, '_'))} className={`mt-1 font-normal ${fieldClass}`} />
+              </label>
+              <label className="block text-sm font-medium text-gray-800">
+                Shuffle seed
+                <input type="number" value={seed} onChange={event => setSeed(parseInt(event.target.value, 10) || 0)} className={`mt-1 font-normal ${fieldClass}`} />
+              </label>
             </div>
-
-            <div className="space-y-2">
-              <label className="block text-sm font-medium text-gray-800">Split ratios</label>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-gray-800">Split ratios</legend>
               <div className="grid grid-cols-3 gap-3">
-                {(['train', 'val', 'test'] as const).map((key) => (
-                  <div key={key}>
-                    <div className="flex items-center justify-between text-xs text-gray-700 mb-1">
-                      <span className="capitalize">{key}</span>
-                      <span className="font-mono text-emerald-600">{Math.round(ratios[key] * 100)}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      value={ratios[key]}
-                      onChange={(e) => setRatios({ ...ratios, [key]: parseFloat(e.target.value) })}
-                      className="w-full accent-emerald-600"
-                    />
-                  </div>
+                {(['train', 'val', 'test'] as const).map(name => (
+                  <label key={name} className="block text-xs text-gray-700">
+                    <span className="flex justify-between mb-1">
+                      <span className="capitalize">{name}</span>
+                      <span className="font-mono text-emerald-800">{Math.round(ratios[name] * 100)}%</span>
+                    </span>
+                    <input type="range" min="0" max="1" step="0.05" value={ratios[name]} onChange={event => setRatios({ ...ratios, [name]: +event.target.value })} className="w-full accent-emerald-700" />
+                  </label>
                 ))}
               </div>
-              <p className="text-xs text-gray-600">
-                Ratios are normalized, so they do not need to add up to 100%.
-              </p>
-            </div>
-
+              <p className="text-xs text-gray-600">Ratios are normalized, so they do not need to add up to 100%.</p>
+            </fieldset>
             <label className="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeEmptyImages}
-                onChange={(e) => setIncludeEmptyImages(e.target.checked)}
-                className="w-4 h-4 accent-emerald-600"
-              />
+              <input type="checkbox" checked={includeEmptyImages} onChange={event => setIncludeEmptyImages(event.target.checked)} className="w-4 h-4 accent-emerald-700" />
               Include images with no annotations as background samples
             </label>
-
-            {previewSplits && (
-              <div className="grid grid-cols-4 gap-2 text-center">
-                {([['Total', previewSplits.usable], ['Train', previewSplits.train], ['Val', previewSplits.val], ['Test', previewSplits.test]] as const).map(([label, count]) => (
-                  <div key={label} className="bg-white/70 rounded p-2 border border-gray-200/50">
-                    <div className="text-lg font-bold text-emerald-600">{count}</div>
-                    <div className="text-xs text-gray-600">{label}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {previewSplits?.val === 0 && (
-              <p className="text-xs text-amber-700">
-                No validation images. data.yaml will point val at the train split so training still runs.
-              </p>
-            )}
+            <dl className="grid grid-cols-4 gap-2">
+              <Figure name="Total">{split.total}</Figure>
+              <Figure name="Train">{split.train}</Figure>
+              <Figure name="Val">{split.val}</Figure>
+              <Figure name="Test">{split.test}</Figure>
+            </dl>
+            {split.val === 0 && <p className="text-xs text-amber-800">No validation images. data.yaml will point val at the train split so training still runs.</p>}
           </div>
         )}
 
-        {/* YOLO Task Selection */}
-        {(format === 'yolo' || format === 'dataset') && (
+        {format !== 'coco' && (
           <div>
-            <label className="block text-sm font-medium text-gray-800 mb-3">
-              YOLO Task
-            </label>
-            <div className="space-y-2">
-              <label className="flex items-center space-x-3 cursor-pointer">
-                <input
-                  type="radio"
-                  name="yoloTask"
-                  value="segment"
-                  checked={yoloTask === 'segment'}
-                  onChange={() => setYoloTask('segment')}
-                  className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 focus:ring-offset-white"
-                />
-                <div>
-                  <div className="text-gray-900 font-medium">Segmentation</div>
-                  <div className="text-sm text-gray-700">
-                    Normalized polygon points. Rectangles export as their four corners; points are omitted.
-                  </div>
-                </div>
-              </label>
-
-              <label className="flex items-center space-x-3 cursor-pointer">
-                <input
-                  type="radio"
-                  name="yoloTask"
-                  value="detect"
-                  checked={yoloTask === 'detect'}
-                  onChange={() => setYoloTask('detect')}
-                  className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 focus:ring-offset-white"
-                />
-                <div>
-                  <div className="text-gray-900 font-medium">Detection</div>
-                  <div className="text-sm text-gray-700">
-                    Bounding boxes only. Polygons are reduced to their bounding box.
-                  </div>
-                </div>
-              </label>
-            </div>
-            {hasPolygons && yoloTask === 'detect' && (
-              <p className="mt-2 text-xs text-amber-700">
-                This dataset contains polygons. Detection export will discard their mask geometry.
-              </p>
-            )}
+            <Choice legend="YOLO Task" options={TASKS} value={task} onChange={setTask} />
+            {hasPolygons && task === 'detect' && <p className="mt-2 text-xs text-amber-800">This dataset contains polygons. Detection export will discard their mask geometry.</p>}
           </div>
         )}
 
-        {/* Path Prefix */}
-        <div className={format === 'dataset' ? 'hidden' : ''}>
-          <label htmlFor="pathPrefix" className="block text-sm font-medium text-gray-800 mb-2">
+        {format === 'coco' && (
+          <label className="block text-sm font-medium text-gray-800">
             Image Path Prefix (optional)
+            <input value={pathPrefix} onChange={event => setPathPrefix(event.target.value)} placeholder="/dataset/images/" className={`mt-2 font-normal ${fieldClass}`} />
+            <span className="block mt-1 text-xs font-normal text-gray-600">Prefix to add before image filenames in the export (e.g., "/dataset/images/")</span>
           </label>
-          <input
-            type="text"
-            id="pathPrefix"
-            value={pathPrefix}
-            onChange={(e) => setPathPrefix(e.target.value)}
-            placeholder={format === 'coco' ? '/dataset/images/' : ''}
-            className="w-full px-3 py-2 bg-white/80 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-          />
-          <p className="mt-1 text-xs text-gray-600">
-            {format === 'coco'
-              ? 'Prefix to add before image filenames in the export (e.g., "/dataset/images/")'
-              : 'Path prefix for image references (mainly for documentation)'}
-          </p>
-        </div>
+        )}
 
-        {/* Preview */}
         <div>
-          <label className="block text-sm font-medium text-gray-800 mb-2">
-            Format Preview
-          </label>
-          <div className="bg-gray-800 rounded-lg p-4 max-h-64 overflow-y-auto border border-gray-300/50">
-            <pre className="text-xs text-gray-100 font-mono whitespace-pre-wrap">
-              {getPreview()}
-            </pre>
-          </div>
+          <h3 className="text-sm font-medium text-gray-800 mb-2">Format Preview</h3>
+          <pre tabIndex={0} aria-label="Format Preview" className="bg-gray-800 rounded-lg p-4 max-h-64 overflow-y-auto text-xs text-gray-100 font-mono whitespace-pre-wrap">{preview}</pre>
         </div>
 
-        {/* Actions */}
-        <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200/50">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            onClick={handleExport}
-            disabled={totalAnnotations === 0 || isBuilding}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
-          >
-            {isBuilding ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
-            {isBuilding
-              ? 'Building ZIP...'
-              : format === 'dataset'
-                ? `Export Dataset (${yoloTask === 'segment' ? 'Seg' : 'Detect'})`
-                : format === 'yolo'
-                  ? `Export YOLO ${yoloTask === 'segment' ? 'Seg' : 'Detect'}`
-                  : 'Export COCO'}
+        <div className="flex justify-end items-center gap-3 pt-4 border-t border-gray-200">
+          {annotations.length === 0 && <p className="mr-auto text-sm text-gray-600">There are no annotations to export yet.</p>}
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => void runExport()} disabled={annotations.length === 0 || progress !== null} className="bg-emerald-700 hover:bg-emerald-800 text-white">
+            {progress ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
+            <span role="status">{progress ?? (format === 'dataset' ? `Export Dataset (${suffix})` : format === 'yolo' ? `Export YOLO ${suffix}` : 'Export COCO')}</span>
           </Button>
         </div>
       </div>

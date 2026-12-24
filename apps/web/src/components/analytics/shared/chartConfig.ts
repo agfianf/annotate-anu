@@ -54,19 +54,6 @@ export const CHART_TOOLTIP_CLASSNAME =
   'rounded-lg p-2.5 shadow-lg border border-emerald-200/50 bg-white/95 backdrop-blur-sm text-xs';
 
 /**
- * Get consistent Cell props for chart bars
- * Removes any focus outlines and selection borders
- */
-export function getCellProps(fill: string) {
-  return {
-    fill,
-    stroke: CHART_CONFIG.cellStroke,
-    strokeWidth: CHART_CONFIG.cellStrokeWidth,
-    style: { outline: 'none' } as React.CSSProperties,
-  };
-}
-
-/**
  * Get consistent Bar props for chart bars
  */
 export function getBarProps(animated: boolean = true) {

@@ -33,6 +33,7 @@ const IMAGE_FILTER_FIELD_MAP: Record<keyof ImageFilterContract, true> = {
   task_ids: true,
   job_id: true,
   is_annotated: true,
+  labels: true,
   width_min: true,
   width_max: true,
   height_min: true,
@@ -90,6 +91,19 @@ const INTEGER_FIELDS = new Set<keyof ImageFilterContract>([
   'polygon_count_max',
   'job_id',
 ]);
+
+/** The state's percentages as the API reads them. A range that leaves nothing out is no range. */
+const labelConditions = (labels: ExploreFiltersState['labelRanges']): string[] =>
+  Object.entries(labels).map(([id, { min, max }]) => (min === 0 && max === 100 ? id : `${id}:${min / 100}:${max / 100}`));
+
+function labelRanges(conditions: string[] = []): ExploreFiltersState['labelRanges'] {
+  return Object.fromEntries(
+    conditions.map((condition) => {
+      const [id, min = 0, max = 1] = condition.split(':');
+      return [id, { min: Math.round(Number(min) * 100), max: Math.round(Number(max) * 100) }];
+    })
+  );
+}
 
 function isEmptyValue(value: unknown): boolean {
   if (value === undefined || value === null || value === '') return true;
@@ -185,6 +199,7 @@ export function buildImageFilterContract(
     task_ids: toolbar.taskIds,
     job_id: toolbar.jobId,
     is_annotated: toolbar.isAnnotated,
+    labels: labelConditions(state.labelRanges),
     width_min: state.widthRange?.min,
     width_max: state.widthRange?.max,
     height_min: state.heightRange?.min,
@@ -253,6 +268,7 @@ export function contractToExploreFiltersState(
     tagFilters,
     includeMatchMode: filters.include_match_mode ?? 'OR',
     excludeMatchMode: filters.exclude_match_mode ?? 'OR',
+    labelRanges: labelRanges(filters.labels),
     widthRange: range(filters.width_min, filters.width_max, 100000),
     heightRange: range(filters.height_min, filters.height_max, 100000),
     aspectRatioRange: range(filters.aspect_ratio_min, filters.aspect_ratio_max, 100),

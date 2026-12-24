@@ -79,7 +79,9 @@ class S3Service:
                 prefixes.append(item["Prefix"])
         return prefixes
 
-    def list_objects(self, under: str = "", suffixes: tuple[str, ...] | None = None, limit: int = 1000) -> list[dict]:
+    def list_objects(
+        self, under: str = "", suffixes: tuple[str, ...] | None = None, limit: int = 1000
+    ) -> list[dict]:
         """Objects beneath a prefix, optionally filtered by suffix."""
         base = self._full_key(under)
         paginator = self.client.get_paginator("list_objects_v2")
@@ -91,7 +93,13 @@ class S3Service:
                     continue
                 if suffixes and not key.lower().endswith(suffixes):
                     continue
-                out.append({"key": key, "size": obj["Size"], "last_modified": obj["LastModified"].isoformat()})
+                out.append(
+                    {
+                        "key": key,
+                        "size": obj["Size"],
+                        "last_modified": obj["LastModified"].isoformat(),
+                    }
+                )
                 if len(out) >= limit:
                     return out
         return out

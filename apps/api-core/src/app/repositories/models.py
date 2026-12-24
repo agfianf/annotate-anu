@@ -127,8 +127,7 @@ class ModelAsyncRepositories:
 
     @staticmethod
     async def get_all(
-        connection: AsyncConnection,
-        include_inactive: bool = False
+        connection: AsyncConnection, include_inactive: bool = False
     ) -> list[ModelBase]:
         """Retrieve all models from database.
 

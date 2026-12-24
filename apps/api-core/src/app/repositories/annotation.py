@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.models.annotation import detections, image_tags, keypoints, segmentations
 from app.models.image import images
 from app.models.project import labels
+from app.repositories.project_scope import in_project
 
 
 class ImageTagRepository:
@@ -237,17 +238,27 @@ class KeypointRepository:
         return result.rowcount > 0
 
 
+def _preview_coordinate(value: float) -> float:
+    """A normalized coordinate with five decimals, which is off by at most 0.02 pixels on a 4K screen.
+
+    Models and the canvas store about 17 digits; those made up most of a gallery page and do not compress. Cutting the digits off this way is twice as fast as `round`.
+    """
+    return int(value * 100_000 + 0.5) / 100_000
+
+
 class AnnotationSummaryRepository:
     """Repository for annotation summary queries (for gallery overlay).
 
     Note: This repository accepts shared_image_ids and joins through the images
     table to find annotations. Annotations are stored on job images (images table)
-    which reference shared_images via shared_image_id.
+    which reference shared_images via shared_image_id. A shared image can be in several
+    projects, so every query takes the project whose annotations are wanted.
     """
 
     @staticmethod
     async def get_counts_for_images(
         connection: AsyncConnection,
+        project_id: int,
         shared_image_ids: list[UUID],
     ) -> dict[UUID, dict]:
         """
@@ -260,44 +271,36 @@ class AnnotationSummaryRepository:
         if not shared_image_ids:
             return {}
 
-        # Count detections per shared_image (via images table)
-        det_stmt = (
+        # One index lookup per job image and table, instead of joining either table as a whole
+        def rows_of(table):
+            count = select(func.count()).select_from(table).where(table.c.image_id == images.c.id)
+            return func.sum(count.scalar_subquery())
+
+        stmt = (
             select(
                 images.c.shared_image_id,
-                func.count(detections.c.id).label("count"),
+                rows_of(detections).label("detection_count"),
+                rows_of(segmentations).label("segmentation_count"),
             )
-            .select_from(detections.join(images, detections.c.image_id == images.c.id))
             .where(images.c.shared_image_id.in_(shared_image_ids))
+            .where(in_project(project_id))
             .group_by(images.c.shared_image_id)
         )
-        det_result = await connection.execute(det_stmt)
-        det_counts = {row.shared_image_id: row.count for row in det_result.fetchall()}
-
-        # Count segmentations per shared_image (via images table)
-        seg_stmt = (
-            select(
-                images.c.shared_image_id,
-                func.count(segmentations.c.id).label("count"),
-            )
-            .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(shared_image_ids))
-            .group_by(images.c.shared_image_id)
-        )
-        seg_result = await connection.execute(seg_stmt)
-        seg_counts = {row.shared_image_id: row.count for row in seg_result.fetchall()}
-
-        # Combine counts
-        result = {}
-        for shared_image_id in shared_image_ids:
-            result[shared_image_id] = {
-                "detection_count": det_counts.get(shared_image_id, 0),
-                "segmentation_count": seg_counts.get(shared_image_id, 0),
+        result = {
+            shared_image_id: {"detection_count": 0, "segmentation_count": 0}
+            for shared_image_id in shared_image_ids
+        }
+        for row in (await connection.execute(stmt)).fetchall():
+            result[row.shared_image_id] = {
+                "detection_count": int(row.detection_count),
+                "segmentation_count": int(row.segmentation_count),
             }
         return result
 
     @staticmethod
     async def get_bboxes_for_images(
         connection: AsyncConnection,
+        project_id: int,
         shared_image_ids: list[UUID],
         max_per_image: int = 100,
     ) -> dict[UUID, list[dict]]:
@@ -343,6 +346,7 @@ class AnnotationSummaryRepository:
                 )
             )
             .where(images.c.shared_image_id.in_(shared_image_ids))
+            .where(in_project(project_id))
         )
 
         # Segmentations contribute their cached bbox, ranked after the detections
@@ -367,6 +371,7 @@ class AnnotationSummaryRepository:
                 )
             )
             .where(images.c.shared_image_id.in_(shared_image_ids))
+            .where(in_project(project_id))
             .where(segmentations.c.bbox_x_min.isnot(None))  # Only include if bbox is cached
         )
 
@@ -392,10 +397,10 @@ class AnnotationSummaryRepository:
         for row in rows:
             result[row.shared_image_id].append(
                 {
-                    "x_min": row.x_min,
-                    "y_min": row.y_min,
-                    "x_max": row.x_max,
-                    "y_max": row.y_max,
+                    "x_min": _preview_coordinate(row.x_min),
+                    "y_min": _preview_coordinate(row.y_min),
+                    "x_max": _preview_coordinate(row.x_max),
+                    "y_max": _preview_coordinate(row.y_max),
                     "label_color": row.label_color or "#10B981",
                     "label_name": row.label_name,
                     "label_id": str(row.label_id) if row.label_id else None,
@@ -409,6 +414,7 @@ class AnnotationSummaryRepository:
     @staticmethod
     async def get_polygons_for_images(
         connection: AsyncConnection,
+        project_id: int,
         shared_image_ids: list[UUID],
         max_per_image: int = 50,
         max_points_per_polygon: int = 100,
@@ -444,6 +450,7 @@ class AnnotationSummaryRepository:
             )
             .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
             .where(images.c.shared_image_id.in_(shared_image_ids))
+            .where(in_project(project_id))
             .where(segmentations.c.polygon.isnot(None))
             .subquery("ranked_polygons")
         )
@@ -482,7 +489,10 @@ class AnnotationSummaryRepository:
 
             result[row.shared_image_id].append(
                 {
-                    "points": polygon_points or [],
+                    "points": [
+                        [_preview_coordinate(value) for value in point]
+                        for point in polygon_points or []
+                    ],
                     "label_color": row.label_color or "#10B981",
                     "label_name": row.label_name,
                     "label_id": str(row.label_id) if row.label_id else None,
@@ -496,6 +506,7 @@ class AnnotationSummaryRepository:
     @staticmethod
     async def get_summary_for_images(
         connection: AsyncConnection,
+        project_id: int,
         shared_image_ids: list[UUID],
         include_bboxes: bool = True,
         include_polygons: bool = True,
@@ -514,21 +525,21 @@ class AnnotationSummaryRepository:
 
         # Get counts
         counts = await AnnotationSummaryRepository.get_counts_for_images(
-            connection, shared_image_ids
+            connection, project_id, shared_image_ids
         )
 
         # Get bboxes if requested
         bboxes = {}
         if include_bboxes:
             bboxes = await AnnotationSummaryRepository.get_bboxes_for_images(
-                connection, shared_image_ids, max_bboxes_per_image
+                connection, project_id, shared_image_ids, max_bboxes_per_image
             )
 
         # Get polygons if requested
         polygons = {}
         if include_polygons:
             polygons = await AnnotationSummaryRepository.get_polygons_for_images(
-                connection, shared_image_ids, max_polygons_per_image
+                connection, project_id, shared_image_ids, max_polygons_per_image
             )
 
         # Combine into summary
@@ -544,49 +555,3 @@ class AnnotationSummaryRepository:
                 "polygons": polygons.get(shared_image_id, []) if include_polygons else None,
             }
         return result
-
-    @staticmethod
-    async def get_annotation_centers(
-        connection: AsyncConnection,
-        shared_image_ids: list[UUID],
-    ) -> list[dict]:
-        """
-        Get center points of all annotations for spatial heatmap.
-        Returns list of {x, y} normalized coordinates (0-1).
-
-        Calculates center of each detection bbox and segmentation bbox.
-        """
-        if not shared_image_ids:
-            return []
-
-        centers = []
-
-        # Get detection centers
-        det_stmt = (
-            select(
-                ((detections.c.x_min + detections.c.x_max) / 2).label("center_x"),
-                ((detections.c.y_min + detections.c.y_max) / 2).label("center_y"),
-            )
-            .select_from(detections.join(images, detections.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(shared_image_ids))
-        )
-        det_result = await connection.execute(det_stmt)
-        for row in det_result.fetchall():
-            centers.append({"x": float(row.center_x), "y": float(row.center_y)})
-
-        # Get segmentation centers (from cached bbox)
-        seg_stmt = (
-            select(
-                ((segmentations.c.bbox_x_min + segmentations.c.bbox_x_max) / 2).label("center_x"),
-                ((segmentations.c.bbox_y_min + segmentations.c.bbox_y_max) / 2).label("center_y"),
-            )
-            .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(shared_image_ids))
-            .where(segmentations.c.bbox_x_min.isnot(None))
-        )
-        seg_result = await connection.execute(seg_stmt)
-        for row in seg_result.fetchall():
-            if row.center_x is not None and row.center_y is not None:
-                centers.append({"x": float(row.center_x), "y": float(row.center_y)})
-
-        return centers

@@ -8,7 +8,7 @@ Fixtures come from `test_explore_filters`, which owns the canonical gallery fixt
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import insert
+from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.models.data_management import (
@@ -22,19 +22,19 @@ from app.models.project import projects
 from app.models.user import users
 from app.repositories.analytics import AnalyticsRepository
 from app.repositories.project_image import ProjectImageRepository
-from app.routers.analytics import (
-    DENSITY_BUCKETS,
-    QUALITY_BUCKETS,
-    _annotation_coverage,
-    _class_balance,
-    _dimension_insights,
-    _file_size_stats,
-    _quality_panel,
-    _spatial_heatmap,
-    _tag_distribution,
-)
 from app.schemas.export import ExportCreate, FilterSnapshot
 from app.schemas.image_filters import ImageFilterParams
+from app.services.analytics_service import (
+    DENSITY_BUCKETS,
+    QUALITY_BUCKETS,
+    annotation_coverage,
+    class_balance,
+    dimension_insights,
+    file_size_stats,
+    quality_panel,
+    spatial_heatmap,
+    tag_distribution,
+)
 from app.services.export import (
     ExportService,
     count_export_images,
@@ -42,7 +42,6 @@ from app.services.export import (
     query_export_images,
 )
 from tests.test_explore_filters import gallery  # noqa: F401
-from tests.test_storage_access import db_engine  # noqa: F401
 
 #: Images in the large fixture. Above the 10 000 cap the analytics handlers used to impose, so any
 #: aggregate that still truncates reports 10 000 where the fixture knows the answer is this.
@@ -53,7 +52,7 @@ LARGE_TAGGED = 7_000
 
 
 @pytest.fixture
-async def large_gallery(db_engine):  # noqa: F811 - imported pytest fixture
+async def large_gallery(db_engine):
     """A pool larger than the old materialisation cap, with known totals.
 
     Widths cycle 100/200/300/400 and file sizes track them, so every extreme, mean, and median is known without counting rows in the test.
@@ -131,6 +130,8 @@ async def large_gallery(db_engine):  # noqa: F811 - imported pytest fixture
                 for image_id in image_ids[:LARGE_TAGGED]
             ],
         )
+        # Autovacuum would do this within a minute. Without statistics the planner expects one row per table and can pick a plan that takes minutes.
+        await conn.execute(text("ANALYZE shared_images, project_images, shared_image_tags, tags"))
 
         yield {
             "conn": conn,
@@ -235,7 +236,7 @@ async def test_unannotated_warning_counts_exported_images_not_job_image_rows(gal
     )
 
     assert preview.image_count == len(gallery["pool"])
-    unannotated = [int(w.split()[0]) for w in preview.warnings if "no annotations" in w]
+    unannotated = [int(w.split()[0]) for w in preview.warnings if "without annotations" in w]
     assert unannotated == [5], f"expected five unannotated exported images, got {unannotated}"
 
 
@@ -298,7 +299,7 @@ async def test_every_surface_reports_the_same_matching_count(gallery, case):  # 
     preview = await ExportService().preview_export(
         gallery["conn"], gallery["project_id"], preview_config(filters)
     )
-    coverage = await _annotation_coverage(gallery["conn"], gallery["project_id"], filters)
+    coverage = await annotation_coverage(gallery["conn"], gallery["project_id"], filters)
 
     assert analytics_count == expected
     assert preview.image_count == expected
@@ -327,19 +328,19 @@ async def test_zero_matches_report_zero_everywhere(gallery):  # noqa: F811
         await AnalyticsRepository.count_images(gallery["conn"], gallery["project_id"], filters) == 0
     )
 
-    coverage = await _annotation_coverage(gallery["conn"], gallery["project_id"], filters)
+    coverage = await annotation_coverage(gallery["conn"], gallery["project_id"], filters)
     assert coverage["total_images"] == 0
     assert coverage["annotated_images"] == 0
     assert coverage["coverage_percentage"] == 0.0
     assert coverage["total_objects"] == 0
     assert all(bucket["count"] == 0 for bucket in coverage["density_histogram"])
 
-    assert await _tag_distribution(gallery["conn"], gallery["project_id"], filters) == []
+    assert await tag_distribution(gallery["conn"], gallery["project_id"], filters) == []
 
-    sizes = await _file_size_stats(gallery["conn"], gallery["project_id"], filters)
+    sizes = await file_size_stats(gallery["conn"], gallery["project_id"], filters)
     assert (sizes.min, sizes.max, sizes.avg, sizes.median) == (0, 0, 0, 0)
 
-    heatmap = await _spatial_heatmap(gallery["conn"], gallery["project_id"], filters, grid_size=10)
+    heatmap = await spatial_heatmap(gallery["conn"], gallery["project_id"], filters, grid_size=10)
     assert heatmap["total_annotations"] == 0
     assert heatmap["max_cell_count"] == 0
 
@@ -395,7 +396,7 @@ async def test_tag_facet_counts_sum_consistently_with_the_gallery(gallery):  # n
 
 
 async def test_annotation_coverage_matches_the_fixture(gallery):  # noqa: F811
-    coverage = await _annotation_coverage(gallery["conn"], gallery["project_id"], snapshot())
+    coverage = await annotation_coverage(gallery["conn"], gallery["project_id"], snapshot())
 
     assert coverage["total_images"] == 6
     assert coverage["annotated_images"] == 1
@@ -423,7 +424,7 @@ async def test_dimension_and_file_size_aggregates_match_the_fixture(gallery):  #
     assert summary["min_ratio"] == pytest.approx(0.5)
     assert summary["max_ratio"] == pytest.approx(4.0)
 
-    sizes = await _file_size_stats(gallery["conn"], gallery["project_id"], snapshot())
+    sizes = await file_size_stats(gallery["conn"], gallery["project_id"], snapshot())
     assert sizes.min == 500
     assert sizes.max == 4000
     assert sizes.median == 1000
@@ -431,12 +432,12 @@ async def test_dimension_and_file_size_aggregates_match_the_fixture(gallery):  #
 
 
 async def test_dimension_histogram_buckets_cover_every_matching_image(gallery):  # noqa: F811
-    from app.routers.analytics import _dimension_histogram
+    from app.services.analytics_service import dimension_histogram
 
     summary = await AnalyticsRepository.dimension_summary(
         gallery["conn"], gallery["project_id"], snapshot()
     )
-    histogram = await _dimension_histogram(
+    histogram = await dimension_histogram(
         gallery["conn"], gallery["project_id"], snapshot(), summary
     )
     assert sum(bucket.count for bucket in histogram) == 6
@@ -450,7 +451,7 @@ async def test_aspect_ratio_shapes_match_the_fixture(gallery):  # noqa: F811
 
 
 async def test_quality_panel_counts_only_the_matching_images(gallery):  # noqa: F811
-    panel = await _quality_panel(gallery["conn"], gallery["project_id"], snapshot(), 6)
+    panel = await quality_panel(gallery["conn"], gallery["project_id"], snapshot(), 6)
 
     assert panel["status_counts"] == {"completed": 2, "pending": 1}
     assert panel["quality_status"] == "partial"
@@ -469,14 +470,12 @@ async def test_quality_panel_counts_only_the_matching_images(gallery):  # noqa: 
 
 async def test_flagged_images_stay_inside_the_filtered_set(gallery):  # noqa: F811
     """Flagged examples used to come from the whole project regardless of the filters."""
-    panel = await _quality_panel(
-        gallery["conn"], gallery["project_id"], snapshot(search="alpha"), 1
-    )
+    panel = await quality_panel(gallery["conn"], gallery["project_id"], snapshot(search="alpha"), 1)
     assert panel["flagged"] == []
 
 
 async def test_class_balance_counts_match_the_tag_facet(gallery):  # noqa: F811
-    balance = await _class_balance(gallery["conn"], gallery["project_id"], snapshot(), None)
+    balance = await class_balance(gallery["conn"], gallery["project_id"], snapshot(), None)
     counts = {
         entry["tag_name"]: entry["annotation_count"] for entry in balance["class_distribution"]
     }
@@ -486,7 +485,7 @@ async def test_class_balance_counts_match_the_tag_facet(gallery):  # noqa: F811
 
 
 async def test_spatial_heatmap_totals_are_exact(gallery):  # noqa: F811
-    heatmap = await _spatial_heatmap(gallery["conn"], gallery["project_id"], snapshot(), 10)
+    heatmap = await spatial_heatmap(gallery["conn"], gallery["project_id"], snapshot(), 10)
 
     assert heatmap["total_annotations"] == 1
     assert sum(sum(row) for row in heatmap["grid_density"]) == 1
@@ -499,9 +498,7 @@ async def test_dimension_insights_report_their_sample_size(gallery):  # noqa: F8
     summary = await AnalyticsRepository.dimension_summary(
         gallery["conn"], gallery["project_id"], snapshot()
     )
-    insights = await _dimension_insights(
-        gallery["conn"], gallery["project_id"], snapshot(), summary
-    )
+    insights = await dimension_insights(gallery["conn"], gallery["project_id"], snapshot(), summary)
 
     assert insights["scatter_total"] == 6
     assert insights["scatter_sample_size"] == 6
@@ -525,7 +522,7 @@ async def test_counts_above_the_old_cap_are_exact(large_gallery):
     assert await AnalyticsRepository.count_images(conn, project_id, filters) == LARGE_POOL_SIZE
     assert await count_export_images(conn, project_id, filters) == LARGE_POOL_SIZE
 
-    coverage = await _annotation_coverage(conn, project_id, filters)
+    coverage = await annotation_coverage(conn, project_id, filters)
     assert coverage["total_images"] == LARGE_POOL_SIZE
     assert coverage["annotated_images"] == 0
     assert coverage["unannotated_images"] == LARGE_POOL_SIZE
@@ -552,7 +549,7 @@ async def test_dimension_aggregates_above_the_old_cap_are_exact(large_gallery):
     assert (summary["min_width"], summary["max_width"]) == (100, 400)
     assert summary["avg_width"] == pytest.approx(250, abs=1)
 
-    sizes = await _file_size_stats(large_gallery["conn"], large_gallery["project_id"], snapshot())
+    sizes = await file_size_stats(large_gallery["conn"], large_gallery["project_id"], snapshot())
     assert (sizes.min, sizes.max) == (1000, 4000)
     assert sizes.avg == pytest.approx(2500, abs=10)
 
@@ -562,7 +559,7 @@ async def test_scatter_plot_samples_and_says_so(large_gallery):
     summary = await AnalyticsRepository.dimension_summary(
         large_gallery["conn"], large_gallery["project_id"], snapshot()
     )
-    insights = await _dimension_insights(
+    insights = await dimension_insights(
         large_gallery["conn"], large_gallery["project_id"], snapshot(), summary
     )
 
@@ -573,11 +570,10 @@ async def test_scatter_plot_samples_and_says_so(large_gallery):
 
 
 async def test_per_image_annotation_values_cover_every_matching_image(large_gallery):
-    values = await AnalyticsRepository.annotation_count_values(
-        large_gallery["conn"], large_gallery["project_id"], snapshot(), "bbox"
+    groups = await AnalyticsRepository.annotation_count_groups(
+        large_gallery["conn"], large_gallery["project_id"], snapshot()
     )
-    assert len(values) == LARGE_POOL_SIZE
-    assert set(values) == {0}
+    assert groups == [(0, 0, LARGE_POOL_SIZE)]
 
 
 async def test_export_above_the_old_cap_covers_every_matching_image(large_gallery):
@@ -621,7 +617,7 @@ def test_a_handler_with_extra_query_params_still_binds_filters():
     from fastapi import FastAPI, Query
     from fastapi.testclient import TestClient
 
-    from app.routers.analytics import ImageFilters
+    from app.dependencies.image_filters import ImageFilters
 
     app = FastAPI()
 
@@ -642,7 +638,7 @@ def test_array_filters_bind_from_repeated_query_keys():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from app.routers.analytics import ImageFilters
+    from app.dependencies.image_filters import ImageFilters
 
     app = FastAPI()
 
@@ -676,7 +672,7 @@ def test_every_contract_field_is_bindable():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from app.routers.analytics import ImageFilters
+    from app.dependencies.image_filters import ImageFilters
 
     app = FastAPI()
 
@@ -687,7 +683,7 @@ def test_every_contract_field_is_bindable():
     samples: dict[str, str] = {}
     for name, field in ImageFilterParams.model_fields.items():
         annotation = str(field.annotation)
-        if "UUID" in annotation:
+        if "UUID" in annotation or name == "labels":
             samples[name] = str(uuid4())
         elif "bool" in annotation:
             samples[name] = "true"

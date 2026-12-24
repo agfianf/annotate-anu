@@ -4,9 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
-from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.dependencies.database import get_async_transaction_conn
+from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import ImagePermission, JobPermission
 from app.helpers.response_api import JsonResponse
 from app.repositories.image import ImageRepository
@@ -17,6 +16,7 @@ from app.schemas.image import (
     ImageResponse,
     ImageUpdate,
 )
+from app.services.image_file import require_key_in_share, require_relative_path, resolve_image_path
 from app.services.thumbnail import ThumbnailService
 
 router = APIRouter(prefix="/api/v1", tags=["Images"])
@@ -25,7 +25,7 @@ router = APIRouter(prefix="/api/v1", tags=["Images"])
 @router.get("/jobs/{job_id}/images", response_model=JsonResponse[ImageListResponse, None])
 async def list_images(
     job: Annotated[dict, Depends(JobPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     page: int = 1,
     page_size: int = 50,
     annotated_only: bool | None = None,
@@ -54,13 +54,21 @@ async def list_images(
     )
 
 
+def _require_usable_paths(image: ImageCreate) -> None:
+    require_relative_path(image.filename)
+    require_key_in_share(image.s3_key)
+    if image.thumbnail_s3_key:
+        require_key_in_share(image.thumbnail_s3_key, "thumbnail_s3_key")
+
+
 @router.post("/jobs/{job_id}/images", response_model=JsonResponse[ImageResponse, None])
 async def create_image(
     payload: ImageCreate,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Add an image to a job. Requires maintainer role."""
+    _require_usable_paths(payload)
     image = await ImageRepository.create(connection, job["id"], payload.model_dump())
     return JsonResponse(
         data=ImageResponse(**image),
@@ -73,9 +81,11 @@ async def create_image(
 async def create_images_bulk(
     payload: ImageBulkCreate,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Bulk add images to a job. Requires maintainer role."""
+    for item in payload.images:
+        _require_usable_paths(item)
     image_dicts = [img.model_dump() for img in payload.images]
     created = await ImageRepository.create_bulk(connection, job["id"], image_dicts)
     return JsonResponse(
@@ -88,7 +98,7 @@ async def create_images_bulk(
 @router.get("/images/{image_id}", response_model=JsonResponse[ImageResponse, None])
 async def get_image(
     image: Annotated[dict, Depends(ImagePermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Get image details."""
 
@@ -103,7 +113,7 @@ async def get_image(
 async def update_image(
     image: Annotated[dict, Depends(ImagePermission("maintainer"))],
     payload: ImageUpdate,
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Update image metadata."""
 
@@ -124,7 +134,7 @@ async def update_image(
 @router.delete("/images/{image_id}")
 async def delete_image(
     image: Annotated[dict, Depends(ImagePermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete an image."""
 
@@ -150,7 +160,7 @@ def get_thumbnail_service() -> ThumbnailService:
 async def get_job_image_thumbnail(
     job_id: int,
     image: Annotated[dict, Depends(ImagePermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     thumb: Annotated[ThumbnailService, Depends(get_thumbnail_service)],
 ):
     """Get thumbnail for a job image (requires job access)."""
@@ -169,15 +179,19 @@ async def get_job_image_thumbnail(
         )
     except FileNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
-    except RuntimeError as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+    except RuntimeError:
+        # The thumbnail service has logged why
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to generate thumbnail",
+        )
 
 
 @router.get("/jobs/{job_id}/images/{image_id}/file")
 async def get_job_image_file(
     job_id: int,
     image: Annotated[dict, Depends(ImagePermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Get full-size image file for a job image (requires job access).
 
@@ -191,8 +205,6 @@ async def get_job_image_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
 
     # Construct full path from SHARE_ROOT and s3_key
-    from app.services.image_file import resolve_image_path
-
     try:
         file_path = resolve_image_path(image["s3_key"])
     except FileNotFoundError as exc:

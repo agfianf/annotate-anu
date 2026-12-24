@@ -3,7 +3,6 @@
 import re
 from difflib import SequenceMatcher
 
-
 # Password configuration
 MIN_LENGTH = 8
 SIMILARITY_THRESHOLD = 0.7
@@ -88,9 +87,7 @@ class PasswordValidator:
             modified_username = modified_username.replace(char, num)
             modified_password = modified_password.replace(char, num)
 
-        return (modified_username in modified_password) or (
-            modified_password in modified_username
-        )
+        return (modified_username in modified_password) or (modified_password in modified_username)
 
     @staticmethod
     def _check_complexity(password: str) -> list[str]:

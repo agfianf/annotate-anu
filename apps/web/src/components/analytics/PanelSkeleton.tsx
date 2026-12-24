@@ -7,9 +7,10 @@ import { memo } from 'react';
 import { motion } from 'framer-motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
-export const PanelSkeleton = memo(function PanelSkeleton() {
-  const prefersReducedMotion = useReducedMotion();
+// Uneven widths, so that the rows read as a chart rather than as a table.
+const BAR_WIDTHS = ['72%', '55%', '64%', '43%', '68%'];
 
+export const PanelSkeleton = memo(function PanelSkeleton() {
   return (
     <div className="p-6 space-y-6">
       {/* Summary Stats Skeleton */}
@@ -31,7 +32,7 @@ export const PanelSkeleton = memo(function PanelSkeleton() {
           <div key={i} className="flex items-center gap-3">
             <SkeletonBar width="30%" height={12} delay={0.3 + i * 0.05} />
             <SkeletonBar
-              width={`${Math.random() * 40 + 40}%`}
+              width={BAR_WIDTHS[i - 1]}
               height={32}
               delay={0.35 + i * 0.05}
             />

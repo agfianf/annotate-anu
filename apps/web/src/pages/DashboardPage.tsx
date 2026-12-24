@@ -1,137 +1,225 @@
-/**
- * Dashboard Overview Page
- * Quick summary and stats for the user
- */
+/** Overview: what to work on next, how far the projects are, and the newest projects. */
 
-import { ArrowRight, Boxes, Briefcase, ClipboardList, Loader2 } from '@/components/ui/icons';
-import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useAuth } from '../contexts/AuthContext';
-import type { Project } from '../lib/api-client';
-import { projectsApi } from '../lib/api-client';
+import { useState } from 'react';
+import { NewProjectDialog } from '@/components/NewProjectDialog';
+import { Button } from '@/components/ui/button';
+import { ArrowRight, Boxes, CheckCircle2, ClipboardList, Image, Plus } from '@/components/ui/icons';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import { StatCard } from '@/components/ui/StatCard';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useAuth } from '@/contexts/AuthContext';
+import { percent, plural } from '@/lib/format';
+import { myWorkQuery, type WorkItem } from '@/lib/my-work';
+import { projectsQuery } from '@/lib/queries';
+import { isFinished } from '@/lib/status';
+import { cn } from '@/lib/utils';
 
-export default function DashboardPage() {
-  const { user } = useAuth();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const loadProjects = async () => {
-      try {
-        const data = await projectsApi.list();
-        setProjects(data);
-      } catch {
-        // Ignore errors
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadProjects();
-  }, []);
-
-  return (
-    <div className="space-y-8">
-      {/* Welcome */}
-      <div className="glass-strong rounded-2xl p-6 shadow-lg shadow-emerald-500/5">
-        <h1 className="text-2xl font-bold text-gray-900">
-          Welcome back, {user?.full_name || user?.username}! 👋
-        </h1>
-        <p className="text-gray-500 mt-1">
-          Here's what's happening with your annotation projects.
+function WorkRow({ item, action }: { item: WorkItem; action: 'annotate' | 'review' }) {
+  const { job, task, project } = item;
+  const isReturned = !!job.rejection_reason;
+  const content = (
+    <>
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-gray-900">
+          Job #{job.id}
+          <StatusBadge status={isReturned && action === 'annotate' ? 'rejected' : job.status} />
         </p>
+        <p className="truncate text-sm text-gray-600">
+          {task.name} in {project.name}
+        </p>
+        {isReturned && action === 'annotate' && (
+          <p className="mt-0.5 line-clamp-2 text-sm text-red-700">Reviewer: {job.rejection_reason}</p>
+        )}
       </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="glass rounded-2xl p-6 shadow-lg shadow-emerald-500/5 border border-gray-100">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center">
-              <Boxes className="w-6 h-6 text-emerald-600" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-gray-900">{projects.length}</p>
-              <p className="text-gray-500 text-sm">Projects</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="glass rounded-2xl p-6 shadow-lg shadow-emerald-500/5 border border-gray-100">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-blue-100 flex items-center justify-center">
-              <ClipboardList className="w-6 h-6 text-blue-600" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-gray-900">-</p>
-              <p className="text-gray-500 text-sm">Active Tasks</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="glass rounded-2xl p-6 shadow-lg shadow-emerald-500/5 border border-gray-100">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-purple-100 flex items-center justify-center">
-              <Briefcase className="w-6 h-6 text-purple-600" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-gray-900">-</p>
-              <p className="text-gray-500 text-sm">Jobs Completed</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Projects */}
-      <div className="glass-strong rounded-2xl p-6 shadow-lg shadow-emerald-500/5">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-gray-900">Recent Projects</h2>
-          <Link
-            to="/dashboard/projects"
-            className="text-emerald-600 hover:text-emerald-700 text-sm font-medium flex items-center gap-1"
-          >
-            View all <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        {isLoading ? (
-          <div className="flex items-center justify-center py-8">
-            <Loader2 className="w-6 h-6 text-emerald-600 animate-spin" />
-          </div>
-        ) : projects.length === 0 ? (
-          <div className="text-center py-8">
-            <Boxes className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500">No projects yet</p>
-            <Link
-              to="/dashboard/projects"
-              className="text-emerald-600 hover:text-emerald-700 text-sm font-medium mt-2 inline-block"
-            >
-              Create your first project
-            </Link>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {projects.slice(0, 5).map((project) => (
-              <Link
-                key={project.id}
-                to="/dashboard/projects/$projectId"
-                params={{ projectId: String(project.id) }}
-                search={{ tab: 'tasks' }}
-                className="flex items-center justify-between p-4 rounded-xl border border-gray-100 hover:border-emerald-200 hover:bg-emerald-50/50 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-600 font-semibold">
-                    {project.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="font-medium text-gray-900">{project.name}</p>
-                    <p className="text-xs text-gray-500">{project.description || 'No description'}</p>
-                  </div>
-                </div>
-                <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-emerald-600 transition-colors" />
-              </Link>
-            ))}
+      <div className="w-24 shrink-0 text-right sm:w-36">
+        <p className={cn('tabular-nums text-gray-700', isFinished(job.status) ? 'text-xs' : 'text-sm')}>
+          {job.annotated_images.toLocaleString()} of {job.total_images.toLocaleString()}
+          {isFinished(job.status) && ' with annotations'}
+        </p>
+        {!isFinished(job.status) && (
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200" aria-hidden="true">
+            <div
+              className="h-full rounded-full bg-emerald-500"
+              style={{ width: `${percent(job.annotated_images, job.total_images)}%` }}
+            />
           </div>
         )}
       </div>
+      <span className="hidden w-20 shrink-0 items-center justify-end gap-1 text-sm font-medium text-emerald-600 sm:flex">
+        {action === 'review' ? 'Review' : job.status === 'in_progress' ? 'Continue' : 'Start'}
+        <ArrowRight className="h-4 w-4" />
+      </span>
+    </>
+  );
+  const className =
+    'flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-emerald-50/70 focus-visible:-outline-offset-2';
+  return action === 'annotate' ? (
+    <Link to="/annotation" search={{ jobId: String(job.id) }} className={className}>
+      {content}
+    </Link>
+  ) : (
+    <Link
+      to="/dashboard/projects/$projectId/tasks/$taskId"
+      params={{ projectId: String(project.id), taskId: String(task.id) }}
+      search={{ status: 'completed' }}
+      className={className}
+    >
+      {content}
+    </Link>
+  );
+}
+
+function RowSkeletons({ count }: { count: number }) {
+  return (
+    <div className="divide-y divide-gray-100" role="status" aria-label="Loading">
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="flex h-[4.5rem] items-center gap-4 px-5">
+          <div className="flex-1 space-y-2">
+            <div className="skeleton h-4 w-32" />
+            <div className="skeleton h-3 w-48 max-w-full" />
+          </div>
+          <div className="skeleton h-3 w-24" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function DashboardPage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [isCreating, setIsCreating] = useState(false);
+  const projects = useQuery(projectsQuery());
+  const work = useQuery(myWorkQuery(queryClient, user?.id, projects.data));
+
+  const canCreate = user?.role === 'admin' || user?.role === 'member';
+  const isWorkLoading = !projects.isError && !work.data && !work.isError;
+  const scanned = work.data?.scannedProjects;
+  const scope = scanned && projects.data && scanned < projects.data.length ? `in your ${scanned} newest projects` : undefined;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title={`Welcome back, ${user?.full_name || user?.username}`}>
+        {canCreate && (
+          <Button onClick={() => setIsCreating(true)}>
+            <Plus />
+            New project
+          </Button>
+        )}
+      </PageHeader>
+
+      {projects.isError ? (
+        <section className="surface">
+          <ErrorState
+            title="Could not load your projects"
+            error={projects.error}
+            onRetry={() => void projects.refetch()}
+            isRetrying={projects.isFetching}
+          />
+        </section>
+      ) : (
+        <>
+          <section className="surface overflow-hidden" aria-labelledby="work-heading">
+            <h2 id="work-heading" className="border-b border-gray-100 px-5 py-4 text-lg font-semibold text-gray-900">
+              Your next jobs
+            </h2>
+            {isWorkLoading ? (
+              <RowSkeletons count={2} />
+            ) : work.data && work.data.next.length > 0 ? (
+              <div className="divide-y divide-gray-100">
+                {work.data.next.map((item) => (
+                  <WorkRow key={item.job.id} item={item} action="annotate" />
+                ))}
+              </div>
+            ) : (
+              <p className="flex items-center gap-2 px-5 py-6 text-sm text-gray-600">
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                No open job is assigned to you{scope ? ` ${scope}` : ''}. Pick one in a project below.
+              </p>
+            )}
+          </section>
+
+          {work.data && work.data.toReview.length > 0 && (
+            <section className="surface overflow-hidden" aria-labelledby="review-heading">
+              <h2 id="review-heading" className="border-b border-gray-100 px-5 py-4 text-lg font-semibold text-gray-900">
+                Waiting for your review
+              </h2>
+              <div className="divide-y divide-gray-100">
+                {work.data.toReview.map((item) => (
+                  <WorkRow key={item.job.id} item={item} action="review" />
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div className="grid grid-cols-3 gap-3 sm:gap-4">
+            <StatCard label="Projects" icon={Boxes} isLoading={projects.isPending} value={projects.data?.length} />
+            <StatCard label="Open tasks" icon={ClipboardList} isLoading={isWorkLoading} value={work.data?.openTasks} hint={scope} />
+            <StatCard
+              label="Images annotated"
+              icon={Image}
+              isLoading={isWorkLoading}
+              value={work.data?.totalImages === 0 ? 'None yet' : work.data ? `${percent(work.data.annotatedImages, work.data.totalImages)}%` : undefined}
+              hint={
+                work.data &&
+                `${work.data.annotatedImages.toLocaleString()} of ${plural(work.data.totalImages, 'image')}${scope ? ` ${scope}` : ''}`
+              }
+            />
+          </div>
+
+          <section className="surface overflow-hidden" aria-labelledby="projects-heading">
+            <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+              <h2 id="projects-heading" className="text-lg font-semibold text-gray-900">
+                Recent Projects
+              </h2>
+              <Link to="/dashboard/projects" className="text-sm font-medium text-emerald-600 hover:underline">
+                All projects
+              </Link>
+            </div>
+            {projects.isPending ? (
+              <RowSkeletons count={5} />
+            ) : projects.data.length === 0 ? (
+              <EmptyState
+                icon={Boxes}
+                title="No projects yet"
+                action={canCreate && <Button onClick={() => setIsCreating(true)}>Create your first project</Button>}
+              >
+                {canCreate
+                  ? 'A project holds the images, the labels and the people who work on them.'
+                  : 'Ask a project owner to add you to a project. It will show up here.'}
+              </EmptyState>
+            ) : (
+              <ul className="divide-y divide-gray-100">
+                {projects.data.slice(0, 5).map((project) => (
+                  <li key={project.id}>
+                    <Link
+                      to="/dashboard/projects/$projectId"
+                      params={{ projectId: String(project.id) }}
+                      className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-emerald-50/70 focus-visible:-outline-offset-2"
+                    >
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 font-semibold text-emerald-700">
+                        {project.name.charAt(0).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-gray-900">{project.name}</span>
+                        {project.description && (
+                          <span className="block truncate text-sm text-gray-600">{project.description}</span>
+                        )}
+                      </span>
+                      <ArrowRight className="h-5 w-5 shrink-0 text-gray-400" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+
+      <NewProjectDialog isOpen={isCreating} onClose={() => setIsCreating(false)} />
     </div>
   );
 }

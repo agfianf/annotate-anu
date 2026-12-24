@@ -1,0 +1,241 @@
+"""What ends up in the exported archive, from the rows in the database to the files in the ZIP."""
+
+import json
+import re
+import zipfile
+
+import pytest
+from sqlalchemy import insert, select
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.config import settings
+from app.models.annotation import detections
+from app.models.export import exports
+from app.models.image import images
+from app.models.job import jobs
+from app.models.project import labels
+from app.models.task import tasks
+from app.repositories.annotation_write import AnnotationWriteRepository
+from app.schemas.export import ExportCreate
+from app.services.export import ExportService
+from app.tasks.export import _generate_export_with_engine
+from tests.api_support import add_pool_images, make_world
+
+#: Two folders with the same file names, one name with two extensions, and one ordinary file
+PATHS = {
+    "cam1/0001.jpg": "train",
+    "cam2/0001.jpg": "train",
+    "cam3/0001.jpg": "val",
+    "cam1/twin.jpg": "train",
+    "cam1/twin.png": "train",
+    "cam1/only.jpg": "test",
+}
+
+
+@pytest.fixture
+async def engine(db_engine):
+    engine = create_async_engine(db_engine.url.set(drivername="postgresql+asyncpg"))
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def world(engine, tmp_path, monkeypatch):
+    """Each image has one box whose left edge says which image it is, and a file that holds its own path."""
+    monkeypatch.setattr(settings, "SHARE_ROOT", tmp_path / "share")
+    monkeypatch.setattr(settings, "EXPORT_ROOT", tmp_path / "exports")
+    world = await make_world(engine)
+    prefix = f"p{world.project_id}"
+    paths = [f"{prefix}/{path}" for path in PATHS]
+    ids = await add_pool_images(engine, world, paths)
+    async with engine.begin() as conn:
+        job_of = {}
+        for split in ("train", "val", "test"):
+            task = await conn.scalar(
+                insert(tasks)
+                .values(name=split, project_id=world.project_id, split=split)
+                .returning(tasks.c.id)
+            )
+            job_of[split] = await conn.scalar(
+                insert(jobs).values(task_id=task, sequence_number=1).returning(jobs.c.id)
+            )
+        for n, (path, shared_id, split) in enumerate(zip(paths, ids, PATHS.values())):
+            file = settings.SHARE_ROOT / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(path)
+            image = await conn.scalar(
+                insert(images)
+                .values(
+                    job_id=job_of[split],
+                    shared_image_id=shared_id,
+                    filename=file.name,
+                    s3_key=path,
+                    width=1000,
+                    height=500,
+                    sequence_number=n,
+                )
+                .returning(images.c.id)
+            )
+            left = (n + 1) / 100
+            await conn.execute(
+                insert(detections).values(
+                    image_id=image,
+                    label_id=world.label_id,
+                    x_min=left,
+                    y_min=0.0,
+                    x_max=left + 0.02,
+                    y_max=1.0,
+                )
+            )
+    return world
+
+
+async def _export(engine, world, output_format: str, **values) -> zipfile.ZipFile:
+    async with engine.begin() as conn:
+        export_id = await conn.scalar(
+            insert(exports)
+            .values(
+                project_id=world.project_id,
+                **{
+                    "version_number": 1 + hash(output_format) % 1000,
+                    "export_mode": "detection",
+                    "output_format": output_format,
+                    "include_images": True,
+                    "filter_snapshot": {},
+                    "status": "pending",
+                    **values,
+                },
+            )
+            .returning(exports.c.id)
+        )
+    done = await _generate_export_with_engine(engine, str(export_id))
+    return zipfile.ZipFile(settings.EXPORT_ROOT / done["artifact_path"])
+
+
+async def test_yolo_export_keeps_every_image_with_its_own_labels(engine, world):
+    archive = await _export(engine, world, "yolo_detect")
+    names = archive.namelist()
+    assert len(names) == len(set(names))
+    pictures = [name for name in names if name.startswith("images/")]
+    found = {}
+    for name in pictures:
+        path = archive.read(name).decode().split("/", 1)[1]
+        label_name = "labels/" + name.removeprefix("images/").rsplit(".", 1)[0] + ".txt"
+        centre = float(archive.read(label_name).decode().split()[1])
+        found[path] = (name.split("/")[1], round(centre * 100) - 1)
+    assert found == {path: (split, n + 1) for n, (path, split) in enumerate(PATHS.items())}
+    # A name that is not taken twice stays as it is
+    assert "images/test/only.jpg" in names and "images/val/0001.jpg" in names
+    assert "val: images/val" in archive.read("data.yaml").decode()
+
+
+async def test_coco_export_stores_images_as_they_are(engine, world):
+    archive = await _export(engine, world, "coco_json")
+    coco = json.loads(archive.read("annotations.json"))
+    assert len(coco["images"]) == len(coco["annotations"]) == len(PATHS)
+    for image in coco["images"]:
+        entry = archive.getinfo(f"images/{image['file_name']}")
+        assert entry.compress_type == zipfile.ZIP_STORED
+        assert archive.read(entry).decode() == image["file_name"]
+
+
+@pytest.mark.parametrize(
+    "mode, option",
+    [
+        ("detection", "include_bbox_from_segmentation"),
+        ("segmentation", "convert_bbox_to_segmentation"),
+    ],
+)
+@pytest.mark.parametrize("converted", [True, False])
+async def test_the_preview_counts_what_the_file_holds(engine, world, mode, option, converted):
+    """An outline saved through the API reaches a box export with its box, and what stays out is named."""
+    async with engine.begin() as conn:
+        image = await conn.scalar(
+            select(images.c.id)
+            .select_from(images.join(jobs).join(tasks))
+            .where(tasks.c.project_id == world.project_id)
+            .limit(1)
+        )
+        outlines = [
+            {"label_id": world.label_id, "polygon": polygon}
+            for polygon in (
+                [[0.5, 0.2], [0.1, 0.9], [0.7, 0.4]],
+                [[0.0, 0.0], [0.2, 0.0], [0.2, 0.2]],
+            )
+        ]
+        saved = await AnnotationWriteRepository.create_many(conn, "segmentations", image, outlines)
+        moved = {"polygon": [[0.5, 0.5], [0.6, 0.5], [0.6, 0.7]]}
+        await AnnotationWriteRepository.update_one(
+            conn, "segmentations", image, saved[1]["id"], moved
+        )
+
+    config = {
+        "export_mode": mode,
+        "output_format": "coco_json",
+        "mode_options": {option: converted},
+    }
+    archive = await _export(
+        engine,
+        world,
+        "coco_json",
+        version_number=2000 + 2 * (mode == "detection") + converted,
+        **{k: v for k, v in config.items() if k != "output_format"},
+    )
+    written = json.loads(archive.read("annotations.json"))["annotations"]
+    async with engine.connect() as conn:
+        preview = await ExportService().preview_export(
+            conn, world.project_id, ExportCreate(filter_snapshot={}, **config)
+        )
+
+    boxes = len(PATHS)
+    expected = boxes + 2 if converted else boxes if mode == "detection" else 2
+    assert len(written) == expected
+    assert sum(preview.annotation_counts.values()) == sum(preview.class_counts.values()) == expected
+    left_out = [warning for warning in preview.warnings if "left out" in warning]
+    assert left_out == (
+        []
+        if converted
+        else ["2 outlines left out" if mode == "detection" else f"{boxes} boxes left out"]
+    )
+    without = [warning for warning in preview.warnings if "without" in warning]
+    assert without == (
+        ["5 images without annotations"] if mode == "segmentation" and not converted else []
+    )
+    if mode == "detection" and converted:
+        # In pixels of a 1000 by 500 image: x, y, width, height
+        found = {tuple(round(value) for value in annotation["bbox"]) for annotation in written}
+        assert {(100, 100, 600, 350), (500, 250, 100, 100)} <= found
+
+
+@pytest.mark.parametrize("output_format", ["coco_json", "yolo_detect"])
+async def test_classes_are_numbered_by_name(db_engine, engine, world, output_format):
+    """As in exports from the annotation page, whatever the order of making or changing labels."""
+    async with engine.begin() as conn:
+        for name in ("zebra", "ant"):
+            await conn.execute(
+                insert(labels).values(project_id=world.project_id, name=name, color="#ffffff")
+            )
+        expected = list(
+            await conn.scalars(
+                select(labels.c.name)
+                .where(labels.c.project_id == world.project_id)
+                .order_by(labels.c.name)
+            )
+        )
+    # Without indexes, as reading the labels through the one on their names would sort them by chance
+    plain = create_async_engine(
+        db_engine.url.set(drivername="postgresql+asyncpg"),
+        connect_args={
+            "server_settings": {"enable_indexscan": "off", "enable_bitmapscan": "off"},
+        },
+    )
+    archive = await _export(plain, world, output_format)
+    await plain.dispose()
+    if output_format == "coco_json":
+        [name] = [n for n in archive.namelist() if n.endswith("annotations.json")]
+        classes = [c["name"] for c in json.loads(archive.read(name))["categories"]]
+    else:
+        [name] = [n for n in archive.namelist() if n.endswith("data.yaml")]
+        classes = re.findall(r"^\s+\d+: (.*)$", archive.read(name).decode(), re.MULTILINE)
+    assert expected[0] == "ant"
+    assert classes == expected

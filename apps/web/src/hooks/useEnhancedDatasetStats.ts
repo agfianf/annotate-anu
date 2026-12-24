@@ -4,13 +4,10 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import type { EnhancedDatasetStatsResponse } from '@/types/analytics';
-import type { ExploreFilters } from '@/lib/data-management-client';
 import { analyticsApi } from '@/lib/analytics-client';
 
 interface UseEnhancedDatasetStatsOptions {
   projectId: string;
-  filters: ExploreFilters;
   categoryId?: string | null;
   enabled?: boolean;
 }
@@ -21,7 +18,6 @@ interface UseEnhancedDatasetStatsOptions {
  */
 export function useEnhancedDatasetStats({
   projectId,
-  filters: _filters, // Unused - analytics shows full dataset
   categoryId,
   enabled = true,
 }: UseEnhancedDatasetStatsOptions) {

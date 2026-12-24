@@ -18,7 +18,9 @@ class FileItem(BaseModel):
     size: int | None = Field(None, description="File size in bytes (files only)")
     mime_type: str | None = Field(None, description="MIME type (files only)")
     modified_at: datetime | None = Field(None, description="Last modified timestamp")
-    children_count: int | None = Field(None, description="Number of immediate children (directories only)")
+    children_count: int | None = Field(
+        None, description="Number of immediate children (directories only)"
+    )
 
 
 class DirectoryListResponse(BaseModel):
@@ -51,14 +53,18 @@ class NestedDirectoryCreateRequest(BaseModel):
     """Request to create nested directories."""
 
     base_path: str = Field(default="", description="Base path relative to share root")
-    nested_path: str = Field(..., min_length=1, description="Nested directory path (e.g., 'parent/child/grandchild')")
+    nested_path: str = Field(
+        ..., min_length=1, description="Nested directory path (e.g., 'parent/child/grandchild')"
+    )
 
 
 class NestedDirectoryCreateResponse(BaseModel):
     """Response after creating nested directories."""
 
     created: list[str] = Field(default_factory=list, description="List of created directory paths")
-    skipped: list[str] = Field(default_factory=list, description="List of already existing directory paths")
+    skipped: list[str] = Field(
+        default_factory=list, description="List of already existing directory paths"
+    )
 
 
 # ============================================================================
@@ -74,8 +80,12 @@ class UploadFailure(BaseModel):
 class UploadResponse(BaseModel):
     """Response after file upload."""
 
-    uploaded: list[str] = Field(default_factory=list, description="Successfully uploaded file paths")
-    failed: list[UploadFailure] = Field(default_factory=list, description="Failed uploads with reasons")
+    uploaded: list[str] = Field(
+        default_factory=list, description="Successfully uploaded file paths"
+    )
+    failed: list[UploadFailure] = Field(
+        default_factory=list, description="Failed uploads with reasons"
+    )
     total_uploaded: int = Field(..., description="Count of successfully uploaded files")
     total_failed: int = Field(..., description="Count of failed uploads")
 

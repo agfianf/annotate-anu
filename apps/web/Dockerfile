@@ -3,18 +3,14 @@ FROM node:22 AS development
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y \
-    git \
-    curl \
-    ca-certificates \
-    libsndfile1 \
-    && rm -rf /var/lib/apt/lists/*
+# Puppeteer is only for the browser tests, which run on the host. Skip its Chrome download.
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 
 # Copy package files
 COPY package*.json ./
 
-# Install dependencies
-RUN npm install
+# Install exactly what package-lock.json names
+RUN npm ci
 
 # Copy app files. Without this the dev image has no application code and only
 # works when docker-compose bind-mounts the source over /app. Baking it in makes
@@ -42,6 +38,8 @@ ARG VITE_ENV=production
 ENV VITE_SAM3_API_URL=$VITE_SAM3_API_URL
 ENV VITE_CORE_API_URL=$VITE_CORE_API_URL
 ENV VITE_ENV=$VITE_ENV
+
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 
 # Copy package files
 COPY package*.json ./

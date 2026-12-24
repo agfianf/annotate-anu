@@ -34,26 +34,12 @@ export interface UploadedModel {
   endpoint_url: string
 }
 
-/** Where the weights are served from. Reachable from api-core, not from the browser. */
-// The compose-network address, not something a browser can open: management
-// traffic goes through api-core's authenticated proxy, and this is only shown so
-// an operator can see where the service actually lives.
-export const modelServerInternalUrl = MODEL_SERVER_INTERNAL_URL
-
 /** URL to register as a BYOM endpoint. Must resolve from api-core, not the browser. */
 export function modelEndpointUrl(name: string): string {
   return `${MODEL_SERVER_INTERNAL_URL.replace(/\/$/, '')}/models/${name}`
 }
 
 export const modelServerClient = {
-  async health(): Promise<{ status: string; models: number }> {
-    const response = await apiClient.get<ApiResponse<{ status: string; models: number }>>(
-      `${BASE_URL}/health`,
-      { timeout: 5000 }
-    )
-    return response.data.data
-  },
-
   async listModels(): Promise<ServerModel[]> {
     const response = await apiClient.get<ApiResponse<{ models: ServerModel[] }>>(
       `${BASE_URL}/models`,

@@ -1,55 +1,35 @@
-/**
- * Table Types
- * Type definitions for task table view
- */
+/** Types of the task tables. */
 
 import type { Task } from '@/lib/api-client';
+import type { ColumnConfig, ColumnStats, KanbanTaskWithStats, Split } from '../kanban/types';
 
-// Re-export types from Kanban
-export type {
-  Split,
-  KanbanTaskWithStats,
-  ColumnStats,
-  ColumnConfig,
-} from '../kanban/types';
+export type { ColumnConfig, ColumnStats, KanbanTaskWithStats, Split };
 
-// Props for Table components
-
-export interface TableViewProps {
+interface TaskActions {
   projectId: string;
+  /** Owners and maintainers: assign, change the split, create. */
+  canManage: boolean;
+  onSplitChange: (taskId: number, split: Split) => Promise<void>;
+  onAssigneeChange: (taskId: number, assigneeId: string | null) => Promise<void>;
+  onTaskClick: (taskId: number) => void;
+  /** Administrators only. */
+  onArchiveToggle?: (task: Task) => void;
+  onDelete?: (task: Task) => void;
+}
+
+export interface TableViewProps extends TaskActions {
   tasks: Task[];
-  userRole?: 'owner' | 'maintainer' | 'annotator' | 'viewer';
-  onSplitChange: (taskId: number, split: import('../kanban/types').Split) => Promise<void>;
-  onAssigneeChange: (taskId: number, assigneeId: string | null) => Promise<void>;
-  onTaskClick: (taskId: number) => void;
-  onCreateTask?: (split: import('../kanban/types').Split) => void;
+  onCreateTask?: (split: Split) => void;
 }
 
-export interface TableSectionProps {
-  config: import('../kanban/types').ColumnConfig;
-  tasks: import('../kanban/types').KanbanTaskWithStats[];
-  stats: import('../kanban/types').ColumnStats;
-  onTaskClick: (taskId: number) => void;
-  onSplitChange: (taskId: number, split: import('../kanban/types').Split) => Promise<void>;
-  onAssigneeChange: (taskId: number, assigneeId: string | null) => Promise<void>;
-  onCreateTask?: (split: import('../kanban/types').Split) => void;
-  canCreate?: boolean;
-  projectId: string;
-  userRole?: 'owner' | 'maintainer' | 'annotator' | 'viewer';
+export interface TableSectionProps extends TaskActions {
+  config: ColumnConfig;
+  tasks: KanbanTaskWithStats[];
+  stats: ColumnStats;
+  onCreateTask?: (split: Split) => void;
 }
 
-export interface TaskTableProps {
-  tasks: import('../kanban/types').KanbanTaskWithStats[];
-  config: import('../kanban/types').ColumnConfig;
-  onTaskClick: (taskId: number) => void;
-  onSplitChange: (taskId: number, split: import('../kanban/types').Split) => Promise<void>;
-  onAssigneeChange: (taskId: number, assigneeId: string | null) => Promise<void>;
-  projectId: string;
-  userRole?: 'owner' | 'maintainer' | 'annotator' | 'viewer';
-}
-
-export interface SplitDropdownProps {
-  value: import('../kanban/types').Split;
-  onChange: (split: import('../kanban/types').Split) => Promise<void>;
-  disabled?: boolean;
+export interface TaskTableProps extends TaskActions {
+  config: ColumnConfig;
+  tasks: KanbanTaskWithStats[];
 }

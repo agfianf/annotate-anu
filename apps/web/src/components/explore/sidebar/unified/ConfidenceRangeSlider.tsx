@@ -25,11 +25,13 @@ export function ConfidenceRangeSlider({
   const [hoverThumb, setHoverThumb] = useState<'min' | 'max' | null>(null);
   const sliderRef = useRef<HTMLDivElement>(null);
 
-  // Sync with props when they change
-  useEffect(() => {
+  // Take over new values from outside, during render so the old ones are never drawn.
+  const [given, setGiven] = useState({ min, max });
+  if (given.min !== min || given.max !== max) {
+    setGiven({ min, max });
     setLocalMin(min);
     setLocalMax(max);
-  }, [min, max]);
+  }
 
   const commitChange = useCallback(() => {
     if (localMin !== min || localMax !== max) {
@@ -79,6 +81,13 @@ export function ConfidenceRangeSlider({
     }
   }, [activeThumb, handleMouseMove, handleMouseUp]);
 
+  // Keys and touch have no release to wait for: a pause ends the change, so that holding a key asks the server once.
+  useEffect(() => {
+    if (activeThumb || (localMin === min && localMax === max)) return;
+    const timer = setTimeout(commitChange, 300);
+    return () => clearTimeout(timer);
+  }, [activeThumb, localMin, localMax, min, max, commitChange]);
+
   // Handle hover detection
   const handleSliderMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (activeThumb || disabled) return;
@@ -109,7 +118,7 @@ export function ConfidenceRangeSlider({
   return (
     <div className="flex flex-col gap-1 w-full">
       {/* Range display */}
-      <div className="flex justify-between text-[10px] text-gray-500">
+      <div className="flex justify-between text-[11px] text-gray-500">
         <span>{Math.round(localMin)}%</span>
         <span>{Math.round(localMax)}%</span>
       </div>
@@ -117,7 +126,7 @@ export function ConfidenceRangeSlider({
       {/* Slider track */}
       <div
         ref={sliderRef}
-        className={`relative h-3 rounded-sm ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+        className={`relative h-3 rounded-sm outline-offset-4 outline-emerald-600 has-[:focus-visible]:outline-2 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         onMouseMove={handleSliderMouseMove}
         onMouseLeave={handleSliderMouseLeave}
       >
@@ -136,7 +145,7 @@ export function ConfidenceRangeSlider({
 
         {/* Min thumb */}
         <div
-          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-2 rounded-sm shadow-sm transition-all ${
+          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-2 rounded-sm shadow-sm transition-colors ${
             disabled ? '' : 'hover:scale-110'
           } ${activeThumb === 'min' ? 'scale-110 shadow-md' : ''}`}
           style={{
@@ -149,7 +158,7 @@ export function ConfidenceRangeSlider({
 
         {/* Max thumb */}
         <div
-          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-2 rounded-sm shadow-sm transition-all ${
+          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white border-2 rounded-sm shadow-sm transition-colors ${
             disabled ? '' : 'hover:scale-110'
           } ${activeThumb === 'max' ? 'scale-110 shadow-md' : ''}`}
           style={{
@@ -171,8 +180,6 @@ export function ConfidenceRangeSlider({
             const value = parseInt(e.target.value);
             setLocalMin(Math.min(value, localMax - 1));
           }}
-          onMouseUp={commitChange}
-          onKeyUp={commitChange}
           disabled={disabled}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           style={{ zIndex: getThumbZIndex('min') }}
@@ -188,8 +195,6 @@ export function ConfidenceRangeSlider({
             const value = parseInt(e.target.value);
             setLocalMax(Math.max(value, localMin + 1));
           }}
-          onMouseUp={commitChange}
-          onKeyUp={commitChange}
           disabled={disabled}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           style={{ zIndex: getThumbZIndex('max') }}

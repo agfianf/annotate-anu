@@ -3,8 +3,8 @@
 from uuid import UUID
 
 from sqlalchemy import delete, func, insert, select, update
-from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.data_management import shared_image_tags, tags
 
@@ -19,6 +19,16 @@ class TagRepository:
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None
+
+    @staticmethod
+    async def ids_in_project(
+        connection: AsyncConnection, project_id: int, tag_ids: list[UUID]
+    ) -> set[UUID]:
+        """Those of `tag_ids` that belong to the project."""
+        result = await connection.execute(
+            select(tags.c.id).where(tags.c.id.in_(tag_ids), tags.c.project_id == project_id)
+        )
+        return set(result.scalars().all())
 
     @staticmethod
     async def get_by_name(
@@ -121,7 +131,9 @@ class TagRepository:
             raise ValueError(f"Tag '{data.get('name')}' already exists in this project")
 
     @staticmethod
-    async def update(connection: AsyncConnection, tag_id: UUID, project_id: int, data: dict) -> dict | None:
+    async def update(
+        connection: AsyncConnection, tag_id: UUID, project_id: int, data: dict
+    ) -> dict | None:
         """Update a tag within a project."""
         stmt = (
             update(tags)
@@ -146,7 +158,9 @@ class TagRepository:
         stmt = (
             select(func.count())
             .select_from(shared_image_tags)
-            .where(shared_image_tags.c.tag_id == tag_id, shared_image_tags.c.project_id == project_id)
+            .where(
+                shared_image_tags.c.tag_id == tag_id, shared_image_tags.c.project_id == project_id
+            )
         )
         result = await connection.execute(stmt)
         return result.scalar() or 0

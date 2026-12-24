@@ -1,180 +1,94 @@
-/**
- * TableSection Component
- * Collapsible section for one split category
- */
+/** The tasks of one split, under a header that folds them away. */
 
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, Briefcase, Image, Plus } from '@/components/ui/icons';
-import { CountingNumber } from '@/components/ui/animate';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import type { TableSectionProps } from './types';
+import { useState } from 'react';
+import { ChevronDown, Plus } from '@/components/ui/icons';
+import { Button } from '@/components/ui/button';
+import { plural } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import TaskTable from './TaskTable';
+import type { TableSectionProps } from './types';
 
-export default function TableSection({
-  config,
-  tasks,
-  stats,
-  onTaskClick,
-  onSplitChange,
-  onAssigneeChange,
-  onCreateTask,
-  canCreate = false,
-  projectId,
-  userRole,
-}: TableSectionProps) {
-  const prefersReducedMotion = useReducedMotion();
+function readExpanded(storageKey: string, section: string): boolean {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey) ?? '{}')[section] !== false;
+  } catch {
+    return true;
+  }
+}
+
+function writeExpanded(storageKey: string, section: string, isExpanded: boolean) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) ?? '{}');
+    localStorage.setItem(storageKey, JSON.stringify({ ...stored, [section]: isExpanded }));
+  } catch {
+    // Private mode or a full store: the section just opens expanded next time.
+  }
+}
+
+export default function TableSection({ config, tasks, stats, onCreateTask, canManage, projectId, ...table }: TableSectionProps) {
   const Icon = config.icon;
-
-  // Load expanded state from localStorage
+  const section = config.key ?? 'null';
   const storageKey = `tableExpandedSections-${projectId}`;
-  const [isExpanded, setIsExpanded] = useState(() => {
-    try {
-      const stored = localStorage.getItem(storageKey);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        const key = config.key === null ? 'null' : config.key;
-        return parsed[key] !== false; // Default to true if not set
-      }
-    } catch (err) {
-      console.error('Failed to load expanded state:', err);
-    }
-    return true; // Default: all sections expanded
-  });
+  const [isExpanded, setIsExpanded] = useState(() => readExpanded(storageKey, section));
+  const isEmpty = tasks.length === 0;
+  const isOpen = isExpanded && !isEmpty;
+  const contentId = `tasks-${section}`;
 
-  // Save expanded state to localStorage
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(storageKey);
-      const parsed = stored ? JSON.parse(stored) : {};
-      const key = config.key === null ? 'null' : config.key;
-      parsed[key] = isExpanded;
-      localStorage.setItem(storageKey, JSON.stringify(parsed));
-    } catch (err) {
-      console.error('Failed to save expanded state:', err);
-    }
-  }, [isExpanded, config.key, storageKey]);
+  const title = (
+    <>
+      <span className={cn('rounded-lg p-1.5', config.colors.bg)}>
+        <Icon className={cn('h-4 w-4', config.colors.text)} />
+      </span>
+      <span className="font-semibold text-gray-900">{config.key === null ? 'No split' : config.title}</span>
+    </>
+  );
 
-  const toggleExpanded = () => {
-    setIsExpanded((prev) => !prev);
-  };
+  // A split without tasks takes one line, so that the tasks there are stay on the screen.
+  if (isEmpty) {
+    return (
+      <div className="surface flex items-center gap-3 px-5 py-2.5">
+        {title}
+        <span className="text-sm text-gray-600">No tasks</span>
+        {canManage && onCreateTask && (
+          <Button variant="ghost" size="sm" className="ml-auto text-emerald-600" onClick={() => onCreateTask(config.key)}>
+            <Plus />
+            Add a task
+          </Button>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className="glass-strong rounded-2xl overflow-hidden shadow-lg">
-      {/* Section Header - Clickable */}
-      <button
-        onClick={toggleExpanded}
-        className={`
-          w-full px-6 py-4 flex items-center gap-3
-          bg-gradient-to-r from-white/90 to-white/50 backdrop-blur-sm
-          border-l-4 ${config.colors.border.replace('border-', 'border-l-')}
-          hover:bg-white/60 transition-all
-          ${isExpanded ? '' : 'border-b border-gray-200'}
-        `}
-      >
-        {/* Icon + Title + Task Count */}
-        <div className="flex items-center gap-3 flex-1">
-          <div className={`p-2 rounded-lg ${config.colors.bg}`}>
-            <Icon className={`w-5 h-5 ${config.colors.text}`} />
-          </div>
-          <h3 className={`text-lg font-semibold ${config.colors.text}`}>
-            {config.title}
-          </h3>
-          <span
-            className={`ml-2 px-2.5 py-1 rounded-full text-sm font-medium ${config.colors.bg} ${config.colors.text}`}
-          >
-            <CountingNumber value={stats.taskCount} duration={0.8} />
-          </span>
-        </div>
-
-        {/* Stats */}
-        <div className="flex items-center gap-6 text-sm">
-          <div className="flex items-center gap-1.5">
-            <Briefcase className="w-4 h-4 text-gray-400" />
-            <span className="text-gray-500">Jobs:</span>
-            <span className={`font-medium ${config.colors.text}`}>
-              <CountingNumber value={stats.jobCount} duration={0.8} />
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Image className="w-4 h-4 text-gray-400" />
-            <span className="text-gray-500">Images:</span>
-            <span className={`font-medium ${config.colors.text}`}>
-              <CountingNumber value={stats.imageCount} duration={0.8} formatNumber />
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-gray-500">Progress:</span>
-            <span className={`font-medium ${config.colors.text}`}>
-              <CountingNumber value={stats.completionPercentage} duration={0.8} suffix="%" />
-            </span>
-          </div>
-        </div>
-
-        {/* Chevron Icon */}
-        <motion.div
-          animate={{ rotate: isExpanded ? 180 : 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
-          className="flex-shrink-0"
+    <section className="surface overflow-hidden">
+      <h3>
+        <button
+          type="button"
+          onClick={() => {
+            setIsExpanded(!isExpanded);
+            writeExpanded(storageKey, section, !isExpanded);
+          }}
+          aria-expanded={isOpen}
+          aria-controls={contentId}
+          className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-left transition-colors hover:bg-gray-50 focus-visible:-outline-offset-2"
         >
-          <ChevronDown className={`w-5 h-5 ${config.colors.text}`} />
-        </motion.div>
-      </button>
-
-      {/* Collapsible Content */}
-      <AnimatePresence initial={false}>
-        {isExpanded && (
-          <motion.div
-            initial={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            animate={prefersReducedMotion ? { opacity: 1 } : { height: 'auto', opacity: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.01 : 0.3, ease: 'easeInOut' }}
-            style={{ overflow: 'hidden' }}
-          >
-            {tasks.length === 0 ? (
-              // Empty State
-              <div className="px-6 py-12 text-center border-t border-gray-200">
-                <div className={`w-16 h-16 mx-auto mb-4 rounded-2xl ${config.colors.bg} flex items-center justify-center`}>
-                  <Icon className={`w-8 h-8 ${config.colors.text}`} />
-                </div>
-                <h4 className="text-lg font-semibold text-gray-700 mb-2">
-                  No tasks in this category
-                </h4>
-                <p className="text-gray-500 mb-6">
-                  {canCreate
-                    ? `Create a task to assign it to the ${config.title} split`
-                    : `No tasks have been assigned to ${config.title} yet`}
-                </p>
-                {canCreate && onCreateTask && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onCreateTask(config.key);
-                    }}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-all inline-flex items-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Create Task
-                  </button>
-                )}
-              </div>
-            ) : (
-              // Task Table
-              <div className="border-t border-gray-200">
-                <TaskTable
-                  tasks={tasks}
-                  config={config}
-                  onTaskClick={onTaskClick}
-                  onSplitChange={onSplitChange}
-                  onAssigneeChange={onAssigneeChange}
-                  projectId={projectId}
-                  userRole={userRole}
-                />
-              </div>
+          {title}
+          <span className="text-sm font-normal text-gray-600">
+            {plural(stats.taskCount, 'task')}, {plural(stats.imageCount, 'image')}, {stats.completionPercentage}% done
+          </span>
+          <ChevronDown
+            className={cn(
+              'ml-auto h-5 w-5 text-gray-500 transition-transform duration-200 motion-reduce:transition-none',
+              isOpen && 'rotate-180'
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+          />
+        </button>
+      </h3>
+      {isOpen && (
+        <div id={contentId} className="border-t border-gray-200">
+          <TaskTable {...table} tasks={tasks} config={config} canManage={canManage} projectId={projectId} />
+        </div>
+      )}
+    </section>
   );
 }

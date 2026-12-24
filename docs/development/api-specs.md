@@ -2,12 +2,12 @@
 
 This document summarizes the main API surfaces. Use the live OpenAPI docs for full schemas:
 
-- API Core: http://localhost:8001/docs
-- SAM3 Inference: http://localhost:8000/docs
+- API Core: http://localhost:18711/docs
+- SAM3 Inference: http://localhost:18710/docs
 
 ## API Core (FastAPI)
 
-Base URL: `http://localhost:8001/api/v1`
+Base URL: `http://localhost:18711/api/v1`
 
 ### Auth
 
@@ -200,7 +200,7 @@ Base URL: `http://localhost:8001/api/v1`
 
 ## SAM3 Inference API (FastAPI)
 
-Base URL: `http://localhost:8000/api/v1/sam3`
+Base URL: `http://localhost:18710/api/v1/sam3`
 
 - `POST /inference/text` - Text prompt segmentation
 - `POST /inference/bbox` - Bounding box prompt segmentation
@@ -216,7 +216,7 @@ All inference endpoints support polygon simplification:
 
 Example:
 ```bash
-curl -X POST http://localhost:8000/api/v1/sam3/inference/text \
+curl -X POST http://localhost:18710/api/v1/sam3/inference/text \
   -F "image=@image.jpg" \
   -F "prompt=cat" \
   -F "point_reduction=0.5" \

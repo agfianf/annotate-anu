@@ -1,279 +1,233 @@
-/**
- * ProjectTasksTab Component
- * Displays and manages tasks within a project
- */
+/** The tasks of a project, as tables or as a board. */
 
-import {
-    Boxes,
-    LayoutGrid,
-    Loader2,
-    Plus,
-    RefreshCw,
-    Table2,
-} from '@/components/ui/icons';
-import { useCallback, useEffect, useState } from 'react';
-import toast from 'react-hot-toast';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import type { Task } from '../lib/api-client';
-import { tasksApi } from '../lib/api-client';
-import CreateTaskWizard from './CreateTaskWizard';
+import { lazy, Suspense, useCallback, useState } from 'react';
+import toast from 'react-hot-toast';
+import { Button } from '@/components/ui/button';
+import { LayoutGrid, ListTodo, Plus, RefreshCw, Table2 } from '@/components/ui/icons';
+import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import { useAuth } from '@/contexts/AuthContext';
+import { tasksApi, type ProjectDetail, type Task } from '@/lib/api-client';
+import { getApiErrorMessage } from '@/lib/api-error';
+import { invalidateWork, patchCachedTask, tasksQuery } from '@/lib/queries';
+import { cn } from '@/lib/utils';
+import ConfirmationModal from './ConfirmationModal';
+import type { Split } from './kanban/types';
+import { TableSkeleton, TableView } from './table';
 import Toggle from './Toggle';
-import { KanbanBoard, type Split } from './kanban';
-import { TableView } from './table';
 
-interface ProjectTasksTabProps {
-  projectId: string;
-  projectName: string;
-  userRole?: 'owner' | 'maintainer' | 'annotator' | 'viewer';
-}
+const KanbanBoard = lazy(() => import('./kanban').then((module) => ({ default: module.KanbanBoard })));
+const CreateTaskDialog = lazy(() => import('./create-task/CreateTaskDialog'));
 
-export default function ProjectTasksTab({ projectId, projectName, userRole }: ProjectTasksTabProps) {
+type View = 'table' | 'kanban';
+
+const VIEWS: { id: View; label: string; icon: typeof Table2 }[] = [
+  { id: 'table', label: 'Table', icon: Table2 },
+  { id: 'kanban', label: 'Kanban', icon: LayoutGrid },
+];
+
+export default function ProjectTasksTab({ project }: { project: ProjectDetail }) {
+  const projectId = String(project.id);
   const navigate = useNavigate();
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [showWizard, setShowWizard] = useState(false);
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [includeArchived, setIncludeArchived] = useState(false);
-  const [preSelectedSplit, setPreSelectedSplit] = useState<Split | undefined>(undefined);
-
-  // View state - load from localStorage
-  const [view, setView] = useState<'table' | 'kanban'>(() => {
-    try {
-      const stored = localStorage.getItem(`projectTasksView-${projectId}`);
-      return (stored as 'table' | 'kanban') || 'table';
-    } catch {
-      return 'table';
-    }
+  const [creatingIn, setCreatingIn] = useState<Split | undefined>(undefined);
+  const [pending, setPending] = useState<{ action: 'archive' | 'delete'; task: Task } | null>(null);
+  const [view, setView] = useState<View>(() =>
+    localStorage.getItem(`projectTasksView-${projectId}`) === 'kanban' ? 'kanban' : 'table'
+  );
+  const { data: tasks, error, isFetching, refetch } = useQuery({
+    ...tasksQuery(projectId, includeArchived),
+    placeholderData: keepPreviousData,
   });
 
-  // Save view preference to localStorage
-  useEffect(() => {
+  const canManage = project.user_role === 'owner' || project.user_role === 'maintainer';
+  const isAdmin = user?.role === 'admin';
+
+  const changeView = (next: View) => {
+    setView(next);
+    localStorage.setItem(`projectTasksView-${projectId}`, next);
+  };
+
+  const openTask = useCallback(
+    (taskId: number) =>
+      navigate({
+        to: '/dashboard/projects/$projectId/tasks/$taskId',
+        params: { projectId, taskId: String(taskId) },
+      }),
+    [navigate, projectId]
+  );
+
+  /** Show the change at once; when the server refuses it, reload what is true. */
+  const change = useCallback(
+    async (taskId: number, patch: Partial<Task>, save: () => Promise<Task>, done: string, failed: string) => {
+      patchCachedTask(queryClient, projectId, taskId, patch);
+      try {
+        const saved = await save();
+        patchCachedTask(queryClient, projectId, taskId, { split: saved.split, assignee_id: saved.assignee_id });
+        toast.success(done);
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, failed));
+      }
+      void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+    },
+    [queryClient, projectId]
+  );
+
+  const changeSplit = useCallback(
+    (taskId: number, split: Split) =>
+      change(
+        taskId,
+        { split },
+        () => tasksApi.update(taskId, { split }),
+        split ? `Moved to ${split}` : 'Removed from its split',
+        'The split could not be changed'
+      ),
+    [change]
+  );
+
+  const changeAssignee = useCallback(
+    (taskId: number, assigneeId: string | null) =>
+      change(
+        taskId,
+        { assignee_id: assigneeId, assignee: null },
+        () => tasksApi.assign(taskId, assigneeId),
+        assigneeId ? 'Task assigned' : 'Task unassigned',
+        'The assignee could not be changed'
+      ),
+    [change]
+  );
+
+  const run = async (request: Promise<unknown>, done: string, failed: string) => {
     try {
-      localStorage.setItem(`projectTasksView-${projectId}`, view);
+      await request;
+      toast.success(done);
     } catch (err) {
-      console.error('Failed to save view preference:', err);
+      toast.error(getApiErrorMessage(err, failed));
     }
-  }, [view, projectId]);
+    invalidateWork(queryClient, projectId);
+  };
 
-  // Permission checks based on user role
-  const canCreate = userRole === 'owner' || userRole === 'maintainer';
-
-  const loadTasks = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const data = await tasksApi.list(Number(projectId), undefined, includeArchived);
-      setTasks(data);
-    } catch (err) {
-      console.error('Failed to load tasks:', err);
-      toast.error('Failed to load tasks');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [projectId, includeArchived]);
-
-  useEffect(() => {
-    loadTasks();
-  }, [loadTasks]);
-
-  const handleTaskClick = useCallback((taskId: number) => {
-    navigate({ to: `/dashboard/projects/${projectId}/tasks/${taskId}` });
-  }, [navigate, projectId]);
-
-  const handleSplitChange = useCallback(async (taskId: number, split: Split) => {
-    // Optimistic update
-    setTasks(prev => {
-      const originalTasks = [...prev];
-      const updatedTasks = prev.map(t =>
-        t.id === taskId ? { ...t, split } : t
-      );
-
-      // Start the async update
-      (async () => {
-        try {
-          await tasksApi.update(taskId, { split });
-          toast.success(split ? `Moved to ${split}` : 'Moved to unassigned');
-        } catch (err) {
-          // Revert on error
-          setTasks(originalTasks);
-          console.error('Failed to update task split:', err);
-          toast.error('Failed to move task');
-        }
-      })();
-
-      return updatedTasks;
-    });
-  }, []);
-
-  const handleAssigneeChange = useCallback(async (taskId: number, assigneeId: string | null) => {
-    // Optimistic update
-    setTasks(prev => {
-      const originalTasks = [...prev];
-      const updatedTasks = prev.map(t =>
-        t.id === taskId ? { ...t, assignee_id: assigneeId } : t
-      );
-
-      // Start the async update
-      (async () => {
-        try {
-          await tasksApi.assign(taskId, assigneeId);
-          toast.success(assigneeId ? 'Assignee updated' : 'Task unassigned');
-        } catch (err) {
-          // Revert on error
-          setTasks(originalTasks);
-          console.error('Failed to update assignee:', err);
-          toast.error('Failed to update assignee');
-        }
-      })();
-
-      return updatedTasks;
-    });
-  }, []);
-
-  const handleCreateTask = useCallback((split: Split) => {
-    setPreSelectedSplit(split);
-    setShowWizard(true);
-  }, []);
-
-  const handleWizardClose = useCallback(() => {
-    setShowWizard(false);
-    setPreSelectedSplit(undefined);
-  }, []);
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
-      </div>
-    );
-  }
+  const toggleArchive = (task: Task) => {
+    if (task.is_archived) void run(tasksApi.unarchive(task.id), 'Task restored', 'The task could not be restored');
+    else setPending({ action: 'archive', task });
+  };
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="glass-strong rounded-2xl shadow-lg overflow-hidden">
-        <div className="px-6 py-4 flex items-center justify-between bg-gradient-to-r from-gray-50 to-white">
-          <div className="flex items-center gap-2">
-            <LayoutGrid className="w-5 h-5 text-emerald-600" />
-            <h2 className="text-lg font-semibold text-gray-900">Task Board</h2>
-            <span className="text-sm text-gray-400">({tasks.length} tasks)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="mr-2">
-              <Toggle
-                checked={includeArchived}
-                onChange={setIncludeArchived}
-                label="Show Archived"
-                size="sm"
-              />
-            </div>
-            {/* View Toggle */}
-            <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5 mr-2">
-              <button
-                onClick={() => setView('table')}
-                className={`
-                  px-3 py-1.5 rounded-md text-sm font-medium transition-all flex items-center gap-1.5
-                  ${
-                    view === 'table'
-                      ? 'bg-white text-emerald-700 shadow-sm'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }
-                `}
-                title="Table view"
-              >
-                <Table2 className="w-4 h-4" />
-                Table
-              </button>
-              <button
-                onClick={() => setView('kanban')}
-                className={`
-                  px-3 py-1.5 rounded-md text-sm font-medium transition-all flex items-center gap-1.5
-                  ${
-                    view === 'kanban'
-                      ? 'bg-white text-emerald-700 shadow-sm'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }
-                `}
-                title="Kanban view"
-              >
-                <LayoutGrid className="w-4 h-4" />
-                Kanban
-              </button>
-            </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="flex rounded-lg bg-gray-900/5 p-0.5" role="group" aria-label="View">
+          {VIEWS.map(({ id, label, icon: Icon }) => (
             <button
-              onClick={loadTasks}
-              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-all"
-              title="Refresh"
+              key={id}
+              type="button"
+              onClick={() => changeView(id)}
+              aria-pressed={view === id}
+              className={cn(
+                'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                view === id ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+              )}
             >
-              <RefreshCw className="w-4 h-4" />
+              <Icon className="h-4 w-4" />
+              {label}
             </button>
-            {canCreate && (
-              <button
-                onClick={() => setShowWizard(true)}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-all flex items-center gap-1.5 shadow-sm"
-              >
-                <Plus className="w-4 h-4" />
-                New Task
-              </button>
-            )}
-          </div>
+          ))}
         </div>
+        <Toggle checked={includeArchived} onChange={setIncludeArchived} label="Show archived" size="sm" />
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => {
+            void refetch();
+            void queryClient.invalidateQueries({ queryKey: ['jobs'] });
+          }}
+          aria-label="Refresh"
+          title="Refresh"
+        >
+          <RefreshCw className={isFetching ? 'animate-spin' : ''} />
+        </Button>
+        {canManage && (
+          <Button className="ml-auto" onClick={() => setCreatingIn(null)}>
+            <Plus />
+            New task
+          </Button>
+        )}
       </div>
 
-      {/* Table or Kanban View */}
-      {tasks.length === 0 ? (
-        <div className="glass-strong rounded-2xl shadow-lg p-6">
-          <div className="text-center py-12">
-            <Boxes className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-gray-700 mb-2">No tasks yet</h3>
-            <p className="text-gray-500 mb-6">
-              {canCreate
-                ? includeArchived
-                  ? 'No archived or active tasks found'
-                  : 'Create your first task to start organizing your annotation work'
-                : 'No tasks have been created for this project yet'}
-            </p>
-            {canCreate && (
-              <button
-                onClick={() => setShowWizard(true)}
-                className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl transition-all inline-flex items-center gap-2 shadow-lg shadow-emerald-500/25"
-              >
-                <Plus className="w-5 h-5" />
-                Create First Task
-              </button>
-            )}
-          </div>
+      {!tasks && error ? (
+        <div className="surface">
+          <ErrorState title="Could not load the tasks" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
+        </div>
+      ) : !tasks ? (
+        <div className="surface overflow-hidden">
+          <TableSkeleton />
+        </div>
+      ) : tasks.length === 0 ? (
+        <div className="surface">
+          <EmptyState
+            icon={ListTodo}
+            title={includeArchived ? 'No tasks, archived or active' : 'No tasks yet'}
+            action={canManage && <Button onClick={() => setCreatingIn(null)}>Add images and create a task</Button>}
+          >
+            {canManage
+              ? 'A task is a set of images, split into jobs that you hand out to people.'
+              : 'The owner of this project has not created any work yet.'}
+          </EmptyState>
         </div>
       ) : view === 'table' ? (
         <TableView
           projectId={projectId}
           tasks={tasks}
-          userRole={userRole}
-          onSplitChange={handleSplitChange}
-          onAssigneeChange={handleAssigneeChange}
-          onTaskClick={handleTaskClick}
-          onCreateTask={handleCreateTask}
+          canManage={canManage}
+          onSplitChange={changeSplit}
+          onAssigneeChange={changeAssignee}
+          onTaskClick={openTask}
+          onCreateTask={setCreatingIn}
+          onArchiveToggle={isAdmin ? toggleArchive : undefined}
+          onDelete={isAdmin ? (task) => setPending({ action: 'delete', task }) : undefined}
         />
       ) : (
-        <KanbanBoard
-          projectId={projectId}
-          tasks={tasks}
-          userRole={userRole}
-          onSplitChange={handleSplitChange}
-          onTaskClick={handleTaskClick}
-          onCreateTask={handleCreateTask}
-        />
+        <Suspense fallback={<div className="h-[500px]" />}>
+          <KanbanBoard
+            tasks={tasks}
+            canManage={canManage}
+            onSplitChange={changeSplit}
+            onTaskClick={openTask}
+            onCreateTask={setCreatingIn}
+          />
+        </Suspense>
       )}
 
-      {/* Create Task Wizard Modal */}
-      {showWizard && (
-        <CreateTaskWizard
-          projectId={projectId}
-          projectName={projectName}
-          onClose={handleWizardClose}
-          onSuccess={() => loadTasks()}
-          initialSplit={preSelectedSplit}
-        />
+      {creatingIn !== undefined && (
+        <Suspense fallback={null}>
+          <CreateTaskDialog
+            project={project}
+            initialSplit={creatingIn}
+            suggestedName={`Task ${(tasks?.length ?? 0) + 1}`}
+            onClose={() => setCreatingIn(undefined)}
+          />
+        </Suspense>
       )}
+      <ConfirmationModal
+        isOpen={pending !== null}
+        onClose={() => setPending(null)}
+        title={pending?.action === 'delete' ? 'Delete this task?' : 'Archive this task?'}
+        message={
+          pending?.action === 'delete'
+            ? `“${pending.task.name}” and all its jobs and annotations are deleted for good. This cannot be undone.`
+            : `“${pending?.task.name}” is hidden from the list. You can restore it at any time with “Show archived”.`
+        }
+        confirmText={pending?.action === 'delete' ? 'Delete task' : 'Archive task'}
+        isDangerous={pending?.action === 'delete'}
+        onConfirm={() => {
+          if (!pending) return;
+          return pending.action === 'delete'
+            ? run(tasksApi.delete(pending.task.id), 'Task deleted', 'The task could not be deleted')
+            : run(tasksApi.archive(pending.task.id), 'Task archived', 'The task could not be archived');
+        }}
+      />
     </div>
   );
 }
-

@@ -4,13 +4,10 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import type { AnnotationAnalysisResponse } from '@/types/analytics';
-import type { ExploreFilters } from '@/lib/data-management-client';
 import { analyticsApi } from '@/lib/analytics-client';
 
 interface UseAnnotationAnalysisOptions {
   projectId: string;
-  filters: ExploreFilters;
   gridSize?: number;
   enabled?: boolean;
 }
@@ -21,7 +18,6 @@ interface UseAnnotationAnalysisOptions {
  */
 export function useAnnotationAnalysis({
   projectId,
-  filters: _filters, // Unused - analytics shows full dataset
   gridSize = 10,
   enabled = true,
 }: UseAnnotationAnalysisOptions) {

@@ -1,5 +1,6 @@
 """Annotation access and sync regression tests against PostgreSQL."""
 
+import asyncio
 from uuid import UUID, uuid4
 
 import httpx
@@ -21,11 +22,11 @@ from app.routers.images import router as image_router
 from app.schemas.auth import UserBase
 from app.schemas.job_sync import JobSyncRequest
 from app.services.annotation import AnnotationService
-from tests.test_storage_access import db_engine  # noqa: F401
+from tests.router_support import World
 
 
 @pytest.fixture
-async def world(db_engine):  # noqa: F811 - imported pytest fixture
+async def world(db_engine):
     engine = create_async_engine(db_engine.url.set(drivername="postgresql+asyncpg"))
     async with engine.connect() as conn:
         transaction = await conn.begin()
@@ -351,7 +352,7 @@ async def test_classification_database_error_does_not_poison_batch(world, monkey
     assert result["status"] == "completed"
 
 
-async def test_permission_and_handler_share_one_connection_and_rollback(db_engine):  # noqa: F811
+async def test_permission_and_handler_share_one_connection_and_rollback(db_engine):
     import asyncio
     from contextlib import asynccontextmanager
     from typing import Annotated
@@ -360,7 +361,9 @@ async def test_permission_and_handler_share_one_connection_and_rollback(db_engin
     from sqlalchemy import text
 
     engine = create_async_engine(
-        db_engine.url.set(drivername="postgresql+asyncpg"), pool_size=1, max_overflow=0,
+        db_engine.url.set(drivername="postgresql+asyncpg"),
+        pool_size=1,
+        max_overflow=0,
         pool_timeout=0.5,
     )
     try:
@@ -394,12 +397,79 @@ async def test_permission_and_handler_share_one_connection_and_rollback(db_engin
             scope["state"] = {"engine": engine}
             await app(scope, receive, send)
 
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(transport_app), base_url="http://test") as client:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(transport_app), base_url="http://test"
+        ) as client:
             responses = await asyncio.wait_for(
                 asyncio.gather(client.post("/write/false"), client.post("/write/true")), timeout=3
             )
         assert [response.status_code for response in responses] == [200, 400]
         async with engine.connect() as conn:
-            assert (await conn.execute(text("SELECT count(*) FROM request_transaction_test"))).scalar_one() == 1
+            assert (
+                await conn.execute(text("SELECT count(*) FROM request_transaction_test"))
+            ).scalar_one() == 1
     finally:
         await engine.dispose()
+
+
+def keyed(label, key, **extra):
+    return detection(label, attributes={"frontendId": "same", "createKey": key}, **extra)
+
+
+async def test_a_repeated_create_updates_the_row_stored_the_first_time(world):
+    conn, _, job, image_rows, label, _ = world
+    first, second = image_rows[0]["id"], image_rows[1]["id"]
+
+    async def save(image_id, *created):
+        payload = JobSyncRequest(images={image_id: {"detections": {"created": list(created)}}})
+        result = await AnnotationService.sync(conn, job, payload)
+        return result["created_ids"]["same"]
+
+    async def boxes():
+        rows = await conn.execute(
+            select(detections.c.id, detections.c.x_min)
+            .where(detections.c.image_id.in_([first, second]))
+            .order_by(detections.c.x_min)
+        )
+        return [(str(row.id), row.x_min) for row in rows]
+
+    original = await save(first, keyed(label, "a"))
+    assert await save(first, keyed(label, "a", x_min=0.2)) == original
+    assert await boxes() == [(original, 0.2)]
+
+    # Sharing the front-end ID is no reason to be taken for the same annotation, nor is a key on another image
+    other = await save(first, keyed(label, "b", x_min=0.3))
+    without_key = await save(first, detection(label, "same", x_min=0.35))
+    elsewhere = await save(second, keyed(label, "a", x_min=0.4))
+    assert await boxes() == [
+        (original, 0.2),
+        (other, 0.3),
+        (without_key, 0.35),
+        (elsewhere, 0.4),
+    ]
+
+
+async def test_a_repeated_create_waits_for_the_first_one_to_finish(db_engine):
+    """The answer can get lost while the server is still storing the first request."""
+    rows = World(db_engine)
+    project = rows.project(rows.user())
+    job = rows.job(rows.task(project))
+    image, label = rows.image(job, sequence_number=0), rows.label(project)
+    scope = {"id": job["id"], "_project": project}
+    payload = JobSyncRequest(
+        images={image["id"]: {"detections": {"created": [keyed(label["id"], "late")]}}}
+    )
+    engine = create_async_engine(db_engine.url.set(drivername="postgresql+asyncpg"))
+    try:
+        async with engine.connect() as slow, engine.connect() as repeated:
+            first = await AnnotationService.sync(slow, scope, payload)
+            again = asyncio.create_task(AnnotationService.sync(repeated, scope, payload))
+            await asyncio.sleep(0.3)
+            assert not again.done()
+            await slow.commit()
+            second = await asyncio.wait_for(again, 5)
+            await repeated.commit()
+    finally:
+        await engine.dispose()
+    assert second["created_ids"] == first["created_ids"]
+    assert rows.count(detections, detections.c.image_id == image["id"]) == 1

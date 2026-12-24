@@ -7,11 +7,16 @@ These replace `ProjectImageRepository.get_numeric_stats` and `get_size_distribut
 One convention throughout, the same one `AnalyticsRepository` states: `None` means "no filter applied" and widens an aggregate to the whole project pool, while a scope that matches no rows means "the filter matched nothing" and narrows it to zero. The two must never collapse into each other, or a filter with no matches silently reports the unfiltered distribution.
 """
 
-from sqlalchemy import Select, case, func, literal, select
+from typing import Sequence
+
+from sqlalchemy import Column, Select, case, func, literal, select, tuple_, union
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.models.annotation import detections, segmentations
 from app.models.data_management import project_images, shared_images
-from app.repositories.project_image import ProjectImageRepository
+from app.models.image import images
+from app.models.project import labels
+from app.repositories.project_image import ProjectImageRepository, in_job_or_tasks
 from app.schemas.image_filters import ImageFilterParams
 
 #: Shape every numeric aggregate returns when nothing is in range.
@@ -52,6 +57,56 @@ class ImageScopeRepository:
         """How many images the scope matches. One statement, no ids in Python."""
         stmt = select(func.count()).select_from(ids_query.subquery())
         return (await connection.execute(stmt)).scalar() or 0
+
+    @staticmethod
+    async def label_counts(
+        connection: AsyncConnection,
+        project_id: int,
+        filters: ImageFilterParams,
+        ids_query: Select | None = None,
+    ) -> list[dict]:
+        """Every label of the project with how many images of the scope have a box or an outline of it, by name.
+
+        ``ids_query`` is ``None`` for "no filter". ``filters`` still names the job or the tasks whose shapes count, as for the ``labels`` filter itself, so that choosing a label shows as many images as its count says.
+        """
+        parts = []
+        for shapes in (detections, segmentations):
+            part = (
+                select(shapes.c.label_id, images.c.shared_image_id)
+                .select_from(
+                    shapes.join(images, shapes.c.image_id == images.c.id).join(
+                        labels, shapes.c.label_id == labels.c.id
+                    )
+                )
+                .where(labels.c.project_id == project_id)
+            )
+            in_scope = (
+                select(project_images.c.shared_image_id).where(
+                    project_images.c.project_id == project_id
+                )
+                if ids_query is None
+                else scope_ids(ids_query)
+            )
+            parts.append(
+                in_job_or_tasks(
+                    part.where(images.c.shared_image_id.in_(in_scope)), project_id, filters
+                )
+            )
+        # UNION drops the repeats: an image with ten cars counts once
+        pairs = union(*parts).subquery()
+        stmt = (
+            select(
+                labels.c.id,
+                labels.c.name,
+                labels.c.color,
+                func.count(pairs.c.shared_image_id).label("count"),
+            )
+            .select_from(labels.outerjoin(pairs, pairs.c.label_id == labels.c.id))
+            .where(labels.c.project_id == project_id)
+            .group_by(labels.c.id)
+            .order_by(labels.c.name)
+        )
+        return [dict(row) for row in (await connection.execute(stmt)).mappings()]
 
     @staticmethod
     async def size_distribution(
@@ -96,76 +151,85 @@ class ImageScopeRepository:
     async def numeric_column_stats(
         connection: AsyncConnection,
         project_id: int,
-        column,
+        columns: Sequence[Column],
         ids_query: Select | None = None,
         num_buckets: int = 20,
-    ) -> dict:
-        """Min, max, mean, and an equal-width histogram of a `shared_images` column over the scope.
+    ) -> list[dict]:
+        """Min, max, mean, and an equal-width histogram of each of several `shared_images` columns over the scope.
 
-        Same answer as `ProjectImageRepository.get_numeric_stats`, reached without materialising the scope. ``column`` is a `shared_images` column (`width`, `height`, `file_size_bytes`); ``ids_query`` is ``None`` for "no filter".
+        Two statements however many columns there are: one for the bounds, which decide the buckets, and one for the buckets. ``ids_query`` is ``None`` for "no filter".
         """
-        base_where = [
-            project_images.c.project_id == project_id,
-            column.isnot(None),
-        ]
-        if ids_query is not None:
-            base_where.append(project_images.c.shared_image_id.in_(scope_ids(ids_query)))
-
-        stats_stmt = (
-            select(
-                func.min(column).label("min_value"),
-                func.max(column).label("max_value"),
-                func.avg(column).label("mean"),
-                func.count().label("total"),
-            )
+        scope = (
+            select(*(column.label(f"value_{index}") for index, column in enumerate(columns)))
             .select_from(project_images)
             .join(shared_images, project_images.c.shared_image_id == shared_images.c.id)
-            .where(*base_where)
+            .where(project_images.c.project_id == project_id)
         )
-        stats = (await connection.execute(stats_stmt)).fetchone()
+        if ids_query is not None:
+            scope = scope.where(project_images.c.shared_image_id.in_(scope_ids(ids_query)))
+        scope = scope.subquery()
 
-        if not stats or stats.total == 0:
-            return dict(EMPTY_NUMERIC_STATS)
+        aggregates = []
+        for index, value in enumerate(scope.c):
+            aggregates += [
+                func.min(value).label(f"min_{index}"),
+                func.max(value).label(f"max_{index}"),
+                func.avg(value).label(f"mean_{index}"),
+                func.count(value).label(f"total_{index}"),
+            ]
+        bounds = (await connection.execute(select(*aggregates))).mappings().one()
 
-        min_val = float(stats.min_value)
-        max_val = float(stats.max_value)
-        mean_val = float(stats.mean)
-
-        if min_val == max_val:
-            histogram = [{"bucket_start": min_val, "bucket_end": max_val, "count": stats.total}]
-        else:
-            bucket_width = (max_val - min_val) / num_buckets
-            # literal() keeps the bounds as SQL literals rather than bound parameters, and the same
-            # expression object is reused in SELECT and GROUP BY: two separately built expressions
-            # bind their own placeholders, which Postgres refuses to treat as one grouping key.
-            bucket_expr = func.floor((column - literal(min_val)) / literal(bucket_width))
-            histogram_stmt = (
-                select(
-                    bucket_expr.label("bucket"),
-                    func.count().label("count"),
-                )
-                .select_from(project_images)
-                .join(shared_images, project_images.c.shared_image_id == shared_images.c.id)
-                .where(*base_where)
-                .group_by(bucket_expr)
-                .order_by("bucket")
+        stats: list[dict] = []
+        buckets = {}
+        for index, value in enumerate(scope.c):
+            total = bounds[f"total_{index}"]
+            if total == 0:
+                stats.append(dict(EMPTY_NUMERIC_STATS))
+                continue
+            low, high = float(bounds[f"min_{index}"]), float(bounds[f"max_{index}"])
+            stats.append(
+                {
+                    "min_value": low,
+                    "max_value": high,
+                    "mean": float(bounds[f"mean_{index}"]),
+                    "histogram": [{"bucket_start": low, "bucket_end": high, "count": total}],
+                }
             )
-            histogram = []
-            for row in (await connection.execute(histogram_stmt)).fetchall():
-                bucket_idx = int(row.bucket) if row.bucket is not None else 0
-                bucket_idx = min(bucket_idx, num_buckets - 1)  # Clamp to last bucket
-                bucket_start = min_val + bucket_idx * bucket_width
-                histogram.append(
-                    {
-                        "bucket_start": bucket_start,
-                        "bucket_end": bucket_start + bucket_width,
-                        "count": row.count,
-                    }
+            if low < high:
+                width = (high - low) / num_buckets
+                bucket = func.least(
+                    num_buckets - 1, func.floor((value - literal(low)) / literal(width))
                 )
+                # LEAST skips a NULL, so without the CASE a missing value would land in the last bucket
+                buckets[index] = case((value.isnot(None), bucket)).label(f"bucket_{index}")
+        if not buckets:
+            return stats
 
-        return {
-            "min_value": min_val,
-            "max_value": max_val,
-            "mean": mean_val,
-            "histogram": histogram,
-        }
+        # GROUPING SETS counts the buckets of every column in one pass over the images
+        placed = select(*buckets.values()).select_from(scope).subquery()
+        counted = select(
+            *placed.c,
+            *(func.grouping(bucket).label(f"other_{bucket.name}") for bucket in placed.c),
+            func.count().label("images"),
+        ).group_by(func.grouping_sets(*(tuple_(bucket) for bucket in placed.c)))
+        counts: dict[int, dict[int, int]] = {index: {} for index in buckets}
+        for row in (await connection.execute(counted)).mappings():
+            for index in buckets:
+                bucket = row[f"bucket_{index}"]
+                # A row counts one column; for the others `grouping` is 1. An image without a value has no bucket.
+                if row[f"other_bucket_{index}"] == 0 and bucket is not None:
+                    counts[index][int(bucket)] = row["images"]
+
+        for index, count in counts.items():
+            low, high = stats[index]["min_value"], stats[index]["max_value"]
+            width = (high - low) / num_buckets
+            # Keep empty intervals on the axis. The last bucket includes the maximum.
+            stats[index]["histogram"] = [
+                {
+                    "bucket_start": low + bucket * width,
+                    "bucket_end": high if bucket == num_buckets - 1 else low + (bucket + 1) * width,
+                    "count": count.get(bucket, 0),
+                }
+                for bucket in range(num_buckets)
+            ]
+        return stats

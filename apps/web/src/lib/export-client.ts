@@ -9,9 +9,6 @@ import type {
   ExportListParams,
   ExportListResponse,
   ExportPreview,
-  SavedFilter,
-  SavedFilterCreate,
-  SavedFilterUpdate,
 } from '@/types/export';
 import { apiClient } from './api-client';
 
@@ -21,64 +18,6 @@ interface ApiResponse<T> {
   status_code: number;
   meta: unknown | null;
 }
-
-// ============================================================================
-// Saved Filters API
-// ============================================================================
-export const savedFiltersApi = {
-  /**
-   * List all saved filters for a project.
-   */
-  async list(projectId: string | number): Promise<SavedFilter[]> {
-    const response = await apiClient.get<ApiResponse<SavedFilter[]>>(
-      `/api/v1/projects/${projectId}/saved-filters`
-    );
-    return response.data.data;
-  },
-
-  /**
-   * Create a new saved filter.
-   */
-  async create(projectId: string | number, data: SavedFilterCreate): Promise<SavedFilter> {
-    const response = await apiClient.post<ApiResponse<SavedFilter>>(
-      `/api/v1/projects/${projectId}/saved-filters`,
-      data
-    );
-    return response.data.data;
-  },
-
-  /**
-   * Get a saved filter by ID.
-   */
-  async get(projectId: string | number, filterId: string): Promise<SavedFilter> {
-    const response = await apiClient.get<ApiResponse<SavedFilter>>(
-      `/api/v1/projects/${projectId}/saved-filters/${filterId}`
-    );
-    return response.data.data;
-  },
-
-  /**
-   * Update a saved filter.
-   */
-  async update(
-    projectId: string | number,
-    filterId: string,
-    data: SavedFilterUpdate
-  ): Promise<SavedFilter> {
-    const response = await apiClient.patch<ApiResponse<SavedFilter>>(
-      `/api/v1/projects/${projectId}/saved-filters/${filterId}`,
-      data
-    );
-    return response.data.data;
-  },
-
-  /**
-   * Delete a saved filter.
-   */
-  async delete(projectId: string | number, filterId: string): Promise<void> {
-    await apiClient.delete(`/api/v1/projects/${projectId}/saved-filters/${filterId}`);
-  },
-};
 
 // ============================================================================
 // Exports API
@@ -173,6 +112,18 @@ export const exportsApi = {
 // Helper Functions
 // ============================================================================
 
+/** Save a file that is already in the browser on the user's computer. */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
+}
+
 /**
  * Trigger a download for an export artifact.
  */
@@ -181,44 +132,7 @@ export async function downloadExportArtifact(
   exportId: string,
   filename?: string
 ): Promise<void> {
-  const blob = await exportsApi.download(projectId, exportId);
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename || `export_${exportId}.zip`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.URL.revokeObjectURL(url);
-}
-
-/**
- * Poll for export completion.
- * @param projectId Project ID
- * @param exportId Export ID
- * @param intervalMs Polling interval in milliseconds (default: 2000)
- * @param maxAttempts Maximum polling attempts (default: 150 = 5 minutes with 2s interval)
- */
-export async function pollExportStatus(
-  projectId: string | number,
-  exportId: string,
-  intervalMs = 2000,
-  maxAttempts = 150
-): Promise<Export> {
-  let attempts = 0;
-
-  while (attempts < maxAttempts) {
-    const exportData = await exportsApi.get(projectId, exportId);
-
-    if (exportData.status === 'completed' || exportData.status === 'failed') {
-      return exportData;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
-    attempts++;
-  }
-
-  throw new Error('Export polling timeout');
+  saveBlob(await exportsApi.download(projectId, exportId), filename || `export_${exportId}.zip`);
 }
 
 /**
@@ -229,24 +143,6 @@ export function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
-
-/**
- * Get status badge color for export status.
- */
-export function getExportStatusColor(status: string): string {
-  switch (status) {
-    case 'pending':
-      return 'bg-yellow-100 text-yellow-800';
-    case 'processing':
-      return 'bg-blue-100 text-blue-800';
-    case 'completed':
-      return 'bg-green-100 text-green-800';
-    case 'failed':
-      return 'bg-red-100 text-red-800';
-    default:
-      return 'bg-gray-100 text-gray-800';
-  }
 }
 
 /**
@@ -283,63 +179,4 @@ export function getOutputFormatLabel(format: string): string {
     default:
       return format;
   }
-}
-
-/**
- * Get download URL for an export artifact.
- * This URL requires authentication to access.
- */
-export function getExportDownloadUrl(projectId: string | number, exportId: string): string {
-  const baseUrl = import.meta.env.VITE_CORE_API_URL !== undefined
-    ? import.meta.env.VITE_CORE_API_URL
-    : '';
-  return `${baseUrl}/api/v1/projects/${projectId}/exports/${exportId}/download`;
-}
-
-/**
- * Generate a human-readable filter summary from filter snapshot.
- */
-export function getFilterSummary(filterSnapshot: Record<string, unknown>): string {
-  const parts: string[] = [];
-
-  const tagIds = filterSnapshot.tag_ids as string[] | undefined;
-  const excludedTagIds = filterSnapshot.excluded_tag_ids as string[] | undefined;
-  const taskIds = filterSnapshot.task_ids as number[] | undefined;
-  const jobId = filterSnapshot.job_id as number | undefined;
-  const isAnnotated = filterSnapshot.is_annotated as boolean | undefined;
-  const filepathPaths = filterSnapshot.filepath_paths as string[] | undefined;
-  const includeMode = filterSnapshot.include_match_mode as string | undefined;
-
-  if (tagIds && tagIds.length > 0) {
-    const mode = includeMode === 'AND' ? 'AND' : 'OR';
-    parts.push(`${tagIds.length} tag${tagIds.length > 1 ? 's' : ''} (${mode})`);
-  }
-
-  if (excludedTagIds && excludedTagIds.length > 0) {
-    parts.push(`${excludedTagIds.length} excluded`);
-  }
-
-  if (taskIds && taskIds.length > 0) {
-    parts.push(`${taskIds.length} task${taskIds.length > 1 ? 's' : ''}`);
-  }
-
-  if (jobId) {
-    parts.push(`1 job`);
-  }
-
-  if (isAnnotated === true) {
-    parts.push('annotated only');
-  } else if (isAnnotated === false) {
-    parts.push('not annotated');
-  }
-
-  if (filepathPaths && filepathPaths.length > 0) {
-    parts.push(`${filepathPaths.length} path${filepathPaths.length > 1 ? 's' : ''}`);
-  }
-
-  if (parts.length === 0) {
-    return 'No filters';
-  }
-
-  return parts.join(', ');
 }

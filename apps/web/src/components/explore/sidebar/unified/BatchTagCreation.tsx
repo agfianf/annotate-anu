@@ -1,5 +1,5 @@
 import { Check, Plus, X, Trash2 } from '@/components/ui/icons';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { ColorPickerPopup } from '@/components/ui/ColorPickerPopup';
 
 interface TagInput {
@@ -12,7 +12,7 @@ interface BatchTagCreationProps {
   /** Default color to use for new tags */
   categoryColor: string;
   /** Callback when tags are submitted */
-  onSubmit: (tags: Array<{ name: string; color: string }>) => Promise<void>;
+  onSubmit: (tags: Array<{ name: string; color: string }>) => Promise<Array<{ name: string; color: string }>>;
   /** Callback when cancelled */
   onCancel: () => void;
 }
@@ -34,8 +34,8 @@ export function BatchTagCreation({
     { id: generateId(), name: '', color: categoryColor },
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [openColorPicker, setOpenColorPicker] = useState<string | null>(null);
-  const colorButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  /** The row whose colour picker is open, and the button it opened from. */
+  const [picker, setPicker] = useState<{ id: string; anchor: HTMLElement } | null>(null);
 
   const handleNameChange = (id: string, name: string) => {
     setTagInputs((prev) =>
@@ -62,7 +62,9 @@ export function BatchTagCreation({
     }
   };
 
+  const [error, setError] = useState('');
   const handleSubmit = async () => {
+    if (isSubmitting) return;
     // Filter out empty names
     const validTags = tagInputs
       .filter((input) => input.name.trim())
@@ -77,9 +79,14 @@ export function BatchTagCreation({
 
     setIsSubmitting(true);
     try {
-      await onSubmit(validTags);
+      const failed = await onSubmit(validTags);
+      if (failed.length) {
+        setTagInputs(failed.map(tag => ({ ...tag, id: generateId() })));
+        setError(`${failed.length} tags could not be created. Only failed rows remain; correct them and retry.`);
+      }
     } catch (error) {
-      console.error('Failed to create tags:', error);
+      setError(error instanceof Error ? error.message : 'Unable to create tags.');
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -98,6 +105,7 @@ export function BatchTagCreation({
 
   return (
     <div className="space-y-3">
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
       {/* Tag Input Rows */}
       <div className="space-y-2">
         {tagInputs.map((input, index) => (
@@ -116,12 +124,8 @@ export function BatchTagCreation({
 
             {/* Color Picker Button */}
             <button
-              ref={(el) => {
-                if (el) colorButtonRefs.current.set(input.id, el);
-                else colorButtonRefs.current.delete(input.id);
-              }}
               type="button"
-              onClick={() => setOpenColorPicker(openColorPicker === input.id ? null : input.id)}
+              onClick={(e) => setPicker(picker?.id === input.id ? null : { id: input.id, anchor: e.currentTarget })}
               className="w-6 h-6 rounded border-2 border-orange-200 hover:border-orange-400 transition-colors"
               style={{ backgroundColor: input.color }}
               title="Choose color"
@@ -130,9 +134,9 @@ export function BatchTagCreation({
             <ColorPickerPopup
               selectedColor={input.color}
               onColorChange={(color) => handleColorChange(input.id, color)}
-              isOpen={openColorPicker === input.id}
-              onClose={() => setOpenColorPicker(null)}
-              anchorEl={colorButtonRefs.current.get(input.id) || null}
+              isOpen={picker?.id === input.id}
+              onClose={() => setPicker(null)}
+              anchorEl={picker?.id === input.id ? picker.anchor : null}
             />
 
             {/* Remove Row Button */}

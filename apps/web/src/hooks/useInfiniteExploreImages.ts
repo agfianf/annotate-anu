@@ -42,7 +42,7 @@ interface UseInfiniteExploreImagesResult {
   /** Fetch the next page of images */
   fetchNextPage: () => void;
   /** Refetch all pages */
-  refetch: () => void;
+  refetch: () => Promise<{ isError: boolean }>;
   /** The last error the query saw, whichever fetch produced it. When `nextPageError` is set this holds the same error. */
   error: Error | null;
   /** Whether the query is in an error state. With loaded images present, check `nextPageError` before showing a gallery-level failure. */
@@ -118,10 +118,8 @@ export function useInfiniteExploreImages({
   }, [includeBboxes, includePolygons, refetch]);
 
   // Flatten all pages into a single array
-  const images = useMemo(() => {
-    if (!query.data?.pages) return [];
-    return query.data.pages.flatMap((page) => page.images);
-  }, [query.data?.pages]);
+  const pages = query.data?.pages;
+  const images = useMemo(() => pages?.flatMap((page) => page.images) ?? [], [pages]);
 
   // Get total from first page
   const total = query.data?.pages[0]?.total ?? 0;

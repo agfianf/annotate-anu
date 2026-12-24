@@ -15,11 +15,31 @@ COCO_SUBSET = [
     # People
     "person",
     # Vehicles
-    "car", "truck", "bicycle", "motorcycle", "bus",
+    "car",
+    "truck",
+    "bicycle",
+    "motorcycle",
+    "bus",
     # Animals
-    "dog", "cat", "bird", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe",
+    "dog",
+    "cat",
+    "bird",
+    "horse",
+    "sheep",
+    "cow",
+    "elephant",
+    "bear",
+    "zebra",
+    "giraffe",
     # Objects
-    "backpack", "umbrella", "handbag", "bottle", "cup", "chair", "couch", "bed",
+    "backpack",
+    "umbrella",
+    "handbag",
+    "bottle",
+    "cup",
+    "chair",
+    "couch",
+    "bed",
 ]
 
 

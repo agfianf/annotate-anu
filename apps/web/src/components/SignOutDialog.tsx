@@ -1,0 +1,31 @@
+import { plural } from '@/lib/plural';
+import { Button } from './ui/button';
+import { Modal } from './ui/Modal';
+
+interface SignOutDialogProps {
+  /** Annotation changes that could not be stored. */
+  unsaved: number;
+  reason: string;
+  onStay: () => void;
+  onSignOut: () => void;
+}
+
+/** Signing out forgets what is not stored, so that the next person at this browser does not get it. */
+export const SignOutDialog = ({ unsaved, reason, onStay, onSignOut }: SignOutDialogProps) => (
+  <Modal
+    isOpen
+    onClose={onStay}
+    title="Sign out without saving?"
+    maxWidth="md"
+    footer={
+      <>
+        <Button data-autofocus variant="outline" onClick={onStay}>Stay signed in</Button>
+        <Button variant="destructive" onClick={onSignOut}>Sign out without saving</Button>
+      </>
+    }
+  >
+    <p className="leading-relaxed text-gray-700">
+      <strong className="font-semibold text-gray-900">{plural(unsaved, 'annotation change')}</strong> could not be saved and {unsaved === 1 ? 'is' : 'are'} lost when you sign out. {reason}
+    </p>
+  </Modal>
+);

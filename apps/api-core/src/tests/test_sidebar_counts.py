@@ -14,20 +14,19 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import Select, event, func, insert, select
 
+from app.dependencies.image_filters import ImageFilters
 from app.models.attribute import attribute_schemas, image_attributes
 from app.models.data_management import shared_image_tags
 from app.repositories.analytics import AnalyticsRepository
 from app.repositories.image_scope import ImageScopeRepository
 from app.repositories.shared_image_tag import SharedImageTagRepository
-from app.routers.analytics import ImageFilters
 from app.routers.project_images import (
-    MAX_BULK_TAG_PAIRS,
-    _resolve_bulk_targets,
     get_sidebar_aggregations,
 )
 from app.schemas.export import ExportCreate, FilterSnapshot
 from app.schemas.image_filters import BulkTagScopedRequest, FilterScope, ImageFilterParams
 from app.services.export import ExportService, count_export_images
+from app.services.project_image import MAX_BULK_TAG_PAIRS, resolve_bulk_targets
 from app.tasks.export import _query_images_for_export
 from tests.test_explore_filters import explore_ids, gallery  # noqa: F401
 from tests.test_filter_parity import (  # noqa: F401
@@ -35,7 +34,6 @@ from tests.test_filter_parity import (  # noqa: F401
     LARGE_TAGGED,
     large_gallery,
 )
-from tests.test_storage_access import db_engine  # noqa: F401
 
 
 @pytest.fixture
@@ -616,7 +614,7 @@ async def test_a_request_over_the_pair_ceiling_is_refused_before_writing(large_g
     assert LARGE_POOL_SIZE * 20 > MAX_BULK_TAG_PAIRS
 
     with pytest.raises(HTTPException) as refused:
-        await _resolve_bulk_targets(large_gallery["conn"], large_gallery["project_id"], payload)
+        await resolve_bulk_targets(large_gallery["conn"], large_gallery["project_id"], payload)
 
     assert refused.value.status_code == 400
     assert str(MAX_BULK_TAG_PAIRS) in refused.value.detail
@@ -627,7 +625,7 @@ async def test_a_request_inside_the_pair_ceiling_resolves_to_a_statement(large_g
     payload = scoped_request([uuid4() for _ in range(19)])
     assert LARGE_POOL_SIZE * 19 <= MAX_BULK_TAG_PAIRS
 
-    targets = await _resolve_bulk_targets(
+    targets = await resolve_bulk_targets(
         large_gallery["conn"], large_gallery["project_id"], payload
     )
 
@@ -639,7 +637,7 @@ async def test_a_scope_matching_nothing_is_still_refused(gallery):  # noqa: F811
     payload = scoped_request([uuid4()], search="no-such-image")
 
     with pytest.raises(HTTPException) as refused:
-        await _resolve_bulk_targets(gallery["conn"], gallery["project_id"], payload)
+        await resolve_bulk_targets(gallery["conn"], gallery["project_id"], payload)
 
     assert refused.value.status_code == 400
     assert "no images" in refused.value.detail

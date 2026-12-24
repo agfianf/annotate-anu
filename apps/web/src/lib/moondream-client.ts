@@ -8,7 +8,6 @@
 import type {
   MoondreamCaptionParams,
   MoondreamCaptionResult,
-  MoondreamConfig,
   MoondreamDetectParams,
   MoondreamDetectResult,
   MoondreamPointParams,
@@ -40,20 +39,6 @@ async function fileToBase64DataUri(file: File): Promise<string> {
     }
     reader.onerror = reject
     reader.readAsDataURL(file)
-  })
-}
-
-/**
- * Create Moondream client from config
- */
-export function createMoondreamClient(config: MoondreamConfig): MoondreamClient {
-  const baseUrl = config.hostingType === 'cloud'
-    ? MOONDREAM_CLOUD_URL
-    : config.baseUrl || 'http://localhost:8080'
-
-  return new MoondreamClient({
-    baseUrl,
-    apiKey: config.apiKey,
   })
 }
 
@@ -197,7 +182,7 @@ export class MoondreamClient {
     } catch {
       // If parsing fails, split by common delimiters
       return result.answer
-        .replace(/[\[\]"']/g, '')
+        .replace(/[[\]"']/g, '')
         .split(/[,\n]/)
         .map(s => s.trim())
         .filter(Boolean)
@@ -281,11 +266,3 @@ export class MoondreamClient {
     }
   }
 }
-
-/**
- * Default Moondream client instance (cloud API)
- * Note: Requires API key to be set via createMoondreamClient or direct instantiation
- */
-export const moondreamClient = new MoondreamClient({
-  baseUrl: MOONDREAM_CLOUD_URL,
-})

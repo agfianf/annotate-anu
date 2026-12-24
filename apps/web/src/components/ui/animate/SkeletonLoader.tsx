@@ -177,27 +177,3 @@ export function SkeletonCard({ className = '' }: { className?: string }) {
     </div>
   );
 }
-
-export function SkeletonImage({ className = '' }: { className?: string }) {
-  return (
-    <SkeletonLoader
-      width="100%"
-      height={200}
-      rounded="rounded-xl"
-      animation="wave"
-      className={className}
-    />
-  );
-}
-
-export function SkeletonAvatar({ size = 40, className = '' }: { size?: number; className?: string }) {
-  return (
-    <SkeletonLoader
-      width={size}
-      height={size}
-      rounded="rounded-full"
-      animation="pulse"
-      className={className}
-    />
-  );
-}

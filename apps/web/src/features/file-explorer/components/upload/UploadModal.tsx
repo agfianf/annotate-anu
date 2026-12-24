@@ -1,162 +1,101 @@
-import { Upload, X } from '@/components/ui/icons'
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { useFileUpload } from '../../hooks/useFileUpload'
+import { Button } from '@/components/ui/button'
+import { Modal } from '@/components/ui/Modal'
+import { plural } from '@/lib/format'
+import { fileTreeKeys } from '../../hooks/useFileTree'
+import { uploadImages, type UploadProgress, type UploadResult } from '../../utils/uploadImages'
 import { PathAutocomplete } from '../PathAutocomplete'
 import { DropZone } from './DropZone'
-import { UploadQueue } from './UploadQueue'
 
 interface UploadModalProps {
-  isOpen: boolean
   onClose: () => void
   initialDestination: string
 }
 
-export function UploadModal({
-  isOpen,
-  onClose,
-  initialDestination,
-}: UploadModalProps) {
+/** Uploads as soon as files are chosen, closes when all went well, and lists what did not. */
+export function UploadModal({ onClose, initialDestination }: UploadModalProps) {
+  const queryClient = useQueryClient()
   const [destination, setDestination] = useState(initialDestination)
+  const [progress, setProgress] = useState<UploadProgress | null>(null)
+  const [failed, setFailed] = useState<UploadResult['failed']>([])
 
-  const {
-    uploadQueue,
-    overallProgress,
-    isUploading,
-    addFiles,
-    removeFile,
-    clearQueue,
-    startUpload,
-  } = useFileUpload({
-    onSuccess: (response) => {
-      if (response.totalUploaded > 0) {
-        toast.success(`Uploaded ${response.totalUploaded} file(s)`)
-      }
-      if (response.totalFailed > 0) {
-        toast.error(`${response.totalFailed} file(s) failed to upload`)
-      }
-    },
-    onError: (error) => {
-      toast.error(`Upload failed: ${error.message}`)
-    },
-  })
-
-  useEffect(() => {
-    setDestination(initialDestination)
-  }, [initialDestination])
-
-  const handleClose = () => {
-    if (isUploading) {
-      toast.error('Please wait for upload to complete')
-      return
-    }
-    clearQueue()
+  const close = () => {
+    setFailed([])
     onClose()
   }
 
-  const handleUpload = () => {
-    if (uploadQueue.filter((f) => f.status === 'pending').length === 0) {
-      toast.error('No files to upload')
-      return
-    }
-    startUpload(destination)
+  const upload = async (files: File[]) => {
+    if (files.length === 0) return
+    setFailed([])
+    setProgress({ done: 0, total: files.length })
+    const result = await uploadImages(destination.replace(/^\/+|\/+$/g, ''), files, setProgress)
+    setProgress(null)
+    void queryClient.invalidateQueries({ queryKey: fileTreeKeys.all })
+
+    if (result.paths.size > 0) toast.success(`Uploaded ${plural(result.paths.size, 'image')}`)
+    if (result.failed.length > 0) setFailed(result.failed)
+    else close()
   }
 
-  const pendingCount = uploadQueue.filter((f) => f.status === 'pending').length
-
-  if (!isOpen) return null
-
-  return createPortal(
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/50"
-        onClick={handleClose}
-      />
-
-      {/* Modal */}
-      <div className="relative z-10 bg-white rounded-lg shadow-xl w-full max-w-lg mx-4">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900">
-            Upload Files
-          </h2>
-          <button
-            onClick={handleClose}
-            disabled={isUploading}
-            className="p-1 hover:bg-gray-100 rounded disabled:opacity-50"
-          >
-            <X className="w-5 h-5 text-gray-500" />
-          </button>
+  return (
+    <Modal
+      isOpen
+      onClose={close}
+      title="Upload images"
+      maxWidth="lg"
+      blocking={progress !== null}
+      footer={
+        !progress && (
+          <Button type="button" variant="ghost" onClick={close}>
+            Close
+          </Button>
+        )
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <label htmlFor="upload-folder" className="mb-1.5 block text-sm font-medium text-gray-800">
+            Folder
+          </label>
+          <PathAutocomplete
+            id="upload-folder"
+            value={destination}
+            onChange={setDestination}
+            placeholder="Top folder"
+            disabled={progress !== null}
+            className="field"
+          />
         </div>
-
-        {/* Body */}
-        <div className="p-4">
-          {/* Destination folder */}
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Destination Folder
-            </label>
-            <PathAutocomplete
-              value={destination}
-              onChange={setDestination}
-              placeholder="/ (root)"
-              disabled={isUploading}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <p className="text-xs text-gray-500 mt-1">
-              Type "/" to see folder suggestions. Leave empty for root folder.
+        {progress ? (
+          <div role="status">
+            <p className="mb-1.5 text-sm text-gray-800">
+              Uploading {progress.done.toLocaleString()} of {plural(progress.total, 'image')}
             </p>
-          </div>
-
-          {/* Drop zone */}
-          <DropZone onFilesAdded={addFiles} />
-
-          {/* Upload queue */}
-          <UploadQueue queue={uploadQueue} onRemove={removeFile} />
-
-          {/* Progress bar */}
-          {isUploading && (
-            <div className="mt-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-sm text-gray-600">
-                  Uploading...
-                </span>
-                <span className="text-sm text-gray-600">
-                  {overallProgress}%
-                </span>
-              </div>
-              <div className="w-full bg-gray-200 rounded-full h-2">
-                <div
-                  className="bg-blue-500 h-2 rounded-full transition-all duration-300"
-                  style={{ width: `${overallProgress}%` }}
-                />
-              </div>
+            <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+              <div
+                className="h-full origin-left rounded-full bg-emerald-500 transition-transform duration-200 ease-out"
+                style={{ transform: `scaleX(${progress.done / progress.total})` }}
+              />
             </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-4 py-3 border-t border-gray-200">
-          <button
-            onClick={handleClose}
-            disabled={isUploading}
-            className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleUpload}
-            disabled={isUploading || pendingCount === 0}
-            className="flex items-center gap-2 px-4 py-2 text-sm bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 text-white rounded-lg"
-          >
-            <Upload className="w-4 h-4" />
-            {isUploading ? 'Uploading...' : `Upload ${pendingCount} file(s)`}
-          </button>
-        </div>
+          </div>
+        ) : (
+          <DropZone onFilesAdded={(files) => void upload(files)} />
+        )}
+        {failed.length > 0 && (
+          <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p className="font-medium">{plural(failed.length, 'image')} could not be uploaded. Choose them again to retry.</p>
+            <ul className="mt-1 max-h-32 overflow-y-auto">
+              {failed.map((file, index) => (
+                <li key={index}>
+                  {file.name}: {file.reason}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
-    </div>,
-    document.body
+    </Modal>
   )
 }

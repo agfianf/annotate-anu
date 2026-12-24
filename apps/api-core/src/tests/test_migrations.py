@@ -1,4 +1,4 @@
-"""Test Alembic migrations using testcontainers.
+"""Test Alembic migrations against a real Postgres.
 
 This module tests that all migrations can be applied to a fresh PostgreSQL
 database and verifies the final schema is correct.
@@ -8,12 +8,10 @@ import os
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
-from testcontainers.community.postgres import PostgresContainer
-
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine, inspect, text
 
 # Get absolute path to src directory
 SRC_DIR = Path(__file__).parent.parent.resolve()
@@ -22,29 +20,21 @@ MIGRATIONS_DIR = SRC_DIR / "migrations"
 
 
 @pytest.fixture(scope="module")
-def postgres_container():
-    """Spin up a PostgreSQL container for testing."""
-    with PostgresContainer("postgres:16-alpine") as postgres:
-        yield postgres
-
-
-@pytest.fixture(scope="module")
-def db_engine(postgres_container):
-    """Create a SQLAlchemy engine connected to the test container."""
-    engine = create_engine(postgres_container.get_connection_url())
+def db_engine(empty_database_url):
+    """Engine on a database that starts empty, unlike the shared migrated one."""
+    engine = create_engine(empty_database_url)
     yield engine
     engine.dispose()
 
 
 @pytest.fixture(scope="module")
-def alembic_config(postgres_container):
+def alembic_config(empty_database_url):
     """Create Alembic config pointing to test database."""
     # Set env var for migrations/env.py to use
-    db_url = postgres_container.get_connection_url()
-    os.environ["TESTING_DATABASE_URL"] = db_url
+    os.environ["TESTING_DATABASE_URL"] = empty_database_url
 
     config = Config(str(ALEMBIC_INI))
-    config.set_main_option("sqlalchemy.url", db_url)
+    config.set_main_option("sqlalchemy.url", empty_database_url)
     # Override script_location to use absolute path
     config.set_main_option("script_location", str(MIGRATIONS_DIR))
 
@@ -105,7 +95,9 @@ class TestMigrations:
         indexes = inspector.get_indexes("registered_models")
         index_names = [idx["name"] for idx in indexes]
         assert "ix_registered_models_name" in index_names, "Missing index ix_registered_models_name"
-        assert "ix_registered_models_is_active" in index_names, "Missing index ix_registered_models_is_active"
+        assert "ix_registered_models_is_active" in index_names, (
+            "Missing index ix_registered_models_is_active"
+        )
 
     def test_projects_allowed_model_ids_column(self, db_engine):
         """Verify allowed_model_ids column was added to projects table."""
@@ -197,3 +189,37 @@ class TestMigrations:
 
         columns = {col["name"] for col in inspector.get_columns("projects")}
         assert "allowed_model_ids" in columns, "allowed_model_ids should be recreated"
+
+    def test_outlines_stored_before_get_their_box(self, alembic_config, db_engine):
+        """Going down and up again fills in the box of every outline that has a polygon, and only that."""
+        command.upgrade(alembic_config, "head")
+        command.downgrade(alembic_config, "s4f5a6b7c8d9")
+        polygons = {
+            "triangle": "[[0.5, 0.2], [0.1, 0.9], [0.7, 0.4]]",
+            "json null": "null",
+            "empty": "[]",
+            "not points": '[["a", "b"], [[0.1, 0.2], [0.3, 0.4]]]',
+            "no polygon": None,
+        }
+        with db_engine.begin() as conn:
+            # The outlines are all that matters here, not the project, job and image they belong to
+            conn.execute(text("SET LOCAL session_replication_role = replica"))
+            for source, polygon in polygons.items():
+                conn.execute(
+                    text(
+                        "INSERT INTO segmentations (id, image_id, label_id, format, polygon, source)"
+                        " VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'polygon', CAST(:polygon AS jsonb), :source)"
+                    ),
+                    {"polygon": polygon, "source": source},
+                )
+        command.upgrade(alembic_config, "head")
+        with db_engine.begin() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT source, bbox_x_min, bbox_y_min, bbox_x_max, bbox_y_max FROM segmentations"
+                )
+            )
+            boxes = {row.source: tuple(row)[1:] for row in rows}
+            conn.execute(text("DELETE FROM segmentations"))
+        assert boxes.pop("triangle") == (0.1, 0.2, 0.7, 0.9)
+        assert set(boxes.values()) == {(None,) * 4} and len(boxes) == 4

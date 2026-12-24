@@ -4,11 +4,11 @@
  * Optimized for stable rendering to prevent flickering during filter updates
  */
 
-import { Suspense, memo, useMemo, useRef, useCallback } from 'react';
+import { Suspense, memo, useMemo, useRef, useCallback, useLayoutEffect } from 'react';
 import { motion } from 'framer-motion';
 import { X } from '@/components/ui/icons';
 import { useAnalyticsPanels } from '@/hooks/useAnalyticsPanels';
-import { getPanelDefinition } from './panelRegistry';
+import { getPanelDefinition, isPanelType } from './panelRegistry';
 import { PanelWrapper } from './PanelWrapper';
 import type { ExploreFilters } from '@/lib/data-management-client';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -43,14 +43,12 @@ const MemoizedRenderPanel = memo(function MemoizedRenderPanel({
   filters: ExploreFilters;
   onFilterUpdate: (filters: Partial<ExploreFilters>) => void;
 }) {
-  const definition = getPanelDefinition(panelType as any);
-
   // Safety check: if panel type is invalid/removed, return null
-  if (!definition) {
+  if (!isPanelType(panelType)) {
     return null;
   }
 
-  const PanelComponent = definition.component;
+  const PanelComponent = getPanelDefinition(panelType).component;
 
   return (
     <Suspense fallback={<PanelLoading />}>
@@ -87,15 +85,14 @@ export const AnalyticsPanelContainer = memo(function AnalyticsPanelContainer({
 
   // Filter out panels with invalid/removed types (e.g., deprecated panel types)
   const panels = useMemo(() => {
-    return rawPanels.filter((panel) => {
-      const definition = getPanelDefinition(panel.type as any);
-      return definition !== undefined;
-    });
+    return rawPanels.filter((panel) => isPanelType(panel.type));
   }, [rawPanels]);
 
   // Stabilize onFilterUpdate callback to prevent unnecessary re-renders
   const onFilterUpdateRef = useRef(onFilterUpdate);
-  onFilterUpdateRef.current = onFilterUpdate;
+  useLayoutEffect(() => {
+    onFilterUpdateRef.current = onFilterUpdate;
+  });
   const stableOnFilterUpdate = useCallback(
     (updates: Partial<ExploreFilters>) => onFilterUpdateRef.current(updates),
     []

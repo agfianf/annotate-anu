@@ -4,7 +4,6 @@ import json
 
 import redis
 
-from app.config import settings
 from app.helpers.logger import logger
 
 

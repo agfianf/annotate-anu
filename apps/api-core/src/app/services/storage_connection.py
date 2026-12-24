@@ -57,9 +57,7 @@ class StorageConnectionService:
         """Build the caller's row filter, or None when the caller is an admin."""
         if current_user.role == "admin":
             return None
-        return StorageConnectionRepository.access_clause(
-            current_user.id, roles_at_least(min_role)
-        )
+        return StorageConnectionRepository.access_clause(current_user.id, roles_at_least(min_role))
 
     @classmethod
     async def require_usable(

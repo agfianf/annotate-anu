@@ -1,49 +1,41 @@
-# API Core Service
+# API Core
 
-Core API service for managing BYOM (Bring Your Own Model) registry in Annotate ANU.
+FastAPI service behind the web app: sign-in and users, projects, tasks and jobs, annotations, the file share, storage connections, Explore filters and analytics, quality control, exports, and the registry of external models (BYOM) with its inference proxy. Data is in PostgreSQL in every mode, including development. Exports and image-quality analysis run in a Celery worker with Redis as the queue.
 
-## Features
+## Run it
 
-- Model registration and discovery
-- Health check monitoring for external models
-- Capability detection and validation
-- SQLite-based persistence
-
-## Quick Start
-
-### Local Development
+`make docker-up` from the repository root starts it together with everything it needs, on http://localhost:18711 (interactive API reference at `/docs`). On the host:
 
 ```bash
-# Install dependencies
-cd apps/api-core
-uv pip install -e .
-
-# Set up environment
-cp .env.example .env
-
-# Run server
-uvicorn src.app.main:app --host 0.0.0.0 --port 8001 --reload
+cp .env.example .env    # set DATABASE_URL, DATABASE_URL_SYNC, REDIS_URL and JWT_SECRET_KEY
+uv sync
+cd src && uv run alembic upgrade head && cd ..
+make -C ../.. core-run
 ```
 
-### Docker
+## Layout
+
+Requests go Router → Service → Repository → database. Routers do not query the database, and repositories hold no business rules.
+
+| Path | Contents |
+| --- | --- |
+| `src/app/routers/` | HTTP endpoints |
+| `src/app/services/` | Business rules, exports, inference proxies, storage |
+| `src/app/repositories/` | SQL |
+| `src/app/models/`, `src/app/schemas/` | Tables and request/response shapes |
+| `src/app/tasks/` | Celery jobs |
+| `src/migrations/` | Alembic; run it from `src/` |
+| `src/tests/` | pytest; needs Docker, since each run starts its own throwaway PostgreSQL |
+| `bench/` | Realistic seed data and timing scripts |
+
+## Checks
 
 ```bash
-# From repository root
-make docker-up
+make core-format
+make core-lint
+make core-test
 ```
 
-## API Documentation
+## Measure performance
 
-Once running, visit:
-- Swagger UI: http://localhost:8001/docs
-- ReDoc: http://localhost:8001/redoc
-
-## Endpoints
-
-- `GET /api/v1/models` - List registered models
-- `POST /api/v1/models` - Register new model
-- `GET /api/v1/models/{id}` - Get model details
-- `PATCH /api/v1/models/{id}` - Update model
-- `DELETE /api/v1/models/{id}` - Delete model
-- `POST /api/v1/models/{id}/health` - Check model health
-- `GET /api/v1/models/{id}/capabilities` - Get model capabilities
+`bench/seed_realistic.py` fills an empty database with 10,000 images, 700 jobs and about 72,000 annotations. It refuses to run on a database that already has users. `bench/bench_api.py` then times the main endpoints, for one server or several side by side, and `bench/bench_jobs.py` times exports, bulk saves and SAM3 prompts. Each script lists its options with `--help`.

@@ -361,6 +361,7 @@ class Worker:
         image_ids = [row["id"] for row in rows]
         summaries = await AnnotationSummaryRepository.get_summary_for_images(
             self.conn,
+            project_id,
             image_ids,
             include_bboxes=params["include_bboxes"],
             include_polygons=params["include_polygons"],
@@ -884,11 +885,9 @@ def driver_main(args: argparse.Namespace) -> int:
 
     started_at = datetime.now(timezone.utc).isoformat()
     host = host_facts()
-    with PostgresContainer(args.postgres_image) as postgres:
+    with PostgresContainer(args.postgres_image, driver=None) as postgres:
         sync_url = postgres.get_connection_url()
-        async_url = sync_url.replace("postgresql+psycopg2://", "postgresql+asyncpg://")
-        if async_url.startswith("postgresql://"):
-            async_url = async_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+        async_url = sync_url.replace("postgresql://", "postgresql+asyncpg://", 1)
 
         print(f"[bench] migrating {sync_url}", file=sys.stderr)
         # `migrations/env.py` overrides whatever the Config says with `TESTING_DATABASE_URL` or the

@@ -22,7 +22,7 @@ export function isAllowedImageFile(filename: string): boolean {
  * Falls back to filename if no relative path available
  */
 export function getRelativePath(file: File): string {
-  // @ts-ignore - webkitRelativePath is non-standard but widely supported
+  // Missing from files that did not come from a folder, such as the ones built in tests.
   const webkitPath = file.webkitRelativePath as string | undefined
   return webkitPath && webkitPath.trim() !== '' ? webkitPath : file.name
 }

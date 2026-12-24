@@ -59,18 +59,31 @@ async def upload_model(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=str(exc))
 
     registry.MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    # A model of the same name stays in place until the new file is complete, and comes back if that can't be opened
+    incoming = destination.with_name(f"{destination.name}.incoming")
+    previous = destination.with_name(f"{destination.name}.previous")
     size = 0
-    with destination.open("wb") as out:
+    with incoming.open("wb") as out:
         while chunk := await file.read(1024 * 1024):
             size += len(chunk)
             if size > MAX_UPLOAD_BYTES:
                 out.close()
-                destination.unlink(missing_ok=True)
+                incoming.unlink(missing_ok=True)
                 raise HTTPException(status_code=413, detail=f"File exceeds {MAX_UPLOAD_BYTES // 1024 // 1024}MB")
             out.write(chunk)
 
+    if destination.exists():
+        destination.replace(previous)
+    incoming.replace(destination)
     registry.unload(name)
-    loaded = _load_or_404(name)
+    try:
+        loaded = registry.load(name)
+    except ValueError as exc:
+        destination.unlink(missing_ok=True)
+        if previous.exists():
+            previous.replace(destination)
+        raise HTTPException(status_code=400, detail=str(exc))
+    previous.unlink(missing_ok=True)
     return {
         "name": name,
         "size_bytes": size,
@@ -134,9 +147,7 @@ async def model_inference(
     want_visualization = str(return_visualization).lower() in ("true", "1", "yes")
 
     try:
-        result = inference.run(
-            loaded, await image.read(), threshold, parsed_filter, want_visualization
-        )
+        result = inference.run(loaded, await image.read(), threshold, parsed_filter, want_visualization)
     except Exception as exc:
         logger.exception("Inference failed")
         raise HTTPException(status_code=500, detail=str(exc))

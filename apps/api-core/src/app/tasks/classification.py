@@ -9,7 +9,10 @@ import redis
 
 from app.config import settings
 from app.helpers.database import get_async_engine
+from app.helpers.errors import public_message
+from app.models.data_management import shared_image_tags
 from app.repositories.models import ModelAsyncRepositories
+from app.services import table_statistics
 from app.services.mock_classifier import MockClassifierService
 from app.tasks.main import celery_app
 
@@ -276,6 +279,9 @@ async def _batch_classify_async(
             await connection.commit()
             write_progress()
 
+            if create_tags and processed > table_statistics.LARGE_WRITE_ROWS:
+                await table_statistics.analyze(engine, shared_image_tags)
+
             # Mark complete
             redis_client.hset(
                 progress_key,
@@ -301,7 +307,7 @@ async def _batch_classify_async(
             progress_key,
             mapping={
                 "status": "failed",
-                "error": str(e),
+                "error": public_message(e, f"running batch classification {task_id}"),
                 "processed": processed,
                 "failed": failed,
                 "total": total,
@@ -371,7 +377,6 @@ async def _get_or_create_tag(
                         "category_id": uncategorized_category_id,
                     },
                 )
-                await connection.commit()
 
             return tag["id"]
 
@@ -414,7 +419,6 @@ async def _get_or_create_tag(
                         "category_id": created_category_id,
                     },
                 )
-                await connection.commit()
 
             return tag["id"]
 

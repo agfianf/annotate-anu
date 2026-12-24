@@ -3,11 +3,10 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_admin_user, get_current_active_user
-from app.dependencies.database import get_async_transaction_conn
-from app.dependencies.rbac import JobPermission, TaskPermission
+from app.dependencies.database import TransactionConn
+from app.dependencies.rbac import JobPermission, TaskPermission, allows_job, require_open
 from app.helpers.response_api import JsonResponse
 from app.repositories.job import JobRepository
 from app.repositories.project import ProjectMemberRepository
@@ -28,14 +27,15 @@ router = APIRouter(prefix="/api/v1", tags=["Jobs"])
 @router.get("/tasks/{task_id}/jobs", response_model=JsonResponse[list[JobResponse], None])
 async def list_jobs(
     task: Annotated[dict, Depends(TaskPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     job_status: str | None = None,
     include_archived: bool = False,
 ):
-    """List all jobs for a task."""
+    """List the jobs of a task, leaving out those a restricted member may not open."""
     jobs = await JobRepository.list_for_task(
         connection, task["id"], status=job_status, include_archived=include_archived
     )
+    jobs = [j for j in jobs if allows_job(task.get("_membership"), task["id"], j["id"])]
     return JsonResponse(
         data=[JobResponse(**j) for j in jobs],
         message=f"Found {len(jobs)} job(s)",
@@ -47,7 +47,7 @@ async def list_jobs(
 async def create_job(
     payload: JobCreate,
     task: Annotated[dict, Depends(TaskPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Create a new job. Requires maintainer role."""
     job = await JobRepository.create(connection, task["id"], payload.model_dump())
@@ -61,7 +61,7 @@ async def create_job(
 @router.post("/tasks/{task_id}/jobs/bulk", response_model=JsonResponse[list[JobResponse], None])
 async def create_jobs_bulk(
     task: Annotated[dict, Depends(TaskPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     count: int = 1,
 ):
     """Create multiple jobs at once (chunking). Requires maintainer role."""
@@ -71,7 +71,9 @@ async def create_jobs_bulk(
             detail="Count must be between 1 and 100",
         )
 
-    jobs = await JobRepository.create_bulk(connection, task["id"], count)
+    jobs = await JobRepository.create_bulk(
+        connection, [{"task_id": task["id"], "sequence_number": i} for i in range(count)]
+    )
     return JsonResponse(
         data=[JobResponse(**j) for j in jobs],
         message=f"Created {len(jobs)} job(s)",
@@ -82,7 +84,7 @@ async def create_jobs_bulk(
 @router.get("/jobs/{job_id}", response_model=JsonResponse[JobDetailResponse, None])
 async def get_job(
     job: Annotated[dict, Depends(JobPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Get job details with image count and project labels for annotation mode."""
     from app.repositories.project import LabelRepository, ProjectRepository
@@ -127,7 +129,7 @@ async def get_job(
 async def update_job(
     payload: JobUpdate,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Update a job. Requires maintainer role."""
     update_data = payload.model_dump(exclude_unset=True)
@@ -150,7 +152,7 @@ async def update_job(
 async def archive_job(
     job_id: int,
     current_user: Annotated[UserBase, Depends(get_admin_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Archive a job. Requires admin role."""
     job = await JobRepository.get_by_id(connection, job_id)
@@ -169,7 +171,7 @@ async def archive_job(
 async def unarchive_job(
     job_id: int,
     current_user: Annotated[UserBase, Depends(get_admin_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Unarchive a job. Requires admin role."""
     job = await JobRepository.get_by_id(connection, job_id)
@@ -188,7 +190,7 @@ async def unarchive_job(
 async def delete_job(
     job_id: int,
     current_user: Annotated[UserBase, Depends(get_admin_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete a job. Requires admin role and archived status."""
     job = await JobRepository.get_by_id(connection, job_id)
@@ -214,7 +216,7 @@ async def delete_job(
 @router.post("/jobs/{job_id}/start", response_model=JsonResponse[JobResponse, None])
 async def start_job(
     job: Annotated[dict, Depends(JobPermission("annotator"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Start working on a job. Requires annotator role."""
     if job["status"] not in ["pending", "assigned"]:
@@ -234,7 +236,7 @@ async def start_job(
 @router.post("/jobs/{job_id}/complete", response_model=JsonResponse[JobResponse, None])
 async def complete_job(
     job: Annotated[dict, Depends(JobPermission("annotator"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Mark job as completed. Requires annotator role."""
     if job["status"] != "in_progress":
@@ -256,10 +258,14 @@ async def approve_job(
     payload: JobApprove,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Approve or reject a job. Requires maintainer role."""
-    if job["status"] not in ["completed", "review"]:
+    # An approval given by mistake can be taken back
+    decidable = (
+        ["completed", "review"] if payload.is_approved else ["completed", "review", "approved"]
+    )
+    if job["status"] not in decidable:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot approve/reject job with status '{job['status']}'",
@@ -290,7 +296,7 @@ async def approve_job(
 async def assign_job(
     payload: JobAssign,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """
     Assign a job to a user. Requires maintainer role.
@@ -347,7 +353,7 @@ async def assign_job(
 @router.post("/jobs/{job_id}/unassign", response_model=JsonResponse[JobResponse, None])
 async def unassign_job(
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """
     Remove assignment from a job. Requires maintainer role.
@@ -384,7 +390,7 @@ async def unassign_job(
 async def sync_annotations(
     payload: JobSyncRequest,
     job: Annotated[dict, Depends(JobPermission("annotator"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """
     Sync annotations for a job across multiple images.
@@ -394,7 +400,7 @@ async def sync_annotations(
     """
     from app.services.annotation import AnnotationService
 
-    result = await AnnotationService.sync(connection, job, payload)
+    result = await AnnotationService.sync(connection, require_open(job), payload)
     return JsonResponse(
         data=result,
         message=f"Synced {result['total_operations']} changes across {len(result['synced_images'])} image(s)",

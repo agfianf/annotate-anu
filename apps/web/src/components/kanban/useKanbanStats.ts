@@ -3,10 +3,12 @@
  * Fetches and computes stats for Kanban columns
  */
 
-import { useEffect, useMemo, useState } from 'react';
-import type { Task, Job } from '@/lib/api-client';
-import { tasksApi, jobsApi } from '@/lib/api-client';
-import type { Split, KanbanTaskWithStats, ColumnStats } from './types';
+import { useQueries } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import type { Task } from '@/lib/api-client';
+import { percent } from '@/lib/format';
+import { jobsQuery } from '@/lib/queries';
+import type { KanbanTaskWithStats, ColumnStats } from './types';
 import { SPLIT_ORDER } from './types';
 
 export type SortField = 'created_at' | 'updated_at';
@@ -33,80 +35,27 @@ export function useKanbanStats(
   sortField: SortField = 'created_at',
   sortOrder: SortOrder = 'desc'
 ): UseKanbanStatsResult {
-  const [jobsByTask, setJobsByTask] = useState<Record<number, Job[]>>({});
-  const [isLoading, setIsLoading] = useState(true);
+  // The task list already knows the images. Only the number of jobs needs a request per task, so
+  // the board is shown at once and those numbers follow. The job lists stay cached for the job page.
+  const jobLists = useQueries({
+    queries: tasks.map((task) => jobsQuery(task.id)),
+    combine: (results) => ({
+      counts: results.map((result) => result.data?.length),
+      isLoading: results.some((result) => result.isPending),
+    }),
+  });
 
-  // Fetch jobs for all tasks in parallel
-  // Only refetch when task IDs change (tasks added/removed), not when task properties change
-  const taskIds = useMemo(() => tasks.map(t => t.id).sort().join(','), [tasks]);
-
-  useEffect(() => {
-    if (tasks.length === 0) {
-      setJobsByTask({});
-      setIsLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setIsLoading(true);
-
-    const fetchAllJobs = async () => {
-      try {
-        const jobsPromises = tasks.map(async (task) => {
-          try {
-            const jobs = await jobsApi.list(task.id.toString());
-            return { taskId: task.id, jobs };
-          } catch (err) {
-            console.error(`Failed to fetch jobs for task ${task.id}:`, err);
-            return { taskId: task.id, jobs: [] };
-          }
-        });
-
-        const results = await Promise.all(jobsPromises);
-
-        if (!cancelled) {
-          const jobsMap: Record<number, Job[]> = {};
-          for (const { taskId, jobs } of results) {
-            jobsMap[taskId] = jobs;
-          }
-          setJobsByTask(jobsMap);
-          setIsLoading(false);
-        }
-      } catch (err) {
-        console.error('Failed to fetch jobs:', err);
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    fetchAllJobs();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [taskIds, tasks.length]);
-
-  // Compute tasks with stats
-  const tasksWithStats = useMemo(() => {
-    return tasks.map((task): KanbanTaskWithStats => {
-      const jobs = jobsByTask[task.id] || [];
-      const job_count = jobs.length;
-      const total_images = jobs.reduce((sum, job) => sum + (job.total_images || 0), 0);
-      const annotated_images = jobs.reduce((sum, job) => sum + (job.annotated_images || 0), 0);
-      const completion_percentage = total_images > 0
-        ? Math.round((annotated_images / total_images) * 100)
-        : 0;
-
-      return {
-        ...task,
-        job_count,
-        total_images,
-        annotated_images,
-        completion_percentage,
-      };
-    });
-  }, [tasks, jobsByTask]);
+  const tasksWithStats = useMemo(
+    () =>
+      tasks.map(
+        (task, index): KanbanTaskWithStats => ({
+          ...task,
+          job_count: jobLists.counts[index],
+          completion_percentage: percent(task.annotated_images, task.total_images),
+        })
+      ),
+    [tasks, jobLists.counts]
+  );
 
   // Group tasks by split and apply sorting
   const tasksBySplit = useMemo(() => {
@@ -151,12 +100,10 @@ export function useKanbanStats(
       }
 
       const taskCount = columnTasks.length;
-      const jobCount = columnTasks.reduce((sum, t) => sum + t.job_count, 0);
+      const jobCount = columnTasks.reduce((sum, t) => sum + (t.job_count ?? 0), 0);
       const imageCount = columnTasks.reduce((sum, t) => sum + t.total_images, 0);
       const annotatedCount = columnTasks.reduce((sum, t) => sum + t.annotated_images, 0);
-      const completionPercentage = imageCount > 0
-        ? Math.round((annotatedCount / imageCount) * 100)
-        : 0;
+      const completionPercentage = percent(annotatedCount, imageCount);
 
       stats[key] = {
         taskCount,
@@ -174,6 +121,6 @@ export function useKanbanStats(
     tasksWithStats,
     tasksBySplit,
     columnStats,
-    isLoading,
+    isLoading: jobLists.isLoading,
   };
 }

@@ -1,8 +1,10 @@
 """Celery application configuration."""
 
 from celery import Celery
+from celery.signals import worker_process_init
 
 from app.config import settings
+from app.helpers.garbage import keep_collector_off_startup_objects
 
 celery_app = Celery(
     "annotateanu",
@@ -25,3 +27,8 @@ celery_app.conf.update(
     task_acks_late=True,
     task_reject_on_worker_lost=True,
 )
+
+
+@worker_process_init.connect
+def _worker_process_started(**_) -> None:
+    keep_collector_off_startup_objects()

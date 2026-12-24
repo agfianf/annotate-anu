@@ -1,0 +1,35 @@
+/** The known kinds of models. Choosing one fills in the technical part of the form. */
+
+import type { PresetId } from './presets'
+
+const TYPES: { id: PresetId; name: string; description: string }[] = [
+  { id: 'yolov8', name: 'YOLOv8', description: 'Boxes' },
+  { id: 'yolov11', name: 'YOLOv11', description: 'Boxes and polygons' },
+  { id: 'ultralytics', name: 'Ultralytics', description: 'Boxes, polygons, masks' },
+  { id: 'sam3', name: 'SAM3', description: 'Text and box prompts' },
+  { id: 'moondream', name: 'Moondream', description: 'Vision language model' },
+  { id: 'mockClassifier', name: 'Classifier', description: 'One class per image' },
+  { id: 'mockDetector', name: 'Detector', description: 'Boxes' },
+  { id: 'mockSegmenter', name: 'Segmenter', description: 'Boxes and polygons' },
+  { id: 'custom', name: 'Something else', description: 'Set it up yourself' },
+]
+
+export function ModelTypePicker({ value, onChange }: { value: PresetId | null; onChange: (id: PresetId) => void }) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium text-gray-800">Kind of model</legend>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {TYPES.map(({ id, name, description }) => (
+          <label
+            key={id}
+            className="cursor-pointer rounded-lg border border-gray-300 px-3 py-2.5 transition-colors hover:border-emerald-500 has-checked:border-emerald-600 has-checked:bg-emerald-50 has-focus-visible:ring-2 has-focus-visible:ring-emerald-600"
+          >
+            <input type="radio" name="model-type" value={id} checked={value === id} onChange={() => onChange(id)} className="sr-only" />
+            <span className="block text-sm font-medium text-gray-900">{name}</span>
+            <span className="block text-xs text-gray-600">{description}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}

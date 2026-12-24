@@ -9,7 +9,8 @@ flowchart LR
   core --> worker["API Core Worker (Celery)"]
   worker --> exports
 
-  core --> proxy["Inference Proxy"]
-  proxy --> sam3["SAM3 Inference API"]
+  web --> sam3["SAM3 Inference API"]
   sam3 --> model["SAM3 Model (HF Transformers)"]
+  core --> proxy["Inference Proxy"]
   proxy -.-> byom["BYOM Endpoints"]
+  proxy -.-> modelserver["Model Server (uploaded .pt)"]

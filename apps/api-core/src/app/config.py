@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,6 +31,12 @@ class Settings(BaseSettings):
         default="postgresql://annotateanu:annotateanu_dev@localhost:5432/annotateanu",
         description="PostgreSQL connection URL (sync for Alembic)",
     )
+
+    @field_validator("DATABASE_URL_SYNC")
+    @classmethod
+    def _drop_psycopg2_driver(cls, value: str) -> str:
+        """Keep an older .env working: psycopg2 is gone and a plain URL selects psycopg 3."""
+        return value.replace("postgresql+psycopg2://", "postgresql://", 1)
 
     # Redis settings
     REDIS_URL: str = Field(
@@ -123,9 +129,7 @@ class Settings(BaseSettings):
         default=Path("/data/exports"),
         description="Root directory for export artifacts",
     )
-    EXPORT_MAX_IMAGES: int = Field(
-        default=100000, description="Maximum images per export"
-    )
+    EXPORT_MAX_IMAGES: int = Field(default=100000, description="Maximum images per export")
 
     # Celery Settings
     CELERY_BROKER_URL: str = Field(

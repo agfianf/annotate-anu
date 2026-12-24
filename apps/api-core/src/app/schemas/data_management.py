@@ -261,9 +261,7 @@ class BulkTagPreviewRequest(BaseModel):
     shared_image_ids: list[UUID] = Field(
         ..., min_length=1, max_length=500, description="Image IDs to preview"
     )
-    tag_ids: list[UUID] = Field(
-        ..., min_length=1, max_length=50, description="Tag IDs to preview"
-    )
+    tag_ids: list[UUID] = Field(..., min_length=1, max_length=50, description="Tag IDs to preview")
 
 
 class BulkTagPreviewResponse(BaseModel):
@@ -283,6 +281,14 @@ class BulkTagPreviewResponse(BaseModel):
 # ============================================================================
 # Project Image Pool Schemas
 # ============================================================================
+class PoolImageName(BaseModel):
+    """The least a client needs to list and pick a pool image."""
+
+    id: UUID
+    filename: str
+    thumbnail_url: str
+
+
 class ProjectImageAdd(BaseModel):
     """Schema for adding images to project pool."""
 
@@ -332,8 +338,12 @@ class ExploreFilter(BaseModel):
 
     tag_ids: list[UUID] | None = Field(None, description="Filter by tag IDs")
     excluded_tag_ids: list[UUID] | None = Field(None, description="Exclude images with these tags")
-    include_match_mode: Literal["AND", "OR"] | None = Field(default="OR", description="Match mode for included tags")
-    exclude_match_mode: Literal["AND", "OR"] | None = Field(default="OR", description="Match mode for excluded tags")
+    include_match_mode: Literal["AND", "OR"] | None = Field(
+        default="OR", description="Match mode for included tags"
+    )
+    exclude_match_mode: Literal["AND", "OR"] | None = Field(
+        default="OR", description="Match mode for excluded tags"
+    )
     task_ids: list[int] | None = Field(None, description="Filter by task IDs (multi-select)")
     job_id: int | None = Field(None, description="Filter by job ID")
     is_annotated: bool | None = Field(None, description="Filter by annotation status")
@@ -356,7 +366,7 @@ class BboxPreview(BaseModel):
     confidence: float | None = Field(None, description="Confidence score (0-1)")
     source: str | None = Field(None, description="Source: manual, model:<id>, import")
 
-    @field_validator('x_min', 'y_min', 'x_max', 'y_max', mode='before')
+    @field_validator("x_min", "y_min", "x_max", "y_max", mode="before")
     @classmethod
     def clamp_coordinates(cls, v: float) -> float:
         """Clamp bbox coordinates to [0, 1] to handle floating point precision errors."""
@@ -384,7 +394,9 @@ class AnnotationSummary(BaseModel):
     detection_count: int = Field(default=0, description="Number of detection annotations")
     segmentation_count: int = Field(default=0, description="Number of segmentation annotations")
     bboxes: list[BboxPreview] | None = Field(None, description="Simplified bboxes for overlay")
-    polygons: list[PolygonPreview] | None = Field(None, description="Polygon data for segmentations")
+    polygons: list[PolygonPreview] | None = Field(
+        None, description="Polygon data for segmentations"
+    )
 
 
 # ============================================================================
@@ -588,6 +600,15 @@ class TagCount(BaseModel):
     count: int
 
 
+class LabelCount(BaseModel):
+    """Label with the number of images that have a box or an outline of it."""
+
+    id: UUID
+    name: str
+    color: str
+    count: int
+
+
 class CategoricalValueCount(BaseModel):
     """Categorical value with count."""
 
@@ -648,6 +669,7 @@ class SidebarAggregationResponse(BaseModel):
     total_images: int
     filtered_images: int
     tags: list[TagCount] = Field(default_factory=list)
+    labels: list[LabelCount] = Field(default_factory=list)
     categorical_attributes: list[CategoricalAggregation] = Field(default_factory=list)
     numeric_attributes: list[NumericAggregation] = Field(default_factory=list)
     computed: ComputedFieldsAggregation = Field(default_factory=ComputedFieldsAggregation)

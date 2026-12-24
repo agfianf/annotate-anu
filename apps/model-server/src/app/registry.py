@@ -1,9 +1,15 @@
 """Discovery and cached loading of local Ultralytics weights."""
 
+import logging
 import os
 import threading
 from dataclasses import dataclass
 from pathlib import Path
+
+# A .pt file is a pickle, and opening one the usual way runs any code inside it. With this set, Ultralytics accepts nothing but its own and PyTorch's model classes. It reads the setting when it is first imported, which is in load().
+os.environ.setdefault("ULTRALYTICS_SAFE_LOAD", "1")
+
+logger = logging.getLogger(__name__)
 
 MODELS_DIR = Path(os.getenv("MODELS_DIR", "/code/models"))
 DEVICE = os.getenv("MODEL_SERVER_DEVICE", "auto")
@@ -66,7 +72,13 @@ def load(name: str) -> LoadedModel:
 
         from ultralytics import YOLO
 
-        model = YOLO(str(path))
+        try:
+            model = YOLO(str(path))
+        except Exception as exc:
+            logger.exception("Could not open %s", path)
+            raise ValueError(
+                f"'{name}.pt' could not be opened. Only models made with Ultralytics are supported, without custom classes."
+            ) from exc
         model.to(_resolve_device())
 
         names = model.names

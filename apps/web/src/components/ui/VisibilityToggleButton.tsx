@@ -28,28 +28,28 @@ interface VisibilityToggleButtonProps {
 /** Color classes for each theme */
 const colorClasses: Record<VisibilityColorTheme, { visible: string; partial: string; hover: string }> = {
   emerald: {
-    visible: 'text-emerald-500',
-    partial: 'text-emerald-400/60',
+    visible: 'text-emerald-600',
+    partial: 'text-emerald-500',
     hover: 'hover:bg-emerald-100',
   },
   orange: {
-    visible: 'text-orange-500',
-    partial: 'text-orange-400/60',
+    visible: 'text-orange-600',
+    partial: 'text-orange-500',
     hover: 'hover:bg-orange-100',
   },
   blue: {
-    visible: 'text-blue-500',
-    partial: 'text-blue-400/60',
+    visible: 'text-blue-600',
+    partial: 'text-blue-500',
     hover: 'hover:bg-blue-100',
   },
   purple: {
-    visible: 'text-purple-500',
-    partial: 'text-purple-400/60',
+    visible: 'text-purple-600',
+    partial: 'text-purple-500',
     hover: 'hover:bg-purple-100',
   },
   cyan: {
-    visible: 'text-cyan-500',
-    partial: 'text-cyan-400/60',
+    visible: 'text-cyan-600',
+    partial: 'text-cyan-500',
     hover: 'hover:bg-cyan-100',
   },
 };
@@ -91,23 +91,25 @@ export function VisibilityToggleButton({
   };
 
   const title = isPartial
-    ? 'Toggle visibility (partial)'
+    ? `${hiddenTitle} (some are hidden)`
     : isVisibleBool
     ? visibleTitle
     : hiddenTitle;
 
   return (
     <button
+      type="button"
       onClick={handleClick}
       disabled={disabled}
+      aria-label={title}
       className={cn(
-        'rounded flex-shrink-0 transition-all',
+        'rounded flex-shrink-0 transition-colors',
         sizeClasses[size],
         isVisibleBool
           ? `${colors.visible} ${colors.hover}`
           : isPartial
           ? `${colors.partial} ${colors.hover}`
-          : 'text-gray-300 hover:bg-gray-100',
+          : 'text-gray-500 hover:bg-gray-100',
         disabled && 'opacity-50 cursor-not-allowed',
         className
       )}

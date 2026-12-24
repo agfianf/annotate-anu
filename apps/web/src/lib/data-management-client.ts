@@ -127,14 +127,6 @@ export interface AddTagsResponse {
 }
 
 /**
- * Request for previewing bulk tag operation.
- */
-export interface BulkTagPreviewRequest {
-  shared_image_ids: string[];
-  tag_ids: string[];
-}
-
-/**
  * Preview response showing what would happen if bulk tags were added.
  */
 export interface BulkTagPreviewResponse {
@@ -229,6 +221,8 @@ export interface ExploreFilters {
   task_ids?: number[];
   job_id?: number;
   is_annotated?: boolean;
+  /** Images with a box or an outline of any of these labels: `<label id>`, or `<label id>:<lowest>:<highest>` with confidences from 0 to 1. */
+  labels?: string[];
   width_min?: number;
   width_max?: number;
   height_min?: number;
@@ -399,7 +393,6 @@ dataClient.interceptors.response.use(
       const refreshToken = getRefreshToken();
       if (!refreshToken) {
         clearTokens();
-        window.location.href = '/login';
         return Promise.reject(error);
       }
 
@@ -428,7 +421,6 @@ dataClient.interceptors.response.use(
       } catch (refreshError) {
         processQueue(refreshError, null);
         clearTokens();
-        window.location.href = '/login';
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;
@@ -670,8 +662,8 @@ export const tagCategoriesApi = {
   /**
    * Delete a tag category from a project
    */
-  async delete(projectId: number, categoryId: string): Promise<void> {
-    await dataClient.delete(`/api/v1/projects/${projectId}/tag-categories/${categoryId}`);
+  async delete(projectId: number, categoryId: string, deleteTags = false): Promise<void> {
+    await dataClient.delete(`/api/v1/projects/${projectId}/tag-categories/${categoryId}`, { params: { delete_tags: deleteTags } });
   },
 
   /**
@@ -699,6 +691,12 @@ export const tagCategoriesApi = {
 // ============================================================================
 // Project Images API (Project Pool)
 // ============================================================================
+
+export interface ImageName {
+  id: string;
+  filename: string;
+  thumbnail_url: string | null;
+}
 
 export const projectImagesApi = {
   /**
@@ -749,21 +747,15 @@ export const projectImagesApi = {
     return response.data.data;
   },
 
-  /**
-   * Get available images for new tasks
-   */
-  async getAvailable(
-    projectId: string,
-    excludeTaskIds?: number[]
-  ): Promise<SharedImage[]> {
-    const queryParams = new URLSearchParams();
-    if (excludeTaskIds) {
-      excludeTaskIds.forEach((id) => queryParams.append('exclude_task_ids', id.toString()));
-    }
+  /** Every folder that holds an image of the pool, directly or further down. '' stands for images outside any folder. */
+  async listFolders(projectId: string, signal?: AbortSignal): Promise<string[]> {
+    const response = await dataClient.get<ApiResponse<string[]>>(`/api/v1/projects/${projectId}/images/directories`, { signal });
+    return response.data.data;
+  },
 
-    const response: AxiosResponse<ApiResponse<SharedImage[]>> = await dataClient.get(
-      `/api/v1/projects/${projectId}/images/available?${queryParams.toString()}`
-    );
+  /** Every image of the pool in gallery order, with only what a picker shows. */
+  async listNames(projectId: string, signal?: AbortSignal): Promise<ImageName[]> {
+    const response = await dataClient.get<ApiResponse<ImageName[]>>(`/api/v1/projects/${projectId}/images/names`, { signal });
     return response.data.data;
   },
 
@@ -1004,6 +996,8 @@ export interface SidebarAggregationResponse {
   total_images: number;
   filtered_images: number;
   tags: TagCount[];
+  /** Every label of the project, with how many of the images have a box or an outline of it. */
+  labels: TagCount[];
   categorical_attributes: CategoricalAggregation[];
   numeric_attributes: NumericAggregation[];
   computed: ComputedFieldsAggregation;
@@ -1013,103 +1007,9 @@ export interface SidebarAggregationResponse {
 // Attribute Schemas Types
 // ============================================================================
 
-export interface AttributeSchema {
-  id: string;
-  project_id: number;
-  name: string;
-  display_name: string | null;
-  field_type: 'categorical' | 'numeric' | 'boolean' | 'string';
-  allowed_values: string[] | null;
-  default_value: string | null;
-  min_value: number | null;
-  max_value: number | null;
-  unit: string | null;
-  color: string;
-  icon: string | null;
-  sidebar_order: number;
-  is_filterable: boolean;
-  is_visible: boolean;
-  created_by: string | null;
-  created_at: string;
-}
-
-export interface AttributeSchemaCreate {
-  name: string;
-  display_name?: string;
-  field_type: 'categorical' | 'numeric' | 'boolean' | 'string';
-  allowed_values?: string[];
-  default_value?: string;
-  min_value?: number;
-  max_value?: number;
-  unit?: string;
-  color?: string;
-  icon?: string;
-  sidebar_order?: number;
-  is_filterable?: boolean;
-  is_visible?: boolean;
-}
-
 // ============================================================================
 // Attribute Schemas API
 // ============================================================================
-
-export const attributeSchemasApi = {
-  /**
-   * List all attribute schemas for a project
-   */
-  async list(projectId: string | number): Promise<AttributeSchema[]> {
-    const response: AxiosResponse<ApiResponse<AttributeSchema[]>> = await dataClient.get(
-      `/api/v1/projects/${projectId}/attributes/schemas`
-    );
-    return response.data.data;
-  },
-
-  /**
-   * Get a single attribute schema by ID
-   */
-  async get(projectId: string | number, schemaId: string): Promise<AttributeSchema> {
-    const response: AxiosResponse<ApiResponse<AttributeSchema>> = await dataClient.get(
-      `/api/v1/projects/${projectId}/attributes/schemas/${schemaId}`
-    );
-    return response.data.data;
-  },
-
-  /**
-   * Create a new attribute schema
-   */
-  async create(
-    projectId: string | number,
-    data: AttributeSchemaCreate
-  ): Promise<AttributeSchema> {
-    const response: AxiosResponse<ApiResponse<AttributeSchema>> = await dataClient.post(
-      `/api/v1/projects/${projectId}/attributes/schemas`,
-      data
-    );
-    return response.data.data;
-  },
-
-  /**
-   * Update an attribute schema
-   */
-  async update(
-    projectId: string | number,
-    schemaId: string,
-    data: Partial<AttributeSchemaCreate>
-  ): Promise<AttributeSchema> {
-    const response: AxiosResponse<ApiResponse<AttributeSchema>> = await dataClient.patch(
-      `/api/v1/projects/${projectId}/attributes/schemas/${schemaId}`,
-      data
-    );
-    return response.data.data;
-  },
-
-  /**
-   * Delete an attribute schema
-   */
-  async delete(projectId: string | number, schemaId: string): Promise<void> {
-    await dataClient.delete(`/api/v1/projects/${projectId}/attributes/schemas/${schemaId}`);
-  },
-};
 
 // ============================================================================
 // Task Creation with File Paths

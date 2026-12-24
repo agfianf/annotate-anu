@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from '@/components/ui/icons'
 import { PRESET_COLORS } from '@/lib/colors'
@@ -13,25 +13,28 @@ interface ColorPickerPopupProps {
   title?: string
 }
 
+const WIDTH = 220
+const HEIGHT = 290
+
 export function ColorPickerPopup({
   selectedColor,
   onColorChange,
   isOpen,
   onClose,
   anchorEl,
-  title = 'Pick Color'
+  title = 'Pick a colour'
 }: ColorPickerPopupProps) {
-  const [position, setPosition] = useState({ top: 0, left: 0 })
+  const pickerRef = useRef<HTMLDivElement>(null)
 
-  // Update position when anchor changes
-  useEffect(() => {
-    if (isOpen && anchorEl) {
-      const rect = anchorEl.getBoundingClientRect()
-      setPosition({
-        top: rect.bottom + 8,
-        left: rect.left,
-      })
-    }
+  // Placed before the first paint, straight on the element.
+  useLayoutEffect(() => {
+    const picker = pickerRef.current
+    if (!isOpen || !anchorEl || !picker) return
+    const rect = anchorEl.getBoundingClientRect()
+    // Stay on the screen: above the button when there is no room below it.
+    const top = rect.bottom + 8 + HEIGHT > window.innerHeight ? Math.max(8, rect.top - 8 - HEIGHT) : rect.bottom + 8
+    picker.style.top = `${top}px`
+    picker.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - WIDTH - 8))}px`
   }, [isOpen, anchorEl])
 
   // Close on click outside
@@ -65,14 +68,17 @@ export function ColorPickerPopup({
 
   return createPortal(
     <div
+      ref={pickerRef}
       id="color-picker-portal"
-      className="fixed z-[9999] glass-strong rounded-lg shadow-2xl p-3 border border-gray-200"
-      style={{ width: '220px', top: position.top, left: position.left }}
+      role="dialog"
+      aria-label={title}
+      className="fixed z-[9999] rounded-lg bg-white shadow-2xl p-3 border border-gray-200"
+      style={{ width: WIDTH, top: 0, left: 0 }}
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-2">
         <h4 className="text-xs font-medium text-gray-700">{title}</h4>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600" aria-label="Close">
+        <button type="button" onClick={onClose} className="rounded p-1 text-gray-600 hover:text-gray-900" aria-label="Close">
           <X className="w-3 h-3" />
         </button>
       </div>
@@ -87,13 +93,15 @@ export function ColorPickerPopup({
               onColorChange(color)
               onClose()
             }}
-            className={`w-8 h-8 rounded transition-all ${
+            className={`w-8 h-8 rounded transition-transform duration-150 ${
               selectedColor === color
                 ? 'ring-2 ring-emerald-500 ring-offset-1 scale-110'
                 : 'hover:scale-105'
             }`}
             style={{ backgroundColor: color }}
             title={color}
+            aria-label={color}
+            aria-pressed={selectedColor === color}
           />
         ))}
       </div>
@@ -104,6 +112,7 @@ export function ColorPickerPopup({
           <div className="relative w-7 h-7 flex-shrink-0 aspect-square rounded border border-gray-300 overflow-hidden">
             <input
               type="color"
+              aria-label="Custom colour"
               value={selectedColor}
               onChange={(e) => onColorChange(e.target.value)}
               className="absolute inset-0 w-[200%] h-[200%] -top-2 -left-2 cursor-pointer border-none"
@@ -111,6 +120,7 @@ export function ColorPickerPopup({
           </div>
           <input
             type="text"
+            aria-label="Colour code"
             value={selectedColor}
             onChange={(e) => {
               const value = e.target.value
@@ -126,7 +136,7 @@ export function ColorPickerPopup({
 
       {/* Current Color Display */}
       <div className="mt-2 pt-2 border-t border-gray-200 flex items-center justify-between">
-        <span className="text-xs text-gray-500">Current:</span>
+        <span className="text-xs text-gray-600">Current:</span>
         <div className="flex items-center gap-2">
           <div
             className="w-4 h-4 rounded border border-gray-300"

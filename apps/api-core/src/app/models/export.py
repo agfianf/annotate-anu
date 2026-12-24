@@ -17,7 +17,6 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.helpers.database import metadata
 
-
 # ============================================================================
 # SAVED FILTERS (Reusable filter configurations)
 # ============================================================================

@@ -78,23 +78,23 @@ export function UnifiedSidebarSection({
     ? 'hover:bg-purple-50'
     : 'hover:bg-emerald-50';
   const textColor = isOrange
-    ? 'text-orange-900/80'
+    ? 'text-gray-800'
     : isBlue
-    ? 'text-blue-900/80'
+    ? 'text-gray-800'
     : isCyan
-    ? 'text-cyan-900/80'
+    ? 'text-gray-800'
     : isPurple
-    ? 'text-purple-900/80'
-    : 'text-emerald-900/80';
+    ? 'text-gray-800'
+    : 'text-gray-800';
   const countColor = isOrange
-    ? 'text-orange-600/60'
+    ? 'text-orange-800'
     : isBlue
-    ? 'text-blue-600/60'
+    ? 'text-blue-800'
     : isCyan
-    ? 'text-cyan-600/60'
+    ? 'text-cyan-800'
     : isPurple
-    ? 'text-purple-600/60'
-    : 'text-emerald-600/60';
+    ? 'text-purple-800'
+    : 'text-emerald-800';
   const contentBg = isOrange
     ? 'bg-orange-50/20'
     : isBlue
@@ -105,16 +105,16 @@ export function UnifiedSidebarSection({
     ? 'bg-purple-50/20'
     : 'bg-emerald-50/20';
   const addButtonColors = isOrange
-    ? 'text-orange-500/60 hover:text-orange-600 hover:bg-orange-50'
+    ? 'text-orange-800 hover:text-orange-600 hover:bg-orange-50'
     : isBlue
-    ? 'text-blue-500/60 hover:text-blue-600 hover:bg-blue-50'
+    ? 'text-blue-800 hover:text-blue-600 hover:bg-blue-50'
     : isCyan
-    ? 'text-cyan-500/60 hover:text-cyan-600 hover:bg-cyan-50'
+    ? 'text-cyan-800 hover:text-cyan-600 hover:bg-cyan-50'
     : isPurple
-    ? 'text-purple-500/60 hover:text-purple-600 hover:bg-purple-50'
-    : 'text-emerald-500/60 hover:text-emerald-600 hover:bg-emerald-50';
+    ? 'text-purple-800 hover:text-purple-600 hover:bg-purple-50'
+    : 'text-emerald-800 hover:text-emerald-600 hover:bg-emerald-50';
   const chevronColor = isOrange
-    ? 'text-orange-400'
+    ? 'text-gray-600'
     : isBlue
     ? 'text-blue-400'
     : isCyan
@@ -133,16 +133,16 @@ export function UnifiedSidebarSection({
         {/* Title area - clickable to expand/collapse */}
         <button
           onClick={() => setIsExpanded(!isExpanded)}
-          className={`flex flex-1 items-center gap-2 px-3 py-2.5 text-xs font-mono ${textColor} ${hoverBg} transition-colors uppercase tracking-wider`}
+          className={`flex flex-1 items-center gap-2 px-3 py-2.5 text-sm ${textColor} ${hoverBg} transition-colors`}
         >
           {icon && (
             <span className="opacity-70 group-hover:opacity-100 transition-opacity">
               {icon}
             </span>
           )}
-          <span className="font-bold">{title}</span>
+          <span className="font-semibold">{title}</span>
           {count !== undefined && (
-            <span className={`text-[10px] ${countColor} font-normal`}>[{count}]</span>
+            <span className={`text-[11px] ${countColor} font-normal`}>{count}</span>
           )}
           {tooltip && (
             <span

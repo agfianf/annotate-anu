@@ -12,7 +12,7 @@
   [![Privacy](https://img.shields.io/badge/Privacy-Self%20Hosted-blue)](https://github.com/agfianf/annotate-anu.git)
   [![Powered by SAM3](https://img.shields.io/badge/Powered%20by-Meta%20SAM3-0467DF)](https://huggingface.co/facebook/sam3)
 
-  [Get Started](#quick-start) · [Docs](docs/Navigation.md) · [API Docs](#api-docs) · [Report Bug](https://github.com/agfianf/annotate-anu/issues)
+  [Get Started](#quick-start) · [Docs](docs/README.md) · [API Docs](#api-docs) · [Report Bug](https://github.com/agfianf/annotate-anu/issues)
 </div>
 
 ---
@@ -103,10 +103,11 @@ flowchart LR
   core --> worker["API Core Worker (Celery)"]
   worker --> exports
 
-  core --> proxy["Inference Proxy"]
-  proxy --> sam3["SAM3 Inference API"]
+  web --> sam3["SAM3 Inference API"]
   sam3 --> model["SAM3 Model (HF Transformers)"]
+  core --> proxy["Inference Proxy"]
   proxy -.-> byom["BYOM Endpoints"]
+  proxy -.-> modelserver["Model Server (uploaded .pt)"]
 ```
 
 Diagram source: `docs/architecture/system-overview.mmd`.
@@ -119,6 +120,7 @@ Diagram source: `docs/architecture/system-overview.mmd`.
 | API Core | Auth, projects, tasks, jobs, model registry, exports | 18711 | 8001 |
 | SAM3 Inference API | Text, bbox, batch segmentation | 18710 | 8000 |
 | API Core Worker | Export jobs and background tasks | - | - |
+| Model server | Runs uploaded `.pt` models; never published, reached through API Core | - | 8002 |
 | PostgreSQL | Core data store | 5432 | 5432 |
 | Redis | Cache and task queue | - | 6379 |
 

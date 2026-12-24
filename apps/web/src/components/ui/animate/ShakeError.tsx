@@ -30,16 +30,17 @@ interface ShakeErrorProps {
  * </ShakeError>
  */
 export function ShakeError({ trigger = false, children, className = '' }: ShakeErrorProps) {
-  const [isShaking, setIsShaking] = useState(false);
+  // One shake for each time the trigger turns on.
+  const [hasShaken, setHasShaken] = useState(false);
   const prefersReducedMotion = useReducedMotion();
+  if (hasShaken && !trigger) setHasShaken(false);
+  const isShaking = trigger && !hasShaken && !prefersReducedMotion;
 
   useEffect(() => {
-    if (trigger && !prefersReducedMotion) {
-      setIsShaking(true);
-      const timeout = setTimeout(() => setIsShaking(false), 400);
-      return () => clearTimeout(timeout);
-    }
-  }, [trigger, prefersReducedMotion]);
+    if (!isShaking) return;
+    const timeout = setTimeout(() => setHasShaken(true), 400);
+    return () => clearTimeout(timeout);
+  }, [isShaking]);
 
   const shakeVariants = {
     shake: {

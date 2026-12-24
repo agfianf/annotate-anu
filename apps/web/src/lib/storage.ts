@@ -1,4 +1,4 @@
-import type { ImageData, Annotation, Label, LabelGroup, Project } from '@/types/annotations'
+import type { ImageData, Annotation, Label, Project } from '@/types/annotations'
 
 const DB_NAME = 'sam3-annotation-db'
 const DB_VERSION = 4 // v4: project scoping
@@ -110,7 +110,7 @@ export function openDB(): Promise<IDBDatabase> {
           }
           const req = store.getAll()
           req.onsuccess = () => {
-            req.result.forEach((record: any) => {
+            req.result.forEach((record: { projectId?: string }) => {
               if (!record.projectId) {
                 record.projectId = DEFAULT_PROJECT_ID
                 store.put(record)
@@ -127,7 +127,7 @@ export function openDB(): Promise<IDBDatabase> {
 
         getAllRequest.onsuccess = () => {
           const images = getAllRequest.result
-          images.forEach((image: any) => {
+          images.forEach((image: Partial<ImageData>) => {
             if (!('displayName' in image)) {
               image.displayName = image.name
             }
@@ -267,76 +267,24 @@ export const annotationStorage = {
       request.onerror = () => reject(request.error)
     })
   },
-  add: (annotation: Annotation) => add(STORES.ANNOTATIONS, annotation),
-  addMany: async (annotations: Annotation[]): Promise<void> => {
-    if (annotations.length === 0) return
+  /** Store some annotations and delete others in a single transaction. */
+  write: async (put: Annotation[], remove: string[] = []): Promise<void> => {
+    if (put.length === 0 && remove.length === 0) return
 
     const db = await openDB()
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(STORES.ANNOTATIONS, 'readwrite')
       const store = transaction.objectStore(STORES.ANNOTATIONS)
-
-      // Queue all additions in single transaction
-      annotations.forEach(annotation => {
-        store.add(annotation)
-      })
-
+      put.forEach(annotation => store.put(annotation))
+      remove.forEach(id => store.delete(id))
       transaction.oncomplete = () => resolve()
       transaction.onerror = () => reject(transaction.error)
+      transaction.onabort = () => reject(transaction.error)
     })
-  },
-  update: (annotation: Annotation) => update(STORES.ANNOTATIONS, annotation),
-  remove: (id: string) => remove(STORES.ANNOTATIONS, id),
-  removeMany: async (ids: string[]): Promise<void> => {
-    await Promise.all(ids.map(id => annotationStorage.remove(id)))
   },
   removeByImageId: async (imageId: string): Promise<void> => {
     const annotations = await annotationStorage.getByImageId(imageId)
-    await Promise.all(annotations.map(a => annotationStorage.remove(a.id)))
-  },
-  clear: () => clear(STORES.ANNOTATIONS),
-
-  // Bulk update operations - optimized with single transaction
-  updateMany: async (annotations: Annotation[]): Promise<void> => {
-    if (annotations.length === 0) return
-
-    const db = await openDB()
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORES.ANNOTATIONS, 'readwrite')
-      const store = transaction.objectStore(STORES.ANNOTATIONS)
-
-      // Queue all updates in single transaction
-      annotations.forEach(annotation => {
-        store.put(annotation)
-      })
-
-      transaction.oncomplete = () => resolve()
-      transaction.onerror = () => reject(transaction.error)
-    })
-  },
-
-  // Bulk change label for multiple annotations
-  bulkChangeLabel: async (annotationIds: string[], newLabelId: string): Promise<void> => {
-    const annotations = await annotationStorage.getAll()
-    const toUpdate = annotations.filter(ann => annotationIds.includes(ann.id))
-    const updated = toUpdate.map(ann => ({
-      ...ann,
-      labelId: newLabelId,
-      updatedAt: Date.now(),
-    }))
-    await annotationStorage.updateMany(updated)
-  },
-
-  // Bulk toggle visibility for multiple annotations
-  bulkToggleVisibility: async (annotationIds: string[]): Promise<void> => {
-    const annotations = await annotationStorage.getAll()
-    const toUpdate = annotations.filter(ann => annotationIds.includes(ann.id))
-    const updated = toUpdate.map(ann => ({
-      ...ann,
-      isVisible: !(ann.isVisible ?? true),
-      updatedAt: Date.now(),
-    }))
-    await annotationStorage.updateMany(updated)
+    await annotationStorage.write([], annotations.map(a => a.id))
   },
 }
 
@@ -376,29 +324,6 @@ export const labelStorage = {
   initializeDefaults: async (): Promise<void> => {
     // No default labels - user must create them
   },
-}
-
-// Label group operations
-export const labelGroupStorage = {
-  getAll: () => getAll<LabelGroup>(STORES.LABEL_GROUPS),
-  getAllByProject: (projectId: string) => getAllByProject<LabelGroup>(STORES.LABEL_GROUPS, projectId),
-  clearByProject: (projectId: string) => clearByProject(STORES.LABEL_GROUPS, projectId),
-  getById: (id: string) => getById<LabelGroup>(STORES.LABEL_GROUPS, id),
-  add: (group: LabelGroup) => add(STORES.LABEL_GROUPS, group),
-  update: (group: LabelGroup) => update(STORES.LABEL_GROUPS, group),
-  remove: async (id: string): Promise<void> => {
-    // When removing a group, ungroup all labels in that group
-    const labels = await labelStorage.getAll()
-    const labelsInGroup = labels.filter(l => l.groupId === id)
-
-    await Promise.all(labelsInGroup.map(label => {
-      label.groupId = undefined
-      return labelStorage.update(label)
-    }))
-
-    return remove(STORES.LABEL_GROUPS, id)
-  },
-  clear: () => clear(STORES.LABEL_GROUPS),
 }
 
 // LocalStorage keys for UI state persistence
@@ -444,7 +369,6 @@ export const groupUIState = {
     }
   },
 }
-
 
 // Project operations
 export const projectStorage = {

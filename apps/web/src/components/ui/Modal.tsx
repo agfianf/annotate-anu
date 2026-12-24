@@ -1,171 +1,112 @@
+import { type ReactNode, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { X } from '@/components/ui/icons';
-import { type ReactNode, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useDialog } from '@/hooks/useDialog';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { ANIMATION_TIMINGS, SPRING_CONFIGS, EASINGS } from '@/lib/motion-config';
+import { EASINGS } from '@/lib/motion-config';
+
+const MAX_WIDTH = {
+  sm: 'max-w-sm',
+  md: 'max-w-md',
+  lg: 'max-w-lg',
+  xl: 'max-w-xl',
+  '2xl': 'max-w-2xl',
+  '3xl': 'max-w-3xl',
+  '4xl': 'max-w-4xl',
+  '5xl': 'max-w-5xl',
+};
 
 interface ModalProps {
-  isOpen: boolean
-  onClose: () => void
-  title: string
-  children: ReactNode
-  showCloseButton?: boolean
-  blocking?: boolean
-  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl'
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+  /** Buttons that stay in view below the scrolling content. */
+  footer?: ReactNode;
+  showCloseButton?: boolean;
+  /** While true, neither Escape, the backdrop nor the close button ends the dialog. */
+  blocking?: boolean;
+  maxWidth?: keyof typeof MAX_WIDTH;
 }
 
-export function Modal({
-  isOpen,
+/**
+ * The dialog of the app. Opens in 200 ms (backdrop fades, panel rises 8 px and settles), closes in
+ * 140 ms. With reduced motion it only fades.
+ */
+export function Modal({ isOpen, ...props }: ModalProps) {
+  return createPortal(<AnimatePresence>{isOpen && <ModalPanel {...props} />}</AnimatePresence>, document.body);
+}
+
+function ModalPanel({
   onClose,
   title,
+  description,
   children,
+  footer,
   showCloseButton = true,
   blocking = false,
   maxWidth = '2xl',
-}: ModalProps) {
+}: Omit<ModalProps, 'isOpen'>) {
   const prefersReducedMotion = useReducedMotion();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  useDialog(panelRef, true, blocking ? undefined : onClose);
 
-  const maxWidthClasses = {
-    sm: 'max-w-sm',
-    md: 'max-w-md',
-    lg: 'max-w-lg',
-    xl: 'max-w-xl',
-    '2xl': 'max-w-2xl',
-    '3xl': 'max-w-3xl',
-    '4xl': 'max-w-4xl',
-    '5xl': 'max-w-5xl',
-  };
-
-  const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!blocking && e.target === e.currentTarget) {
-      onClose();
-    }
-  };
-
-  // Handle escape key
-  useEffect(() => {
-    if (!isOpen || blocking) return;
-
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [isOpen, blocking, onClose]);
-
-  // Backdrop variants
-  const backdropVariants = {
-    hidden: { opacity: 0 },
-    visible: { opacity: 1 },
-  };
-
-  // Modal variants with reduced motion support
-  const modalVariants = prefersReducedMotion
-    ? {
-        hidden: { opacity: 0 },
-        visible: { opacity: 1 },
-        exit: { opacity: 0 },
-      }
-    : {
-        hidden: {
-          opacity: 0,
-          scale: 0.92,
-          y: 20,
-        },
-        visible: {
-          opacity: 1,
-          scale: 1,
-          y: 0,
-        },
-        exit: {
-          opacity: 0,
-          scale: 0.95,
-          y: 10,
-        },
-      };
-
-  // Content stagger variants
-  const contentVariants = prefersReducedMotion
-    ? {
-        hidden: { opacity: 0 },
-        visible: { opacity: 1 },
-      }
-    : {
-        hidden: { opacity: 0, y: -10 },
-        visible: { opacity: 1, y: 0 },
-      };
-
-  const backdropTransition = {
-    duration: prefersReducedMotion ? 0.01 : ANIMATION_TIMINGS.quick,
-    ease: EASINGS.easeOut,
-  };
-
-  const modalTransition = prefersReducedMotion
-    ? { duration: 0.01 }
-    : {
-        ...SPRING_CONFIGS.gentle,
-        duration: ANIMATION_TIMINGS.standard,
-      };
-
+  const offset = prefersReducedMotion ? {} : { y: 8, scale: 0.98 };
   return (
-    <AnimatePresence mode="wait">
-      {isOpen && (
-        <motion.div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-          onClick={handleBackdropClick}
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="hidden"
-          transition={backdropTransition}
-        >
-          <motion.div
-            className={`glass-strong rounded-lg shadow-2xl ${maxWidthClasses[maxWidth]} w-full mx-4 max-h-[80vh] overflow-hidden flex flex-col`}
-            variants={modalVariants}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            transition={modalTransition}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <motion.div
-              className="px-6 py-4 border-b border-gray-200/50 flex items-center justify-between"
-              variants={contentVariants}
-              transition={{
-                delay: prefersReducedMotion ? 0 : 0.05,
-                duration: prefersReducedMotion ? 0.01 : ANIMATION_TIMINGS.quick,
-              }}
+    <motion.div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4"
+      onMouseDown={(event) => {
+        if (!blocking && event.target === event.currentTarget) onClose();
+      }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: { duration: 0.2, ease: EASINGS.easeOut } }}
+      exit={{ opacity: 0, transition: { duration: 0.14, ease: EASINGS.easeIn } }}
+    >
+      <motion.div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
+        tabIndex={-1}
+        className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none sm:max-h-[85dvh] ${MAX_WIDTH[maxWidth]}`}
+        initial={offset}
+        animate={{ y: 0, scale: 1, transition: { duration: 0.2, ease: EASINGS.easeOut } }}
+        exit={{ ...offset, transition: { duration: 0.14, ease: EASINGS.easeIn } }}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-4">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-lg font-semibold text-gray-900">
+              {title}
+            </h2>
+            {description && (
+              <p id={descriptionId} className="mt-0.5 text-sm text-gray-600">
+                {description}
+              </p>
+            )}
+          </div>
+          {showCloseButton && !blocking && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="-mr-1.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+              aria-label="Close"
             >
-              <h2 className="text-xl font-semibold text-gray-900">{title}</h2>
-              {showCloseButton && !blocking && (
-                <button
-                  onClick={onClose}
-                  className="text-gray-600 hover:text-gray-900 transition-colors"
-                  aria-label="Close modal"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              )}
-            </motion.div>
-
-            {/* Content */}
-            <motion.div
-              className="p-6 overflow-y-auto flex-1"
-              variants={contentVariants}
-              transition={{
-                delay: prefersReducedMotion ? 0 : 0.1,
-                duration: prefersReducedMotion ? 0.01 : ANIMATION_TIMINGS.quick,
-              }}
-            >
-              {children}
-            </motion.div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+        <div className="flex-1 overflow-y-auto p-6">{children}</div>
+        {footer && (
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-3">
+            {footer}
+          </div>
+        )}
+      </motion.div>
+    </motion.div>
   );
 }

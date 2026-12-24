@@ -4,10 +4,9 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_current_active_user
-from app.dependencies.database import get_async_transaction_conn
+from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import ProjectPermission
 from app.helpers.response_api import JsonResponse
 from app.repositories.tag import TagRepository
@@ -23,7 +22,7 @@ router = APIRouter(prefix="/api/v1/projects", tags=["Tags"])
 @router.get("/{project_id}/tags", response_model=JsonResponse[list[TagResponse], None])
 async def list_tags(
     project: Annotated[dict, Depends(ProjectPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     search: str | None = Query(default=None, max_length=100),
     include_usage_count: bool = Query(default=False),
 ):
@@ -46,7 +45,7 @@ async def list_tags(
 async def get_tag(
     tag_id: UUID,
     project: Annotated[dict, Depends(ProjectPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Get tag details with usage count."""
     project_id = project["id"]
@@ -77,7 +76,7 @@ async def create_tag(
     payload: TagCreate,
     project: Annotated[dict, Depends(ProjectPermission("annotator"))],
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Create a new tag in a project."""
     project_id = project["id"]
@@ -119,7 +118,7 @@ async def update_tag(
     tag_id: UUID,
     payload: TagUpdate,
     project: Annotated[dict, Depends(ProjectPermission("annotator"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Update a tag in a project."""
     project_id = project["id"]
@@ -165,7 +164,7 @@ async def update_tag(
 async def delete_tag(
     tag_id: UUID,
     project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete a tag from a project."""
     project_id = project["id"]

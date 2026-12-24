@@ -1,16 +1,11 @@
-/**
- * ProjectTabs Component
- * Tab navigation for project detail page sections
- */
+/** The sections of a project. They are links, so each has an address and loads on hover. */
 
+import { Link } from '@tanstack/react-router';
+import { useEffect, useRef } from 'react';
 import { BookOpen, History, Image, ListTodo, Settings } from '@/components/ui/icons';
+import { cn } from '@/lib/utils';
 
 export type ProjectTabId = 'readme' | 'tasks' | 'configuration' | 'history' | 'explore';
-
-interface ProjectTabsProps {
-  activeTab: ProjectTabId;
-  onTabChange: (tab: ProjectTabId) => void;
-}
 
 const tabs: { id: ProjectTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'readme', label: 'README', icon: BookOpen },
@@ -20,32 +15,45 @@ const tabs: { id: ProjectTabId; label: string; icon: React.ComponentType<{ class
   { id: 'explore', label: 'Explore', icon: Image },
 ];
 
-export default function ProjectTabs({ activeTab, onTabChange }: ProjectTabsProps) {
-  return (
-    <div className="flex gap-1 bg-gray-100/80 p-1 rounded-xl">
-      {tabs.map((tab) => {
-        const Icon = tab.icon;
-        const isActive = activeTab === tab.id;
-        
-        return (
-          <button
-            key={tab.id}
-            onClick={() => onTabChange(tab.id)}
-            className={`
-              flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium text-sm
-              transition-all duration-200
-              ${isActive
-                ? 'bg-white text-emerald-700 shadow-sm'
-                : 'text-gray-500 hover:text-gray-700 hover:bg-white/50'
-              }
-            `}
-          >
-            <Icon className={`w-4 h-4 ${isActive ? 'text-emerald-600' : ''}`} />
-            {tab.label}
-          </button>
-        );
-      })}
-    </div>
-  );
+interface ProjectTabsProps {
+  projectId: string;
+  activeTab: ProjectTabId;
+  /** Called on hover and focus, to load the section's code and data ahead of the click. */
+  onIntent?: (tab: ProjectTabId) => void;
 }
 
+export default function ProjectTabs({ projectId, activeTab, onIntent }: ProjectTabsProps) {
+  const activeRef = useRef<HTMLAnchorElement>(null);
+
+  // On a phone the bar scrolls sideways; keep the open section in sight.
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeTab]);
+
+  return (
+    <nav aria-label="Project" className="flex gap-1 overflow-x-auto rounded-xl bg-gray-900/5 p-1">
+      {tabs.map(({ id, label, icon: Icon }) => {
+        const isActive = activeTab === id;
+        return (
+          <Link
+            key={id}
+            ref={isActive ? activeRef : undefined}
+            to="/dashboard/projects/$projectId"
+            params={{ projectId }}
+            search={{ tab: id }}
+            aria-current={isActive ? 'page' : undefined}
+            onMouseEnter={() => onIntent?.(id)}
+            onFocus={() => onIntent?.(id)}
+            className={cn(
+              'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2 sm:px-4',
+              isActive ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900'
+            )}
+          >
+            <Icon className="hidden h-4 w-4 sm:block" />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

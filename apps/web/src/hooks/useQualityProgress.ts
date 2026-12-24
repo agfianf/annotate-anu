@@ -4,7 +4,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { analyticsApi, type QualityProgressResponse } from '@/lib/analytics-client';
+import { analyticsApi } from '@/lib/analytics-client';
 
 interface UseQualityProgressOptions {
   projectId: string;

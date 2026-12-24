@@ -2,7 +2,6 @@ import { ArrowRight, LogIn, Shield, User, UserPlus, Users, Zap } from '@/compone
 import { Link, useNavigate } from '@tanstack/react-router'
 import { FadeIn, GradientText, TiltCard } from '../ui/animate'
 import { useAuth } from '../../contexts/AuthContext'
-import { markAsVisited } from '../../lib/navigation'
 
 interface SoloCardProps {
   onClick: () => void
@@ -70,7 +69,6 @@ function TeamCard() {
   ]
 
   const handleDashboard = () => {
-    markAsVisited()
     navigate({ to: '/dashboard' })
   }
 
@@ -114,7 +112,6 @@ function TeamCard() {
         <div className="flex flex-wrap gap-3">
           <Link
             to="/login"
-            onClick={() => markAsVisited()}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-all duration-300"
           >
             <LogIn className="w-4 h-4" />
@@ -122,7 +119,6 @@ function TeamCard() {
           </Link>
           <Link
             to="/register"
-            onClick={() => markAsVisited()}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold border-2 border-emerald-600 text-emerald-600 hover:bg-emerald-50 transition-all duration-300"
           >
             <UserPlus className="w-4 h-4" />
@@ -141,7 +137,6 @@ function Hero() {
   const navigate = useNavigate()
 
   const handleSoloMode = () => {
-    markAsVisited()
     navigate({ to: '/annotation' })
   }
 

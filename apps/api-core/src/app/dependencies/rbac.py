@@ -21,6 +21,13 @@ ROLE_HIERARCHY = {
 }
 
 
+def _known_role(role: str) -> str:
+    """The role itself; an unknown name would rank below every role and let everybody in."""
+    if role not in ROLE_HIERARCHY:
+        raise ValueError(f"Unknown project role: {role}")
+    return role
+
+
 async def resolve_project_role(
     connection: AsyncConnection,
     project_id: int,
@@ -45,6 +52,19 @@ async def resolve_project_role(
     str | None
         Effective role name, or None when the project is missing or the user is unrelated
     """
+    access = await resolve_project_access(connection, project_id, current_user)
+    return access[0] if access else None
+
+
+async def resolve_project_access(
+    connection: AsyncConnection,
+    project_id: int,
+    current_user: UserBase,
+) -> tuple[str, dict | None] | None:
+    """A user's effective role on a project, with the membership row that may restrict it.
+
+    The membership is None for admins and the project owner, whom ``allowed_task_ids`` and ``allowed_job_ids`` do not limit. Returns None when the project is missing or the user is unrelated.
+    """
     # Existence is checked before the admin shortcut, the same order :class:`ProjectPermission`
     # uses. Short-circuiting on admin would report "owner" for a project id that does not
     # exist, and the caller would go on to write a row whose foreign key cannot resolve.
@@ -53,15 +73,41 @@ async def resolve_project_role(
         return None
 
     if current_user.role == "admin":
-        return "owner"
+        return "owner", None
 
     if project["owner_id"] == current_user.id:
-        return "owner"
+        return "owner", None
 
     membership = await ProjectMemberRepository.get_by_project_and_user(
         connection, project_id, current_user.id
     )
-    return membership["role"] if membership else None
+    return (membership["role"], membership) if membership else None
+
+
+APPROVED_IS_CLOSED = "This job is approved. Ask a maintainer to return it before changing it"
+LIMITED_ACCESS = "Your access to this project is limited to some tasks or jobs, so project-wide data is not available to you"
+
+
+def has_role(role: str, required: str) -> bool:
+    """Whether `role` ranks at least as high as `required`."""
+    return ROLE_HIERARCHY.get(role, 0) >= ROLE_HIERARCHY[required]
+
+
+def is_restricted(membership: dict | None) -> bool:
+    """Whether a membership is limited to some of the project's tasks or jobs."""
+    return bool(
+        membership and (membership.get("allowed_task_ids") or membership.get("allowed_job_ids"))
+    )
+
+
+def allows_task(membership: dict | None, task_id: int) -> bool:
+    allowed = (membership or {}).get("allowed_task_ids")
+    return not allowed or task_id in allowed
+
+
+def allows_job(membership: dict | None, task_id: int, job_id: int) -> bool:
+    allowed = (membership or {}).get("allowed_job_ids")
+    return allows_task(membership, task_id) and (not allowed or job_id in allowed)
 
 
 class ProjectPermission:
@@ -75,16 +121,19 @@ class ProjectPermission:
             ...
     """
 
-    def __init__(self, required_role: str = "viewer"):
+    def __init__(self, required_role: str = "viewer", whole_project: bool = False):
         """Initialize permission checker.
 
         Parameters
         ----------
         required_role : str
             Minimum required role: owner, maintainer, annotator, viewer
+        whole_project : bool
+            The route covers the whole project and cannot be narrowed to some tasks or jobs, so a member limited to some is refused
         """
-        self.required_role = required_role
+        self.required_role = _known_role(required_role)
         self.role_hierarchy = ROLE_HIERARCHY
+        self.whole_project = whole_project
 
     async def __call__(
         self,
@@ -155,6 +204,12 @@ class ProjectPermission:
                 detail=f"This action requires at least '{self.required_role}' role",
             )
 
+        if self.whole_project and is_restricted(membership):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=LIMITED_ACCESS,
+            )
+
         project["_user_role"] = user_role
         project["_user_id"] = current_user.id
         project["_membership"] = membership
@@ -165,7 +220,7 @@ class TaskPermission:
     """Dependency for checking task-level permissions."""
 
     def __init__(self, required_role: str = "viewer"):
-        self.required_role = required_role
+        self.required_role = _known_role(required_role)
         self.role_hierarchy = ROLE_HIERARCHY
 
     async def __call__(
@@ -175,6 +230,7 @@ class TaskPermission:
         connection: Annotated[AsyncConnection, Depends(get_async_conn)],
     ) -> dict:
         """Check if user has permission to access the task."""
+        from app.repositories.job import JobRepository
         from app.repositories.task import TaskRepository
 
         # Get task
@@ -234,6 +290,15 @@ class TaskPermission:
                 detail=f"This action requires at least '{self.required_role}' role",
             )
 
+        # A member limited to some jobs may look at the tasks those are in; changing a task would reach its other jobs too
+        if membership.get("allowed_job_ids"):
+            open_to = await JobRepository.tasks_of(connection, membership["allowed_job_ids"])
+            if self.required_role != "viewer" or task_id not in open_to:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=LIMITED_ACCESS,
+                )
+
         task["_user_role"] = user_role
         task["_project"] = project
         task["_membership"] = membership
@@ -244,7 +309,7 @@ class JobPermission:
     """Dependency for checking job-level permissions."""
 
     def __init__(self, required_role: str = "viewer"):
-        self.required_role = required_role
+        self.required_role = _known_role(required_role)
         self.role_hierarchy = ROLE_HIERARCHY
 
     async def __call__(
@@ -334,6 +399,13 @@ class JobPermission:
         return job
 
 
+def require_open(job: dict) -> dict:
+    """Refuse changes to the annotations of an approved job, except by those who may approve it: what was accepted must not change unseen."""
+    if job["status"] == "approved" and not has_role(job["_user_role"], "maintainer"):
+        raise HTTPException(status.HTTP_409_CONFLICT, APPROVED_IS_CLOSED)
+    return job
+
+
 class ImagePermission:
     """Resolve image access through its actual parent job."""
 
@@ -351,6 +423,7 @@ class ImagePermission:
         image = await AnnotationService.get_image(connection, image_id)
         job = await JobPermission(self.required_role)(image["job_id"], current_user, connection)
         image["_project_id"] = job["_project"]["id"]
+        image["_job"] = job
         return image
 
 
@@ -362,4 +435,7 @@ async def annotation_image_permission(
 ) -> dict:
     """Require job permissions before accessing any image annotation endpoint."""
     required_role = "viewer" if request.method in {"GET", "HEAD"} else "annotator"
-    return await ImagePermission(required_role)(image_id, current_user, connection)
+    image = await ImagePermission(required_role)(image_id, current_user, connection)
+    if required_role != "viewer":
+        require_open(image["_job"])
+    return image

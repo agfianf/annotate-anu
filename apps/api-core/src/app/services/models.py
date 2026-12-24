@@ -73,9 +73,7 @@ class ModelService:
         return ModelResponse(**model.model_dump(exclude={"auth_token"}))
 
     async def get_all(
-        self,
-        connection: AsyncConnection,
-        include_inactive: bool = False
+        self, connection: AsyncConnection, include_inactive: bool = False
     ) -> list[ModelResponse]:
         """Get all models.
 
@@ -107,11 +105,7 @@ class ModelService:
 
         return [self._model_to_response(m) for m in models]
 
-    async def get_by_id(
-        self,
-        connection: AsyncConnection,
-        model_id: str
-    ) -> ModelResponse:
+    async def get_by_id(self, connection: AsyncConnection, model_id: str) -> ModelResponse:
         """Get model by ID.
 
         Parameters
@@ -143,9 +137,7 @@ class ModelService:
         return model_response
 
     async def create(
-        self,
-        connection: AsyncConnection,
-        payload: ModelCreatePayload
+        self, connection: AsyncConnection, payload: ModelCreatePayload
     ) -> ModelResponse:
         """Create new model with health check and capability detection.
 
@@ -182,8 +174,7 @@ class ModelService:
         if payload.capabilities is None:
             logger.info(f"Fetching capabilities from {endpoint_url}")
             capabilities = await self.health_checker.fetch_capabilities(
-                endpoint_url,
-                payload.auth_token
+                endpoint_url, payload.auth_token
             )
             if capabilities:
                 data["capabilities"] = capabilities
@@ -193,17 +184,15 @@ class ModelService:
         # Create in database
         model = await self.repo.create(connection, data)
 
-        # Invalidate list cache
+        # Committed first, or a reader in between would put the old row back in the cache
+        await connection.commit()
         self.redis.delete_pattern("models:list:*")
 
         return self._model_to_response(model)
 
     async def update(
-        self,
-        connection: AsyncConnection,
-        model_id: str,
-        payload: ModelUpdatePayload
-    ) -> ModelResponse:
+        self, connection: AsyncConnection, model_id: str, payload: ModelUpdatePayload
+    ) -> tuple[ModelResponse, bool]:
         """Update existing model.
 
         Parameters
@@ -217,25 +206,30 @@ class ModelService:
 
         Returns
         -------
-        ModelResponse
-            Updated model
+        tuple[ModelResponse, bool]
+            Updated model, and whether its stored token was removed because the address changed
         """
         # Transform payload
         data = payload.transform()
 
+        # A token belongs to the address it was given for, and must not be sent to another
+        token_removed = False
+        if "endpoint_url" in data and "auth_token" not in data:
+            stored = await self.repo.get_by_id(connection, model_id)
+            if data["endpoint_url"].rstrip("/") != stored.endpoint_url.rstrip("/"):
+                data["auth_token"] = None
+                token_removed = bool(stored.auth_token)
+
         # Update in database
         model = await self.repo.update(connection, model_id, data)
 
-        # Invalidate caches
+        # Committed first, or a reader in between would put the old row back in the cache
+        await connection.commit()
         self._invalidate_model_cache(model_id)
 
-        return self._model_to_response(model)
+        return self._model_to_response(model), token_removed
 
-    async def delete(
-        self,
-        connection: AsyncConnection,
-        model_id: str
-    ) -> bool:
+    async def delete(self, connection: AsyncConnection, model_id: str) -> bool:
         """Delete model.
 
         Parameters
@@ -253,16 +247,13 @@ class ModelService:
         # Delete from database
         result = await self.repo.delete(connection, model_id)
 
-        # Invalidate caches
+        # Committed first, or a reader in between would put the old row back in the cache
+        await connection.commit()
         self._invalidate_model_cache(model_id)
 
         return result
 
-    async def check_health(
-        self,
-        connection: AsyncConnection,
-        model_id: str
-    ) -> ModelHealthResponse:
+    async def check_health(self, connection: AsyncConnection, model_id: str) -> ModelHealthResponse:
         """Perform health check on model.
 
         Parameters
@@ -296,13 +287,11 @@ class ModelService:
         await self.repo.update(
             connection,
             model_id,
-            {
-                "is_healthy": is_healthy,
-                "last_health_check": datetime.now(timezone.utc)
-            }
+            {"is_healthy": is_healthy, "last_health_check": datetime.now(timezone.utc)},
         )
 
-        # Invalidate cache
+        # Committed first, or a reader in between would put the old row back in the cache
+        await connection.commit()
         self._invalidate_model_cache(model_id)
 
         return ModelHealthResponse(
@@ -310,5 +299,5 @@ class ModelService:
             is_healthy=is_healthy,
             status_message=status_msg,
             response_time_ms=response_time_ms,
-            checked_at=datetime.now(timezone.utc)
+            checked_at=datetime.now(timezone.utc),
         )

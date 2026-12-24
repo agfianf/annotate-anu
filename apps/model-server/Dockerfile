@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:0.9.11 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /bin/
 
 ENV UV_COMPILE_BYTECODE=1
 
@@ -17,7 +17,7 @@ ENV UV_COMPILE_BYTECODE=1
 # instead of re-resolving (and silently drifting) on every rebuild.
 RUN --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-cache
+    uv sync --frozen --no-dev --no-cache
 
 COPY src/ ./src/
 

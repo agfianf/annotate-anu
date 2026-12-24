@@ -1,52 +1,44 @@
-# Annotation Sync (Job Mode)
+# Annotation sync (job mode)
 
-This document explains how annotations sync between the web UI and API Core when a user
-opens a job in the annotation app.
+How annotations get from the annotation page to API Core when a job is open. Without a job the page keeps everything in IndexedDB and nothing is synced.
 
-## Overview
+## IDs
 
-In job mode, the UI stores edits locally and periodically syncs changes to API Core.
-The sync pipeline batches create/update/delete operations per image.
+- **Front-end ID:** given to an annotation the moment it is drawn. API Core stores it in the attribute `frontendId`.
+- **Row ID:** the UUID of the stored row, returned when the annotation is created. Updates and deletes need it.
 
-When no job ID is present, the annotation app uses IndexedDB-only storage and skips sync.
+## From an edit to a stored row
 
-## IDs and Mapping
+1. An edit changes the page's annotation store and is handed to the saver, `AnnotationSaver`.
+2. For every edited annotation the saver remembers what the user wants stored and what the server is known to have. Whether that becomes a create, an update or a delete is decided at the moment of sending.
+3. After the chosen interval (5 seconds unless changed), on leaving the page, and on "save now", it sends the differences of all images in one request to `POST /api/v1/jobs/{job_id}/annotations/sync`.
+4. API Core applies the request in one transaction, commits, and answers with the images it stored and the row IDs of new annotations.
 
-- `frontendId`: created in the UI when an annotation is made.
-- `backendId`: UUID created by the API Core when persisted.
-- Mapping: the UI tracks `frontendId -> backendId` to send updates.
+## When something goes wrong
 
-The backend stores `frontendId` in the annotation attributes for reconciliation.
+- **Offline or a server error:** the edits stay pending and are sent again, with growing pauses of up to a minute.
+- **The answer to a create is lost:** the saver first reads the image's rows and looks for its front-end IDs, so nothing is stored twice.
+- **The server refuses an edit (4xx):** because a request is one transaction, the saver splits it until the refused edit stands alone. The others are stored, and the refused one is reported and not repeated until it changes or the user saves by hand.
+- **An annotation was deleted by somebody else while it was edited here:** the edit is newer, so it is stored again as a new row.
+- **Annotations are loaded while edits are pending:** the pending edits are laid over the loaded rows.
 
-## Sync Flow
+The header shows how many edits are not stored yet, and the image list marks the images they belong to.
 
-1. User edits an annotation.
-2. `useAutoSave` records a pending change with image dimensions.
-3. Every interval (default 5s), the client batches changes by image.
-4. UI calls `POST /api/v1/jobs/{jobId}/annotations/sync`.
-5. API Core applies changes and returns updated IDs.
-6. UI refreshes annotations and updates the ID map.
+## Request
 
-## Auto-Save Behavior
+```json
+{
+  "images": {
+    "<image id>": {
+      "detections": { "created": [], "updated": [], "deleted": ["<row id>"] },
+      "segmentations": { "created": [], "updated": [], "deleted": [] },
+      "keypoints": { "created": [], "updated": [], "deleted": [] }
+    }
+  }
+}
+```
 
-- Pending changes are tracked in memory and summarized per image.
-- The UI surfaces dirty indicators and sync status.
-- Offline mode pauses sync; changes flush on reconnect.
+## Files
 
-## Consistency Rules
-
-- Updates require a `backendId` (from the map or the annotation payload).
-- The UI keeps a ref-backed map to avoid stale state during rapid edits.
-- Duplicate frontend IDs are deduped on load.
-
-## Key Files
-
-- `apps/web/src/hooks/useJobStorage.ts`
-- `apps/web/src/hooks/useAutoSave.ts`
-- `apps/api-core/src/app/routers/jobs.py`
-
-## API Endpoint
-
-- `POST /api/v1/jobs/{jobId}/annotations/sync`
-
-Payload groups changes by image and separates detections and segmentations.
+- `apps/web/src/lib/annotation-saver.ts`, `annotation-payload.ts`, `annotation-store.ts`, `annotation-loader.ts`, with unit tests next to them
+- `apps/api-core/src/app/routers/jobs.py` and `apps/api-core/src/app/services/annotation.py`

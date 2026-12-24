@@ -79,7 +79,7 @@ export const shareApi = {
       formData.append('files', file)
     })
 
-    const response = await apiClient.post<ApiResponse<UploadResponse>>(
+    const response = await apiClient.post<ApiResponse<unknown>>(
       `${BASE_URL}/upload?destination=${encodeURIComponent(destination)}`,
       formData,
       {
@@ -91,7 +91,7 @@ export const shareApi = {
         },
       }
     )
-    return response.data.data
+    return transformKeys<UploadResponse>(response.data.data)
   },
 
   /**

@@ -4,7 +4,7 @@
  * Attributes are always optional text fields
  */
 
-import { ChevronDown, ChevronRight, GripVertical, Plus, Settings2, Trash2 } from '@/components/ui/icons';
+import { ChevronDown, ChevronRight, Plus, Settings2, Trash2 } from '@/components/ui/icons';
 import { useState } from 'react';
 import type { LabelAttributeDefinition } from '../../lib/api-client';
 
@@ -69,7 +69,8 @@ export default function LabelAttributesEditor({
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}
-        className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-700 transition-colors"
+        aria-expanded={isExpanded}
+        className="flex items-center gap-1.5 text-xs text-gray-700 hover:text-gray-900 transition-colors"
         disabled={disabled}
       >
         {isExpanded ? (
@@ -80,7 +81,7 @@ export default function LabelAttributesEditor({
         <Settings2 className="w-3.5 h-3.5" />
         <span>Attributes</span>
         {attributes.length > 0 && (
-          <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[10px] font-medium">
+          <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded text-xs font-medium">
             {attributes.length}
           </span>
         )}
@@ -90,8 +91,8 @@ export default function LabelAttributesEditor({
       {isExpanded && (
         <div className="mt-2 pl-4 border-l-2 border-gray-100 space-y-2">
           {attributes.length === 0 && !newAttributeName ? (
-            <p className="text-xs text-gray-400 italic py-1">
-              No attributes. Add attribute keys to standardize annotation metadata.
+            <p className="text-xs text-gray-600 py-1">
+              Attributes are extra text fields that people can fill in for each annotation, such as “colour” or “plate”.
             </p>
           ) : (
             <div className="space-y-1.5">
@@ -100,8 +101,6 @@ export default function LabelAttributesEditor({
                   key={attr.id}
                   className="flex items-center gap-2 bg-gray-50 rounded px-2 py-1.5"
                 >
-                  <GripVertical className="w-3 h-3 text-gray-300 flex-shrink-0" />
-
                   {/* Name Input */}
                   <input
                     type="text"
@@ -109,19 +108,16 @@ export default function LabelAttributesEditor({
                     onChange={(e) => handleUpdateAttributeName(attr.id, e.target.value)}
                     className="flex-1 text-xs font-medium bg-transparent border-none focus:outline-none focus:ring-0 px-0"
                     placeholder="Attribute name"
+                    aria-label="Attribute name"
                     disabled={disabled}
                   />
-
-                  {/* Type indicator */}
-                  <span className="text-[10px] text-gray-400 px-1.5 py-0.5 bg-gray-100 rounded">
-                    text
-                  </span>
 
                   {/* Delete */}
                   <button
                     type="button"
                     onClick={() => handleDeleteAttribute(attr.id)}
-                    className="p-1 text-gray-400 hover:text-red-500 transition-colors"
+                    aria-label={`Delete the attribute ${attr.name}`}
+                    className="p-1 text-gray-600 hover:text-red-700 transition-colors"
                     disabled={disabled}
                   >
                     <Trash2 className="w-3 h-3" />
@@ -140,7 +136,8 @@ export default function LabelAttributesEditor({
                 onChange={(e) => setNewAttributeName(e.target.value)}
                 onKeyDown={handleKeyDown}
                 className="flex-1 text-xs px-2 py-1.5 bg-white border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                placeholder="New attribute name..."
+                placeholder="New attribute"
+                aria-label="New attribute"
               />
               <button
                 type="button"
@@ -153,10 +150,6 @@ export default function LabelAttributesEditor({
               </button>
             </div>
           )}
-
-          <p className="text-[10px] text-gray-400">
-            Attributes are optional text fields for annotation metadata.
-          </p>
         </div>
       )}
     </div>

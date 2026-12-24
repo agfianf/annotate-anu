@@ -2,20 +2,40 @@
 name = "anu-model-server"
 version = "0.1.0"
 description = "Generic BYOM-compatible server for local Ultralytics/YOLO .pt weights"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 dependencies = [
-    "fastapi>=0.141.1",
-    "uvicorn[standard]>=0.52.1",
-    "python-multipart>=0.0.32",
-    "pillow>=12.3.0",
-    "numpy>=2.5.1",
-    "ultralytics>=8.3.0",
-    # Unlike api-inference, torch here needs no version cap: the explicit cu128
-    # index below pins the CUDA channel directly, so a newer torch cannot silently
-    # pull the cu13 wheels that require driver >= 580.65.
-    "torch>=2.10.0",
-    "torchvision>=0.25.0",
+    "fastapi>=0.168.1",
+    "uvicorn[standard]>=0.58.0",
+    "python-multipart>=0.0.34",
+    "pillow>=13.0.0",
+    "numpy>=2.5.5",
+    "ultralytics>=8.4.241",
+    # The explicit cu128 index below pins the CUDA channel, so torch cannot silently
+    # pull the cu13 wheels that require driver >= 580.65. The minor version is still
+    # capped so a routine `uv lock --upgrade` cannot move it: a new torch has to be
+    # proven on the GPU host first. torchvision 0.26 pins torch 2.11; bump together.
+    "torch>=2.11.0,<2.12.0",
+    "torchvision>=0.26.0,<0.27.0",
 ]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+    "pytest>=9.0.0",
+    # starlette's TestClient is built on httpx2
+    "httpx2>=2.18.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+ignore = ["E501"]
 
 # cu128 wheels match the host driver (CUDA 12.8) and carry their own runtime
 [[tool.uv.index]]

@@ -1,23 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Loader2 } from '@/components/ui/icons'
+import { Button } from '@/components/ui/button'
+import { CheckCircle2 } from '@/components/ui/icons'
+import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import toast from 'react-hot-toast'
 import { getApiErrorMessage } from '@/lib/api-error'
-import { qcClient, type ROIClass, type ROITile } from '@/lib/qc-client'
+import { plural } from '@/lib/format'
+import { qcClient, type QCStats, type ROIClass, type ROITile } from '@/lib/qc-client'
+import { LookOnlyNote } from './LookOnly'
 
 interface ROITileGridProps {
   sessionId: string
-  onStats?: (stats: unknown) => void
+  mayOnlyLook?: boolean
+  onStats?: (stats: QCStats) => void
+  /** Filled with what takes a verdict back and shows that crop by itself. */
+  judgeAgainRef?: React.RefObject<((itemKey: string) => Promise<void>) | null>
 }
 
 const API_BASE = import.meta.env.VITE_CORE_API_URL !== undefined
   ? import.meta.env.VITE_CORE_API_URL
   : 'http://localhost:18711'
 
+/** The most the API gives at once. */
+const MOST_AT_ONCE = 500
+
 /**
  * Odd-one-out review: tiles of one predicted class, click the ones that do not
  * belong, then confirm the rest or reassign the wrong ones to a real class.
  */
-export function ROITileGrid({ sessionId, onStats }: ROITileGridProps) {
+export function ROITileGrid({ sessionId, mayOnlyLook = false, onStats, judgeAgainRef }: ROITileGridProps) {
   const [classes, setClasses] = useState<ROIClass[]>([])
   const [activeClass, setActiveClass] = useState<string | null>(null)
   const [tiles, setTiles] = useState<ROITile[]>([])
@@ -26,6 +36,7 @@ export function ROITileGrid({ sessionId, onStats }: ROITileGridProps) {
   const [reassignTo, setReassignTo] = useState<string>('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [loadError, setLoadError] = useState<unknown>(null)
 
   // Crop URLs carry a short-lived signed token minted when the list was fetched. The grid
   // lazy-loads, so a tile scrolled into view long after that will 403 on an expired token
@@ -33,35 +44,110 @@ export function ROITileGrid({ sessionId, onStats }: ROITileGridProps) {
   // to once per list so a crop that is genuinely missing cannot spin.
   const staleTokenRetryRef = useRef(false)
 
+  // Another session starts from the loading state, like the first one.
+  const [shownSession, setShownSession] = useState(sessionId)
+  if (shownSession !== sessionId) {
+    setShownSession(sessionId)
+    setLoading(true)
+    setLoadError(null)
+    setTiles([])
+    setSelected(new Set())
+  }
+
+  /** The crop to judge again. It is shown alone, because the buttons judge every crop in the grid. */
+  const wanted = useRef<ROITile | null>(null)
+  const [isAlone, setIsAlone] = useState(false)
+
+  const lastLoad = useRef(0)
+  /** The class on screen, for what goes on after a request: another one may have been chosen meanwhile. */
+  const shownClass = useRef(activeClass)
+  useEffect(() => { shownClass.current = activeClass })
+
+  /** The buttons judge every crop in the grid, so none may stay that are not shown or are of another class. */
+  const clearTiles = () => {
+    setTiles([])
+    setSelected(new Set())
+  }
+
+  // Whoever asks for a load sets the loading state first; the effect below runs when it already is.
   const load = useCallback(
-    async (labelId: string | null) => {
-      setLoading(true)
-      try {
-        const result = await qcClient.getROITiles(sessionId, labelId, 120)
-        staleTokenRetryRef.current = false
-        setTiles(result.tiles)
-        setRemaining(result.remaining)
-        setClasses(result.classes)
-        setSelected(new Set())
-        if (labelId === null && result.classes.length > 0) {
-          setActiveClass(result.classes[0].label_id)
+    (labelId: string | null) => {
+      const thisLoad = ++lastLoad.current
+      return qcClient.getROITiles(sessionId, labelId, 120).then(
+        (result) => {
+          if (thisLoad !== lastLoad.current) return
+          staleTokenRetryRef.current = false
+          // The first answer names the class to show, which is then loaded in turn.
+          const isSwitching = labelId === null && result.classes.length > 0 && result.classes[0].label_id !== null
+          if (isSwitching) setActiveClass(result.classes[0].label_id)
+          setTiles(isSwitching ? [] : wanted.current ? [wanted.current] : result.tiles)
+          setIsAlone(wanted.current !== null)
+          setRemaining(result.remaining)
+          setClasses(result.classes)
+          setSelected(new Set())
+          if (!isSwitching) setLoading(false)
+        },
+        (error: unknown) => {
+          if (thisLoad !== lastLoad.current) return
+          clearTiles()
+          setLoadError(error)
+          setLoading(false)
         }
-      } catch (error) {
-        toast.error(getApiErrorMessage(error, 'Failed to load crops'))
-      } finally {
-        setLoading(false)
-      }
+      )
     },
     [sessionId]
   )
 
-  useEffect(() => { load(activeClass) }, [activeClass, load])
+  useEffect(() => { void load(activeClass) }, [activeClass, load])
+
+  const reload = useCallback(() => {
+    setLoading(true)
+    setLoadError(null)
+    return load(shownClass.current)
+  }, [load])
+  const chooseClass = (labelId: string | null) => {
+    if (wanted.current && labelId === activeClass) {
+      wanted.current = null
+      return void reload()
+    }
+    wanted.current = null
+    if (labelId !== activeClass) {
+      clearTiles()
+      setLoading(true)
+      setLoadError(null)
+    }
+    setActiveClass(labelId)
+  }
+
+  const judgeAgain = useCallback(
+    async (itemKey: string) => {
+      try {
+        onStats?.((await qcClient.undo(sessionId, itemKey)).stats)
+        const { tiles: open } = await qcClient.getROITiles(sessionId, null, MOST_AT_ONCE)
+        const tile = open.find((candidate) => candidate.item_key === itemKey)
+        if (!tile) toast('Your verdict was taken back. The crop is among those left to review.')
+        wanted.current = tile ?? null
+        setLoading(true)
+        setLoadError(null)
+        if (tile && tile.label_id !== shownClass.current) {
+          clearTiles()
+          setActiveClass(tile.label_id)
+        } else await load(shownClass.current)
+      } catch (error) {
+        toast.error(getApiErrorMessage(error, 'The verdict could not be taken back'))
+      }
+    },
+    [sessionId, load, onStats]
+  )
+  useEffect(() => {
+    if (judgeAgainRef) judgeAgainRef.current = judgeAgain
+  }, [judgeAgainRef, judgeAgain])
 
   const handleTileError = useCallback(() => {
     if (staleTokenRetryRef.current) return
     staleTokenRetryRef.current = true
-    load(activeClass)
-  }, [activeClass, load])
+    void reload()
+  }, [reload])
 
   const activeClassName = useMemo(
     () => classes.find((c) => c.label_id === activeClass)?.label_name ?? 'all',
@@ -93,16 +179,17 @@ export function ROITileGrid({ sessionId, onStats }: ROITileGridProps) {
               .map((t) => ({ item_key: t.item_key, verdict: 'good' as const }))
 
       if (items.length === 0) {
-        toast.error(mode === 'reject-selected' ? 'Nothing selected' : 'Every tile is selected')
+        toast.error(mode === 'reject-selected' ? 'Mark the wrong crops first' : 'Every crop is marked as wrong')
         return
       }
 
       const result = await qcClient.recordBulk(sessionId, items)
+      wanted.current = null
       onStats?.(result.stats)
-      toast.success(`Recorded ${result.recorded} verdict(s)`)
-      await load(activeClass)
+      toast.success(`Saved ${plural(result.recorded, 'verdict')}`)
+      await reload()
     } catch (error) {
-      toast.error(getApiErrorMessage(error, 'Failed to record verdicts'))
+      toast.error(getApiErrorMessage(error, 'The verdicts were not saved. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -114,7 +201,9 @@ export function ROITileGrid({ sessionId, onStats }: ROITileGridProps) {
         {classes.map((c) => (
           <button
             key={c.label_id ?? 'none'}
-            onClick={() => setActiveClass(c.label_id)}
+            type="button"
+            onClick={() => chooseClass(c.label_id)}
+            aria-pressed={activeClass === c.label_id}
             className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
               activeClass === c.label_id
                 ? 'bg-emerald-600 text-white border-emerald-600'
@@ -126,34 +215,39 @@ export function ROITileGrid({ sessionId, onStats }: ROITileGridProps) {
               style={{ backgroundColor: c.label_color || '#9ca3af' }}
             />
             {c.label_name ?? 'unlabelled'}
-            <span className="ml-1.5 opacity-70">{c.count}</span>
+            <span className="ml-1.5 tabular-nums opacity-80">{c.count}</span>
           </button>
         ))}
-        <span className="ml-auto text-xs text-gray-500">{remaining} unreviewed</span>
+        <span className="ml-auto text-sm tabular-nums text-gray-600">{remaining.toLocaleString()} left</span>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-3 bg-gray-50">
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="w-7 h-7 text-emerald-600 animate-spin" />
+        {loadError ? (
+          <ErrorState title="Could not load the crops" error={loadError} onRetry={() => void reload()} />
+        ) : loading && tiles.length === 0 ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2" role="status" aria-label="Loading the crops">
+            {Array.from({ length: 24 }, (_, index) => (
+              <div key={index} className="skeleton aspect-square" />
+            ))}
           </div>
         ) : tiles.length === 0 ? (
-          <div className="text-center py-16 text-gray-600">
-            <CheckCircle2 className="w-9 h-9 text-emerald-500 mx-auto mb-2" />
-            Nothing left to review in <span className="font-medium">{activeClassName}</span>.
-          </div>
+          <EmptyState icon={CheckCircle2} title={`Nothing left to review in ${activeClassName}`} />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2">
+          <div className={`grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2 transition-opacity ${loading ? 'opacity-50' : ''}`}>
             {tiles.map((tile) => {
               const isSelected = selected.has(tile.item_key)
               return (
                 <button
                   key={tile.item_key}
+                  type="button"
                   onClick={() => toggle(tile.item_key)}
-                  className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all ${
-                    isSelected ? 'border-red-500 ring-2 ring-red-300 scale-95' : 'border-transparent hover:border-emerald-400'
+                  disabled={mayOnlyLook}
+                  aria-pressed={mayOnlyLook ? undefined : isSelected}
+                  aria-label={mayOnlyLook ? tile.filename : `${tile.filename}, not ${activeClassName}`}
+                  className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-[border-color,transform] duration-150 ${
+                    isSelected ? 'border-red-500 ring-2 ring-red-300 scale-95' : 'border-transparent enabled:hover:border-emerald-400'
                   }`}
-                  title={`${tile.filename}${tile.confidence ? ` · ${(tile.confidence * 100).toFixed(0)}%` : ''}`}
+                  title={`${tile.filename}${tile.confidence ? `, ${(tile.confidence * 100).toFixed(0)}%` : ''}`}
                 >
                   <img
                     src={`${API_BASE}${tile.crop_url}`}
@@ -170,7 +264,7 @@ export function ROITileGrid({ sessionId, onStats }: ROITileGridProps) {
                     </div>
                   )}
                   {tile.confidence != null && (
-                    <span className="absolute bottom-0 right-0 text-[10px] text-white bg-black/60 px-1 rounded-tl">
+                    <span className="absolute bottom-0 right-0 text-[0.6875rem] text-white bg-black/70 px-1 rounded-tl">
                       {(tile.confidence * 100).toFixed(0)}%
                     </span>
                   )}
@@ -181,43 +275,44 @@ export function ROITileGrid({ sessionId, onStats }: ROITileGridProps) {
         )}
       </div>
 
-      <div className="flex-shrink-0 border-t border-gray-200 bg-white px-3 py-3 flex flex-wrap items-center gap-3">
-        <span className="text-sm text-gray-700">
-          <span className="font-semibold">{selected.size}</span> marked as not {activeClassName}
-        </span>
+      {mayOnlyLook ? (
+        <LookOnlyNote />
+      ) : (
+        <div className="flex-shrink-0 border-t border-gray-200 bg-white px-3 py-3 flex flex-wrap items-center gap-3">
+          <span className="text-sm text-gray-700">
+            <span className="font-semibold">{selected.size}</span> marked as not {activeClassName}
+          </span>
 
-        <select
-          value={reassignTo}
-          onChange={(e) => setReassignTo(e.target.value)}
-          className="px-2.5 py-1.5 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-emerald-500"
-        >
-          <option value="">Reassign to... (optional)</option>
-          {classes
-            .filter((c) => c.label_id && c.label_id !== activeClass)
-            .map((c) => (
-              <option key={c.label_id} value={c.label_id as string}>
-                {c.label_name}
-              </option>
-            ))}
-        </select>
+          <select
+            value={reassignTo}
+            onChange={(e) => setReassignTo(e.target.value)}
+            aria-label="What the marked crops are instead"
+            className="field !w-auto !py-1.5 text-sm"
+          >
+            <option value="">They are something else</option>
+            {classes
+              .filter((c) => c.label_id && c.label_id !== activeClass)
+              .map((c) => (
+                <option key={c.label_id} value={c.label_id as string}>
+                  {c.label_name}
+                </option>
+              ))}
+          </select>
 
-        <button
-          onClick={() => submit('reject-selected')}
-          disabled={busy || selected.size === 0}
-          className="px-4 py-2 bg-red-500 hover:bg-red-600 disabled:bg-gray-300 text-white rounded-lg text-sm"
-        >
-          Reject {selected.size}
-        </button>
+          <Button variant="destructive" onClick={() => void submit('reject-selected')} disabled={busy || selected.size === 0}>
+            Reject {plural(selected.size, 'crop')}
+          </Button>
 
-        <button
-          onClick={() => submit('confirm-rest')}
-          disabled={busy || tiles.length === 0}
-          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white rounded-lg text-sm ml-auto"
-        >
-          {busy && <Loader2 className="w-4 h-4 animate-spin inline mr-1.5" />}
-          Confirm remaining {tiles.length - selected.size}
-        </button>
-      </div>
+          <Button
+            className="ml-auto"
+            onClick={() => void submit('confirm-rest')}
+            disabled={tiles.length === selected.size}
+            isLoading={busy}
+          >
+            {isAlone ? 'It is right' : `The other ${tiles.length - selected.size} are right`}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

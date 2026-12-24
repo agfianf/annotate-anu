@@ -1,5 +1,6 @@
 """File system service for secure file operations."""
 
+import asyncio
 import mimetypes
 import os
 from datetime import datetime
@@ -9,6 +10,7 @@ import aiofiles
 from fastapi import HTTPException
 
 from app.config import settings
+from app.helpers.logger import logger
 from app.schemas.share import FileItem
 
 # Register additional MIME types not in the default database
@@ -59,11 +61,14 @@ class FileSystemService:
         try:
             absolute_path.relative_to(self.base_path.resolve())
         except ValueError:
-            raise HTTPException(
-                status_code=403, detail="Access denied: path traversal detected"
-            )
+            raise HTTPException(status_code=403, detail="Access denied: path traversal detected")
 
         return absolute_path
+
+    def share_path(self, path: str) -> str:
+        """The path below the share root in the one form images are registered under, without ``..`` or doubled slashes."""
+        relative = self._validate_path(path).relative_to(self.base_path.resolve())
+        return "" if relative == Path(".") else relative.as_posix()
 
     def _check_depth(self, relative_path: str) -> None:
         """Check if path depth exceeds maximum allowed.
@@ -136,6 +141,16 @@ class FileSystemService:
         if not absolute_path.is_dir():
             raise HTTPException(status_code=400, detail="Path is not a directory")
 
+        # Reading a large folder, on a network share above all, must not hold up every other request
+        items = await asyncio.to_thread(
+            self._read_directory, absolute_path, relative_path, include_hidden
+        )
+        return items, len(items)
+
+    def _read_directory(
+        self, absolute_path: Path, relative_path: str, include_hidden: bool
+    ) -> list[FileItem]:
+        """Blocking part of `list_directory`: folders first, then files, each by name."""
         items: list[FileItem] = []
 
         try:
@@ -191,7 +206,7 @@ class FileSystemService:
         # Sort: directories first, then alphabetically
         items.sort(key=lambda x: (x.type != "directory", x.name.lower()))
 
-        return items, len(items)
+        return items
 
     async def create_directory(self, relative_path: str, name: str) -> Path:
         """Create a new directory.
@@ -233,9 +248,7 @@ class FileSystemService:
             new_dir.mkdir(parents=False)
             return new_dir
         except OSError as e:
-            raise HTTPException(
-                status_code=500, detail=f"Failed to create directory: {e}"
-            )
+            raise HTTPException(status_code=500, detail=f"Failed to create directory: {e.strerror}")
 
     async def create_nested_directories(
         self, base_path: str, nested_path: str
@@ -272,9 +285,7 @@ class FileSystemService:
         for segment in segments:
             # Validate segment name
             if segment in (".", "..") or "\\" in segment:
-                raise HTTPException(
-                    status_code=400, detail=f"Invalid directory name: {segment}"
-                )
+                raise HTTPException(status_code=400, detail=f"Invalid directory name: {segment}")
 
             # Build full path for this segment
             folder_path = f"{current_path}/{segment}" if current_path else segment
@@ -303,7 +314,7 @@ class FileSystemService:
                 except OSError as e:
                     raise HTTPException(
                         status_code=500,
-                        detail=f"Failed to create directory '{segment}': {e}",
+                        detail=f"Failed to create directory '{segment}': {e.strerror}",
                     )
 
             # Move to next level
@@ -311,9 +322,7 @@ class FileSystemService:
 
         return created, skipped
 
-    async def save_uploaded_file(
-        self, relative_path: str, filename: str, content: bytes
-    ) -> str:
+    async def save_uploaded_file(self, relative_path: str, filename: str, content: bytes) -> str:
         """Save an uploaded file.
 
         Parameters
@@ -336,9 +345,7 @@ class FileSystemService:
             If save fails
         """
         if not self._is_allowed_file(filename):
-            raise HTTPException(
-                status_code=400, detail=f"File type not allowed: {filename}"
-            )
+            raise HTTPException(status_code=400, detail=f"File type not allowed: {filename}")
 
         self._check_depth(f"{relative_path}/{filename}")
         target_dir = self._validate_path(relative_path)
@@ -346,8 +353,8 @@ class FileSystemService:
         if not target_dir.exists():
             raise HTTPException(status_code=404, detail="Target directory not found")
 
-        # Sanitize filename
-        safe_filename = Path(filename).name  # Remove any path components
+        # Keep the last part only, also of a Windows path
+        safe_filename = Path(filename.replace("\\", "/")).name
         target_file = target_dir / safe_filename
 
         # Handle duplicate filenames
@@ -362,9 +369,7 @@ class FileSystemService:
 
         return str(target_file.relative_to(self.base_path))
 
-    async def resolve_selection(
-        self, paths: list[str], recursive: bool = True
-    ) -> list[str]:
+    async def resolve_selection(self, paths: list[str], recursive: bool = True) -> list[str]:
         """Resolve a list of paths (files and folders) to a list of file paths.
 
         Used when user selects folders - expands to all files within.
@@ -453,7 +458,8 @@ class FileSystemService:
                     absolute_path.unlink()
                 deleted.append(relative_path)
             except OSError as exc:
-                failed.append({"path": relative_path, "error": str(exc)})
+                logger.warning(f"Could not delete {absolute_path}: {exc}")
+                failed.append({"path": relative_path, "error": exc.strerror or "Delete failed"})
 
         return {"deleted": deleted, "failed": failed}
 

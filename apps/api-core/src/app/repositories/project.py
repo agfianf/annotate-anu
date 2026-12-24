@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.project import labels, project_members, projects
 from app.models.task import tasks
+from app.models.user import users
 
 
 class ProjectRepository:
@@ -39,22 +40,22 @@ class ProjectRepository:
         """List projects user has access to (owner or member)."""
         # Get projects where user is owner
         owner_query = select(projects).where(projects.c.owner_id == user_id)
-        
+
         # Get projects where user is a member
         member_query = (
             select(projects)
             .join(project_members, project_members.c.project_id == projects.c.id)
             .where(project_members.c.user_id == user_id)
         )
-        
+
         # Apply archived filter before union (CompoundSelect doesn't support .where())
         if not include_archived:
             owner_query = owner_query.where(projects.c.is_archived == False)  # noqa: E712
             member_query = member_query.where(projects.c.is_archived == False)  # noqa: E712
-        
+
         # Union both queries
         combined = owner_query.union(member_query).order_by(projects.c.created_at.desc())
-        
+
         result = await connection.execute(combined)
         return [dict(row._mapping) for row in result.fetchall()]
 
@@ -74,10 +75,7 @@ class ProjectRepository:
         """Update a project."""
         data["updated_at"] = datetime.now(timezone.utc)
         stmt = (
-            update(projects)
-            .where(projects.c.id == project_id)
-            .values(**data)
-            .returning(projects)
+            update(projects).where(projects.c.id == project_id).values(**data).returning(projects)
         )
         result = await connection.execute(stmt)
         row = result.fetchone()
@@ -89,6 +87,15 @@ class ProjectRepository:
         stmt = delete(projects).where(projects.c.id == project_id)
         result = await connection.execute(stmt)
         return result.rowcount > 0
+
+    @staticmethod
+    async def list_owned_names(connection: AsyncConnection, owner_id: UUID) -> list[str]:
+        """Names of the projects the user owns, archived ones included."""
+        stmt = (
+            select(projects.c.name).where(projects.c.owner_id == owner_id).order_by(projects.c.id)
+        )
+        result = await connection.execute(stmt)
+        return list(result.scalars().all())
 
     @staticmethod
     async def get_task_count(connection: AsyncConnection, project_id: int) -> int:
@@ -111,12 +118,8 @@ class LabelRepository:
 
     @staticmethod
     async def list_for_project(connection: AsyncConnection, project_id: int) -> list[dict]:
-        """List all labels for a project."""
-        stmt = (
-            select(labels)
-            .where(labels.c.project_id == project_id)
-            .order_by(labels.c.name)
-        )
+        """List all labels for a project, by name. Exports number their classes in this order."""
+        stmt = select(labels).where(labels.c.project_id == project_id).order_by(labels.c.name)
         result = await connection.execute(stmt)
         return [dict(row._mapping) for row in result.fetchall()]
 
@@ -136,7 +139,13 @@ class LabelRepository:
     async def update(connection: AsyncConnection, label_id: UUID, data: dict) -> dict | None:
         """Update a label."""
         stmt = update(labels).where(labels.c.id == label_id).values(**data).returning(labels)
-        result = await connection.execute(stmt)
+        try:
+            result = await connection.execute(stmt)
+        except IntegrityError as e:
+            # Only the name clash is the caller's mistake; anything else stays an error
+            if "ix_labels_unique" not in str(e.orig):
+                raise
+            raise ValueError(f"Label '{data.get('name')}' already exists in this project")
         row = result.fetchone()
         return dict(row._mapping) if row else None
 
@@ -184,6 +193,24 @@ class ProjectMemberRepository:
         )
         result = await connection.execute(stmt)
         return [dict(row._mapping) for row in result.fetchall()]
+
+    @staticmethod
+    async def list_with_users(connection: AsyncConnection, project_id: int) -> list[dict]:
+        """All members of a project in joining order, each with its account under "user"."""
+        stmt = (
+            select(project_members, users.c.email, users.c.username, users.c.full_name)
+            .outerjoin(users, project_members.c.user_id == users.c.id)
+            .where(project_members.c.project_id == project_id)
+            .order_by(project_members.c.created_at)
+        )
+        result = await connection.execute(stmt)
+        members = []
+        for row in result.fetchall():
+            member = dict(row._mapping)
+            user = {key: member.pop(key) for key in ("email", "username", "full_name")}
+            member["user"] = user if user["email"] is not None else None
+            members.append(member)
+        return members
 
     @staticmethod
     async def get_member_count(connection: AsyncConnection, project_id: int) -> int:

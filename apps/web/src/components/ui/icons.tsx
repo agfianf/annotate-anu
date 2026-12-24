@@ -13,6 +13,7 @@ import {
   Alert02Icon,
   AlertCircleIcon,
   Archive02Icon,
+  ArchiveRestoreIcon,
   ArrowDown02Icon,
   ArrowExpand01Icon,
   ArrowLeft02Icon,
@@ -166,6 +167,7 @@ export type { IconProps, IconComponent, IconMotion } from './icon-factory';
 export const AlertCircle = icon(AlertCircleIcon, 'AlertCircle', 'wiggle');
 export const AlertTriangle = icon(Alert02Icon, 'AlertTriangle', 'wiggle');
 export const Archive = icon(Archive02Icon, 'Archive');
+export const ArchiveRestore = icon(ArchiveRestoreIcon, 'ArchiveRestore');
 export const ArrowDown = icon(ArrowDown02Icon, 'ArrowDown', 'down');
 export const ArrowLeft = icon(ArrowLeft02Icon, 'ArrowLeft', 'left');
 export const ArrowLeftRight = icon(ArrowLeftRightIcon, 'ArrowLeftRight');

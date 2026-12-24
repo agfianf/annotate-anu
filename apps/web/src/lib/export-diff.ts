@@ -213,76 +213,9 @@ export function computeExportDiff(
 // ============================================================================
 
 /**
- * Format a numeric diff as a string with sign and optional percentage.
- */
-export function formatNumericDiff(diff: NumericDiff): string {
-  const sign = diff.delta >= 0 ? '+' : '';
-  const percent =
-    diff.percentChange !== null
-      ? ` (${sign}${diff.percentChange.toFixed(0)}%)`
-      : '';
-  return `${diff.before.toLocaleString()} → ${diff.after.toLocaleString()} (${sign}${diff.delta.toLocaleString()}${percent})`;
-}
-
-/**
  * Format a delta value with sign.
  */
 export function formatDelta(delta: number): string {
   const sign = delta >= 0 ? '+' : '';
   return `${sign}${delta.toLocaleString()}`;
-}
-
-/**
- * Generate a compact diff summary string.
- * Example: "+2 tags, -1 label, +500 images"
- */
-export function formatDiffSummary(diff: ExportVersionDiff): string {
-  const parts: string[] = [];
-
-  // Tags
-  if (diff.tags.added.length > 0) {
-    parts.push(`+${diff.tags.added.length} tag${diff.tags.added.length > 1 ? 's' : ''}`);
-  }
-  if (diff.tags.removed.length > 0) {
-    parts.push(`-${diff.tags.removed.length} tag${diff.tags.removed.length > 1 ? 's' : ''}`);
-  }
-
-  // Excluded tags
-  if (diff.excludedTags.added.length > 0) {
-    parts.push(`+${diff.excludedTags.added.length} excluded`);
-  }
-  if (diff.excludedTags.removed.length > 0) {
-    parts.push(`-${diff.excludedTags.removed.length} excluded`);
-  }
-
-  // Labels
-  if (diff.labels.added.length > 0) {
-    parts.push(`+${diff.labels.added.length} label${diff.labels.added.length > 1 ? 's' : ''}`);
-  }
-  if (diff.labels.removed.length > 0) {
-    parts.push(`-${diff.labels.removed.length} label${diff.labels.removed.length > 1 ? 's' : ''}`);
-  }
-
-  // Images
-  if (diff.summary.imageCount.delta !== 0) {
-    parts.push(`${formatDelta(diff.summary.imageCount.delta)} images`);
-  }
-
-  // Annotations
-  if (diff.summary.annotationCount.delta !== 0) {
-    parts.push(`${formatDelta(diff.summary.annotationCount.delta)} annotations`);
-  }
-
-  if (parts.length === 0) {
-    return 'No changes';
-  }
-
-  return parts.join(', ');
-}
-
-/**
- * Check if a tag/label diff has any changes.
- */
-export function hasDiffChanges(diff: TagDiff | LabelDiff): boolean {
-  return diff.added.length > 0 || diff.removed.length > 0;
 }

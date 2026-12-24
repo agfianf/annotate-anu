@@ -4,10 +4,9 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_current_active_user
-from app.dependencies.database import get_async_transaction_conn
+from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import ProjectPermission
 from app.helpers.response_api import JsonResponse
 from app.repositories.attribute import AttributeSchemaRepository, ImageAttributeRepository
@@ -33,7 +32,7 @@ router = APIRouter(prefix="/api/v1/projects", tags=["Attributes"])
 )
 async def list_attribute_schemas(
     project: Annotated[dict, Depends(ProjectPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
     is_filterable: bool | None = Query(default=None),
     is_visible: bool | None = Query(default=None),
 ):
@@ -58,7 +57,7 @@ async def list_attribute_schemas(
 async def get_attribute_schema(
     schema_id: UUID,
     project: Annotated[dict, Depends(ProjectPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Get attribute schema by ID."""
     project_id = project["id"]
@@ -85,7 +84,7 @@ async def create_attribute_schema(
     payload: AttributeSchemaCreate,
     project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Create a new attribute schema."""
     project_id = project["id"]
@@ -117,7 +116,7 @@ async def update_attribute_schema(
     schema_id: UUID,
     payload: AttributeSchemaUpdate,
     project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Update an attribute schema."""
     project_id = project["id"]
@@ -161,7 +160,7 @@ async def update_attribute_schema(
 async def delete_attribute_schema(
     schema_id: UUID,
     project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Delete an attribute schema (and all associated image attributes)."""
     project_id = project["id"]
@@ -190,8 +189,8 @@ async def delete_attribute_schema(
 )
 async def get_image_attributes(
     image_id: UUID,
-    project: Annotated[dict, Depends(ProjectPermission("viewer"))],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+    connection: TransactionConn,
 ):
     """Get all attributes for an image."""
     project_id = project["id"]
@@ -212,9 +211,9 @@ async def get_image_attributes(
 async def set_image_attribute(
     image_id: UUID,
     payload: ImageAttributeSet,
-    project: Annotated[dict, Depends(ProjectPermission("annotator"))],
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Set an attribute value on an image (creates or updates)."""
     project_id = project["id"]
@@ -256,9 +255,9 @@ async def set_image_attribute(
 )
 async def bulk_set_attributes(
     payload: BulkAttributeSet,
-    project: Annotated[dict, Depends(ProjectPermission("annotator"))],
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: Annotated[AsyncConnection, Depends(get_async_transaction_conn)],
+    connection: TransactionConn,
 ):
     """Bulk set an attribute value on multiple images."""
     project_id = project["id"]

@@ -12,6 +12,8 @@ export interface ExploreFiltersState {
   tagFilters: Record<string, 'include' | 'exclude'>;
   includeMatchMode: 'AND' | 'OR';
   excludeMatchMode: 'AND' | 'OR';
+  /** Labels an image must have a box or an outline of, by id, each with the confidence in percent. */
+  labelRanges: Record<string, { min: number; max: number }>;
   selectedAttributes: Record<string, string[]>; // schema_id -> selected values
   numericRanges: Record<string, { min: number; max: number }>; // schema_id -> range
   sizeFilter: ('small' | 'medium' | 'large')[];
@@ -56,6 +58,7 @@ const defaultFilters: ExploreFiltersState = {
   tagFilters: {},
   includeMatchMode: 'OR',
   excludeMatchMode: 'OR',
+  labelRanges: {},
   selectedAttributes: {},
   numericRanges: {},
   sizeFilter: [],
@@ -143,6 +146,7 @@ export function useSidebarAggregations(
 
   return {
     ...query,
+    labelCounts: query.data?.labels,
     widthAggregation,
     heightAggregation,
     sizeAggregation,
@@ -172,6 +176,19 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     });
   }, []);
 
+  // Category actions preserve global match modes, including AND for exclusive tags.
+  // Such a conjunction may intentionally have no matches; never silently widen it.
+  const setTagModes = useCallback((tagIds: string[], mode: 'include' | 'exclude' | 'idle') => {
+    setFilters(prev => {
+      const tagFilters = { ...prev.tagFilters };
+      for (const id of tagIds) {
+        if (mode === 'idle') delete tagFilters[id];
+        else tagFilters[id] = mode;
+      }
+      return { ...prev, tagFilters };
+    });
+  }, []);
+
   const removeTag = useCallback((tagId: string) => {
     setFilters((prev) => {
       const newFilters = { ...prev.tagFilters };
@@ -180,15 +197,26 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     });
   }, []);
 
+  const toggleLabel = useCallback((labelId: string) => {
+    setFilters(({ labelRanges: { [labelId]: chosen, ...others }, ...prev }) => ({
+      ...prev,
+      labelRanges: chosen ? others : { ...others, [labelId]: { min: 0, max: 100 } },
+    }));
+  }, []);
+
+  const setLabelRange = useCallback((labelId: string, min: number, max: number) => {
+    setFilters((prev) => ({ ...prev, labelRanges: { ...prev.labelRanges, [labelId]: { min: Math.round(min), max: Math.round(max) } } }));
+  }, []);
+
   const getIncludedTagIds = useCallback(() => {
     return Object.entries(filters.tagFilters)
-      .filter(([_, mode]) => mode === 'include')
+      .filter(([, mode]) => mode === 'include')
       .map(([id]) => id);
   }, [filters.tagFilters]);
 
   const getExcludedTagIds = useCallback(() => {
     return Object.entries(filters.tagFilters)
-      .filter(([_, mode]) => mode === 'exclude')
+      .filter(([, mode]) => mode === 'exclude')
       .map(([id]) => id);
   }, [filters.tagFilters]);
 
@@ -313,6 +341,7 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
 
   const hasActiveFilters =
     Object.keys(filters.tagFilters).length > 0 ||
+    Object.keys(filters.labelRanges).length > 0 ||
     Object.values(filters.selectedAttributes).some((arr) => arr.length > 0) ||
     Object.keys(filters.numericRanges).length > 0 ||
     filters.sizeFilter.length > 0 ||
@@ -335,7 +364,10 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     filters,
     setFilters,
     toggleTag,
+    setTagModes,
     removeTag,
+    toggleLabel,
+    setLabelRange,
     getIncludedTagIds,
     getExcludedTagIds,
     setIncludeMatchMode,

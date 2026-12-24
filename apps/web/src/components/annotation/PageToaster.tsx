@@ -1,0 +1,24 @@
+import { Toaster } from 'react-hot-toast'
+
+const glass = (border: string) => ({
+  background: 'rgba(255, 255, 255, 0.9)',
+  backdropFilter: 'blur(12px)',
+  WebkitBackdropFilter: 'blur(12px)',
+  color: '#111827',
+  border: `1px solid ${border}`,
+  boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.1)',
+})
+
+/** In the corner of the element around it, so that messages do not cover the controls beside the canvas. */
+export const PageToaster = () => (
+  <Toaster
+    position="bottom-right"
+    containerStyle={{ position: 'absolute' }}
+    toastOptions={{
+      duration: 3000,
+      style: glass('rgba(59, 130, 246, 0.3)'),
+      success: { style: glass('rgba(16, 185, 129, 0.3)'), iconTheme: { primary: '#10b981', secondary: '#fff' } },
+      error: { style: glass('rgba(239, 68, 68, 0.3)'), iconTheme: { primary: '#ef4444', secondary: '#fff' } },
+    }}
+  />
+)

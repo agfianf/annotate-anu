@@ -7,7 +7,7 @@
 // ============================================================================
 export type ExportMode = 'classification' | 'detection' | 'segmentation';
 export type ExportOutputFormat = 'coco_json' | 'manifest_csv' | 'image_folder' | 'yolo_detect' | 'yolo_seg';
-export type TaskSplit = 'train' | 'val' | 'test';
+
 export type VersionMode = 'latest' | 'job_version' | 'timestamp';
 export type ClassificationMappingMode = 'categorized' | 'free_form';
 export type ExportStatus = 'pending' | 'processing' | 'completed' | 'failed';
@@ -44,6 +44,7 @@ export interface FilterSnapshot {
   task_ids?: number[];
   job_id?: number;
   is_annotated?: boolean;
+  labels?: string[];
   filepath_pattern?: string;
   filepath_paths?: string[];
   image_uids?: string[];
@@ -82,32 +83,6 @@ export interface FilterSnapshot {
   blue_max?: number;
   /** Quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate */
   issues?: string[];
-}
-
-// ============================================================================
-// Saved Filter Types
-// ============================================================================
-export interface SavedFilterCreate {
-  name: string;
-  description?: string;
-  filter_config: FilterSnapshot;
-}
-
-export interface SavedFilterUpdate {
-  name?: string;
-  description?: string;
-  filter_config?: FilterSnapshot;
-}
-
-export interface SavedFilter {
-  id: string;
-  project_id: number;
-  name: string;
-  description?: string;
-  filter_config: FilterSnapshot;
-  created_by?: string;
-  created_at: string;
-  updated_at: string;
 }
 
 // ============================================================================
@@ -257,34 +232,6 @@ export interface ClassificationOptionsResponse {
   categories: TagCategoryForExport[];
   labels: LabelForExport[];
 }
-
-// ============================================================================
-// Wizard State Types
-// ============================================================================
-export interface ExportWizardState {
-  step: number;
-  exportMode: ExportMode | null;
-  outputFormat: ExportOutputFormat;
-  includeImages: boolean;
-  filterSnapshot: FilterSnapshot;
-  savedFilterId?: string;
-  classificationConfig?: ClassificationMappingConfig;
-  modeOptions: ModeOptions;
-  versionMode: VersionMode;
-  versionValue?: string;
-  message: string;
-}
-
-export const initialExportWizardState: ExportWizardState = {
-  step: 1,
-  exportMode: null,
-  outputFormat: 'coco_json',
-  includeImages: false,
-  filterSnapshot: {},
-  modeOptions: {},
-  versionMode: 'latest',
-  message: '',
-};
 
 // Re-export diff types
 export * from './export-diff';

@@ -3,10 +3,12 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, func, insert, select, update, outerjoin
+from sqlalchemy import delete, func, insert, outerjoin, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.models.data_management import tag_categories, tags
 from app.models.export import exports, saved_filters
+from app.models.project import labels
 from app.models.user import users
 
 
@@ -108,6 +110,34 @@ class ExportRepository:
     """Async repository for export operations."""
 
     @staticmethod
+    async def classification_options(
+        connection: AsyncConnection, project_id: int
+    ) -> tuple[list[dict], dict[UUID, list[dict]], list[dict]]:
+        """The project's tag categories, the tags in each of them by name, and its labels."""
+        categories = await connection.execute(
+            select(tag_categories)
+            .where(tag_categories.c.project_id == project_id)
+            .order_by(tag_categories.c.sidebar_order, tag_categories.c.name)
+        )
+        category_tags = await connection.execute(
+            select(tags)
+            .join(tag_categories, tags.c.category_id == tag_categories.c.id)
+            .where(tag_categories.c.project_id == project_id)
+            .order_by(tags.c.name)
+        )
+        project_labels = await connection.execute(
+            select(labels).where(labels.c.project_id == project_id).order_by(labels.c.name)
+        )
+        tags_by_category: dict[UUID, list[dict]] = {}
+        for tag in category_tags.mappings():
+            tags_by_category.setdefault(tag["category_id"], []).append(dict(tag))
+        return (
+            [dict(row) for row in categories.mappings()],
+            tags_by_category,
+            [dict(row) for row in project_labels.mappings()],
+        )
+
+    @staticmethod
     async def create(
         connection: AsyncConnection,
         project_id: int,
@@ -163,9 +193,7 @@ class ExportRepository:
                 users.c.email.label("user_email"),
                 users.c.full_name.label("user_full_name"),
             )
-            .select_from(
-                outerjoin(exports, users, exports.c.created_by == users.c.id)
-            )
+            .select_from(outerjoin(exports, users, exports.c.created_by == users.c.id))
             .where(exports.c.id == export_id)
         )
         result = await connection.execute(stmt)
@@ -223,14 +251,14 @@ class ExportRepository:
                 users.c.email.label("user_email"),
                 users.c.full_name.label("user_full_name"),
             )
-            .select_from(
-                outerjoin(exports, users, exports.c.created_by == users.c.id)
-            )
+            .select_from(outerjoin(exports, users, exports.c.created_by == users.c.id))
             .where(*conditions)
         )
 
         # Apply sorting
-        sort_column = exports.c.version_number if sort_by == "version_number" else exports.c.created_at
+        sort_column = (
+            exports.c.version_number if sort_by == "version_number" else exports.c.created_at
+        )
         if sort_order == "asc":
             stmt = stmt.order_by(sort_column.asc())
         else:
@@ -287,12 +315,7 @@ class ExportRepository:
         if status in ("completed", "failed"):
             data["completed_at"] = datetime.now(timezone.utc)
 
-        stmt = (
-            update(exports)
-            .where(exports.c.id == export_id)
-            .values(**data)
-            .returning(exports)
-        )
+        stmt = update(exports).where(exports.c.id == export_id).values(**data).returning(exports)
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None

@@ -6,6 +6,7 @@ from typing import Literal
 
 import httpx
 
+from app.helpers.errors import unexpected_message
 from app.helpers.logger import logger
 
 MOONDREAM_CLOUD_URL = "https://api.moondream.ai/v1"
@@ -508,13 +509,18 @@ class MoondreamProxyService:
 
             return {
                 "success": False,
-                "message": f"API error ({response.status_code}): {response.text}",
+                "message": f"API error ({response.status_code})",
                 "latency_ms": latency_ms,
             }
 
         except Exception as e:
+            if isinstance(e, httpx.HTTPError):
+                message = "Could not reach the API"
+                logger.warning(f"Moondream connection test failed: {e}")
+            else:
+                message = unexpected_message(e, "testing the Moondream connection")
             return {
                 "success": False,
-                "message": str(e),
+                "message": message,
                 "latency_ms": (time.time() - start_time) * 1000,
             }

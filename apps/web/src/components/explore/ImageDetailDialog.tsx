@@ -14,13 +14,15 @@
  * Viewer data is keyed by image id (G07): the jobs request is a query keyed on the image, so a slow response for the previously viewed image cannot land on the current one.
  */
 
+import { Button } from '@/components/ui/button';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Loader2, X } from '@/components/ui/icons';
 import { getTextColorForBackground } from '@/lib/colors';
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
-import type { AnnotationVisibilityPredicate } from '@/hooks/useAnnotationFilters';
+import type { AnnotationVisibilityPredicate } from '@/hooks/useDrawnAnnotations';
 import type { AnnotationDisplayState } from '@/hooks/useExploreVisibility';
 import {
   getFullSizeThumbnailUrl,
@@ -83,19 +85,6 @@ function ownsArrowKeys(target: EventTarget | null): boolean {
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
   const role = target.getAttribute('role');
   return role === 'combobox' || role === 'listbox' || role === 'textbox' || role === 'slider';
-}
-
-function getJobStatusColor(status: string): string {
-  const statusColors: Record<string, string> = {
-    pending: 'bg-gray-100 text-gray-700',
-    assigned: 'bg-blue-100 text-blue-700',
-    in_progress: 'bg-yellow-100 text-yellow-700',
-    completed: 'bg-green-100 text-green-700',
-    review: 'bg-purple-100 text-purple-700',
-    approved: 'bg-emerald-100 text-emerald-700',
-    rejected: 'bg-red-100 text-red-700',
-  };
-  return statusColors[status] || 'bg-gray-100 text-gray-700';
 }
 
 /** Warms the shared authenticated-image cache for a neighbouring image so stepping to it is instant. Renders nothing; the cache entry outlives this subscriber. */
@@ -434,21 +423,21 @@ export function ImageDetailDialog({
 
             <div className="lg:col-span-1 overflow-y-auto space-y-4 pr-1">
               <div>
-                <h3 className="text-sm font-medium text-gray-500 mb-1">File Info</h3>
+                <h3 className="text-sm font-medium text-gray-500 mb-1">File</h3>
                 <div className="bg-gray-50 rounded-lg p-3 space-y-3 text-sm">
                   <div>
-                    <span className="text-xs text-gray-500 uppercase tracking-wide">Path</span>
+                    <span className="text-xs text-gray-500">Path</span>
                     <p className="text-gray-900 font-mono text-xs break-all mt-1">{image.file_path}</p>
                   </div>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-2">
                     <div>
-                      <span className="text-xs text-gray-500 uppercase tracking-wide">Dimensions</span>
+                      <span className="text-xs text-gray-500">Dimensions</span>
                       <p className="text-gray-900 mt-0.5">
                         {image.width || '?'} × {image.height || '?'}
                       </p>
                     </div>
                     <div>
-                      <span className="text-xs text-gray-500 uppercase tracking-wide">Size</span>
+                      <span className="text-xs text-gray-500">Size</span>
                       <p className="text-gray-900 mt-0.5">
                         {image.file_size_bytes
                           ? `${(image.file_size_bytes / 1024 / 1024).toFixed(2)} MB`
@@ -456,7 +445,7 @@ export function ImageDetailDialog({
                       </p>
                     </div>
                     <div>
-                      <span className="text-xs text-gray-500 uppercase tracking-wide">Type</span>
+                      <span className="text-xs text-gray-500">Type</span>
                       <p className="text-gray-900 mt-0.5">{image.mime_type || 'Unknown'}</p>
                     </div>
                   </div>
@@ -471,7 +460,7 @@ export function ImageDetailDialog({
                     categories={tagCategories}
                     excludeTagIds={image.tags.map((t) => t.id)}
                     onAddTags={(tagIds) => onAddTags(imageId, tagIds)}
-                    buttonText="Add Tags"
+                    buttonText="Add tags"
                     disabled={isAddTagPending}
                     showUsageCount={true}
                     size="sm"
@@ -535,7 +524,7 @@ export function ImageDetailDialog({
               </div>
 
               <div>
-                <h3 className="text-sm font-medium text-gray-500 mb-2">Jobs &amp; Tasks</h3>
+                <h3 className="text-sm font-medium text-gray-500 mb-2">Jobs</h3>
                 {jobsLoading ? (
                   <div className="bg-gray-50 rounded-lg p-3">
                     <div className="animate-pulse h-8 bg-gray-200 rounded" />
@@ -551,15 +540,11 @@ export function ImageDetailDialog({
                         <div className="flex justify-between items-start mb-2">
                           <div className="flex-1">
                             <div className="font-medium text-gray-900">{job.task_name}</div>
-                            <div className="text-xs text-gray-500 mt-1">Job #{job.job_sequence}</div>
+                            <div className="text-xs text-gray-500 mt-1">Job #{job.job_id}</div>
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <span
-                            className={`px-2 py-1 rounded text-xs font-medium ${getJobStatusColor(job.job_status)}`}
-                          >
-                            {job.job_status}
-                          </span>
+                          <StatusBadge status={job.job_status} />
                           {job.job_is_archived && (
                             <span className="text-xs px-2 py-1 bg-gray-200 text-gray-600 rounded">Archived</span>
                           )}
@@ -609,12 +594,12 @@ export function ImageDetailDialog({
                   onChange={(e) =>
                     setJobChoice(e.target.value ? { imageId, jobId: Number(e.target.value) } : null)
                   }
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
-                  <option value="">Select a job to annotate...</option>
+                  <option value="">Choose a job to annotate in</option>
                   {activeJobs.map((job) => (
                     <option key={job.job_id} value={job.job_id}>
-                      {job.task_name} - Job #{job.job_sequence}
+                      {job.task_name} - Job #{job.job_id}
                     </option>
                   ))}
                 </select>
@@ -622,22 +607,13 @@ export function ImageDetailDialog({
             )}
           </div>
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors"
-            >
+            <Button variant="outline" onClick={onClose}>
               Close
-            </button>
+            </Button>
             {activeJobs.length > 0 && (
-              <button
-                type="button"
-                onClick={() => annotateJobId && onAnnotate(imageId, annotateJobId)}
-                disabled={!annotateJobId}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
-              >
+              <Button onClick={() => annotateJobId && onAnnotate(imageId, annotateJobId)} disabled={!annotateJobId}>
                 Annotate
-              </button>
+              </Button>
             )}
           </div>
         </div>

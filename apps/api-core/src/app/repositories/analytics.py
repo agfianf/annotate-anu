@@ -14,7 +14,7 @@ Sampling is used only where a per-row payload has to reach the browser (scatter 
 from typing import Sequence
 from uuid import UUID
 
-from sqlalchemy import Column, Float, Numeric, Select, func, literal, select
+from sqlalchemy import Column, Float, Numeric, Select, func, literal, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.annotation import detections, segmentations
@@ -22,6 +22,7 @@ from app.models.data_management import shared_image_tags, shared_images
 from app.models.image import images
 from app.models.image_quality import image_quality_metrics
 from app.repositories.project_image import ProjectImageRepository
+from app.repositories.project_scope import in_project
 from app.schemas.analytics import QualityMetricsAverages
 from app.schemas.image_filters import ImageFilterParams
 
@@ -45,12 +46,44 @@ def _filtered_ids(project_id: int, filters: ImageFilterParams) -> Select:
     return ProjectImageRepository.filtered_image_ids_subquery(project_id, filters)
 
 
-def _discrete_median_fraction(n: int) -> float:
-    """The percentile that makes ``percentile_disc`` pick ``sorted(values)[n // 2]``.
+def _ratio():
+    """Width divided by height. Both sides are cast because a float divided by an integer column makes SQLAlchemy convert the integer through NUMERIC, which costs more than the rest of the row."""
+    return shared_images.c.width.cast(Float) / shared_images.c.height.cast(Float)
 
-    The analytics panels have always reported the upper of the two middle values for an even count, because they took `sorted(values)[n // 2]` in Python. `percentile_disc(0.5)` picks the lower one, so moving the median into SQL would have shifted every panel's median by one element for no reason. This picks the percentile that lands on the same element as before.
+
+def _median(column):
+    """The element ``sorted(values)[len(values) // 2]``: the upper of the two middle values for an even count.
+
+    That is what the panels have always reported. `percentile_disc(0.5)` over ascending values picks the lower one; over descending values it picks this one, without having to know the count first.
     """
-    return (n // 2 + 0.5) / n
+    return func.percentile_disc(0.5).within_group(column.desc())
+
+
+def _annotation_centres(project_id: int, filters: ImageFilterParams):
+    """The centre of every box and of every polygon's bounding box on the matching images."""
+    ids = _filtered_ids(project_id, filters).subquery()
+
+    def centres(table, x_min, x_max, y_min, y_max) -> Select:
+        return (
+            select(
+                ((x_min + x_max) * 0.5).label("x"),
+                ((y_min + y_max) * 0.5).label("y"),
+                table.c.id.label("annotation_id"),
+            )
+            .select_from(table.join(images, table.c.image_id == images.c.id))
+            .where(images.c.shared_image_id.in_(select(ids.c.id)))
+            .where(in_project(project_id))
+        )
+
+    boxes = [detections.c[name] for name in ("x_min", "x_max", "y_min", "y_max")]
+    outlines = [segmentations.c[f"bbox_{name}"] for name in ("x_min", "x_max", "y_min", "y_max")]
+    return (
+        centres(detections, *boxes)
+        .union_all(
+            centres(segmentations, *outlines).where(*(edge.isnot(None) for edge in outlines))
+        )
+        .subquery()
+    )
 
 
 async def _scalars(connection: AsyncConnection, stmt: Select) -> dict:
@@ -81,18 +114,15 @@ class AnalyticsRepository:
     ) -> list[tuple[UUID, int]]:
         """(tag id, matching images carrying it), most used first.
 
-        Counts distinct images, so a tag applied twice to one image counts once — the same number the per-image tag maps produced.
+        A tag can be on an image only once per project (`ix_shared_image_tags_unique`), so counting rows counts images.
         """
         ids = _filtered_ids(project_id, filters).subquery()
         stmt = (
-            select(
-                shared_image_tags.c.tag_id,
-                func.count(func.distinct(shared_image_tags.c.shared_image_id)).label("count"),
-            )
+            select(shared_image_tags.c.tag_id, func.count().label("count"))
             .where(shared_image_tags.c.project_id == project_id)
             .where(shared_image_tags.c.shared_image_id.in_(select(ids.c.id)))
             .group_by(shared_image_tags.c.tag_id)
-            .order_by(func.count(func.distinct(shared_image_tags.c.shared_image_id)).desc())
+            .order_by(func.count().desc(), shared_image_tags.c.tag_id)
         )
         result = await connection.execute(stmt)
         return [(row.tag_id, row.count) for row in result.fetchall()]
@@ -113,7 +143,7 @@ class AnalyticsRepository:
             select(
                 shared_images.c.width.label("width"),
                 shared_images.c.height.label("height"),
-                (shared_images.c.width.cast(Float) / shared_images.c.height).label("ratio"),
+                _ratio().label("ratio"),
                 func.greatest(shared_images.c.width, shared_images.c.height).label("dimension"),
             )
             .where(shared_images.c.id.in_(select(ids.c.id)))
@@ -138,10 +168,13 @@ class AnalyticsRepository:
                 func.avg(measured.c.height).label("avg_height"),
                 func.stddev_samp(measured.c.width).label("stddev_width"),
                 func.stddev_samp(measured.c.height).label("stddev_height"),
+                _median(measured.c.width).label("median_width"),
+                _median(measured.c.height).label("median_height"),
+                _median(measured.c.ratio).label("median_ratio"),
             ),
         )
 
-        summary = {
+        return {
             "measured_images": bounds.get("measured_images", 0) or 0,
             "min_width": bounds.get("min_width") or 0,
             "max_width": bounds.get("max_width") or 0,
@@ -161,34 +194,12 @@ class AnalyticsRepository:
             "stddev_height": float(bounds["stddev_height"])
             if bounds.get("stddev_height") is not None
             else 0.0,
-            "median_width": 0,
-            "median_height": 0,
-            "median_ratio": 1.0,
+            "median_width": bounds.get("median_width") or 0,
+            "median_height": bounds.get("median_height") or 0,
+            "median_ratio": float(bounds["median_ratio"])
+            if bounds.get("median_ratio") is not None
+            else 1.0,
         }
-
-        if summary["measured_images"]:
-            fraction = _discrete_median_fraction(summary["measured_images"])
-            medians = await _scalars(
-                connection,
-                select(
-                    func.percentile_disc(fraction)
-                    .within_group(measured.c.width.asc())
-                    .label("median_width"),
-                    func.percentile_disc(fraction)
-                    .within_group(measured.c.height.asc())
-                    .label("median_height"),
-                    func.percentile_disc(fraction)
-                    .within_group(measured.c.ratio.asc())
-                    .label("median_ratio"),
-                ),
-            )
-            summary["median_width"] = medians.get("median_width") or 0
-            summary["median_height"] = medians.get("median_height") or 0
-            summary["median_ratio"] = (
-                float(medians["median_ratio"]) if medians.get("median_ratio") is not None else 1.0
-            )
-
-        return summary
 
     @staticmethod
     async def dimension_bucket_counts(
@@ -235,22 +246,25 @@ class AnalyticsRepository:
         if not bins:
             return []
         ids = _filtered_ids(project_id, filters).subquery()
-        ratio = shared_images.c.width.cast(Float) / shared_images.c.height
+        value = _ratio()
         if rounding is not None:
-            ratio = func.round(ratio.cast(Numeric), rounding)
+            value = func.round(value.cast(Numeric), rounding).cast(Float)
+        # OFFSET 0 makes Postgres compute the ratio once per image. Without it the expression is copied into every comparison below, and the rounding is most of what this query costs.
+        ratios = (
+            select(value.label("ratio"))
+            .where(shared_images.c.id.in_(select(ids.c.id)))
+            .where(shared_images.c.width > 0)
+            .where(shared_images.c.height > 0)
+            .offset(0)
+            .subquery()
+        )
+        ratio = ratios.c.ratio
         top = bins[-1][1]
         columns = []
         for index, (low, high) in enumerate(bins):
             upper = (ratio < high) if high < top else (ratio <= high)
             columns.append(func.count().filter((ratio >= low) & upper).label(f"bucket_{index}"))
-        stmt = (
-            select(*columns)
-            .select_from(shared_images)
-            .where(shared_images.c.id.in_(select(ids.c.id)))
-            .where(shared_images.c.width > 0)
-            .where(shared_images.c.height > 0)
-        )
-        row = await _scalars(connection, stmt)
+        row = await _scalars(connection, select(*columns).select_from(ratios))
         return [row.get(f"bucket_{index}", 0) or 0 for index in range(len(bins))]
 
     @staticmethod
@@ -259,7 +273,7 @@ class AnalyticsRepository:
     ) -> dict:
         """Portrait / square / landscape / ultra-wide counts over the matching images."""
         ids = _filtered_ids(project_id, filters).subquery()
-        ratio = shared_images.c.width.cast(Float) / shared_images.c.height
+        ratio = _ratio()
         stmt = (
             select(
                 func.count().filter(ratio < 0.9).label("portrait"),
@@ -282,9 +296,10 @@ class AnalyticsRepository:
         connection: AsyncConnection,
         project_id: int,
         filters: ImageFilterParams,
+        total: int,
         limit: int = 500,
     ) -> list[dict]:
-        """At most ``limit`` width/height points for the scatter plot.
+        """At most ``limit`` width/height points for the scatter plot, out of the ``total`` measured images `dimension_summary` counted.
 
         A **systematic sample**: the matching images are taken in the gallery's own order and every *k*-th one is kept, where *k* is chosen so the result fits the limit. Deterministic, so two loads of the same unchanged filter draw the same points. The caller owns saying how many of how many are plotted; the summary statistics beside the plot are exact and come from `dimension_summary`, not from this sample.
         """
@@ -303,7 +318,6 @@ class AnalyticsRepository:
             .where(shared_images.c.height > 0)
             .subquery()
         )
-        total = (await connection.execute(select(func.count()).select_from(measured))).scalar() or 0
         if total == 0:
             return []
         step = max(1, total // limit)
@@ -346,26 +360,19 @@ class AnalyticsRepository:
                 func.min(sized.c.bytes).label("min"),
                 func.max(sized.c.bytes).label("max"),
                 func.avg(sized.c.bytes).label("avg"),
+                _median(sized.c.bytes).label("median"),
             ),
         )
         measured = bounds.get("measured_images", 0) or 0
         if not measured:
             return {"measured_images": 0, "min": 0, "max": 0, "avg": 0.0, "median": 0}
 
-        median_row = await _scalars(
-            connection,
-            select(
-                func.percentile_disc(_discrete_median_fraction(measured))
-                .within_group(sized.c.bytes.asc())
-                .label("median")
-            ),
-        )
         return {
             "measured_images": measured,
             "min": bounds.get("min") or 0,
             "max": bounds.get("max") or 0,
             "avg": float(bounds["avg"]) if bounds.get("avg") is not None else 0.0,
-            "median": median_row.get("median") or 0,
+            "median": bounds.get("median") or 0,
         }
 
     # ------------------------------------------------------------------
@@ -373,7 +380,7 @@ class AnalyticsRepository:
     # ------------------------------------------------------------------
     @staticmethod
     def _per_image_annotation_counts(project_id: int, filters: ImageFilterParams):
-        """One row per matching image: its detection count, segmentation count, and their sum.
+        """One row per matching image: its detection count and its segmentation count.
 
         Images with no annotations are kept with zeros, which is what makes the coverage percentage and the "0 objects" density bucket correct rather than merely absent.
         """
@@ -385,6 +392,7 @@ class AnalyticsRepository:
             )
             .select_from(detections.join(images, detections.c.image_id == images.c.id))
             .where(images.c.shared_image_id.in_(select(ids.c.id)))
+            .where(in_project(project_id))
             .group_by(images.c.shared_image_id)
             .subquery()
         )
@@ -395,6 +403,7 @@ class AnalyticsRepository:
             )
             .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
             .where(images.c.shared_image_id.in_(select(ids.c.id)))
+            .where(in_project(project_id))
             .group_by(images.c.shared_image_id)
             .subquery()
         )
@@ -405,7 +414,6 @@ class AnalyticsRepository:
                 ids.c.id.label("id"),
                 detection_count.label("detection_count"),
                 segmentation_count.label("segmentation_count"),
-                (detection_count + segmentation_count).label("object_count"),
             )
             .select_from(
                 ids.outerjoin(
@@ -416,87 +424,20 @@ class AnalyticsRepository:
         )
 
     @staticmethod
-    async def annotation_coverage(
-        connection: AsyncConnection,
-        project_id: int,
-        filters: ImageFilterParams,
-        density_buckets: Sequence[tuple[str, int, int]],
-    ) -> dict:
-        """Coverage, object totals, and the density histogram, over every matching image.
+    async def annotation_count_groups(
+        connection: AsyncConnection, project_id: int, filters: ImageFilterParams
+    ) -> list[tuple[int, int, int]]:
+        """(boxes, polygons, images): how many matching images have exactly that many of each.
 
-        ``density_buckets`` are inclusive on both ends, as the panel's "0 / 1 / 2-5 / 6-10 / 11-20 / 21+" buckets are.
+        Everything the annotation panels say about objects per image follows from this list, and it stays a few rows however many images match.
         """
         per_image = AnalyticsRepository._per_image_annotation_counts(project_id, filters)
-        columns = [
-            func.count().label("total_images"),
-            func.count().filter(per_image.c.object_count > 0).label("annotated_images"),
-            func.coalesce(func.sum(per_image.c.object_count), 0).label("total_objects"),
-            func.avg(per_image.c.object_count).label("avg_objects"),
-        ]
-        for index, (_, low, high) in enumerate(density_buckets):
-            columns.append(
-                func.count()
-                .filter((per_image.c.object_count >= low) & (per_image.c.object_count <= high))
-                .label(f"bucket_{index}")
-            )
-        row = await _scalars(connection, select(*columns).select_from(per_image))
-
-        total_images = row.get("total_images", 0) or 0
-        result = {
-            "total_images": total_images,
-            "annotated_images": row.get("annotated_images", 0) or 0,
-            "total_objects": row.get("total_objects", 0) or 0,
-            "avg_objects_per_image": float(row["avg_objects"])
-            if row.get("avg_objects") is not None
-            else 0.0,
-            "median_objects_per_image": 0,
-            "density_histogram": [
-                {
-                    "bucket": name,
-                    "count": row.get(f"bucket_{index}", 0) or 0,
-                    "min": low,
-                    "max": high,
-                }
-                for index, (name, low, high) in enumerate(density_buckets)
-            ],
-        }
-        result["unannotated_images"] = total_images - result["annotated_images"]
-        result["coverage_percentage"] = (
-            round(result["annotated_images"] / total_images * 100, 2) if total_images else 0.0
-        )
-        result["avg_objects_per_image"] = round(result["avg_objects_per_image"], 2)
-
-        if total_images:
-            median_row = await _scalars(
-                connection,
-                select(
-                    func.percentile_disc(_discrete_median_fraction(total_images))
-                    .within_group(per_image.c.object_count.asc())
-                    .label("median")
-                ).select_from(per_image),
-            )
-            result["median_objects_per_image"] = median_row.get("median") or 0
-        return result
-
-    @staticmethod
-    async def annotation_count_values(
-        connection: AsyncConnection,
-        project_id: int,
-        filters: ImageFilterParams,
-        kind: str,
-    ) -> list[int]:
-        """Per-image annotation counts for ``kind`` (``bbox`` or ``polygon``), one entry per matching image.
-
-        Returned as a list because the dynamic-binning helper the panels use needs the values to choose its bins. One integer per image, so this stays small next to the image rows the handlers used to fetch.
-        """
-        per_image = AnalyticsRepository._per_image_annotation_counts(project_id, filters)
-        column = {
-            "bbox": per_image.c.detection_count,
-            "polygon": per_image.c.segmentation_count,
-            "object": per_image.c.object_count,
-        }[kind]
-        result = await connection.execute(select(column).select_from(per_image))
-        return [row[0] for row in result.fetchall()]
+        stmt = select(
+            per_image.c.detection_count,
+            per_image.c.segmentation_count,
+            func.count().label("images"),
+        ).group_by(per_image.c.detection_count, per_image.c.segmentation_count)
+        return [tuple(row) for row in (await connection.execute(stmt)).fetchall()]
 
     @staticmethod
     async def annotation_spatial_summary(
@@ -509,42 +450,39 @@ class AnalyticsRepository:
 
         Every annotation on every matching image is counted; nothing here is sampled. Centres come from detection boxes and from segmentation bounding boxes, the two sources the previous in-Python version used.
         """
-        ids = _filtered_ids(project_id, filters).subquery()
-        detection_centres = (
-            select(
-                ((detections.c.x_min + detections.c.x_max) / 2).label("x"),
-                ((detections.c.y_min + detections.c.y_max) / 2).label("y"),
-            )
-            .select_from(detections.join(images, detections.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(select(ids.c.id)))
-        )
-        segmentation_centres = (
-            select(
-                ((segmentations.c.bbox_x_min + segmentations.c.bbox_x_max) / 2).label("x"),
-                ((segmentations.c.bbox_y_min + segmentations.c.bbox_y_max) / 2).label("y"),
-            )
-            .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(select(ids.c.id)))
-            .where(segmentations.c.bbox_x_min.isnot(None))
-            .where(segmentations.c.bbox_x_max.isnot(None))
-            .where(segmentations.c.bbox_y_min.isnot(None))
-            .where(segmentations.c.bbox_y_max.isnot(None))
-        )
-        centres = detection_centres.union_all(segmentation_centres).subquery()
+        centres = _annotation_centres(project_id, filters)
 
-        totals = await _scalars(
-            connection,
-            select(
-                func.count().label("total_annotations"),
-                func.avg(centres.c.x).label("center_x"),
-                func.avg(centres.c.y).label("center_y"),
-                func.stddev_samp(centres.c.x).label("x_std"),
-                func.stddev_samp(centres.c.y).label("y_std"),
-            ).select_from(centres),
-        )
-        total_annotations = totals.get("total_annotations", 0) or 0
+        def cell(column):
+            return func.least(
+                func.greatest(func.floor(column * literal(grid_size)).cast(Float), 0.0),
+                float(grid_size - 1),
+            ).cast(Float)
+
+        placed = select(
+            centres.c.x,
+            centres.c.y,
+            cell(centres.c.x).label("grid_x"),
+            cell(centres.c.y).label("grid_y"),
+        ).subquery()
+        # GROUPING SETS answers for every cell and, in one more row, for all of them together, so the annotations are read and joined a single time.
+        stmt = select(
+            placed.c.grid_x,
+            placed.c.grid_y,
+            func.grouping(placed.c.grid_x).label("is_total"),
+            func.count().label("count"),
+            func.avg(placed.c.x).label("center_x"),
+            func.avg(placed.c.y).label("center_y"),
+            func.stddev_samp(placed.c.x).label("x_std"),
+            func.stddev_samp(placed.c.y).label("y_std"),
+        ).group_by(func.grouping_sets(tuple_(placed.c.grid_x, placed.c.grid_y), tuple_()))
         grid = [[0] * grid_size for _ in range(grid_size)]
-        if total_annotations == 0:
+        for row in (await connection.execute(stmt)).fetchall():
+            if row.is_total:
+                totals = row
+            else:
+                grid[int(row.grid_y)][int(row.grid_x)] += row.count
+
+        if totals.count == 0:
             return {
                 "total_annotations": 0,
                 "center_of_mass": {"x": 0.5, "y": 0.5},
@@ -554,37 +492,15 @@ class AnalyticsRepository:
                 "max_cell_count": 0,
             }
 
-        def cell(column):
-            return func.least(
-                func.greatest(func.floor(column * literal(grid_size)).cast(Float), 0.0),
-                float(grid_size - 1),
-            ).cast(Float)
-
-        cell_stmt = (
-            select(
-                cell(centres.c.x).label("grid_x"),
-                cell(centres.c.y).label("grid_y"),
-                func.count().label("count"),
-            )
-            .select_from(centres)
-            .group_by("grid_x", "grid_y")
-        )
-        for row in (await connection.execute(cell_stmt)).fetchall():
-            grid[int(row.grid_y)][int(row.grid_x)] += row.count
-
         return {
-            "total_annotations": total_annotations,
+            "total_annotations": totals.count,
             "center_of_mass": {
-                "x": round(float(totals["center_x"]), 4),
-                "y": round(float(totals["center_y"]), 4),
+                "x": round(float(totals.center_x), 4),
+                "y": round(float(totals.center_y), 4),
             },
             "spread": {
-                "x_std": round(float(totals["x_std"]), 4)
-                if totals.get("x_std") is not None
-                else 0.0,
-                "y_std": round(float(totals["y_std"]), 4)
-                if totals.get("y_std") is not None
-                else 0.0,
+                "x_std": round(float(totals.x_std), 4) if totals.x_std is not None else 0.0,
+                "y_std": round(float(totals.y_std), 4) if totals.y_std is not None else 0.0,
             },
             "grid_density": grid,
             "grid_size": grid_size,
@@ -596,43 +512,20 @@ class AnalyticsRepository:
         connection: AsyncConnection,
         project_id: int,
         filters: ImageFilterParams,
+        total: int,
         limit: int = 500,
     ) -> list[dict]:
-        """At most ``limit`` annotation centres for the scatter overlay.
+        """At most ``limit`` annotation centres for the scatter overlay, out of the ``total`` that `annotation_spatial_summary` counted.
 
         A **systematic sample** over the annotations of the matching images, taken in a stable order and keeping every *k*-th centre. The grid density, centre of mass, spread, and total beside it are exact and come from `annotation_spatial_summary`; only the plotted dots are a sample.
         """
-        ids = _filtered_ids(project_id, filters).subquery()
-        detection_centres = (
-            select(
-                ((detections.c.x_min + detections.c.x_max) / 2).label("x"),
-                ((detections.c.y_min + detections.c.y_max) / 2).label("y"),
-                detections.c.id.label("annotation_id"),
-            )
-            .select_from(detections.join(images, detections.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(select(ids.c.id)))
-        )
-        segmentation_centres = (
-            select(
-                ((segmentations.c.bbox_x_min + segmentations.c.bbox_x_max) / 2).label("x"),
-                ((segmentations.c.bbox_y_min + segmentations.c.bbox_y_max) / 2).label("y"),
-                segmentations.c.id.label("annotation_id"),
-            )
-            .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
-            .where(images.c.shared_image_id.in_(select(ids.c.id)))
-            .where(segmentations.c.bbox_x_min.isnot(None))
-            .where(segmentations.c.bbox_x_max.isnot(None))
-            .where(segmentations.c.bbox_y_min.isnot(None))
-            .where(segmentations.c.bbox_y_max.isnot(None))
-        )
-        centres = detection_centres.union_all(segmentation_centres).subquery()
+        centres = _annotation_centres(project_id, filters)
         ordered = select(
             centres.c.x,
             centres.c.y,
             func.row_number().over(order_by=centres.c.annotation_id.asc()).label("position"),
         ).subquery()
 
-        total = (await connection.execute(select(func.count()).select_from(ordered))).scalar() or 0
         if total == 0:
             return []
         step = max(1, total // limit)
@@ -663,78 +556,47 @@ class AnalyticsRepository:
         return {row.status: row.count for row in result.fetchall()}
 
     @staticmethod
-    async def quality_averages(
-        connection: AsyncConnection, project_id: int, filters: ImageFilterParams
-    ) -> dict:
-        """Mean of each quality metric over matching images whose metrics finished computing.
-
-        Keys are ``QualityMetricsAverages`` field names, so the result loads into that schema
-        unchanged — see :data:`QUALITY_AVERAGE_COLUMNS` for why the labels are derived and not typed.
-        """
-        ids = _filtered_ids(project_id, filters).subquery()
-        stmt = (
-            select(
-                *(
-                    func.avg(column).label(field)
-                    for field, column in QUALITY_AVERAGE_COLUMNS.items()
-                )
-            )
-            .where(image_quality_metrics.c.shared_image_id.in_(select(ids.c.id)))
-            .where(image_quality_metrics.c.status == "completed")
-        )
-        row = await _scalars(connection, stmt)
-        return {key: (float(value) if value is not None else None) for key, value in row.items()}
-
-    @staticmethod
-    async def quality_metric_histogram(
+    async def quality_summary(
         connection: AsyncConnection,
         project_id: int,
         filters: ImageFilterParams,
-        metric: str,
-        buckets: Sequence[tuple[str, float, float]],
-    ) -> list[int]:
-        """Bucket counts for one quality metric over matching images with completed metrics.
+        histograms: dict[str, Sequence[tuple[str, float, float]]],
+    ) -> tuple[dict[str, float | None], dict[str, list[int]], dict[str, int]]:
+        """Averages, histograms and issue counts over matching images whose metrics finished computing.
 
-        Buckets are half-open (`min <= value < max`), except that a bucket ending at 1.0 also counts exactly 1.0 — the rule the panels already applied.
+        One statement, because every number here comes from the same rows. ``histograms`` maps a metric column to its buckets, which are half-open (`min <= value < max`) except that a bucket ending at 1.0 also counts exactly 1.0. The averages are keyed by ``QualityMetricsAverages`` field names, so they load into that schema unchanged — see :data:`QUALITY_AVERAGE_COLUMNS` for why the labels are derived and not typed.
         """
-        column = image_quality_metrics.c[metric]
-        ids = _filtered_ids(project_id, filters).subquery()
-        columns = []
-        for index, (_, low, high) in enumerate(buckets):
-            upper = (column <= high) if high == 1.0 else (column < high)
-            columns.append(func.count().filter((column >= low) & upper).label(f"bucket_{index}"))
-        stmt = (
-            select(*columns)
-            .select_from(image_quality_metrics)
-            .where(image_quality_metrics.c.shared_image_id.in_(select(ids.c.id)))
-            .where(image_quality_metrics.c.status == "completed")
-            .where(column.isnot(None))
-        )
-        row = await _scalars(connection, stmt)
-        return [row.get(f"bucket_{index}", 0) or 0 for index in range(len(buckets))]
-
-    @staticmethod
-    async def quality_issue_counts(
-        connection: AsyncConnection, project_id: int, filters: ImageFilterParams
-    ) -> dict[str, int]:
-        """How many matching images carry each quality issue."""
         ids = _filtered_ids(project_id, filters).subquery()
         columns = [
-            func.count()
-            .filter(image_quality_metrics.c.issues.contains([issue]))
-            .label(f"issue_{index}")
-            for index, issue in enumerate(QUALITY_ISSUES)
+            func.avg(column).label(f"avg_{field}")
+            for field, column in QUALITY_AVERAGE_COLUMNS.items()
         ]
+        for metric, buckets in histograms.items():
+            value = image_quality_metrics.c[metric]
+            for index, (_, low, high) in enumerate(buckets):
+                upper = (value <= high) if high == 1.0 else (value < high)
+                columns.append(
+                    func.count().filter((value >= low) & upper).label(f"{metric}_{index}")
+                )
+        for index, issue in enumerate(QUALITY_ISSUES):
+            has_issue = image_quality_metrics.c.issues.contains([issue])
+            columns.append(func.count().filter(has_issue).label(f"issue_{index}"))
+
         stmt = (
             select(*columns)
-            .select_from(image_quality_metrics)
             .where(image_quality_metrics.c.shared_image_id.in_(select(ids.c.id)))
             .where(image_quality_metrics.c.status == "completed")
         )
         row = await _scalars(connection, stmt)
-        return {
-            issue: row.get(f"issue_{index}", 0) or 0 for index, issue in enumerate(QUALITY_ISSUES)
-        }
+        averages = {field: row[f"avg_{field}"] for field in QUALITY_AVERAGE_COLUMNS}
+        return (
+            {field: None if mean is None else float(mean) for field, mean in averages.items()},
+            {
+                metric: [row[f"{metric}_{index}"] for index in range(len(buckets))]
+                for metric, buckets in histograms.items()
+            },
+            {issue: row[f"issue_{index}"] for index, issue in enumerate(QUALITY_ISSUES)},
+        )
 
     @staticmethod
     async def flagged_images(
