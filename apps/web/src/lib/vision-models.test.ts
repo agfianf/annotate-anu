@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ModelCapabilities, RegisteredModel } from '../types/byom.ts'
 import { PRESETS } from '../components/models/presets.ts'
-import { COORDINATE_FORMATS, answersQuestions, coordinatesOf, detectProvider, givesOnlyBoxes } from './vision-models.ts'
+import { COORDINATE_FORMATS, answersQuestions, coordinatesAfter, coordinatesOf, detectProvider, givesOnlyBoxes } from './vision-models.ts'
 
 const NOTHING: ModelCapabilities = { supports_text_prompt: false, supports_bbox_prompt: false, supports_auto_detect: false, supports_class_filter: false, supports_classification: false, output_types: ['bbox'] }
 const model = (change: Partial<RegisteredModel>) => ({ endpoint_url: 'https://models.example.com', capabilities: NOTHING, ...change })
@@ -41,4 +41,16 @@ test('the way to give positions follows from the name of a known model', () => {
     ['llava', undefined], ['', undefined],
   ] as const) assert.equal(coordinatesOf(name), format, name)
   assert.ok(COORDINATE_FORMATS.some(({ value }) => value === PRESETS.visionLlm.endpoint_config.coordinate_format))
+})
+
+test('the setting of one family does not stay for a model of another', () => {
+  assert.equal(coordinatesAfter('', 'gemini-3.8-flash', 'xyxy_1000'), 'yxyx_1000')
+  assert.equal(coordinatesAfter('gemini-3.8-flash', 'llava', 'yxyx_1000'), 'xyxy_1000')
+  assert.equal(coordinatesAfter('claude-opus-5-6', '', 'xyxy_pixels'), 'xyxy_1000')
+  assert.equal(coordinatesAfter('claude-opus-5-6', 'gemini-3.8-flash', 'xyxy_pixels'), 'yxyx_1000')
+})
+
+test('what was chosen by hand stays while the family does', () => {
+  assert.equal(coordinatesAfter('gemini-3', 'gemini-3.8-flash', 'xyxy_1'), 'xyxy_1')
+  assert.equal(coordinatesAfter('llava', 'llava-next', 'xyxy_1'), 'xyxy_1')
 })

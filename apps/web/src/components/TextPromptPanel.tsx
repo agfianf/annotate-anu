@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Sparkles } from '@/components/ui/icons'
 import { promptImage } from '@/hooks/usePreparedImage'
+import { isRateLimited } from '@/lib/api-error'
 import { describeOutcome, type Outcome } from '@/lib/detections'
 import { inferenceClient } from '@/lib/inference-client'
 import { givesOnlyBoxes } from '@/lib/vision-models'
 import type { Annotation, ImageData, PromptMode } from '@/types/annotations'
 import { Choices, LabelField, MaskSettings, Panel, RunButton, TextField } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
-import { SHAPE_KINDS, announce, failure, useDetectionLabel, useMaskSettings, usePromptField, type ShapeKind } from './annotation/panel-state'
+import { SHAPE_KINDS, announce, failure, serviceName, useDetectionLabel, useMaskSettings, usePromptField, type ShapeKind } from './annotation/panel-state'
 import { BatchProgressModal, type BatchProgressItem } from './ui/BatchProgressModal'
 import { ImageSelectorModal } from './ui/ImageSelectorModal'
 
@@ -135,6 +136,12 @@ export function TextPromptPanel({
       } catch (error) {
         if (isCancelled.current) break
         show(i, { status: 'error', error: failure(error, selectedModel) })
+        if (isRateLimited(error)) {
+          // The server has waited already as long as it makes sense to
+          for (let rest = i + 1; rest < items.length; rest++) show(rest, { status: 'error', error: 'Not asked, because the model takes no more requests for now' })
+          toast.error(`Stopped at "${image.name}", because ${serviceName(selectedModel)} takes no more requests for now`)
+          return
+        }
       }
     }
     if (isCancelled.current) {

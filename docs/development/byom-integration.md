@@ -197,7 +197,7 @@ The first returns the same `InferenceResponse` as every other model, with boxes 
 
 | What happens | What the user is told |
 | --- | --- |
-| Rate limit (429) or overload (503) | API Core asks up to two more times, after the pause that `Retry-After` names or a few seconds without one. It does not wait for a pause of more than 20 seconds. Then it answers 429 or 503 and says when to try again. On a rate limit, "Tag with AI" stops and shows the tags found so far. |
+| Rate limit (429) or overload (503) | API Core asks up to two more times, after the pause that `Retry-After` names or a few seconds without one. It does not wait for a pause of more than 20 seconds. Then it answers 429 or 503 and says when to try again. On a rate limit, "Tag with AI" stops and shows the tags found so far, and "Apply to All" on the canvas stops and lists the images that were not asked. |
 | No credit or quota left | Said at once, without asking again. |
 | No answer within 110 seconds, waiting included | The model took too long (504). |
 | Key refused, unknown model name, wrong address | What an admin has to check (502). |

@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/Modal'
 import { PasswordField, TextField } from '@/components/ui/TextField'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { byomClient } from '@/lib/byom-client'
-import { COORDINATE_FORMATS, coordinatesOf } from '@/lib/vision-models'
+import { COORDINATE_FORMATS, coordinatesAfter } from '@/lib/vision-models'
 import type { CoordinateFormat, EndpointConfig, RegisteredModel } from '@/types/byom'
 import { ModelTypePicker } from './ModelTypePicker'
 import { EMPTY_MODEL, PRESETS, type PresetId } from './presets'
@@ -159,10 +159,12 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
                   required
                   maxLength={200}
                   value={model.endpoint_config?.model_name ?? ''}
-                  onChange={({ target: { value } }) => {
-                    const known = coordinatesOf(value)
-                    setEndpoint({ model_name: value, ...(known && { coordinate_format: known }) })
-                  }}
+                  onChange={({ target: { value } }) =>
+                    setEndpoint({
+                      model_name: value,
+                      coordinate_format: coordinatesAfter(model.endpoint_config?.model_name ?? '', value, model.endpoint_config?.coordinate_format),
+                    })
+                  }
                   placeholder="qwen3-vl:8b"
                   hint="As the provider calls it. It must be able to take images."
                 />

@@ -25,6 +25,8 @@ export const COORDINATE_FORMATS: ReadonlyArray<{ value: CoordinateFormat; name: 
   { value: 'xyxy_1', name: '0 to 1, x before y' },
 ]
 
+const DEFAULT_COORDINATES: CoordinateFormat = 'xyxy_1000'
+
 /** As the makers of the models describe it. */
 const FAMILIES: ReadonlyArray<[RegExp, CoordinateFormat]> = [
   [/gemini/i, 'yxyx_1000'],
@@ -34,3 +36,9 @@ const FAMILIES: ReadonlyArray<[RegExp, CoordinateFormat]> = [
 
 /** How a model gives the corners of a box, if its family is known. */
 export const coordinatesOf = (modelName: string): CoordinateFormat | undefined => FAMILIES.find(([name]) => name.test(modelName))?.[1]
+
+/** The setting after the model name was changed. It follows the family; within one, and between unknown names, what was chosen by hand stays. */
+export function coordinatesAfter(before: string, after: string, chosen: CoordinateFormat = DEFAULT_COORDINATES): CoordinateFormat {
+  const known = coordinatesOf(after)
+  return known === coordinatesOf(before) ? chosen : known ?? DEFAULT_COORDINATES
+}
