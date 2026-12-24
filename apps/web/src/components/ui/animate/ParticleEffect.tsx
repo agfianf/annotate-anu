@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { ANIMATION_COLORS } from '@/lib/motion-config';
 
 interface Particle {
   id: number;
@@ -25,7 +26,7 @@ interface ParticleEffectProps {
   quantity?: number;
 
   /**
-   * Particle colors (emerald + chartreuse by default)
+   * Particle colors (the brand colors by default)
    */
   colors?: string[];
 
@@ -54,7 +55,7 @@ interface ParticleEffectProps {
 }
 
 // One array for every render: a new one each time would restart the effect below on its own result.
-const EMERALD = ['#10b981', '#9ABA12', '#37520B'];
+const BRAND = [ANIMATION_COLORS.primary, ANIMATION_COLORS.secondary, ANIMATION_COLORS.accent];
 
 /**
  * ParticleEffect component for celebration animations
@@ -65,13 +66,13 @@ const EMERALD = ['#10b981', '#9ABA12', '#37520B'];
  * <ParticleEffect
  *   trigger={completed}
  *   quantity={30}
- *   colors={['#10b981', '#9ABA12']}
+ *   colors={['#2b5cff', '#f59e0b']}
  * />
  */
 export function ParticleEffect({
   trigger,
   quantity = 30,
-  colors = EMERALD,
+  colors = BRAND,
   origin,
   duration = 1.2,
   spread = 150,

@@ -6,12 +6,12 @@ import type { AppearanceSectionProps } from './types'
 const DIM_LEVELS: Array<[DimLevel, string]> = [['light', 'Light'], ['subtle', 'Subtle'], ['medium', 'Medium'], ['strong', 'Strong'], ['very-strong', 'Very Strong']]
 
 const SLIDER_STYLE = `
-  .appearance-slider { background: linear-gradient(to right, rgb(16, 185, 129) var(--slider-progress), rgb(209, 213, 219) var(--slider-progress)); }
-  .appearance-slider::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: white; border: 2px solid rgb(16, 185, 129); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
-  .appearance-slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: white; border: 2px solid rgb(16, 185, 129); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+  .appearance-slider { background: linear-gradient(to right, var(--color-brand-500) var(--slider-progress), rgb(209, 213, 219) var(--slider-progress)); }
+  .appearance-slider::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: white; border: 2px solid var(--color-brand-500); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+  .appearance-slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: white; border: 2px solid var(--color-brand-500); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
   .appearance-slider:focus { outline: none; }
-  .appearance-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.5); }
-  .appearance-slider:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.5); }
+  .appearance-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-500) 40%, transparent); }
+  .appearance-slider:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-500) 40%, transparent); }
 `
 
 function Slider({ label, value, min, max, step, unit, onChange }: {
@@ -35,9 +35,9 @@ function Slider({ label, value, min, max, step, unit, onChange }: {
 
 function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="group w-full flex items-center justify-between rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="group w-full flex items-center justify-between rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
       <span className="text-xs text-gray-700">{label}</span>
-      <span className={`w-9 h-5 rounded-full transition-colors relative ${checked ? 'bg-emerald-500' : 'bg-gray-300'}`}>
+      <span className={`w-9 h-5 rounded-full transition-colors relative ${checked ? 'bg-brand-500' : 'bg-gray-300'}`}>
         <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4' : ''}`} />
       </span>
     </button>
@@ -58,7 +58,7 @@ function NumberField({ label, icon, value, step, invalid = false, onChange }: {
           setDraft(event.target.value)
           if (+event.target.value > 0) onChange(+event.target.value)
         }}
-        className={`w-full px-1.5 py-1 text-xs text-gray-900 border rounded focus:outline-none focus:ring-1 focus:ring-emerald-500 tabular-nums ${invalid ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}
+        className={`w-full px-1.5 py-1 text-xs text-gray-900 border rounded focus:outline-none focus:ring-1 focus:ring-brand-500 tabular-nums ${invalid ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}
       />
     </label>
   )
@@ -79,7 +79,7 @@ function TinyShapes({ settings, onChange }: { settings: TinyThresholdSettings; o
           {([['percentage', '%'], ['pixels', 'k px']] as const).map(([unit, name]) => (
             <button
               key={unit} type="button" aria-pressed={settings.unit === unit} onClick={() => onChange({ ...settings, unit })}
-              className={`px-2 py-0.5 font-medium transition-colors ${settings.unit === unit ? 'bg-emerald-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
+              className={`px-2 py-0.5 font-medium transition-colors ${settings.unit === unit ? 'bg-brand-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
             >
               {name}
             </button>
@@ -128,7 +128,7 @@ export function AppearanceSection({ settings, defaults, onChange, isExpanded, on
                   {DIM_LEVELS.map(([level, name]) => (
                     <button
                       key={level} type="button" aria-pressed={settings.dimLevel === level} onClick={() => set('dimLevel')(level)}
-                      className={`px-2 py-1 text-xs rounded transition-colors ${settings.dimLevel === level ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                      className={`px-2 py-1 text-xs rounded transition-colors ${settings.dimLevel === level ? 'bg-brand-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
                     >
                       {name}
                     </button>

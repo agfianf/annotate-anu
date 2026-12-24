@@ -206,7 +206,7 @@ const ProjectReadmeEditor = forwardRef<ProjectReadmeEditorHandle, ProjectReadmeE
               if (!isInitialNormalisation) onChange?.(value);
             }}
             placeholder={placeholder}
-            contentEditableClassName="prose prose-emerald max-w-none min-h-[400px] p-4 focus:outline-none"
+            contentEditableClassName="prose max-w-none min-h-[400px] p-4 focus:outline-none"
             plugins={editingPlugins}
           />
         )}
@@ -228,7 +228,7 @@ const ProjectReadmeEditor = forwardRef<ProjectReadmeEditorHandle, ProjectReadmeE
           <MDXEditor
             markdown={rawContent}
             readOnly={true}
-            contentEditableClassName="prose prose-emerald max-w-none min-h-[300px] p-4"
+            contentEditableClassName="prose max-w-none min-h-[300px] p-4"
             plugins={allPlugins}
           />
         )}

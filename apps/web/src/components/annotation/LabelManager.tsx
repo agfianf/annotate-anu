@@ -137,15 +137,15 @@ function LabelForm({ label, newColor, onSave, onCancel }: { label: Label | null;
       <div className="flex items-center gap-2">
         <input
           type="text" name="name" placeholder="Label name" aria-label="Label name" required value={name} onChange={event => setName(event.target.value)}
-          className="flex-1 px-2.5 py-1.5 text-sm bg-white/80 text-gray-900 rounded border border-gray-300 focus:border-emerald-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500"
+          className="flex-1 px-2.5 py-1.5 text-sm bg-white/80 text-gray-900 rounded border border-gray-300 focus:border-brand-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
         />
         <button
           ref={swatch} type="button" title="Choose color" aria-label="Choose color" onClick={() => setAnchor(open => open ? null : swatch.current)}
-          className="w-8 h-8 rounded border-2 border-gray-300 hover:border-emerald-500 transition-colors shrink-0" style={{ backgroundColor: color }}
+          className="w-8 h-8 rounded border-2 border-gray-300 hover:border-brand-500 transition-colors shrink-0" style={{ backgroundColor: color }}
         />
       </div>
       {anchor && <ColorPickerPopup selectedColor={color} onColorChange={setChosenColor} isOpen onClose={() => setAnchor(null)} anchorEl={anchor} />}
-      <button type="submit" className="w-full px-3 py-1.5 text-sm bg-emerald-700 hover:bg-emerald-800 text-white rounded transition-colors">{label ? 'Update' : 'Add Label'}</button>
+      <button type="submit" className="w-full px-3 py-1.5 text-sm bg-primary hover:bg-primary-hover text-white rounded transition-colors">{label ? 'Update' : 'Add Label'}</button>
       {label && <button type="button" onClick={onCancel} className="w-full px-3 py-1.5 text-sm glass hover:glass-strong text-gray-900 rounded transition-colors border border-gray-300">Cancel</button>}
     </form>
   )
@@ -164,8 +164,8 @@ function DeleteLabelDialog({ label, count, others, onClose, onConfirm }: {
         <p className="bg-amber-50/80 border border-amber-200 rounded-lg p-4 text-amber-900 font-medium">Label "{label.name}" has {plural(count, 'annotation')}</p>
         <p className="text-gray-800">Choose what to do with the annotations before deleting this label:</p>
         {target && (
-          <div className="bg-emerald-50/50 border border-emerald-200 rounded-lg p-4 space-y-3">
-            <span className="text-emerald-700 font-medium text-sm">✓ Recommended</span>
+          <div className="bg-success-50/50 border border-success-200 rounded-lg p-4 space-y-3">
+            <span className="text-success-700 font-medium text-sm">✓ Recommended</span>
             <label htmlFor={selectId} className="text-sm font-medium text-gray-700 mb-2 block">Reassign annotations to:</label>
             <select id={selectId} value={target} onChange={event => setTarget(event.target.value)} className={dialogSelect}>
               {others.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}

@@ -32,7 +32,7 @@ interface SkeletonLoaderProps {
 
   /**
    * Highlight color
-   * @default emerald tint
+   * @default white
    */
   highlightColor?: string;
 
@@ -49,7 +49,7 @@ interface SkeletonLoaderProps {
 
 /**
  * SkeletonLoader component for loading states
- * Beautiful shimmer effect with emerald theme
+ * Beautiful shimmer effect over a grey block
  * Automatically respects prefers-reduced-motion
  *
  * @example
@@ -68,7 +68,7 @@ export function SkeletonLoader({
   rounded = 'rounded-md',
   animation = 'shimmer',
   baseColor = 'bg-gray-200',
-  highlightColor = 'rgba(16, 185, 129, 0.1)',
+  highlightColor = 'rgba(255, 255, 255, 0.6)',
   lines,
   className = '',
 }: SkeletonLoaderProps) {

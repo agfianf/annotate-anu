@@ -60,7 +60,7 @@ export function MoondreamOCRPanel({ labels, selectedLabelId, currentImage, onAnn
     <Panel
       color="indigo" icon={FileText} title="Moondream OCR" onClose={onClose}
       intro="Extract text from images using AI. Great for documents, signs, labels, and any visible text."
-      footer={text && isAnnotating && <RunButton color="emerald" icon={Check} blocked={!labelId && 'Select a label first'} onClick={add}>Add Annotation with Text</RunButton>}
+      footer={text && isAnnotating && <RunButton color="primary" icon={Check} blocked={!labelId && 'Select a label first'} onClick={add}>Add Annotation with Text</RunButton>}
     >
       <Choices {...common} name="Extraction Mode" options={MODES} value={mode} onChange={setMode} />
       {mode === 'custom' && <TextField {...common} name="Question" placeholder="e.g., What numbers are on the license plate?" value={customQuestion} onChange={setCustomQuestion} onEnter={() => void extract()} />}

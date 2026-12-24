@@ -186,8 +186,8 @@ export default function JobsPage() {
                 className={cn(
                   'h-8 rounded-full border px-3 text-sm font-medium transition-colors',
                   statuses.includes(status)
-                    ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
-                    : 'border-gray-300 bg-white text-gray-700 hover:border-emerald-400 hover:text-gray-900'
+                    ? 'border-primary bg-primary text-white hover:bg-primary-hover'
+                    : 'border-gray-300 bg-white text-gray-700 hover:border-brand-400 hover:text-gray-900'
                 )}
               >
                 {statusLabel(status)}{' '}

@@ -1,47 +1,49 @@
-# Color Theme Guide
+# Color theme and logo
 
-This guide shows where to change colors in the web UI.
+The app is white and ink, with blue where something is selected, linked or in focus. The blue is the glass of the crystal logo. All of it is defined in one place, `apps/web/src/index.css`.
 
-## Primary Theme Tokens
+## Change the theme
 
-The base palette lives in `apps/web/src/index.css` under `:root`:
+| What | Where in `index.css` | Used as |
+| --- | --- | --- |
+| Blue for selection, links, focus and hovers | `--color-brand-50` to `--color-brand-950` | `text-brand-600`, `bg-brand-50`, `var(--color-brand-500)` |
+| Green for good: approved, saved, healthy, done | `--color-success-50` to `--color-success-800` | `text-success-700`, `bg-success-100` |
+| Main buttons and marks of place | `--primary`, `--primary-hover` | `bg-primary hover:bg-primary-hover` |
+| Text and wordmark | `--foreground` | `text-foreground` |
+| The page behind the white cards | `--canvas` | `bg-canvas` |
+| Edges of cards and fields | `--border`, `--input` | `.surface`, `.field`, `border-border` |
 
-- `--primary` and `--accent` control the emerald theme.
-- `--background`, `--foreground`, `--card` control base surfaces.
-- `--border` and `--ring` control outlines and focus states.
+The focus ring and the hover of quiet buttons follow the brand scale.
 
-Example:
+Tailwind 4 reads its tokens from CSS. There is no `tailwind.config.js`.
 
-```css
-:root {
-  --primary: 160 84% 39%;   /* #10b981 */
-  --accent: 160 84% 51%;    /* #34d399 */
-  --ring: 160 84% 39%;
-}
+Then update the two places that cannot read CSS variables:
+
+- `ANIMATION_COLORS` in `apps/web/src/lib/motion-config.ts`, because animations compute with these colors.
+- `<meta name="theme-color">` in `apps/web/index.html`, which should equal `--canvas`.
+
+`npm test` runs `src/lib/theme.test.ts`. It fails when a pair of text and ground drops below WCAG AA (4.5 to 1), when the focus ring is too pale, or when `ANIMATION_COLORS` no longer matches.
+
+## Pick the right color
+
+- Never write `emerald-*` or a hex value in a component. Take `brand` for state, `success` for a good result, `primary` for the one main action.
+- Do not use `success` as decoration. Green means that something is good, and nothing else.
+- Label and tag colors are data. They live in `apps/web/src/lib/colors.ts` and do not change with the theme. So do the colors of charts that tell groups apart, such as the red, green and blue channels of an image.
+
+## The logo
+
+Use `apps/web/src/components/crystal/CrystalLogo.tsx`, never an `<img>`:
+
+```tsx
+<CrystalLogo size={40} />                 // a still, for headers
+<CrystalLogo size={28} ground="black" />  // on a dark page
+<CrystalLogo size={216} live />           // the 3D version, 96 px and larger
 ```
 
-## Tailwind Color Scale
+The live version leans towards the pointer, lets a band of light pass on hover, and spins when it is pressed or dragged. It loads three.js only when it is shown. A page gets one live logo; any other one stays a still. It is also a still with reduced motion, without WebGL, and on a device that is too slow for it.
 
-Tailwind utilities use the emerald palette. Update it in:
+The stills, the favicons, the share image and the pictures in the README are drawn from the same 3D model. After a change in `src/components/crystal/`, draw them again from `apps/web`:
 
-- `apps/web/tailwind.config.js`
-
-Change `emerald` values to shift the theme globally.
-
-## UI Effects
-
-Glass effects and gradients are defined in:
-
-- `apps/web/src/index.css`
-
-Look for `.glass`, `.glass-strong`, and gradient styles.
-
-## Browser Theme Color
-
-Update the meta tag in:
-
-- `apps/web/index.html`
-
-```html
-<meta name="theme-color" content="#10b981" />
+```bash
+node scripts/logo/render.mjs
 ```

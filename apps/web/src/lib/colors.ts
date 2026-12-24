@@ -26,6 +26,12 @@ export const PRESET_COLORS = [
   '#a8a29e', // Warm Gray
 ] as const
 
+/** A tag that has no colour of its own, as the API stores it. */
+export const DEFAULT_TAG_COLOR = '#6b7280'
+
+/** File names, sizes and ids on the image tiles of Explore. Hex, because people can pick another one. */
+export const DEFAULT_CHIP_COLOR = '#1c1c21'
+
 /**
  * Calculate relative luminance of a hex color (WCAG formula)
  * @param hex - Hex color string (e.g., "#10B981" or "10B981")

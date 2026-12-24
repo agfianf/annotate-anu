@@ -93,7 +93,7 @@ export default function StoragePage() {
                   <span
                     className={cn(
                       'rounded-full px-2 py-0.5 text-xs font-medium',
-                      isHealthy(connection) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'
+                      isHealthy(connection) ? 'bg-success-100 text-success-800' : 'bg-amber-100 text-amber-900'
                     )}
                   >
                     {isHealthy(connection) ? 'Connected' : connection.last_status ? 'Not reachable' : 'Not tested'}

@@ -22,7 +22,7 @@ const QUALITY_METRICS: (QualityMetric & { field: 'quality_distribution' | 'sharp
     field: 'quality_distribution',
     title: 'Overall Quality',
     icon: Sparkles,
-    color: 'emerald',
+    color: 'brand',
     explanation: 'Combined quality score from all metrics. Higher = better quality image, Lower = potential issues detected.',
     scale: '0.0 = Poor quality → 1.0 = Excellent quality',
     noun: 'quality',
@@ -163,7 +163,7 @@ export function QualityTab({
   }
 
   const statusIcons = { pending: Clock, processing: RefreshCw, completed: CheckCircle, failed: XCircle };
-  const statusColors = { pending: 'text-gray-400', processing: 'text-blue-400', completed: 'text-emerald-400', failed: 'text-red-400' };
+  const statusColors = { pending: 'text-gray-400', processing: 'text-blue-400', completed: 'text-success-600', failed: 'text-red-400' };
 
   const totalImages = Object.values(data.quality_status_counts).reduce((a, b) => a + b, 0);
   const completedPercent = totalImages > 0 ? (data.quality_status_counts.completed / totalImages) * 100 : 0;
@@ -227,20 +227,20 @@ export function QualityTab({
         <motion.div
           initial={prefersReducedMotion ? {} : { opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="p-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10"
+          className="p-2.5 rounded-lg border border-brand-500/30 bg-brand-500/10"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-1 min-w-0">
-              <Zap className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+              <Zap className="w-3.5 h-3.5 text-brand-600 flex-shrink-0" />
               <div className="min-w-0">
-                <div className="text-xs font-medium text-emerald-300">
+                <div className="text-xs font-medium text-brand-700">
                   {untrackedCount > 0
                     ? `${untrackedCount} untracked`
                     : pendingCount > 0
                     ? `${pendingCount} pending`
                     : 'Ready'}
                 </div>
-                <div className="text-[10px] text-gray-400 truncate">
+                <div className="text-[10px] text-gray-600 truncate">
                   {untrackedCount > 0
                     ? 'Sync to discover'
                     : 'Analyze quality metrics'}
@@ -251,9 +251,9 @@ export function QualityTab({
               <button
                 onClick={handleSync}
                 disabled={isSyncing}
-                className="flex items-center gap-1 px-2 py-1.5 bg-blue-600 hover:bg-blue-500
-                           text-white text-xs font-medium rounded transition-colors
-                           focus:outline-none focus:ring-2 focus:ring-blue-500
+                className="flex items-center gap-1 px-2 py-1.5 border border-gray-300 bg-white hover:bg-gray-100
+                           text-gray-800 text-xs font-medium rounded transition-colors
+                           focus:outline-none focus:ring-2 focus:ring-brand-500
                            disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Find untracked images"
               >
@@ -263,9 +263,9 @@ export function QualityTab({
               <button
                 onClick={handleProcessQuality}
                 disabled={!needsProcessing}
-                className="flex items-center gap-1 px-2 py-1.5 bg-emerald-600 hover:bg-emerald-500
+                className="flex items-center gap-1 px-2 py-1.5 bg-primary hover:bg-primary-hover
                            text-white text-xs font-medium rounded transition-colors
-                           focus:outline-none focus:ring-2 focus:ring-emerald-500
+                           focus:outline-none focus:ring-2 focus:ring-brand-500
                            disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Process pending quality metrics"
               >
@@ -293,7 +293,7 @@ export function QualityTab({
             </motion.div>
             <div>
               <div className="text-xs font-medium text-blue-300">Syncing...</div>
-              <div className="text-[10px] text-gray-400">Finding untracked images</div>
+              <div className="text-[10px] text-gray-500">Finding untracked images</div>
             </div>
           </div>
         </motion.div>
@@ -314,7 +314,7 @@ export function QualityTab({
                 : 'All tracked.'}
             </span>
           </div>
-          <button onClick={() => setSyncResult(null)} className="text-[10px] text-gray-400 hover:text-white">
+          <button onClick={() => setSyncResult(null)} className="text-[10px] text-gray-500 hover:text-gray-900">
             Dismiss
           </button>
         </motion.div>
@@ -336,7 +336,7 @@ export function QualityTab({
             </motion.div>
             <div className="flex-1 min-w-0">
               <div className="text-xs font-medium text-blue-300">Processing</div>
-              <div className="text-[10px] text-gray-400">
+              <div className="text-[10px] text-gray-500">
                 {processed}/{total}{failed > 0 && <span className="text-red-400 ml-1">({failed} err)</span>}
               </div>
             </div>
@@ -357,7 +357,7 @@ export function QualityTab({
           </div>
           <div className="h-1.5 bg-gray-700 rounded-full overflow-hidden">
             <motion.div
-              className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full"
+              className="h-full bg-gradient-to-r from-brand-400 to-brand-600 rounded-full"
               initial={{ width: 0 }}
               animate={{ width: `${progressPct}%` }}
               transition={{ duration: 0.3, ease: 'easeOut' }}
@@ -374,13 +374,13 @@ export function QualityTab({
           className="p-2 rounded-lg border border-red-500/30 bg-red-500/10 flex items-center gap-1.5"
         >
           <XCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
-          <span className="text-xs text-red-300 flex-1 truncate">{processingError}</span>
+          <span className="text-xs text-red-700 flex-1 truncate">{processingError}</span>
           <button
             onClick={() => {
               setDismissedError(true);
               setSyncError(null);
             }}
-            className="ml-auto text-xs text-gray-400 hover:text-white"
+            className="ml-auto text-xs text-gray-400 hover:text-gray-900"
           >
             Dismiss
           </button>
@@ -391,11 +391,11 @@ export function QualityTab({
       <SectionCard
         title="Processing Status"
         icon={RefreshCw}
-        iconColor="text-emerald-400"
+        iconColor="text-brand-500"
         badge={
           <span className={cn(
             'px-2 py-0.5 rounded text-[10px] font-medium',
-            data.quality_status === 'complete' ? 'bg-emerald-500/20 text-emerald-400' :
+            data.quality_status === 'complete' ? 'bg-success-500/20 text-success-700' :
             data.quality_status === 'partial' ? 'bg-amber-500/20 text-amber-400' : 'bg-gray-500/20 text-gray-400'
           )}>
             {completedPercent.toFixed(0)}% Complete
@@ -405,7 +405,7 @@ export function QualityTab({
         <div className="grid grid-cols-4 gap-1.5">
           {(Object.entries(data.quality_status_counts) as [keyof typeof statusIcons, number][]).map(([status, count]) => {
             const Icon = statusIcons[status];
-            const textColors = { pending: 'text-gray-700', processing: 'text-blue-600', completed: 'text-emerald-600', failed: 'text-red-600' };
+            const textColors = { pending: 'text-gray-700', processing: 'text-blue-600', completed: 'text-success-600', failed: 'text-red-600' };
             return (
               <div key={status} className="bg-gray-100/50 rounded p-1.5 text-center">
                 <Icon className={cn('h-3.5 w-3.5 mx-auto mb-0.5', statusColors[status])} />
@@ -419,12 +419,12 @@ export function QualityTab({
 
       {/* Quality Averages */}
       {data.quality_averages && data.quality_status_counts.completed > 0 && (
-        <SectionCard title="Average Metrics" icon={TrendingUp} iconColor="text-emerald-400">
+        <SectionCard title="Average Metrics" icon={TrendingUp} iconColor="text-brand-500">
           <div className="grid grid-cols-4 gap-1.5">
             {data.quality_averages.sharpness != null && (
               <div className="bg-cyan-500/10 rounded p-1.5 text-center border-l-2 border-cyan-500/50">
                 <div className="text-[10px] text-gray-500">Sharp</div>
-                <div className="text-sm font-semibold text-cyan-600">{((data.quality_averages.sharpness || 0) * 100).toFixed(0)}%</div>
+                <div className="text-sm font-semibold text-cyan-700">{((data.quality_averages.sharpness || 0) * 100).toFixed(0)}%</div>
               </div>
             )}
             {data.quality_averages.brightness != null && (
@@ -555,10 +555,10 @@ export function QualityTab({
         <motion.div
           initial={prefersReducedMotion ? {} : { opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-2"
+          className="p-3 rounded-lg border border-success-500/30 bg-success-500/10 flex items-center gap-2"
         >
-          <CheckCircle className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-          <div className="text-sm text-emerald-300">All images have been analyzed</div>
+          <CheckCircle className="w-4 h-4 text-success-600 flex-shrink-0" />
+          <div className="text-sm text-success-700">All images have been analyzed</div>
         </motion.div>
       )}
     </div>

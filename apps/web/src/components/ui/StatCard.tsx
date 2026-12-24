@@ -12,7 +12,7 @@ export function StatCard({ label, value, icon: Icon, isLoading, hint }: StatCard
   return (
     <div className="surface flex items-center gap-4 p-4 sm:p-5">
       {Icon && (
-        <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 sm:flex">
+        <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 sm:flex">
           <Icon className="h-5 w-5" />
         </span>
       )}

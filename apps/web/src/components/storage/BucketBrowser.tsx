@@ -15,7 +15,7 @@ export function BucketBrowser({ connection, onClose }: { connection: StorageConn
     staleTime: 60_000,
   })
   const parts = path.split('/').filter(Boolean)
-  const crumb = 'rounded text-gray-700 hover:text-emerald-700 hover:underline'
+  const crumb = 'rounded text-gray-700 hover:text-brand-700 hover:underline'
 
   return (
     <Modal isOpen onClose={onClose} title={connection.name} maxWidth="2xl">
@@ -50,9 +50,9 @@ export function BucketBrowser({ connection, onClose }: { connection: StorageConn
                 <button
                   type="button"
                   onClick={() => setPath(prefix)}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-gray-900 transition-colors hover:bg-emerald-50 focus-visible:-outline-offset-2"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-gray-900 transition-colors hover:bg-brand-50 focus-visible:-outline-offset-2"
                 >
-                  <FolderOpen className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <FolderOpen className="h-4 w-4 shrink-0 text-brand-600" />
                   <span className="truncate">{prefix.split('/').filter(Boolean).at(-1)}</span>
                 </button>
               </li>

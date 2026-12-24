@@ -8,7 +8,7 @@ const STATUS: Record<string, { label: string; tone: string }> = {
   review: { label: 'In review', tone: 'bg-sky-100 text-sky-900' },
   curate: { label: 'In curation', tone: 'bg-sky-100 text-sky-900' },
   completed: { label: 'Completed', tone: 'bg-blue-100 text-blue-800' },
-  approved: { label: 'Approved', tone: 'bg-emerald-100 text-emerald-800' },
+  approved: { label: 'Approved', tone: 'bg-success-100 text-success-800' },
   rejected: { label: 'Returned', tone: 'bg-red-100 text-red-800' },
 };
 

@@ -121,7 +121,7 @@ export function GridSlider({ value, onChange, className = '' }: GridSliderProps)
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       {/* Dynamic grid icon based on current size */}
-      <GridIcon className="w-4 h-4 text-emerald-600 flex-shrink-0 transition-all duration-150" />
+      <GridIcon className="w-4 h-4 text-brand-600 flex-shrink-0 transition-all duration-150" />
 
       {/* Slider track */}
       <div
@@ -151,7 +151,7 @@ export function GridSlider({ value, onChange, className = '' }: GridSliderProps)
 
         {/* Active track fill - from first stop to current position */}
         <div
-          className="absolute inset-y-2.5 bg-emerald-500 rounded-full h-1 transition-all duration-150"
+          className="absolute inset-y-2.5 bg-brand-500 rounded-full h-1 transition-all duration-150"
           style={{
             left: `${STOP_POSITIONS[0]}%`,
             width: `${thumbPosition - STOP_POSITIONS[0]}%`
@@ -163,7 +163,7 @@ export function GridSlider({ value, onChange, className = '' }: GridSliderProps)
           <div
             key={pos}
             className={`absolute w-1.5 h-1.5 rounded-full -translate-x-1/2 transition-colors ${
-              idx <= currentIndex ? 'bg-emerald-500' : 'bg-gray-300'
+              idx <= currentIndex ? 'bg-brand-500' : 'bg-gray-300'
             }`}
             style={{ left: `${pos}%`, top: '50%', transform: 'translate(-50%, -50%)' }}
           />
@@ -173,8 +173,8 @@ export function GridSlider({ value, onChange, className = '' }: GridSliderProps)
         <div
           className={`absolute w-4 h-4 bg-white rounded-full shadow-md border-2 -translate-x-1/2 transition-all duration-150 ${
             isDragging
-              ? 'border-emerald-600 scale-110 shadow-lg'
-              : 'border-emerald-500 hover:border-emerald-600 hover:scale-105'
+              ? 'border-brand-600 scale-110 shadow-lg'
+              : 'border-brand-500 hover:border-brand-600 hover:scale-105'
           }`}
           style={{ left: `${thumbPosition}%`, top: '50%', transform: 'translate(-50%, -50%)' }}
         />

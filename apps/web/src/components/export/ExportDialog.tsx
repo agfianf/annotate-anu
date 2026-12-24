@@ -176,8 +176,8 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
               <label
                 key={id}
                 className={cn(
-                  'flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-emerald-600',
-                  mode.id === id ? 'border-emerald-600 bg-emerald-50' : 'border-gray-300 hover:border-emerald-400'
+                  'flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
+                  mode.id === id ? 'border-brand-600 bg-brand-50' : 'border-gray-300 hover:border-brand-400'
                 )}
               >
                 <input
@@ -194,7 +194,7 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
                     })
                   }
                 />
-                <Icon className="h-5 w-5 shrink-0 text-emerald-700" />
+                <Icon className="h-5 w-5 shrink-0 text-brand-700" />
                 <span>
                   <span className="block text-sm font-semibold text-gray-900">{title}</span>
                   <span className="block text-xs text-gray-600">{detail}</span>
@@ -300,7 +300,7 @@ function Check({ checked, onChange, detail, children }: {
     <label className="flex cursor-pointer items-start gap-2.5 text-sm">
       <input
         type="checkbox"
-        className="mt-0.5 h-4 w-4 accent-emerald-600"
+        className="mt-0.5 h-4 w-4 accent-brand-600"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />
@@ -413,8 +413,8 @@ function ExportOptions({ projectId, config, onChange }: ExportOptionsProps) {
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors',
                       isChosen
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                        : 'border-gray-300 text-gray-700 hover:border-emerald-400'
+                        ? 'border-brand-600 bg-brand-50 text-brand-800'
+                        : 'border-gray-300 text-gray-700 hover:border-brand-400'
                     )}
                   >
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: label.color }} />
@@ -466,7 +466,7 @@ function ExportProgress({ projectId, exportId, onClose, onRestart }: ExportProgr
       <div className="flex flex-col items-center gap-3 py-6 text-center" aria-live="polite">
         {data?.status === 'completed' ? (
           <>
-            <CheckCircle className="h-10 w-10 text-emerald-600" />
+            <CheckCircle className="h-10 w-10 text-success-600" />
             <p className="text-lg font-semibold text-gray-900">Your export is ready</p>
             {data.summary && (
               <p className="text-sm text-gray-700">
@@ -501,14 +501,14 @@ function ExportProgress({ projectId, exportId, onClose, onRestart }: ExportProgr
           />
         ) : (
           <>
-            <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+            <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
             <p className="text-lg font-semibold text-gray-900">Building the file</p>
             <p className="text-sm text-gray-700">You can close this. The export goes on and appears under History.</p>
           </>
         )}
         <button
           type="button"
-          className="rounded text-sm font-medium text-emerald-700 hover:underline"
+          className="rounded text-sm font-medium text-brand-700 hover:underline"
           onClick={() => {
             onClose();
             void navigate({ to: '/dashboard/projects/$projectId', params: { projectId: String(projectId) }, search: { tab: 'history' } });

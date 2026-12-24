@@ -23,7 +23,7 @@ export function ModelTypePicker({ value, onChange }: { value: PresetId | null; o
         {TYPES.map(({ id, name, description }) => (
           <label
             key={id}
-            className="cursor-pointer rounded-lg border border-gray-300 px-3 py-2.5 transition-colors hover:border-emerald-500 has-checked:border-emerald-600 has-checked:bg-emerald-50 has-focus-visible:ring-2 has-focus-visible:ring-emerald-600"
+            className="cursor-pointer rounded-lg border border-gray-300 px-3 py-2.5 transition-colors hover:border-brand-500 has-checked:border-brand-600 has-checked:bg-brand-50 has-focus-visible:ring-2 has-focus-visible:ring-brand-600"
           >
             <input type="radio" name="model-type" value={id} checked={value === id} onChange={() => onChange(id)} className="sr-only" />
             <span className="block text-sm font-medium text-gray-900">{name}</span>

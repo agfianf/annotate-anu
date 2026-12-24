@@ -141,7 +141,7 @@ export function HistogramChart<T>({
                 ? theme.getFill(entry, index)
                 : theme.gradient
                 ? `url(#${isSelected ? selectedGradientId : baseGradientId})`
-                : '#10B981';
+                : 'var(--color-brand-500)';
 
               return (
                 <Cell

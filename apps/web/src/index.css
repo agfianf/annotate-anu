@@ -1,13 +1,45 @@
 @import "tailwindcss";
 @import "./components/crystal/crystal.css" layer(components);
 
+/* The colours of the app. To change them, change this block and the ink values in :root below.
+     brand    what is selected, linked or in focus, and hovers. 500 and darker carry text on white.
+     success  what is good: approved, saved, healthy, done. It stays green in every theme.
+     primary  main buttons and marks of place, in ink (:root).
+   Label and tag colours are data and live in lib/colors.ts. lib/theme.test.ts checks the contrast.
+   Static, so that every shade is there as a variable for inline styles and charts. */
+@theme static {
+  --color-brand-50: #f0f4ff;
+  --color-brand-100: #e0e8ff;
+  --color-brand-200: #c5d3ff;
+  --color-brand-300: #9db4ff;
+  --color-brand-400: #6d8eff;
+  --color-brand-500: #2b5cff;
+  --color-brand-600: #2450e6;
+  --color-brand-700: #1c40bd;
+  --color-brand-800: #1a3796;
+  --color-brand-900: #182f78;
+  --color-brand-950: #0f1c4a;
+
+  --color-success-50: #ecfdf5;
+  --color-success-100: #d0fae5;
+  --color-success-200: #a4f4cf;
+  --color-success-300: #5ee9b5;
+  --color-success-400: #00d492;
+  --color-success-500: #00bc7d;
+  --color-success-600: #078058;
+  --color-success-700: #006045;
+  --color-success-800: #004f3b;
+  --color-success-900: #003f31;
+  --color-success-950: #002c22;
+}
+
 /* Theme tokens for utilities such as bg-primary and text-destructive-foreground.
    Tailwind 4 reads them from CSS; it does not load a tailwind.config.js. */
 @theme inline {
   --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
+  --color-ring: var(--color-brand-500);
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
   --color-primary: hsl(var(--primary));
@@ -18,36 +50,23 @@
   --color-destructive-foreground: hsl(var(--destructive-foreground));
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-chartreuse: #9aba12;
-  --color-chartreuse-50: #f7fce7;
-  --color-chartreuse-100: #eef9c3;
-  --color-chartreuse-200: #e0f48b;
-  --color-chartreuse-300: #ceea4a;
-  --color-chartreuse-400: #bada1a;
-  --color-chartreuse-500: #9aba12;
-  --color-chartreuse-600: #647b0b;
-  --color-chartreuse-700: #5c710d;
-  --color-chartreuse-800: #4a5a10;
-  --color-chartreuse-900: #3f4c11;
+  --color-accent: var(--color-brand-50);
+  --color-accent-foreground: var(--color-brand-700);
+  --color-canvas: var(--canvas);
+  --color-primary-hover: var(--primary-hover);
 
   /* The default shades below fail WCAG AA (4.5:1) as text, or with white text on them. Only the
      text and background utilities are darkened; borders, rings, charts and gradients keep the
      original palette. */
   --text-color-gray-400: #667080;
   --text-color-gray-500: #586374;
-  --text-color-emerald-500: #078058;
-  --text-color-emerald-600: #007a55;
-  --text-color-emerald-700: #006045;
+  --text-color-success-500: #078058;
   --text-color-amber-500: #b45309;
   --text-color-amber-600: #a84600;
   --text-color-orange-500: #c2410c;
   --text-color-orange-600: #b83a0a;
   --text-color-yellow-600: #8a5a00;
   --text-color-red-500: #d8000b;
-  --background-color-emerald-600: #078058;
-  --background-color-emerald-700: #006648;
   --background-color-red-500: #e7000b;
   --background-color-red-600: #c90008;
   --background-color-orange-500: #cf4a0a;
@@ -58,15 +77,17 @@
 :root {
   /* Light theme - for landing page and UI chrome */
   --background: 0 0% 100%;           /* #ffffff - white */
-  --foreground: 222 47% 11%;         /* #111827 - gray-900 */
+  --canvas: #f6f6f8;                 /* the page behind the white cards */
+  --foreground: 240 7% 6%;           /* #0e0e10 - ink, as on the landing page */
   --card: 0 0% 98%;                  /* #f9fafb - gray-50 */
   --card-foreground: 222 47% 11%;
   --popover: 0 0% 100%;              /* #ffffff - white */
   --popover-foreground: 222 47% 11%;
 
-  /* Primary - Emerald Green */
-  --primary: 163 90% 26%;            /* emerald, dark enough for white text (AA) */
-  --primary-foreground: 0 0% 100%;   /* white text on green */
+  /* Primary - ink */
+  --primary: 240 7% 6%;              /* #0e0e10 */
+  --primary-hover: #2a2a30;
+  --primary-foreground: 0 0% 100%;
 
   /* Secondary - Subtle gray */
   --secondary: 220 13% 96%;          /* #f3f4f6 - gray-100 */
@@ -76,14 +97,9 @@
   --muted: 220 13% 96%;              /* #f3f4f6 */
   --muted-foreground: 215 14% 40%;   /* #586374 */
 
-  /* Accent - Light Emerald for highlights */
-  --accent: 152 81% 94%;             /* emerald-50 to 100, hover of quiet buttons */
-  --accent-foreground: 164 100% 19%; /* emerald-800 */
-
   /* Borders & Inputs */
-  --border: 214 32% 91%;             /* #e5e7eb - gray-200 */
-  --input: 214 32% 91%;
-  --ring: 161 94% 30%;               /* #059669 - focus ring, 3:1 against white */
+  --border: 240 8% 90%;              /* #e4e4e8 */
+  --input: 240 8% 88%;
 
   /* Destructive (preserve red) */
   --destructive: 0 84% 60%;          /* #ef4444 - red-500 */
@@ -106,7 +122,7 @@
 /* One visible keyboard focus for every control. In a layer, so a component's own focus style wins. */
 @layer base {
   :is(a, button, summary, [role='button'], [role='tab'], [tabindex='0']):focus-visible {
-    outline: 2px solid hsl(var(--ring));
+    outline: 2px solid var(--color-ring);
     outline-offset: 2px;
   }
 }
@@ -170,12 +186,11 @@ body {
     }
   }
 
-  /* The card of every page: an edge that shows on the pale gradient, and a green-tinted shadow. */
+  /* The card of every page: white on the pale page, held by its edge. */
   .surface {
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid rgb(6 78 59 / 0.1);
+    background: white;
+    border: 1px solid hsl(var(--border));
     border-radius: 1rem;
-    box-shadow: 0 1px 2px rgb(6 78 59 / 0.04), 0 8px 24px -12px rgb(6 78 59 / 0.12);
   }
 
   .field {
@@ -192,8 +207,8 @@ body {
   }
   .field:focus {
     outline: none;
-    border-color: hsl(var(--ring));
-    box-shadow: 0 0 0 3px rgb(16 185 129 / 0.2);
+    border-color: var(--color-ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ring) 18%, transparent);
   }
   .field[aria-invalid='true'] {
     border-color: #d8000b;
@@ -205,7 +220,7 @@ body {
 
   .skeleton {
     border-radius: 0.5rem;
-    background: rgb(6 78 59 / 0.08);
+    background: hsl(var(--primary) / 0.07);
     animation: anu-skeleton 1.4s ease-in-out infinite;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -242,7 +257,7 @@ button[disabled] {
 /* Apply elegant scrollbar to ALL scrollable elements */
 * {
   scrollbar-width: thin; /* Firefox */
-  scrollbar-color: rgba(16, 185, 129, 0.2) transparent; /* Firefox: thumb track */
+  scrollbar-color: hsl(var(--primary) / 0.2) transparent; /* Firefox: thumb track */
 }
 
 /* Webkit browsers (Chrome, Safari, Edge) */
@@ -257,17 +272,17 @@ button[disabled] {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(16, 185, 129, 0.2); /* Subtle emerald */
+  background: hsl(var(--primary) / 0.2);
   border-radius: 3px;
   transition: background 0.2s ease;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(16, 185, 129, 0.4); /* Darker emerald on hover */
+  background: hsl(var(--primary) / 0.36);
 }
 
 *::-webkit-scrollbar-thumb:active {
-  background: rgba(16, 185, 129, 0.6); /* Even darker when dragging */
+  background: hsl(var(--primary) / 0.5);
 }
 
 /* Corner when both scrollbars are present */

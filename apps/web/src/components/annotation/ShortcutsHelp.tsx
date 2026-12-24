@@ -46,7 +46,7 @@ export const ShortcutsHelp = ({ isOpen, onClose }: { isOpen: boolean; onClose: (
     <div className="md:columns-2 gap-8">
       {GROUPS.map(({ title, keys }) => (
         <section key={title} className="mb-5 break-inside-avoid">
-          <h3 className="text-sm font-semibold text-emerald-800 mb-1">{title}</h3>
+          <h3 className="text-sm font-semibold text-brand-800 mb-1">{title}</h3>
           <dl>
             {keys.map(([keys, action]) => (
               <div key={keys + action} className="flex flex-row-reverse items-center justify-between gap-4 py-1.5 border-b border-gray-200 last:border-0">

@@ -187,12 +187,12 @@ export function UnifiedSidebarRow({
             onClick={handleFilterClick}
             className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
               filterMode === 'include'
-                ? 'bg-emerald-600 border-emerald-600'
+                ? 'bg-brand-600 border-brand-600'
                 : filterMode === 'exclude'
                 ? 'bg-red-500 border-red-500'
                 : filterMode === 'mixed'
-                ? 'bg-white border-emerald-600'
-                : 'bg-white border-gray-400 hover:border-emerald-600'
+                ? 'bg-white border-brand-600'
+                : 'bg-white border-gray-400 hover:border-brand-600'
             }`}
             title={
               filterMode === 'include'
@@ -213,7 +213,7 @@ export function UnifiedSidebarRow({
                 />
               </svg>
             )}
-            {filterMode === 'mixed' && <span className="h-1.5 w-1.5 rounded-sm bg-emerald-600" />}
+            {filterMode === 'mixed' && <span className="h-1.5 w-1.5 rounded-sm bg-brand-600" />}
             {filterMode === 'exclude' && (
               <Minus className="w-2.5 h-2.5 text-white" strokeWidth={3} />
             )}

@@ -235,7 +235,7 @@ function FullscreenImageContent({
   if (isLoading) {
     return (
       <div className={`flex items-center justify-center ${className}`}>
-        <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
+        <Loader2 className="w-8 h-8 text-brand-600 animate-spin" />
       </div>
     );
   }

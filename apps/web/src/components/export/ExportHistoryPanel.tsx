@@ -102,7 +102,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
             to="/dashboard/projects/$projectId"
             params={{ projectId: String(projectId) }}
             search={{ tab: 'explore' }}
-            className="inline-flex h-10 items-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+            className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
           >
             Choose images in Explore
           </Link>

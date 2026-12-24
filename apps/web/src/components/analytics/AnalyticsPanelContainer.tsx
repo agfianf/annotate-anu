@@ -139,7 +139,7 @@ export const AnalyticsPanelContainer = memo(function AnalyticsPanelContainer({
                 onClick={() => setActiveTab(panel.id)}
                 className={`group flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
                   isActive
-                    ? 'bg-emerald-100/80 text-emerald-700'
+                    ? 'bg-brand-100/80 text-brand-700'
                     : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
                 }`}
                 role="tab"

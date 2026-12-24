@@ -17,7 +17,7 @@ export const PageToaster = () => (
     toastOptions={{
       duration: 3000,
       style: glass('rgba(59, 130, 246, 0.3)'),
-      success: { style: glass('rgba(16, 185, 129, 0.3)'), iconTheme: { primary: '#10b981', secondary: '#fff' } },
+      success: { style: glass('color-mix(in srgb, var(--color-success-500) 30%, transparent)'), iconTheme: { primary: 'var(--color-success-600)', secondary: '#fff' } },
       error: { style: glass('rgba(239, 68, 68, 0.3)'), iconTheme: { primary: '#ef4444', secondary: '#fff' } },
     }}
   />

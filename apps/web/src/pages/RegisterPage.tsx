@@ -88,7 +88,7 @@ export default function RegisterPage() {
   };
 
   const signInLink = (
-    <Link to="/login" className="font-semibold text-emerald-700 underline-offset-2 hover:underline">
+    <Link to="/login" className="font-semibold text-brand-700 underline-offset-2 hover:underline">
       Sign in
     </Link>
   );
@@ -130,8 +130,8 @@ export default function RegisterPage() {
                 <label
                   key={id}
                   className={cn(
-                    'cursor-pointer rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-emerald-600',
-                    role === id ? 'border-emerald-600 bg-emerald-50' : 'border-gray-300 bg-white hover:border-emerald-400'
+                    'cursor-pointer rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
+                    role === id ? 'border-brand-600 bg-brand-50' : 'border-gray-300 bg-white hover:border-brand-400'
                   )}
                 >
                   <input

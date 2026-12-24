@@ -7,7 +7,7 @@ interface UnifiedSidebarSectionProps {
   title: string;
   /** Icon to display next to title */
   icon: ReactNode;
-  /** Color for left border accent (e.g., '#F97316' for orange, '#10B981' for emerald) */
+  /** Color for left border accent (e.g., '#F97316' for orange) */
   color: string;
   /** Optional count badge */
   count?: number;
@@ -67,7 +67,7 @@ export function UnifiedSidebarSection({
       ? 'purple'
       : isCyan
       ? 'cyan'
-      : 'emerald');
+      : 'neutral');
   const hoverBg = isOrange
     ? 'hover:bg-orange-50'
     : isBlue
@@ -76,7 +76,7 @@ export function UnifiedSidebarSection({
     ? 'hover:bg-cyan-50'
     : isPurple
     ? 'hover:bg-purple-50'
-    : 'hover:bg-emerald-50';
+    : 'hover:bg-gray-50';
   const textColor = isOrange
     ? 'text-gray-800'
     : isBlue
@@ -94,7 +94,7 @@ export function UnifiedSidebarSection({
     ? 'text-cyan-800'
     : isPurple
     ? 'text-purple-800'
-    : 'text-emerald-800';
+    : 'text-gray-700';
   const contentBg = isOrange
     ? 'bg-orange-50/20'
     : isBlue
@@ -103,7 +103,7 @@ export function UnifiedSidebarSection({
     ? 'bg-cyan-50/20'
     : isPurple
     ? 'bg-purple-50/20'
-    : 'bg-emerald-50/20';
+    : 'bg-gray-50/40';
   const addButtonColors = isOrange
     ? 'text-orange-800 hover:text-orange-600 hover:bg-orange-50'
     : isBlue
@@ -112,7 +112,7 @@ export function UnifiedSidebarSection({
     ? 'text-cyan-800 hover:text-cyan-600 hover:bg-cyan-50'
     : isPurple
     ? 'text-purple-800 hover:text-purple-600 hover:bg-purple-50'
-    : 'text-emerald-800 hover:text-emerald-600 hover:bg-emerald-50';
+    : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100';
   const chevronColor = isOrange
     ? 'text-gray-600'
     : isBlue
@@ -121,7 +121,7 @@ export function UnifiedSidebarSection({
     ? 'text-cyan-400'
     : isPurple
     ? 'text-purple-400'
-    : 'text-emerald-400';
+    : 'text-gray-500';
 
   return (
     <div

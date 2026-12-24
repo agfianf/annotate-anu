@@ -46,10 +46,10 @@ export function LowConfidenceModal({ annotations, threshold: initial, onThreshol
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label htmlFor="confidence-threshold" className="text-sm font-medium text-gray-800">Confidence Threshold</label>
-            <span className="text-emerald-700 font-medium">{percent}%</span>
+            <span className="text-brand-700 font-medium">{percent}%</span>
           </div>
           <input
-            id="confidence-threshold" type="range" min="0" max="1" step="0.05" value={threshold} className="w-full accent-emerald-600"
+            id="confidence-threshold" type="range" min="0" max="1" step="0.05" value={threshold} className="w-full accent-brand-600"
             onChange={event => { setThreshold(+event.target.value); onThresholdChange(+event.target.value) }}
           />
           <div className="flex justify-between text-xs text-gray-700"><span>0%</span><span>50%</span><span>100%</span></div>

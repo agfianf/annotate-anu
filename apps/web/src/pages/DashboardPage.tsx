@@ -42,20 +42,20 @@ function WorkRow({ item, action }: { item: WorkItem; action: 'annotate' | 'revie
         {!isFinished(job.status) && (
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200" aria-hidden="true">
             <div
-              className="h-full rounded-full bg-emerald-500"
+              className="h-full rounded-full bg-brand-500"
               style={{ width: `${percent(job.annotated_images, job.total_images)}%` }}
             />
           </div>
         )}
       </div>
-      <span className="hidden w-20 shrink-0 items-center justify-end gap-1 text-sm font-medium text-emerald-600 sm:flex">
+      <span className="hidden w-20 shrink-0 items-center justify-end gap-1 text-sm font-medium text-brand-600 sm:flex">
         {action === 'review' ? 'Review' : job.status === 'in_progress' ? 'Continue' : 'Start'}
         <ArrowRight className="h-4 w-4" />
       </span>
     </>
   );
   const className =
-    'flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-emerald-50/70 focus-visible:-outline-offset-2';
+    'flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-brand-50/70 focus-visible:-outline-offset-2';
   return action === 'annotate' ? (
     <Link to="/annotation" search={{ jobId: String(job.id) }} className={className}>
       {content}
@@ -136,7 +136,7 @@ export default function DashboardPage() {
               </div>
             ) : (
               <p className="flex items-center gap-2 px-5 py-6 text-sm text-gray-600">
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-success-600" />
                 No open job is assigned to you{scope ? ` ${scope}` : ''}. Pick one in a project below.
               </p>
             )}
@@ -175,7 +175,7 @@ export default function DashboardPage() {
               <h2 id="projects-heading" className="text-lg font-semibold text-gray-900">
                 Recent Projects
               </h2>
-              <Link to="/dashboard/projects" className="text-sm font-medium text-emerald-600 hover:underline">
+              <Link to="/dashboard/projects" className="text-sm font-medium text-brand-600 hover:underline">
                 All projects
               </Link>
             </div>
@@ -198,9 +198,9 @@ export default function DashboardPage() {
                     <Link
                       to="/dashboard/projects/$projectId"
                       params={{ projectId: String(project.id) }}
-                      className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-emerald-50/70 focus-visible:-outline-offset-2"
+                      className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-brand-50/70 focus-visible:-outline-offset-2"
                     >
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 font-semibold text-emerald-700">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-100 font-semibold text-brand-700">
                         {project.name.charAt(0).toUpperCase()}
                       </span>
                       <span className="min-w-0 flex-1">

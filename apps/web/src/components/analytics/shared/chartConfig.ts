@@ -47,11 +47,11 @@ export const CHART_CONFIG = {
   cursor: 'pointer' as const,
 
   // Tooltip cursor highlight (matches tag distribution hover tone)
-  tooltipCursorFill: 'rgba(16, 185, 129, 0.08)',
+  tooltipCursorFill: 'color-mix(in srgb, var(--color-brand-500) 8%, transparent)',
 } as const;
 
 export const CHART_TOOLTIP_CLASSNAME =
-  'rounded-lg p-2.5 shadow-lg border border-emerald-200/50 bg-white/95 backdrop-blur-sm text-xs';
+  'rounded-lg p-2.5 shadow-lg border border-brand-200/50 bg-white/95 backdrop-blur-sm text-xs';
 
 /**
  * Get consistent Bar props for chart bars

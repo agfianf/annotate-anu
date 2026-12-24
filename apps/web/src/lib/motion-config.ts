@@ -1,17 +1,18 @@
 /**
  * Motion configuration for animation system
- * Centralized animation settings with emerald theme colors
+ * Centralized animation settings and colors
  */
 
 /**
- * Theme colors for animations (Emerald theme)
+ * Colors for animations that compute with them, so they are hex. The app takes its colors from index.css;
+ * theme.test.ts checks that the primary one is the same.
  */
 export const ANIMATION_COLORS = {
-  primary: '#10b981', // Emerald green
-  secondary: '#9ABA12', // Chartreuse
-  accent: '#37520B', // Forest green
+  primary: '#2b5cff', // brand-500
+  secondary: '#6d8eff', // brand-400
+  accent: '#1a3796', // brand-800
   error: '#EF4444', // Soft red
-  success: 'rgba(16, 185, 129, 0.3)', // Emerald with opacity
+  success: 'rgba(0, 188, 125, 0.3)', // success-500
 } as const;
 
 /**

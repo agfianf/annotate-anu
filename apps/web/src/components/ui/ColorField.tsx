@@ -21,7 +21,7 @@ export function ColorField({ value, onChange, label }: ColorFieldProps) {
         aria-label={label}
         aria-expanded={isOpen}
         title={label}
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white transition-colors hover:border-emerald-500"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white transition-colors hover:border-brand-500"
       >
         <span className="h-6 w-6 rounded border border-black/10" style={{ backgroundColor: value }} />
       </button>

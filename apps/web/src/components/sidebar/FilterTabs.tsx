@@ -28,7 +28,7 @@ export function FilterTabs({ filterMode, onFilterChange, counts }: FilterTabsPro
               flex-1 px-2 py-1.5 text-xs font-medium rounded-md transition-all
               flex items-center justify-center gap-1
               ${isActive
-                ? 'bg-white text-emerald-700 shadow-sm'
+                ? 'bg-white text-brand-700 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
               }
             `}
@@ -39,7 +39,7 @@ export function FilterTabs({ filterMode, onFilterChange, counts }: FilterTabsPro
             <span className={`
               ml-1 px-1.5 text-xs rounded-full
               ${isActive
-                ? 'bg-emerald-100 text-emerald-700'
+                ? 'bg-brand-100 text-brand-700'
                 : 'bg-gray-200 text-gray-600'
               }
             `}>

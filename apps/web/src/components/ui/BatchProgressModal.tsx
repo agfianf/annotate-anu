@@ -41,7 +41,7 @@ export function BatchProgressModal({
           </div>
           <div className="w-full bg-gray-200/60 rounded-full h-2 overflow-hidden">
             <div
-              className="bg-emerald-600 h-full transition-all duration-300"
+              className="bg-brand-600 h-full transition-all duration-300"
               style={{ width: `${percentage}%` }}
             />
           </div>
@@ -70,7 +70,7 @@ export function BatchProgressModal({
               <div
                 key={index}
                 className={`px-4 py-2.5 flex items-start gap-3 ${
-                  item.status === 'processing' ? 'bg-emerald-50/60' : ''
+                  item.status === 'processing' ? 'bg-brand-50/60' : ''
                 }`}
               >
                 {/* Status icon */}
@@ -79,7 +79,7 @@ export function BatchProgressModal({
                     <div className="w-4 h-4 rounded-full border-2 border-gray-400" />
                   )}
                   {item.status === 'processing' && (
-                    <Loader2 className="w-4 h-4 text-emerald-600 animate-spin" />
+                    <Loader2 className="w-4 h-4 text-brand-600 animate-spin" />
                   )}
                   {item.status === 'success' && (
                     <div className="w-4 h-4 rounded-full bg-green-500 flex items-center justify-center">
@@ -105,7 +105,7 @@ export function BatchProgressModal({
                     <div className="text-xs text-red-500">{item.error}</div>
                   )}
                   {item.status === 'processing' && (
-                    <div className="text-xs text-emerald-600">Processing...</div>
+                    <div className="text-xs text-brand-600">Processing...</div>
                   )}
                 </div>
               </div>

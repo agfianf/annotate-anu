@@ -206,7 +206,7 @@ export function ROITileGrid({ sessionId, mayOnlyLook = false, onStats, judgeAgai
             aria-pressed={activeClass === c.label_id}
             className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
               activeClass === c.label_id
-                ? 'bg-emerald-600 text-white border-emerald-600'
+                ? 'bg-brand-600 text-white border-brand-600'
                 : 'bg-white text-gray-800 border-gray-300 hover:bg-gray-100'
             }`}
           >
@@ -245,7 +245,7 @@ export function ROITileGrid({ sessionId, mayOnlyLook = false, onStats, judgeAgai
                   aria-pressed={mayOnlyLook ? undefined : isSelected}
                   aria-label={mayOnlyLook ? tile.filename : `${tile.filename}, not ${activeClassName}`}
                   className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-[border-color,transform] duration-150 ${
-                    isSelected ? 'border-red-500 ring-2 ring-red-300 scale-95' : 'border-transparent enabled:hover:border-emerald-400'
+                    isSelected ? 'border-red-500 ring-2 ring-red-300 scale-95' : 'border-transparent enabled:hover:border-brand-400'
                   }`}
                   title={`${tile.filename}${tile.confidence ? `, ${(tile.confidence * 100).toFixed(0)}%` : ''}`}
                 >

@@ -16,9 +16,9 @@ interface GradientTextProps {
 
   /**
    * Color scheme
-   * @default 'emerald'
+   * @default 'brand'
    */
-  colors?: 'emerald' | 'emerald-chartreuse' | 'rainbow' | 'sunset';
+  colors?: 'brand' | 'brand-violet' | 'rainbow' | 'sunset';
 
   /**
    * Animate the gradient
@@ -44,14 +44,14 @@ interface GradientTextProps {
  * Automatically respects prefers-reduced-motion
  *
  * @example
- * <GradientText colors="emerald-chartreuse" as="h1" animate>
+ * <GradientText colors="brand-violet" as="h1" animate>
  *   Beautiful Gradient Text
  * </GradientText>
  */
 export function GradientText({
   children,
   direction = 'to-r',
-  colors = 'emerald',
+  colors = 'brand',
   animate = false,
   className = '',
   as: Component = 'span',
@@ -59,8 +59,8 @@ export function GradientText({
   const prefersReducedMotion = useReducedMotion();
 
   const gradientClasses = {
-    emerald: 'from-emerald-600 via-emerald-500 to-emerald-400',
-    'emerald-chartreuse': 'from-emerald-600 via-emerald-400 to-chartreuse-500',
+    brand: 'from-brand-600 via-brand-500 to-brand-400',
+    'brand-violet': 'from-brand-600 via-brand-400 to-violet-500',
     rainbow: 'from-purple-600 via-pink-500 to-red-500',
     sunset: 'from-orange-600 via-red-500 to-pink-500',
   };

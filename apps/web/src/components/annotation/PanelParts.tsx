@@ -13,7 +13,7 @@ const COLORS = {
   cyan: { icon: 'text-cyan-700', intro: 'bg-cyan-50 border-cyan-200 text-cyan-900', field: 'focus:border-cyan-700 focus:ring-cyan-700', control: 'accent-cyan-700', on: 'bg-cyan-700', button: 'bg-cyan-700 hover:bg-cyan-800' },
   teal: { icon: 'text-teal-700', intro: 'bg-teal-50 border-teal-200 text-teal-900', field: 'focus:border-teal-700 focus:ring-teal-700', control: 'accent-teal-700', on: 'bg-teal-700', button: 'bg-teal-700 hover:bg-teal-800' },
   indigo: { icon: 'text-indigo-600', intro: 'bg-indigo-50 border-indigo-200 text-indigo-800', field: 'focus:border-indigo-600 focus:ring-indigo-600', control: 'accent-indigo-600', on: 'bg-indigo-600', button: 'bg-indigo-600 hover:bg-indigo-700' },
-  emerald: { icon: 'text-emerald-700', intro: '', field: '', control: '', on: 'bg-emerald-700', button: 'bg-emerald-700 hover:bg-emerald-800' },
+  primary: { icon: 'text-gray-900', intro: '', field: '', control: '', on: 'bg-primary', button: 'bg-primary hover:bg-primary-hover' },
 }
 export type PanelColor = keyof typeof COLORS
 type Icon = ComponentType<{ className?: string }>

@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 export type VisibilityState = boolean | 'partial';
 
 /** Predefined color themes for the visibility toggle */
-export type VisibilityColorTheme = 'emerald' | 'orange' | 'blue' | 'purple' | 'cyan';
+export type VisibilityColorTheme = 'neutral' | 'orange' | 'blue' | 'purple' | 'cyan';
 
 interface VisibilityToggleButtonProps {
   /** Visibility state: true (visible), false (hidden), or 'partial' (mixed) */
@@ -21,16 +21,16 @@ interface VisibilityToggleButtonProps {
   hiddenTitle?: string;
   /** Disable the button */
   disabled?: boolean;
-  /** Color theme for the icon (default: emerald) */
+  /** Color theme for the icon (default: neutral) */
   colorTheme?: VisibilityColorTheme;
 }
 
 /** Color classes for each theme */
 const colorClasses: Record<VisibilityColorTheme, { visible: string; partial: string; hover: string }> = {
-  emerald: {
-    visible: 'text-emerald-600',
-    partial: 'text-emerald-500',
-    hover: 'hover:bg-emerald-100',
+  neutral: {
+    visible: 'text-gray-700',
+    partial: 'text-gray-500',
+    hover: 'hover:bg-gray-100',
   },
   orange: {
     visible: 'text-orange-600',
@@ -66,7 +66,7 @@ export function VisibilityToggleButton({
   visibleTitle = 'Hide',
   hiddenTitle = 'Show',
   disabled = false,
-  colorTheme = 'emerald',
+  colorTheme = 'neutral',
 }: VisibilityToggleButtonProps) {
   const isPartial = isVisible === 'partial';
   const isVisibleBool = isVisible === true;

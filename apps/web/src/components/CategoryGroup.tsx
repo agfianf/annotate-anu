@@ -53,7 +53,7 @@ export default function CategoryGroup({
 
   return (
     <div className="border border-gray-200 rounded-lg overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 transition-colors hover:bg-emerald-50/50">
+      <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 transition-colors hover:bg-brand-50/50">
         <input
           ref={checkboxRef}
           type="checkbox"
@@ -61,7 +61,7 @@ export default function CategoryGroup({
           onChange={() => category.id && onSelectAll(category.id)}
           disabled={categoryTags.length === 0}
           aria-label={`All tags of ${category.display_name || category.name}`}
-          className="h-4 w-4 cursor-pointer accent-emerald-600"
+          className="h-4 w-4 cursor-pointer accent-brand-600"
         />
         <button type="button" onClick={handleHeaderClick} aria-expanded={isExpanded} className="flex min-w-0 flex-1 items-center gap-2 text-left">
           <span className="h-3 w-3 flex-shrink-0 rounded-full border border-black/10" style={{ backgroundColor: category.color }} />
@@ -92,7 +92,7 @@ export default function CategoryGroup({
                       type="checkbox"
                       checked={isSelected}
                       onChange={(e) => handleToggleTag(tag.id, e as unknown as React.MouseEvent)}
-                      className="w-4 h-4 accent-emerald-600"
+                      className="w-4 h-4 accent-brand-600"
                     />
                     <span
                       className="w-2.5 h-2.5 rounded-full flex-shrink-0"
@@ -107,7 +107,7 @@ export default function CategoryGroup({
                       </span>
                     )}
                     {isSelected && (
-                      <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                      <Check className="w-4 h-4 text-brand-600 flex-shrink-0" />
                     )}
                   </label>
                 );

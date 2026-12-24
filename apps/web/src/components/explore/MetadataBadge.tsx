@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { getTextColorForBackground } from '@/lib/colors';
+import { DEFAULT_CHIP_COLOR, getTextColorForBackground } from '@/lib/colors';
 
 export type MetadataField = 'filename' | 'width' | 'height' | 'fileSize' | 'imageId' | 'filepath';
 
@@ -14,7 +14,7 @@ interface MetadataBadgeProps {
 }
 
 /** One fact about the image on its tile. Long names are shortened in the middle, never at the end. */
-export const MetadataBadge = memo(function MetadataBadge({ field, value, scaleFactor, color = '#10B981' }: MetadataBadgeProps) {
+export const MetadataBadge = memo(function MetadataBadge({ field, value, scaleFactor, color = DEFAULT_CHIP_COLOR }: MetadataBadgeProps) {
   const isPath = field === 'filename' || field === 'filepath';
   const split = isPath ? Math.max(0, value.length - TAIL_LENGTH) : value.length;
   return (

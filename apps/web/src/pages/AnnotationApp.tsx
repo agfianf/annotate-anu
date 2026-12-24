@@ -326,7 +326,7 @@ function AnnotationApp() {
             {(isAutoApplying || magic.isLoading) && (
               <div role="status" className="absolute inset-0 bg-black/30 flex items-center justify-center pointer-events-none">
                 <div className="glass-strong px-6 py-4 rounded-lg shadow-xl flex items-center gap-3 text-gray-900 font-medium">
-                  <Loader2 className="w-5 h-5 text-emerald-600 animate-spin" />
+                  <Loader2 className="w-5 h-5 text-brand-600 animate-spin" />
                   {magic.isLoading ? 'Segmenting object...' : 'Auto-detecting objects...'}
                 </div>
               </div>

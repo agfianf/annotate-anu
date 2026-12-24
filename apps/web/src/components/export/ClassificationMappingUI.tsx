@@ -99,7 +99,7 @@ export function ClassificationMappingUI({
             type="radio"
             checked={mode === 'categorized'}
             onChange={() => handleModeChange('categorized')}
-            className="w-4 h-4 text-emerald-600"
+            className="w-4 h-4 text-brand-600"
           />
           <span className="text-gray-900">The tags of one category</span>
         </label>
@@ -108,7 +108,7 @@ export function ClassificationMappingUI({
             type="radio"
             checked={mode === 'free_form'}
             onChange={() => handleModeChange('free_form')}
-            className="w-4 h-4 text-emerald-600"
+            className="w-4 h-4 text-brand-600"
           />
           <span className="text-gray-900">My own classes</span>
         </label>
@@ -131,7 +131,7 @@ export function ClassificationMappingUI({
                 aria-label="Tag category"
                 value={categoryId || ''}
                 onChange={(e) => handleCategoryChange(e.target.value)}
-                className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg text-gray-900 bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg text-gray-900 bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
                 <option value="">Choose a category</option>
                 {categories.map((cat) => (
@@ -190,13 +190,13 @@ export function ClassificationMappingUI({
               onKeyDown={(e) => e.key === 'Enter' && handleAddClass()}
               placeholder="Class name"
               aria-label="Class name"
-              className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
             <button
               type="button"
               onClick={handleAddClass}
               disabled={!newClassName.trim()}
-              className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+              className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
             >
               <Plus className="w-4 h-4 mr-1" />
               Add

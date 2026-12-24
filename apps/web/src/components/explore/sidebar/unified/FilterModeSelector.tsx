@@ -23,7 +23,7 @@ function ModeRow({ label, mode, onChange }: { label: string; mode: MatchMode; on
             role="radio"
             aria-checked={mode === option}
             onClick={() => onChange(option)}
-            className={`rounded px-2 py-0.5 font-medium transition-colors ${mode === option ? 'bg-emerald-100 text-emerald-900' : 'text-gray-700 hover:bg-gray-100'}`}
+            className={`rounded px-2 py-0.5 font-medium transition-colors ${mode === option ? 'bg-brand-100 text-brand-900' : 'text-gray-700 hover:bg-gray-100'}`}
           >
             {option === 'OR' ? 'Any' : 'All'}
           </button>

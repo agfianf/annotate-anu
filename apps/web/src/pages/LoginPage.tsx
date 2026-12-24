@@ -91,7 +91,7 @@ export default function LoginPage() {
       </form>
       <p className="mt-6 text-center text-sm text-gray-700">
         No account yet?{' '}
-        <Link to="/register" className="font-semibold text-emerald-700 underline-offset-2 hover:underline">
+        <Link to="/register" className="font-semibold text-brand-700 underline-offset-2 hover:underline">
           Create one
         </Link>
       </p>

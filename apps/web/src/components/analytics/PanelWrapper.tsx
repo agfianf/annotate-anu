@@ -44,13 +44,13 @@ export const PanelWrapper = memo(function PanelWrapper({
       aria-label={ariaLabel || definition.name}
     >
       {/* Left accent bar */}
-      <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-emerald-400 to-emerald-600" />
+      <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-brand-400 to-brand-600" />
 
       {/* Panel Header - enhanced with icon container */}
       <div className="flex items-start justify-between gap-3 px-4 py-3 pl-5 border-b border-gray-100 bg-gradient-to-r from-gray-50/80 to-white/50">
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-100 mt-0.5">
-            <Icon className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+          <div className="p-2 rounded-lg bg-brand-50 border border-brand-100 mt-0.5">
+            <Icon className="w-4 h-4 text-brand-600" aria-hidden="true" />
           </div>
           <div>
             <h3 className="font-semibold text-sm text-gray-900" role="heading" aria-level={2}>

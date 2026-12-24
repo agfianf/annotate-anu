@@ -32,15 +32,15 @@ export function BulkActionsPanel({
   }
 
   return (
-    <div className="shrink-0 px-3 py-2 bg-emerald-50 border-b border-emerald-200 space-y-2">
+    <div className="shrink-0 px-3 py-2 bg-brand-50 border-b border-brand-200 space-y-2">
       {/* Header with count and clear button */}
       <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-emerald-800">
+        <span className="text-sm font-medium text-brand-800">
           {selectedCount} selected
         </span>
         <button
           onClick={onClearSelection}
-          className="p-1 hover:bg-emerald-100 rounded transition-colors text-emerald-600"
+          className="p-1 hover:bg-brand-100 rounded transition-colors text-brand-600"
           title="Clear selection (Esc)"
           aria-label="Clear selection"
         >
@@ -56,7 +56,7 @@ export function BulkActionsPanel({
           className="
             flex-1 px-2 py-1.5 text-xs
             bg-white text-gray-800 rounded border border-gray-300
-            focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500
+            focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500
           "
           title="Select new label for selected annotations"
           aria-label="New label for the selected annotations"
@@ -73,7 +73,7 @@ export function BulkActionsPanel({
           disabled={!selectedLabelId}
           className="
             px-3 py-1.5 text-xs font-medium rounded transition-colors
-            bg-emerald-600 hover:bg-emerald-700 text-white
+            bg-primary hover:bg-primary-hover text-white
             disabled:bg-gray-300 disabled:cursor-not-allowed
           "
           title="Apply label change"

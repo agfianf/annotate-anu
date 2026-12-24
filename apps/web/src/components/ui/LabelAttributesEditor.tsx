@@ -81,7 +81,7 @@ export default function LabelAttributesEditor({
         <Settings2 className="w-3.5 h-3.5" />
         <span>Attributes</span>
         {attributes.length > 0 && (
-          <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded text-xs font-medium">
+          <span className="px-1.5 py-0.5 bg-brand-100 text-brand-700 rounded text-xs font-medium">
             {attributes.length}
           </span>
         )}
@@ -135,7 +135,7 @@ export default function LabelAttributesEditor({
                 value={newAttributeName}
                 onChange={(e) => setNewAttributeName(e.target.value)}
                 onKeyDown={handleKeyDown}
-                className="flex-1 text-xs px-2 py-1.5 bg-white border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                className="flex-1 text-xs px-2 py-1.5 bg-white border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-brand-500"
                 placeholder="New attribute"
                 aria-label="New attribute"
               />
@@ -143,7 +143,7 @@ export default function LabelAttributesEditor({
                 type="button"
                 onClick={handleAddAttribute}
                 disabled={!newAttributeName.trim()}
-                className="flex items-center gap-1 px-2 py-1.5 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex items-center gap-1 px-2 py-1.5 text-xs text-brand-600 hover:text-brand-700 hover:bg-brand-50 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add

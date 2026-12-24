@@ -47,7 +47,7 @@ export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete
         <input
           type="checkbox"
           aria-label={`Compare ${title}`}
-          className="mt-1 h-4 w-4 accent-emerald-600"
+          className="mt-1 h-4 w-4 accent-brand-600"
           checked={compare.isChosen}
           disabled={compare.isDisabled}
           onChange={compare.onToggle}
@@ -94,7 +94,7 @@ export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete
           to="/dashboard/projects/$projectId"
           params={{ projectId: String(projectId) }}
           search={{ tab: 'explore', view: encodeExploreView({ filters: filterSnapshotToContract(item.filter_snapshot) }) }}
-          className="inline-block rounded text-sm font-medium text-emerald-700 hover:underline"
+          className="inline-block rounded text-sm font-medium text-brand-700 hover:underline"
         >
           See these images
         </Link>
@@ -108,7 +108,7 @@ export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete
         )}
         {isRunning && (
           <span className="flex items-center gap-2 text-sm text-gray-700">
-            <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+            <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
             Building
           </span>
         )}

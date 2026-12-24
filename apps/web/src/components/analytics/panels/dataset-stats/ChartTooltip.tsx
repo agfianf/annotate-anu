@@ -22,7 +22,7 @@ export function CustomTooltip({ active, payload, label }: Partial<TooltipContent
   return (
     <div className={CHART_TOOLTIP_CLASSNAME}>
       <p className="text-sm font-semibold text-gray-900 mb-1">{label}</p>
-      <p className="text-sm text-emerald-600 font-medium">
+      <p className="text-sm text-brand-600 font-medium">
         {(count ?? Number(payload[0].value)).toLocaleString()} images
       </p>
       {percentOfMean !== undefined && (

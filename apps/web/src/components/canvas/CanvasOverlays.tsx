@@ -6,8 +6,9 @@ import { useObservable } from './observable'
 import { FALLBACK_COLOR } from './paint'
 import type { Hover } from './useHover'
 import type { CanvasView } from './view'
+import { getTextColorForBackground } from '@/lib/colors'
 
-const chip = 'absolute text-white px-1.5 py-0.5 rounded text-[11px] font-mono pointer-events-none leading-tight whitespace-nowrap'
+const chip = 'absolute px-1.5 py-0.5 rounded text-[11px] font-mono pointer-events-none leading-tight whitespace-nowrap'
 
 /** Corner coordinates of the only selected shape. */
 export function CornerCoordinates({ annotation, label, view, state }: { annotation: Annotation; label: Label | undefined; view: CanvasView; state: CanvasState }) {
@@ -18,10 +19,11 @@ export function CornerCoordinates({ annotation, label, view, state }: { annotati
   const left = Math.round(box.x), top = Math.round(box.y)
   const right = Math.round(box.x + box.width), bottom = Math.round(box.y + box.height)
   const backgroundColor = label?.color || FALLBACK_COLOR
+  const color = getTextColorForBackground(backgroundColor)
   return (
     <>
-      <div className={chip} style={{ backgroundColor, left: x + left * scale - 20, top: y + top * scale - 30 }}>x1={left}, y1={top}</div>
-      <div className={chip} style={{ backgroundColor, left: x + right * scale + 2, top: y + bottom * scale + 10 }}>x2={right}, y2={bottom}</div>
+      <div className={chip} style={{ backgroundColor, color, left: x + left * scale - 20, top: y + top * scale - 30 }}>x1={left}, y1={top}</div>
+      <div className={chip} style={{ backgroundColor, color, left: x + right * scale + 2, top: y + bottom * scale + 10 }}>x2={right}, y2={bottom}</div>
     </>
   )
 }
@@ -32,7 +34,7 @@ export function CursorCoordinates({ view, state }: { view: CanvasView; state: Ca
   const cursor = useObservable(state.cursor)
   if (!cursor) return null
   return (
-    <div className={`${chip} bg-gray-800/95`} style={{ left: x + cursor.x * scale + 8, top: y + cursor.y * scale - 20 }}>
+    <div className={`${chip} bg-gray-800/95 text-white`} style={{ left: x + cursor.x * scale + 8, top: y + cursor.y * scale - 20 }}>
       x={Math.round(cursor.x)}, y={Math.round(cursor.y)}
     </div>
   )

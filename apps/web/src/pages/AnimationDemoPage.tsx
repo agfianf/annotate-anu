@@ -32,14 +32,14 @@ export default function AnimationDemoPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-emerald-50 p-8">
+    <div className="min-h-screen bg-canvas p-8">
       <div className="max-w-7xl mx-auto space-y-12">
         {/* Hero Section */}
         <div className="text-center mb-12">
           <FadeIn direction="up">
             <GradientText
               as="h1"
-              colors="emerald-chartreuse"
+              colors="brand-violet"
               animate
               className="text-6xl mb-4"
             >
@@ -60,11 +60,11 @@ export default function AnimationDemoPage() {
             <FadeIn delay={0} direction="up">
               <TiltCard tiltAngle={12}>
                 <div className="glass p-6 rounded-xl text-center">
-                  <Folder className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
+                  <Folder className="w-8 h-8 text-brand-600 mx-auto mb-2" />
                   <h3 className="text-sm text-gray-600 mb-1">Projects</h3>
                   <CountingNumber
                     value={42}
-                    className="text-4xl font-bold text-emerald-600"
+                    className="text-4xl font-bold text-brand-600"
                     duration={1.5}
                   />
                 </div>
@@ -74,11 +74,11 @@ export default function AnimationDemoPage() {
             <FadeIn delay={0.1} direction="up">
               <TiltCard tiltAngle={12}>
                 <div className="glass p-6 rounded-xl text-center">
-                  <Check className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
+                  <Check className="w-8 h-8 text-brand-600 mx-auto mb-2" />
                   <h3 className="text-sm text-gray-600 mb-1">Tasks</h3>
                   <CountingNumber
                     value={156}
-                    className="text-4xl font-bold text-emerald-600"
+                    className="text-4xl font-bold text-brand-600"
                     duration={1.8}
                   />
                 </div>
@@ -88,11 +88,11 @@ export default function AnimationDemoPage() {
             <FadeIn delay={0.2} direction="up">
               <TiltCard tiltAngle={12}>
                 <div className="glass p-6 rounded-xl text-center">
-                  <Tag className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
+                  <Tag className="w-8 h-8 text-brand-600 mx-auto mb-2" />
                   <h3 className="text-sm text-gray-600 mb-1">Annotations</h3>
                   <CountingNumber
                     value={3420}
-                    className="text-4xl font-bold text-emerald-600"
+                    className="text-4xl font-bold text-brand-600"
                     duration={2}
                     formatNumber
                   />
@@ -136,7 +136,7 @@ export default function AnimationDemoPage() {
               <FadeIn key={i} delay={i * 0.1}>
                 <TiltCard tiltAngle={8}>
                   <ImageZoom scale={1.08} shadow>
-                    <div className="w-full h-48 bg-gradient-to-br from-emerald-400 to-emerald-600 rounded-lg flex items-center justify-center text-white text-4xl font-bold">
+                    <div className="w-full h-48 bg-gradient-to-br from-brand-400 to-brand-600 rounded-lg flex items-center justify-center text-white text-4xl font-bold">
                       {i}
                     </div>
                   </ImageZoom>
@@ -151,13 +151,13 @@ export default function AnimationDemoPage() {
           <h2 className="text-2xl font-bold mb-6 text-gray-800">✨ Selection Feedback (Click Cards)</h2>
           <div className="grid grid-cols-3 gap-4">
             {[1, 2, 3].map((i) => (
-              <PulseGlow key={i} active={selectedCard === i} color="#10b981" intensity={0.5}>
+              <PulseGlow key={i} active={selectedCard === i} intensity={0.5}>
                 <div
                   onClick={() => setSelectedCard(i)}
                   className="glass p-6 rounded-xl cursor-pointer hover:bg-white/80 transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center text-white font-bold">
+                    <div className="w-10 h-10 rounded-full bg-brand-500 flex items-center justify-center text-white font-bold">
                       {i}
                     </div>
                     <div>
@@ -211,7 +211,7 @@ export default function AnimationDemoPage() {
               Celebrate!
             </Button>
             <p className="text-sm text-gray-500 mt-2">
-              Click to trigger emerald particle burst!
+              Click to trigger particle burst!
             </p>
           </div>
         </section>
@@ -237,11 +237,11 @@ export default function AnimationDemoPage() {
         <section>
           <h2 className="text-2xl font-bold mb-6 text-gray-800">🎨 Gradient Text</h2>
           <div className="space-y-4">
-            <GradientText colors="emerald" as="h2" className="text-4xl">
-              Emerald Gradient
+            <GradientText colors="brand" as="h2" className="text-4xl">
+              Brand gradient
             </GradientText>
-            <GradientText colors="emerald-chartreuse" as="h2" className="text-4xl">
-              Emerald → Chartreuse
+            <GradientText colors="brand-violet" as="h2" className="text-4xl">
+              Brand to violet
             </GradientText>
             <GradientText colors="rainbow" as="h2" className="text-4xl">
               Rainbow Gradient
@@ -257,7 +257,6 @@ export default function AnimationDemoPage() {
       <ParticleEffect
         trigger={showParticles}
         quantity={60}
-        colors={['#10b981', '#9ABA12', '#37520B']}
         spread={200}
       />
     </div>

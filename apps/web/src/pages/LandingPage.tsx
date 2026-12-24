@@ -17,7 +17,7 @@ function LandingPage() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  // Phones colour the browser's own bar with this. The app is green, this page is white.
+  // Phones colour the browser's own bar with this. The app's page is a pale grey, this one is white.
   useEffect(() => {
     const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
     const before = theme?.content

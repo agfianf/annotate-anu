@@ -275,8 +275,8 @@ export default function TagSelectorDropdown({
         disabled={disabled || isSubmitting}
         className={`
           ${sizeClasses[size]}
-          border border-emerald-500 text-emerald-600 rounded-lg bg-white
-          hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500
+          border border-brand-500 text-brand-600 rounded-lg bg-white
+          hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-500
           disabled:opacity-50 disabled:cursor-not-allowed
           transition-colors flex items-center gap-1
         `}
@@ -319,7 +319,7 @@ export default function TagSelectorDropdown({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={placeholder}
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
                 />
               </div>
             </div>
@@ -336,7 +336,7 @@ export default function TagSelectorDropdown({
                         <p className="text-sm text-gray-500">No tags match &quot;{search}&quot;</p>
                         <button
                           onClick={() => setSearch('')}
-                          className="text-xs text-emerald-600 hover:text-emerald-700 mt-2"
+                          className="text-xs text-brand-600 hover:text-brand-700 mt-2"
                         >
                           Clear search
                         </button>
@@ -379,7 +379,7 @@ export default function TagSelectorDropdown({
                         <p className="text-sm text-gray-500">No tags match &quot;{search}&quot;</p>
                         <button
                           onClick={() => setSearch('')}
-                          className="text-xs text-emerald-600 hover:text-emerald-700 mt-2"
+                          className="text-xs text-brand-600 hover:text-brand-700 mt-2"
                         >
                           Clear search
                         </button>
@@ -409,7 +409,7 @@ export default function TagSelectorDropdown({
                             type="checkbox"
                             checked={isSelected}
                             onChange={() => handleToggleTag(tag.id)}
-                            className="w-4 h-4 text-emerald-600 border-gray-300 rounded focus:ring-emerald-500"
+                            className="w-4 h-4 text-brand-600 border-gray-300 rounded focus:ring-brand-500"
                           />
                           <span
                             className="w-3 h-3 rounded-full flex-shrink-0"
@@ -422,7 +422,7 @@ export default function TagSelectorDropdown({
                             <span className="text-xs text-gray-400">({tag.usage_count})</span>
                           )}
                           {isSelected && (
-                            <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                            <Check className="w-4 h-4 text-brand-600 flex-shrink-0" />
                           )}
                         </label>
                       );
@@ -437,7 +437,7 @@ export default function TagSelectorDropdown({
               <button
                 onClick={handleAddTags}
                 disabled={selectedTagIds.length === 0}
-                className="flex-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-xs font-medium rounded-lg transition-colors"
+                className="flex-1 px-3 py-1.5 bg-primary hover:bg-primary-hover disabled:bg-gray-300 text-white text-xs font-medium rounded-lg transition-colors"
               >
                 Add {selectedTagIds.length > 0 && `(${selectedTagIds.length})`}
               </button>

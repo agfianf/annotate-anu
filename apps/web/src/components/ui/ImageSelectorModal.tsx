@@ -79,12 +79,12 @@ export function ImageSelectorModal({
                 onClick={() => toggleImage(image.id)}
                 className={`flex items-center gap-3 p-2 rounded cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-emerald-100/60 border border-emerald-400/50'
+                    ? 'bg-brand-100/60 border border-brand-400/50'
                     : 'bg-white/60 border border-gray-300 hover:bg-white/80'
                 }`}
               >
                 <div className={`flex-shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center ${
-                  isSelected ? 'bg-emerald-600 border-emerald-600' : 'border-gray-400'
+                  isSelected ? 'bg-brand-600 border-brand-600' : 'border-gray-400'
                 }`}>
                   {isSelected && <Check className="w-3 h-3 text-white" />}
                 </div>
@@ -116,7 +116,7 @@ export function ImageSelectorModal({
           <button
             onClick={handleConfirm}
             disabled={selectedIds.size === 0}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded transition-colors"
+            className="px-4 py-2 bg-primary hover:bg-primary-hover disabled:bg-gray-400 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded transition-colors"
           >
             Process {selectedIds.size} Image{selectedIds.size !== 1 ? 's' : ''}
           </button>

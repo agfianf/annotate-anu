@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useDebouncedPersist } from './useDebouncedPersist';
+import { DEFAULT_CHIP_COLOR } from '@/lib/colors';
 
 /**
  * Metadata field visibility with color support
@@ -54,6 +55,7 @@ export interface AnnotationDisplayState {
  * This is separate from filtering - it only controls visual display
  */
 export interface VisibilityState {
+  version: number;
   // Tag visibility by tag_id (true = visible, false = hidden)
   tags: Record<string, boolean>;
   // Category/schema visibility (controls all tags under a category)
@@ -66,16 +68,17 @@ export interface VisibilityState {
   annotationDisplay: AnnotationDisplayState;
 }
 
-// Default color for metadata fields
-const DEFAULT_METADATA_COLOR = '#10B981'; // emerald-500
+// Until version 2 this was the default. It was stored with every field, picked or not.
+const OLD_CHIP_COLOR = '#10b981';
+const VERSION = 2;
 
 const defaultMetadataState: Record<MetadataFieldKey, MetadataFieldState> = {
-  filename: { visible: true, color: DEFAULT_METADATA_COLOR },
-  width: { visible: false, color: DEFAULT_METADATA_COLOR },
-  height: { visible: false, color: DEFAULT_METADATA_COLOR },
-  fileSize: { visible: false, color: DEFAULT_METADATA_COLOR },
-  imageId: { visible: false, color: DEFAULT_METADATA_COLOR },
-  filepath: { visible: false, color: DEFAULT_METADATA_COLOR },
+  filename: { visible: true, color: DEFAULT_CHIP_COLOR },
+  width: { visible: false, color: DEFAULT_CHIP_COLOR },
+  height: { visible: false, color: DEFAULT_CHIP_COLOR },
+  fileSize: { visible: false, color: DEFAULT_CHIP_COLOR },
+  imageId: { visible: false, color: DEFAULT_CHIP_COLOR },
+  filepath: { visible: false, color: DEFAULT_CHIP_COLOR },
 };
 
 const defaultAnnotationDisplay: AnnotationDisplayState = {
@@ -91,6 +94,7 @@ const defaultAnnotationDisplay: AnnotationDisplayState = {
 };
 
 const defaultVisibility: VisibilityState = {
+  version: VERSION,
   tags: {},
   categories: {},
   metadata: { ...defaultMetadataState },
@@ -108,7 +112,8 @@ function getStorageKey(projectId: string): string {
  * Migrate old boolean metadata format to new object format with colors
  */
 function migrateMetadata(
-  oldMetadata: Record<string, boolean | MetadataFieldState> | undefined
+  oldMetadata: Record<string, boolean | MetadataFieldState> | undefined,
+  version: number
 ): Record<MetadataFieldKey, MetadataFieldState> {
   if (!oldMetadata) {
     return { ...defaultMetadataState };
@@ -122,13 +127,13 @@ function migrateMetadata(
       // Old format: boolean - migrate to new format
       migrated[key] = {
         visible: value,
-        color: DEFAULT_METADATA_COLOR,
+        color: DEFAULT_CHIP_COLOR,
       };
     } else if (value && typeof value === 'object' && 'visible' in value) {
       // New format: already an object
       migrated[key] = {
         visible: value.visible,
-        color: value.color || DEFAULT_METADATA_COLOR,
+        color: !value.color || (version < 2 && value.color.toLowerCase() === OLD_CHIP_COLOR) ? DEFAULT_CHIP_COLOR : value.color,
       };
     }
   }
@@ -144,7 +149,8 @@ function loadVisibility(projectId: string): VisibilityState {
       return {
         ...defaultVisibility,
         ...parsed,
-        metadata: migrateMetadata(parsed.metadata),
+        version: VERSION,
+        metadata: migrateMetadata(parsed.metadata, parsed.version ?? 1),
         annotationDisplay: {
           ...defaultAnnotationDisplay,
           ...(parsed.annotationDisplay || {}),
@@ -267,7 +273,7 @@ export function useExploreVisibility(projectId: string) {
    */
   const getMetadataColor = useCallback(
     (field: MetadataFieldKey): string => {
-      return visibility.metadata[field]?.color || DEFAULT_METADATA_COLOR;
+      return visibility.metadata[field]?.color || DEFAULT_CHIP_COLOR;
     },
     [visibility]
   );
@@ -305,15 +311,16 @@ export function useExploreVisibility(projectId: string) {
     (allTagIds?: string[], allCategoryIds?: string[], allLabelNames?: string[]) => void
   >(() => {
     setVisibility((prev) => ({
+      version: VERSION,
       tags: {},
       categories: {},
       metadata: {
-        filename: { visible: true, color: prev.metadata.filename?.color || DEFAULT_METADATA_COLOR },
-        width: { visible: true, color: prev.metadata.width?.color || DEFAULT_METADATA_COLOR },
-        height: { visible: true, color: prev.metadata.height?.color || DEFAULT_METADATA_COLOR },
-        fileSize: { visible: true, color: prev.metadata.fileSize?.color || DEFAULT_METADATA_COLOR },
-        imageId: { visible: true, color: prev.metadata.imageId?.color || DEFAULT_METADATA_COLOR },
-        filepath: { visible: true, color: prev.metadata.filepath?.color || DEFAULT_METADATA_COLOR },
+        filename: { visible: true, color: prev.metadata.filename?.color || DEFAULT_CHIP_COLOR },
+        width: { visible: true, color: prev.metadata.width?.color || DEFAULT_CHIP_COLOR },
+        height: { visible: true, color: prev.metadata.height?.color || DEFAULT_CHIP_COLOR },
+        fileSize: { visible: true, color: prev.metadata.fileSize?.color || DEFAULT_CHIP_COLOR },
+        imageId: { visible: true, color: prev.metadata.imageId?.color || DEFAULT_CHIP_COLOR },
+        filepath: { visible: true, color: prev.metadata.filepath?.color || DEFAULT_CHIP_COLOR },
       },
       labels: {},
       annotationDisplay: prev.annotationDisplay,
@@ -346,15 +353,16 @@ export function useExploreVisibility(projectId: string) {
       });
 
       return {
+        version: VERSION,
         tags: hiddenTags,
         categories: hiddenCategories,
         metadata: {
-          filename: { visible: false, color: prev.metadata.filename?.color || DEFAULT_METADATA_COLOR },
-          width: { visible: false, color: prev.metadata.width?.color || DEFAULT_METADATA_COLOR },
-          height: { visible: false, color: prev.metadata.height?.color || DEFAULT_METADATA_COLOR },
-          fileSize: { visible: false, color: prev.metadata.fileSize?.color || DEFAULT_METADATA_COLOR },
-          imageId: { visible: false, color: prev.metadata.imageId?.color || DEFAULT_METADATA_COLOR },
-          filepath: { visible: false, color: prev.metadata.filepath?.color || DEFAULT_METADATA_COLOR },
+          filename: { visible: false, color: prev.metadata.filename?.color || DEFAULT_CHIP_COLOR },
+          width: { visible: false, color: prev.metadata.width?.color || DEFAULT_CHIP_COLOR },
+          height: { visible: false, color: prev.metadata.height?.color || DEFAULT_CHIP_COLOR },
+          fileSize: { visible: false, color: prev.metadata.fileSize?.color || DEFAULT_CHIP_COLOR },
+          imageId: { visible: false, color: prev.metadata.imageId?.color || DEFAULT_CHIP_COLOR },
+          filepath: { visible: false, color: prev.metadata.filepath?.color || DEFAULT_CHIP_COLOR },
         },
         labels: hiddenLabels,
         annotationDisplay: prev.annotationDisplay,

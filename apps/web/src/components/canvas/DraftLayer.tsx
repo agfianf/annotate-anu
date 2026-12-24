@@ -82,6 +82,9 @@ interface PolygonDraftProps {
   fillOpacity: number
 }
 
+/** Go ahead: a click here closes the shape. The hint beside it is green too. */
+const CLOSING_COLOR = '#10b981'
+
 function PolygonDraft({ points, cursor, closing, color, line, px, fillOpacity }: PolygonDraftProps) {
   const next = closing ? points[0] : cursor
   return (
@@ -90,7 +93,7 @@ function PolygonDraft({ points, cursor, closing, color, line, px, fillOpacity }:
       <Line points={flat(points)} stroke={color} strokeWidth={line} dash={[px(5), px(5)]} />
       {next && <Line points={flat([points[points.length - 1], next])} stroke={color} strokeWidth={line} dash={[px(3), px(3)]} opacity={0.6} />}
       {points.map((point, i) => i === 0 && closing
-        ? <Circle key={i} {...point} radius={px(8)} fill="#10b981" />
+        ? <Circle key={i} {...point} radius={px(8)} fill={CLOSING_COLOR} />
         : <Circle key={i} {...point} radius={px(5)} fill={color} />)}
       {cursor && !closing && <Circle {...cursor} radius={px(4)} fill={color} opacity={0.5} />}
     </>

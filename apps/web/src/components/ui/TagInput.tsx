@@ -54,20 +54,20 @@ export function TagInput({ value, onChange, placeholder, className = '', 'aria-l
   return (
     <div
       className={`flex flex-wrap items-center gap-2 w-full px-3 py-2 bg-white border border-gray-300 rounded-lg
-                 focus-within:outline-none focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-transparent
+                 focus-within:outline-none focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-transparent
                  ${className}`}
     >
       {/* Render existing tags */}
       {value.map((tag, index) => (
         <span
           key={index}
-          className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-100 text-emerald-800 text-sm rounded-md"
+          className="inline-flex items-center gap-1 px-2 py-1 bg-brand-100 text-brand-800 text-sm rounded-md"
         >
           {tag}
           <button
             type="button"
             onClick={() => removeTag(index)}
-            className="hover:bg-emerald-200 rounded-full p-0.5 transition-colors"
+            className="hover:bg-brand-200 rounded-full p-0.5 transition-colors"
             aria-label={`Remove ${tag}`}
           >
             <X className="w-3 h-3" />

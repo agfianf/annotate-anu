@@ -8,7 +8,7 @@ import { SECTION_CARD_CLASS } from './layout';
 export function SectionCard({
   title,
   icon: Icon,
-  iconColor = 'text-emerald-600',
+  iconColor = 'text-brand-600',
   badge,
   children,
 }: {

@@ -91,7 +91,7 @@ function ReviewList({ projectId }: { projectId?: number }) {
               return (
                 <li
                   key={review.id}
-                  className="relative flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3.5 transition-colors hover:bg-emerald-50/60"
+                  className="relative flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3.5 transition-colors hover:bg-brand-50/60"
                 >
                   <div className="min-w-0 flex-1 basis-56">
                     <Link

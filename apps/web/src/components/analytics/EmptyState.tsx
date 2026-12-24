@@ -31,9 +31,9 @@ export const EmptyState = memo(function EmptyState({ onAddPanel }: EmptyStatePro
             duration: prefersReducedMotion ? 0.01 : 0.5,
             delay: 0.1,
           }}
-          className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-emerald-50 to-emerald-100 mb-4"
+          className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-brand-50 to-brand-100 mb-4"
         >
-          <BarChart3 className="w-10 h-10 text-emerald-600" />
+          <BarChart3 className="w-10 h-10 text-brand-600" />
         </motion.div>
 
         {/* Title */}
@@ -51,7 +51,7 @@ export const EmptyState = memo(function EmptyState({ onAddPanel }: EmptyStatePro
         {onAddPanel && (
           <button
             onClick={onAddPanel}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-colors shadow-sm hover:shadow-md"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-white rounded-lg font-medium transition-colors shadow-sm hover:shadow-md"
           >
             <Plus className="w-4 h-4" />
             Add Your First Panel
@@ -60,7 +60,7 @@ export const EmptyState = memo(function EmptyState({ onAddPanel }: EmptyStatePro
 
         {/* Hint */}
         <div className="flex items-center justify-center gap-2 mt-6 text-xs text-gray-500">
-          <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+          <Sparkles className="w-3.5 h-3.5 text-brand-500" />
           <span>Interactive charts with click-to-filter</span>
         </div>
       </div>

@@ -16,7 +16,7 @@ interface AnnotationLabelRowProps {
 export function AnnotationLabelRow({ label, count, range, onToggle, onRangeChange }: AnnotationLabelRowProps) {
   const isOn = range !== undefined;
   return (
-    <div className={isOn ? 'rounded-md bg-emerald-50' : undefined}>
+    <div className={isOn ? 'rounded-md bg-brand-50' : undefined}>
       <button
         type="button"
         role="checkbox"
@@ -28,7 +28,7 @@ export function AnnotationLabelRow({ label, count, range, onToggle, onRangeChang
         <span
           aria-hidden="true"
           className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 transition-colors ${
-            isOn ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-gray-400 bg-white'
+            isOn ? 'border-brand-600 bg-brand-600 text-white' : 'border-gray-400 bg-white'
           }`}
         >
           {isOn && <Check className="h-3 w-3" strokeWidth={3} />}
@@ -41,7 +41,7 @@ export function AnnotationLabelRow({ label, count, range, onToggle, onRangeChang
       </button>
       {range && (
         <div className="px-3 pb-2" role="group" aria-label={`Confidence of ${label.name}`}>
-          <ConfidenceRangeSlider min={range.min} max={range.max} onChange={onRangeChange} accentColor="#059669" />
+          <ConfidenceRangeSlider min={range.min} max={range.max} onChange={onRangeChange} accentColor="var(--color-brand-500)" />
         </div>
       )}
     </div>

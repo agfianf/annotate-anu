@@ -10,7 +10,7 @@ import { useAuthenticatedImage } from '../../hooks/useAuthenticatedImage';
 import { AnnotationOverlay } from './AnnotationOverlay';
 import type { VisibilityState } from '../../hooks/useExploreVisibility';
 import { MetadataBadge } from './MetadataBadge';
-import { getTextColorForBackground } from '../../lib/colors';
+import { DEFAULT_CHIP_COLOR, DEFAULT_TAG_COLOR, getTextColorForBackground } from '../../lib/colors';
 
 /** Longest-side bound the server fits each thumbnail tier into (see `share.py` `size` query param). */
 const THUMBNAIL_TIER_PX: Record<string, number> = { '1x': 256, '2x': 512, '3x': 768, '4x': 1024 };
@@ -278,12 +278,12 @@ export const ImageThumbnail = memo(function ImageThumbnail({
       const value = visibility.metadata[field];
       if (typeof value === 'boolean') {
         // Old format: boolean
-        return { visible: value, color: '#10B981' };
+        return { visible: value, color: DEFAULT_CHIP_COLOR };
       } else if (value && typeof value === 'object') {
         // New format: { visible: boolean, color: string }
-        return { visible: value.visible, color: value.color || '#10B981' };
+        return { visible: value.visible, color: value.color || DEFAULT_CHIP_COLOR };
       }
-      return { visible: false, color: '#10B981' };
+      return { visible: false, color: DEFAULT_CHIP_COLOR };
     };
 
     const filename = getVisibility('filename');
@@ -397,8 +397,8 @@ export const ImageThumbnail = memo(function ImageThumbnail({
         hasExplicitActions ? '' : 'cursor-pointer'
       } ${
         isSelected
-          ? 'border-emerald-500 ring-2 ring-emerald-500/30'
-          : 'border-gray-200 hover:border-emerald-300'
+          ? 'border-brand-500 ring-2 ring-brand-500/30'
+          : 'border-gray-200 hover:border-brand-300'
       }`}
       style={style} // Apply dynamic width/height
       data-image-id={image.id}
@@ -431,7 +431,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
             tabIndex={hasExplicitActions ? tileTabIndex : 0}
             aria-label={`Retry loading ${image.filename}`}
             title="Retry"
-            className="relative z-40 flex items-center justify-center gap-1 rounded border border-gray-300 bg-white/90 px-1.5 text-[9px] font-medium text-gray-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            className="relative z-40 flex items-center justify-center gap-1 rounded border border-gray-300 bg-white/90 px-1.5 text-[9px] font-medium text-gray-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
             style={{ minWidth: MIN_TARGET_PX, minHeight: MIN_TARGET_PX }}
           >
             <RefreshCw className="w-3 h-3" />
@@ -455,7 +455,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
           tabIndex={tileTabIndex}
           data-tile-control="open"
           aria-label={`Open ${image.filename}`}
-          className="absolute inset-0 z-10 w-full h-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+          className="absolute inset-0 z-10 w-full h-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
         >
           <span
             className={`absolute inset-x-0 bottom-0 top-1/2 flex items-end justify-center bg-gradient-to-t from-black/25 to-transparent pb-1 transition-opacity duration-200 ${
@@ -469,7 +469,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
         /* Interactive zones gradient overlay (shows on hover) - z-50 for highest priority */
         <div className="absolute inset-0 z-50 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
           {/* Top half - Select zone */}
-          <div className="absolute inset-0 bottom-1/2 bg-gradient-to-b from-emerald-500/0 via-emerald-500/8 to-emerald-500/15 flex items-center justify-center">
+          <div className="absolute inset-0 bottom-1/2 bg-gradient-to-b from-brand-500/0 via-brand-500/8 to-brand-500/15 flex items-center justify-center">
             <MousePointer2 className="w-5 h-5 text-white drop-shadow-lg" />
           </div>
 
@@ -508,9 +508,9 @@ export const ImageThumbnail = memo(function ImageThumbnail({
           />
           <span
             aria-hidden="true"
-            className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600 peer-focus-visible:ring-offset-1 ${
+            className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-brand-600 peer-focus-visible:ring-offset-1 ${
               isSelected
-                ? 'bg-emerald-500 border-emerald-500'
+                ? 'bg-brand-500 border-brand-500'
                 : 'bg-white/80 border-gray-400'
             }`}
           >
@@ -521,7 +521,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
         <div
           className={`absolute top-1 left-1 z-30 w-5 h-5 rounded border-2 flex items-center justify-center transition-all ${
             isSelected
-              ? 'bg-emerald-500 border-emerald-500'
+              ? 'bg-brand-500 border-brand-500'
               : 'bg-white/80 border-gray-300 opacity-0 group-hover:opacity-100'
           }`}
         >
@@ -550,10 +550,10 @@ export const ImageThumbnail = memo(function ImageThumbnail({
               const categoryColor = tag.category_id ? categoryColorMap[tag.category_id] : undefined;
               const background = categoryColor && tag.color
                 ? `linear-gradient(to right, ${tag.color} 25%, ${categoryColor} 25%)`
-                : tag.color || categoryColor || '#10B981';
+                : tag.color || categoryColor || DEFAULT_TAG_COLOR;
               const textColor = categoryColor
                 ? getTextColorForBackground(categoryColor)
-                : getTextColorForBackground(tag.color || '#10B981');
+                : getTextColorForBackground(tag.color || DEFAULT_TAG_COLOR);
 
               return (
                 <span
@@ -619,10 +619,10 @@ export const ImageThumbnail = memo(function ImageThumbnail({
               const categoryColor = tag.category_id ? categoryColorMap[tag.category_id] : undefined;
               const background = categoryColor && tag.color
                 ? `linear-gradient(to right, ${tag.color} 25%, ${categoryColor} 25%)`
-                : tag.color || categoryColor || '#10B981';
+                : tag.color || categoryColor || DEFAULT_TAG_COLOR;
               const textColor = categoryColor
                 ? getTextColorForBackground(categoryColor)
-                : getTextColorForBackground(tag.color || '#10B981');
+                : getTextColorForBackground(tag.color || DEFAULT_TAG_COLOR);
 
               return (
                 <div

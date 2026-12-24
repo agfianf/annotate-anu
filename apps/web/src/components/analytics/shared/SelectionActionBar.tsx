@@ -27,16 +27,16 @@ export function SelectionActionBar({
       animate={{ opacity: 1, y: 0 }}
       exit={prefersReducedMotion ? {} : { opacity: 0, y: -10 }}
       transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
-      className="flex items-center gap-2 mt-2 p-2 bg-emerald-50/80 backdrop-blur-sm rounded-lg border border-emerald-200/50 relative z-50"
+      className="flex items-center gap-2 mt-2 p-2 bg-brand-50/80 backdrop-blur-sm rounded-lg border border-brand-200/50 relative z-50"
       role="toolbar"
       aria-label="Selection actions"
     >
-      <span className="text-xs font-medium text-emerald-700 flex-1">
+      <span className="text-xs font-medium text-brand-700 flex-1">
         {selectionCount} selected
       </span>
       <button
         onClick={onApply}
-        className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+        className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-primary text-white rounded-md hover:bg-primary-hover transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
         aria-label={`Apply filter with ${selectionCount} selected items`}
       >
         <Check className="w-3 h-3" />

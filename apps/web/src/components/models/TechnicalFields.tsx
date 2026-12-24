@@ -44,7 +44,7 @@ const ANSWER_FIELDS: { key: keyof ResponseMapping; name: string; example: string
 function Checkbox({ name, description, checked, onChange }: { name: string; description?: string; checked: boolean; onChange: () => void }) {
   return (
     <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-gray-50">
-      <input type="checkbox" checked={checked} onChange={onChange} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+      <input type="checkbox" checked={checked} onChange={onChange} className="mt-0.5 h-4 w-4 accent-brand-600" />
       <span className="text-sm">
         <span className="font-medium text-gray-900">{name}</span>
         {description && <span className="block text-xs text-gray-600">{description}</span>}

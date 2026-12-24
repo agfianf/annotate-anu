@@ -157,11 +157,11 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
           {isAdmin && (
             <label
               className={cn(
-                'flex flex-col items-center gap-1 rounded-xl border-2 border-dashed border-gray-300 p-6 text-center transition-colors focus-within:border-emerald-600',
-                percent === null ? 'cursor-pointer hover:border-emerald-600 hover:bg-emerald-50' : 'bg-gray-50'
+                'flex flex-col items-center gap-1 rounded-xl border-2 border-dashed border-gray-300 p-6 text-center transition-colors focus-within:border-brand-600',
+                percent === null ? 'cursor-pointer hover:border-brand-600 hover:bg-brand-50' : 'bg-gray-50'
               )}
             >
-              {percent === null ? <Upload className="h-6 w-6 text-gray-500" /> : <Loader2 className="h-6 w-6 animate-spin text-emerald-700" />}
+              {percent === null ? <Upload className="h-6 w-6 text-gray-500" /> : <Loader2 className="h-6 w-6 animate-spin text-brand-700" />}
               <span className="text-sm font-medium text-gray-900" aria-live="polite">
                 {percent === null ? 'Upload a .pt file' : percent < 100 ? `Uploading, ${percent}%` : 'Reading the model'}
               </span>
@@ -198,7 +198,7 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
                       </p>
                     </div>
                     {isInUse(file.name) ? (
-                      <span className="flex items-center gap-1.5 text-sm text-emerald-800">
+                      <span className="flex items-center gap-1.5 text-sm text-success-800">
                         <CheckCircle2 className="h-4 w-4" />
                         Ready to use
                       </span>

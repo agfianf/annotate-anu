@@ -61,7 +61,7 @@ export const DragOverlay = forwardRef<DragOverlayHandle>(function DragOverlay(_p
     >
       <div
         ref={contentRef}
-        className="bg-white rounded-xl border-2 border-emerald-400 p-3 select-none shadow-2xl"
+        className="bg-white rounded-xl border-2 border-brand-400 p-3 select-none shadow-2xl"
         style={{ transform: 'rotate(2deg) scale(1.02)' }}
       >
         {/* Content will be updated via DOM */}

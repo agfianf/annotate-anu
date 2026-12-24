@@ -169,8 +169,8 @@ export function NewSessionDialog({ projectId: initialProjectId, onClose, onCreat
               <label
                 key={option.id}
                 className={cn(
-                  'cursor-pointer rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-emerald-600',
-                  mode === option.id ? 'border-emerald-600 bg-emerald-50' : 'border-gray-300 hover:border-emerald-400'
+                  'cursor-pointer rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
+                  mode === option.id ? 'border-brand-600 bg-brand-50' : 'border-gray-300 hover:border-brand-400'
                 )}
               >
                 <input

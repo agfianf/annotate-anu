@@ -16,7 +16,7 @@ interface CreateTagDialogProps {
 export function CreateTagDialog({ projectId, onClose, onCreated }: CreateTagDialogProps) {
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
-  const [color, setColor] = useState('#10B981');
+  const [color, setColor] = useState('#3b82f6');
   const { mutate, isPending, error } = useMutation({
     mutationFn: () => tagsApi.create(Number(projectId), { name: name.trim(), color }),
     onSuccess: () => {

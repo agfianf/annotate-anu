@@ -38,7 +38,7 @@ export function ResetDialog({ onClose, onReset }: { onClose: () => void; onReset
         <legend className="mb-2 text-gray-700">What should be deleted? It cannot be undone.</legend>
         {CHOICES.map(([key, name]) => (
           <label key={key} className="flex items-center gap-3 text-gray-800 cursor-pointer hover:bg-gray-50 p-2 rounded transition-colors">
-            <input type="checkbox" checked={options[key]} onChange={event => setOptions({ ...options, [key]: event.target.checked })} className="w-4 h-4 accent-emerald-600" />
+            <input type="checkbox" checked={options[key]} onChange={event => setOptions({ ...options, [key]: event.target.checked })} className="w-4 h-4 accent-brand-600" />
             {name}
           </label>
         ))}

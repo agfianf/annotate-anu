@@ -61,8 +61,8 @@ const STATUS_CONFIG = {
   },
   completed: {
     icon: CheckCircle,
-    color: 'text-emerald-500',
-    bgColor: 'bg-emerald-100',
+    color: 'text-success-500',
+    bgColor: 'bg-success-100',
     label: 'Completed',
     animate: false,
   },
@@ -167,7 +167,7 @@ export function TimelineNode({
         <motion.div
           className={`
             flex-1 p-4 rounded-xl border bg-white shadow-sm
-            ${onExportClick ? 'cursor-pointer hover:shadow-md hover:border-emerald-200 transition-all' : ''}
+            ${onExportClick ? 'cursor-pointer hover:shadow-md hover:border-brand-200 transition-all' : ''}
           `}
           onClick={() => onExportClick?.(export_)}
           whileHover={onExportClick && !prefersReducedMotion ? { scale: 1.01 } : undefined}
@@ -181,7 +181,7 @@ export function TimelineNode({
                   {export_.name || `${getExportModeLabel(export_.export_mode)} Export`}
                 </h3>
                 {export_.version_number && (
-                  <span className="px-1.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-700 rounded">
+                  <span className="px-1.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-700 rounded">
                     v{export_.version_number}
                   </span>
                 )}
@@ -200,7 +200,7 @@ export function TimelineNode({
                   e.stopPropagation();
                   onDownload(export_);
                 }}
-                className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                className="p-2 text-gray-400 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors"
                 aria-label="Download export"
               >
                 <Download className="w-4 h-4" />

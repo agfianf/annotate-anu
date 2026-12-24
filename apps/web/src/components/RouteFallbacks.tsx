@@ -5,12 +5,12 @@ import { Loader2, Search } from '@/components/ui/icons';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 
 const linkClass =
-  'inline-flex h-10 items-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700';
+  'inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover';
 
 export function PageLoading() {
   return (
     <div className="flex min-h-[60vh] items-center justify-center" role="status">
-      <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
       <span className="sr-only">Loading the page</span>
     </div>
   );

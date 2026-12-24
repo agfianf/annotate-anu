@@ -62,7 +62,7 @@ function CopyButton({ title, text, name }: { title: string; text: () => string; 
   }
   return (
     <button onClick={() => void copy()} className="p-1 shrink-0 text-gray-600 hover:text-gray-900 hover:bg-gray-200/60 rounded transition-colors" title={title} aria-label={title}>
-      {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+      {isCopied ? <Check className="w-3.5 h-3.5 text-success-700" /> : <Copy className="w-3.5 h-3.5" />}
     </button>
   )
 }

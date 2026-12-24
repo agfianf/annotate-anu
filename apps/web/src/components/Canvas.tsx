@@ -141,7 +141,7 @@ const Canvas = memo(function Canvas({
         tabIndex={0}
         role="application"
         aria-label={`Image with ${plural(annotations.length, 'annotation')}, ${selectedIds.length} selected.${isReadOnly ? '' : ' Arrow keys move the selection, with Alt they resize it, with Shift by 10 pixels.'}`}
-        className="absolute inset-0 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500"
+        className="absolute inset-0 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
       >
         <Stage ref={stage} width={size.width} height={size.height} className="absolute inset-0">
           <ImageLayer view={view} image={image} size={imageSize} highlight={highlightMode ? DIM_LEVEL_MAP[dimLevel] : 0} shown={shown} />
@@ -169,7 +169,7 @@ const Canvas = memo(function Canvas({
       {imageStatus === 'error' && (
         <div role="alert" className="absolute bottom-4 right-4 flex items-center gap-3 px-4 py-3 rounded-lg bg-white text-gray-900 text-sm shadow-lg border border-red-300">
           This image could not be loaded.
-          <button onClick={onRetryImage} className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white">Try again</button>
+          <button onClick={onRetryImage} className="px-3 py-1 rounded bg-primary hover:bg-primary-hover text-white">Try again</button>
         </div>
       )}
       {saveError && (

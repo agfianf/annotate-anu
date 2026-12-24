@@ -33,7 +33,7 @@ function Level<T extends string>({ label, levels, value, onChange }: { label: st
         aria-label={label}
         aria-valuetext={value}
         onChange={(event) => onChange(levels[Number(event.target.value)])}
-        className="mt-1 w-full cursor-pointer accent-emerald-600"
+        className="mt-1 w-full cursor-pointer accent-brand-600"
       />
     </label>
   );
@@ -54,8 +54,8 @@ export function DisplaySection({ visibility, drawn, labels, onShowAll, onHideAll
     <div className="space-y-4 px-2 py-2">
       <div role="group" aria-label="Tags and details" className="flex items-center gap-3 text-xs font-medium text-gray-800">
         <span className="flex-1">Tags and details</span>
-        <button type="button" onClick={onShowAll} className="text-emerald-700 hover:underline">Show all</button>
-        <button type="button" onClick={onHideAll} className="text-emerald-700 hover:underline">Hide all</button>
+        <button type="button" onClick={onShowAll} className="text-brand-700 hover:underline">Show all</button>
+        <button type="button" onClick={onHideAll} className="text-brand-700 hover:underline">Hide all</button>
       </div>
       <Switch label="Boxes" checked={display.showBboxes} onChange={visibility.toggleShowBboxes} />
       <Switch label="Polygons" checked={display.showPolygons} onChange={visibility.toggleShowPolygons} />
@@ -72,7 +72,7 @@ export function DisplaySection({ visibility, drawn, labels, onShowAll, onHideAll
           value={drawn.minConfidence}
           aria-valuetext={`${drawn.minConfidence}%`}
           onChange={(event) => drawn.setMinConfidence(Number(event.target.value))}
-          className="mt-1 w-full cursor-pointer accent-emerald-600"
+          className="mt-1 w-full cursor-pointer accent-brand-600"
         />
       </label>
       {labels.length > 0 && (

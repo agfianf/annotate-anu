@@ -17,7 +17,7 @@ export function PanelLoadingState({ message = 'Loading...' }: { message?: string
   return (
     <div className="flex items-center justify-center h-full min-h-[200px]">
       <div className="text-center">
-        <Loader2 className="w-6 h-6 text-emerald-600 animate-spin mx-auto mb-2" />
+        <Loader2 className="w-6 h-6 text-brand-600 animate-spin mx-auto mb-2" />
         <p className="text-xs text-gray-500">{message}</p>
       </div>
     </div>
@@ -75,14 +75,14 @@ export function PanelEmptyState({
 /**
  * Color variants for stat cards
  */
-type ColorVariant = 'emerald' | 'blue' | 'purple' | 'orange' | 'red' | 'yellow' | 'cyan' | 'amber' | 'green';
+type ColorVariant = 'brand' | 'blue' | 'purple' | 'orange' | 'red' | 'yellow' | 'cyan' | 'amber' | 'green';
 
 const colorStyles: Record<ColorVariant, { bg: string; border: string; iconBg: string; iconColor: string; textColor: string; labelColor: string }> = {
-  emerald: {
-    bg: 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(5, 150, 105, 0.08) 100%)',
-    border: 'border-emerald-200/50',
-    iconBg: 'bg-emerald-100',
-    iconColor: 'text-emerald-600',
+  brand: {
+    bg: 'color-mix(in srgb, var(--color-brand-500) 6%, transparent)',
+    border: 'border-brand-200/50',
+    iconBg: 'bg-brand-100',
+    iconColor: 'text-brand-600',
     textColor: 'text-gray-900',
     labelColor: 'text-gray-500',
   },
@@ -160,7 +160,7 @@ export function StatCard({
   label,
   value,
   subtitle,
-  color = 'emerald',
+  color = 'brand',
   onClick,
 }: {
   icon: IconComponent;
@@ -206,7 +206,7 @@ export function ChartSection({
   hint,
   tooltip,
   xAxisHint,
-  color = 'emerald',
+  color = 'brand',
   height = 200,
   skipDimensionCheck = false,
   children,
@@ -382,7 +382,7 @@ export function InfoBox({
   children: ReactNode;
 }) {
   const styles = {
-    success: 'bg-emerald-50 border-emerald-200 text-emerald-700',
+    success: 'bg-success-50 border-success-200 text-success-700',
     warning: 'bg-yellow-50 border-yellow-200 text-yellow-700',
     error: 'bg-red-50 border-red-200 text-red-700',
     info: 'bg-blue-50 border-blue-200 text-blue-700',

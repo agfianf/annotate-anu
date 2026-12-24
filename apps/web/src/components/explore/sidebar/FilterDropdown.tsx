@@ -5,6 +5,7 @@ import { useId, useRef, type ReactNode } from 'react';
 import { Check, ChevronDown, Eye, EyeOff, Search } from '@/components/ui/icons';
 import { ColorBorderWrapper } from '@/components/ui/ColorBorderWrapper';
 import { ErrorState } from '@/components/ui/PageState';
+import { DEFAULT_CHIP_COLOR } from '@/lib/colors';
 
 /** How the value of this filter is drawn on the tiles. */
 export interface TileDisplayProps {
@@ -42,12 +43,12 @@ interface FilterDropdownProps<Item> extends TileDisplayProps {
   onClear?: () => void;
 }
 
-const linkButton = 'rounded px-1.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-50';
+const linkButton = 'rounded px-1.5 py-1 text-xs font-medium text-brand-800 hover:bg-brand-50';
 
 export function FilterDropdown<Item>({
   title, placeholder, chosenLabel, isOpen, onToggleOpen, search, onSearchChange, searchLabel, items, itemKey, isSelected,
   onToggleItem, renderItem, rowHeight, isLoading, loadingLabel, error, errorTitle, onRetry, isRetrying, emptyLabel,
-  onSelectAll, onClear, isVisible = true, onToggleVisibility, displayColor = '#10B981', onColorChange,
+  onSelectAll, onClear, isVisible = true, onToggleVisibility, displayColor = DEFAULT_CHIP_COLOR, onColorChange,
 }: FilterDropdownProps<Item>) {
   const listRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -70,7 +71,7 @@ export function FilterDropdown<Item>({
             aria-pressed={isVisible}
             aria-label={`Show ${title.toLowerCase()} on the images`}
             title={isVisible ? `Hide ${title.toLowerCase()} on the images` : `Show ${title.toLowerCase()} on the images`}
-            className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${isVisible ? 'text-emerald-700 hover:bg-emerald-100' : 'text-gray-500 hover:bg-gray-100'}`}
+            className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${isVisible ? 'text-brand-700 hover:bg-brand-100' : 'text-gray-500 hover:bg-gray-100'}`}
           >
             {isVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
           </button>
@@ -135,11 +136,11 @@ export function FilterDropdown<Item>({
                           role="checkbox"
                           aria-checked={isChecked}
                           onClick={() => onToggleItem(item)}
-                          className={`absolute left-0 top-0 flex w-full items-center gap-2 px-2 text-left text-xs text-gray-900 hover:bg-emerald-50 ${isChecked ? 'bg-emerald-50' : ''}`}
+                          className={`absolute left-0 top-0 flex w-full items-center gap-2 px-2 text-left text-xs text-gray-900 hover:bg-brand-50 ${isChecked ? 'bg-brand-50' : ''}`}
                           style={{ height: row.size, transform: `translateY(${row.start}px)` }}
                         >
                           <span
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isChecked ? 'border-emerald-600 bg-emerald-600' : 'border-gray-400 bg-white'}`}
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isChecked ? 'border-brand-600 bg-brand-600' : 'border-gray-400 bg-white'}`}
                           >
                             {isChecked && <Check className="h-3 w-3 text-white" />}
                           </span>

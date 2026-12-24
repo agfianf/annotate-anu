@@ -45,7 +45,7 @@
 }
 
 .mode-toggle-btn.active {
-  color: #047857;
+  color: hsl(var(--foreground));
   background: white;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
@@ -83,12 +83,12 @@
 }
 
 .readme-editor-wrapper [class*="_toolbarRoot"] button:hover {
-  background: #047857;
-  color: white;
+  background: var(--color-brand-50);
+  color: var(--color-brand-700);
 }
 
 .readme-editor-wrapper [class*="_toolbarRoot"] button[data-active="true"] {
-  background: #059669;
+  background: hsl(var(--primary));
   color: white;
 }
 
@@ -121,9 +121,9 @@
   font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 2rem;
   font-weight: 700;
-  color: #064e3b;
+  color: hsl(var(--foreground));
   margin-bottom: 1.25rem;
-  border-bottom: 2px solid #10b981;
+  border-bottom: 1px solid hsl(var(--border));
   padding-bottom: 0.75rem;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -133,20 +133,18 @@
   font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.5rem;
   font-weight: 600;
-  color: #065f46;
+  color: hsl(var(--foreground));
   margin-top: 2rem;
   margin-bottom: 1rem;
   letter-spacing: -0.02em;
   line-height: 1.3;
-  border-left: 3px solid #10b981;
-  padding-left: 0.75rem;
 }
 
 .readme-editor-wrapper .prose h3 {
   font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.25rem;
   font-weight: 600;
-  color: #047857;
+  color: hsl(var(--foreground));
   margin-top: 1.75rem;
   margin-bottom: 0.75rem;
   letter-spacing: -0.01em;
@@ -157,7 +155,7 @@
   font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.125rem;
   font-weight: 600;
-  color: #047857;
+  color: hsl(var(--foreground));
   margin-top: 1.5rem;
   margin-bottom: 0.5rem;
   line-height: 1.4;
@@ -180,24 +178,24 @@
 }
 
 .readme-editor-wrapper .prose a {
-  color: #047857;
+  color: var(--color-brand-600);
   text-decoration: underline;
-  text-decoration-color: #6ee7b7;
+  text-decoration-color: var(--color-brand-300);
   text-underline-offset: 2px;
 }
 
 .readme-editor-wrapper .prose a:hover {
-  color: #047857;
-  text-decoration-color: #10b981;
+  color: var(--color-brand-600);
+  text-decoration-color: var(--color-brand-500);
 }
 
 .readme-editor-wrapper .prose blockquote {
-  border-left: 4px solid #10b981;
+  border-left: 3px solid var(--color-gray-300);
   padding-left: 1rem;
   color: #4b5563;
   font-style: italic;
   margin: 1rem 0;
-  background: rgba(16, 185, 129, 0.05);
+  background: var(--color-gray-50);
   padding: 0.75rem 1rem;
   border-radius: 0 0.5rem 0.5rem 0;
 }
@@ -268,8 +266,8 @@
 }
 
 .readme-editor-wrapper .prose [class*="tip"] {
-  background: rgba(16, 185, 129, 0.1);
-  border-color: #10b981;
+  background: var(--color-success-50);
+  border-color: var(--color-success-500);
 }
 
 .readme-editor-wrapper .prose [class*="info"] {

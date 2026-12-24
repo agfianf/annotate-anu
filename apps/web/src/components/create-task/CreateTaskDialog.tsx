@@ -264,7 +264,7 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
                     }}
                     className={cn(
                       'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                      source === id ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                      source === id ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
                     )}
                   >
                     <Icon className="h-4 w-4" />
@@ -332,7 +332,7 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
               <label className="flex items-center gap-2 self-end pb-2.5 text-sm text-gray-800">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-emerald-600"
+                  className="h-4 w-4 accent-brand-600"
                   checked={isShuffled}
                   onChange={(event) => setIsShuffled(event.target.checked)}
                 />

@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Loader2, X } from '@/components/ui/icons';
-import { getTextColorForBackground } from '@/lib/colors';
+import { DEFAULT_TAG_COLOR, getTextColorForBackground } from '@/lib/colors';
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import type { AnnotationVisibilityPredicate } from '@/hooks/useDrawnAnnotations';
 import type { AnnotationDisplayState } from '@/hooks/useExploreVisibility';
@@ -490,8 +490,8 @@ export function ImageDetailDialog({
 
                         <div className="flex flex-wrap gap-2 pl-4">
                           {tags.map((tag) => {
-                            const background = tag.color || '#10B981';
-                            const textColor = getTextColorForBackground(tag.color || '#10B981');
+                            const background = tag.color || DEFAULT_TAG_COLOR;
+                            const textColor = getTextColorForBackground(tag.color || DEFAULT_TAG_COLOR);
                             return (
                               <div
                                 key={tag.id}
@@ -594,7 +594,7 @@ export function ImageDetailDialog({
                   onChange={(e) =>
                     setJobChoice(e.target.value ? { imageId, jobId: Number(e.target.value) } : null)
                   }
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
                 >
                   <option value="">Choose a job to annotate in</option>
                   {activeJobs.map((job) => (

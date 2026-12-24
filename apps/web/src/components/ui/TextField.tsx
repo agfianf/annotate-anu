@@ -71,7 +71,7 @@ export function PasswordField({ showRules, ...props }: PasswordFieldProps) {
           {passwordRules.map((rule) => {
             const isMet = rule.check(password);
             return (
-              <li key={rule.id} className={cn('flex items-center gap-1.5', isMet ? 'text-emerald-700' : 'text-gray-600')}>
+              <li key={rule.id} className={cn('flex items-center gap-1.5', isMet ? 'text-success-700' : 'text-gray-600')}>
                 {isMet ? (
                   <Check className="h-3 w-3" />
                 ) : (

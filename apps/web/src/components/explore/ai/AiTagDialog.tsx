@@ -170,7 +170,7 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
             </span>
           </label>
           <label className="flex items-center gap-2.5 text-sm text-gray-800">
-            <input type="checkbox" checked={skipTagged} onChange={(event) => setSkipTagged(event.target.checked)} disabled={isBusy} className="h-4 w-4 accent-emerald-600" />
+            <input type="checkbox" checked={skipTagged} onChange={(event) => setSkipTagged(event.target.checked)} disabled={isBusy} className="h-4 w-4 accent-brand-600" />
             Skip images that have tags already
           </label>
 
@@ -187,7 +187,7 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
               <ul className="mt-2 flex max-h-52 flex-wrap gap-1.5 overflow-y-auto">
                 {[...run.found].map(([name, imageIds]) => (
                   <li key={name}>
-                    <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-300 px-2 py-1 text-sm text-gray-800 has-checked:border-emerald-600 has-checked:bg-emerald-50">
+                    <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-300 px-2 py-1 text-sm text-gray-800 has-checked:border-brand-600 has-checked:bg-brand-50">
                       <input
                         type="checkbox"
                         checked={!dropped.has(name)}
@@ -198,7 +198,7 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
                             return next;
                           })
                         }
-                        className="h-3.5 w-3.5 accent-emerald-600"
+                        className="h-3.5 w-3.5 accent-brand-600"
                       />
                       {name}
                       <span className="tabular-nums text-gray-600">{imageIds.length}</span>

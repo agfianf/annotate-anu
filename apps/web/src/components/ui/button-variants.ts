@@ -6,15 +6,15 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-emerald-600 text-white hover:bg-emerald-700",
+        default: "bg-primary text-white hover:bg-primary-hover",
         destructive:
           "bg-red-600 text-white hover:bg-red-700",
         outline:
-          "border border-gray-300 bg-white text-gray-800 hover:border-emerald-300 hover:bg-accent hover:text-accent-foreground",
+          "border border-gray-300 bg-white text-gray-800 hover:border-brand-300 hover:bg-accent hover:text-accent-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "text-gray-700 hover:bg-gray-900/5 hover:text-gray-900",
-        link: "text-primary underline-offset-4 hover:underline",
+        link: "text-brand-600 underline-offset-4 hover:underline",
         glass: "glass text-gray-900 hover:glass-strong",
       },
       size: {

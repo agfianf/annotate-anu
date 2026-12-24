@@ -175,7 +175,7 @@ function ModelSettings({ model, models, onModelChange, onClose, projectId, selec
           )}
         </div>
         <label className="flex items-center gap-2.5 text-sm text-gray-800">
-          <input type="checkbox" checked={createTags} onChange={(event) => setCreateTags(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
+          <input type="checkbox" checked={createTags} onChange={(event) => setCreateTags(event.target.checked)} className="h-4 w-4 accent-brand-600" />
           Add the class to each image as a tag
         </label>
         {createTags && classes.length > 0 && (
