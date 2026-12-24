@@ -203,6 +203,8 @@ async def test_create_get_update_assign(api, world):
     assert detail["data"]["job_count"] == 1
 
     same = (await api.patch(url, json={}, headers=headers)).json()
+    # The job that was added since counts as a change of its task
+    task["updated_at"] = detail["data"]["updated_at"]
     assert (same["message"], same["data"]) == ("No changes", task)
     changed = (await api.patch(url, json={"status": "review"}, headers=headers)).json()
     assert changed["message"] == "Task updated successfully"

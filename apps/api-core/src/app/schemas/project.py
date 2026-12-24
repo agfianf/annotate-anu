@@ -142,6 +142,39 @@ class ProjectResponse(BaseModel):
     updated_at: datetime
 
 
+class LabelName(BaseModel):
+    """What a label looks like in a list."""
+
+    id: UUID
+    name: str
+    color: str
+
+
+class PersonName(BaseModel):
+    """A person by the name to show."""
+
+    id: UUID
+    name: str
+
+
+class ProjectOverview(BaseModel):
+    """What a list of projects shows of one besides its name."""
+
+    project_id: int
+    task_count: int = Field(..., description="Tasks that are not archived")
+    total_images: int = Field(..., description="Images in those tasks")
+    annotated_images: int = Field(..., description="Annotated images in those tasks")
+    changed_at: datetime = Field(
+        ...,
+        description="Last change to the project, those tasks or their jobs, annotating included",
+    )
+    labels: list[LabelName] = Field(..., description="By name")
+    member_count: int
+    members: list[PersonName] = Field(
+        ..., description="The owner, then the first to join, at most four"
+    )
+
+
 class ProjectDetailResponse(ProjectResponse):
     """Project response with labels and member count."""
 

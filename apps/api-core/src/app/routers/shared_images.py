@@ -20,6 +20,7 @@ from app.schemas.data_management import (
     TagResponse,
 )
 from app.services.filesystem import FileSystemService
+from app.services.project_image import thumbnail_url
 from app.services.shared_image import IN_USE_ELSEWHERE, SharedImageService
 from app.services.thumbnail import ThumbnailService
 
@@ -28,11 +29,6 @@ router = APIRouter(prefix="/api/v1/shared-images", tags=["Shared Images"])
 # Initialize services
 filesystem_service = FileSystemService()
 thumbnail_service = ThumbnailService()
-
-
-def _build_thumbnail_url(file_path: str) -> str:
-    """Build thumbnail URL for a file path."""
-    return f"/api/v1/share/thumbnail/{file_path}"
 
 
 async def _enrich_with_tags_and_thumbnail(
@@ -51,7 +47,7 @@ async def _enrich_with_tags_and_thumbnail(
         )
     return SharedImageResponse(
         **image,
-        thumbnail_url=_build_thumbnail_url(image["file_path"]),
+        thumbnail_url=thumbnail_url(image["file_path"]),
         tags=[TagResponse(**t) for t in tags],
     )
 

@@ -1,5 +1,6 @@
 """Repository layer for Project, Label, and ProjectMember data access."""
 
+from collections.abc import Collection
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -10,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.models.project import labels, project_members, projects
 from app.models.task import tasks
 from app.models.user import users
+
+_PERSON = (users.c.id, users.c.username, users.c.full_name)
 
 
 class ProjectRepository:
@@ -22,6 +25,25 @@ class ProjectRepository:
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None
+
+    @staticmethod
+    async def list_by_ids(connection: AsyncConnection, project_ids: Collection[int]) -> list[dict]:
+        """Those of these projects that exist."""
+        result = await connection.execute(select(projects).where(projects.c.id.in_(project_ids)))
+        return [dict(row) for row in result.mappings()]
+
+    @staticmethod
+    async def owners_of(
+        connection: AsyncConnection, project_ids: Collection[int]
+    ) -> dict[int, dict]:
+        """The account that owns each of these projects."""
+        stmt = (
+            select(projects.c.id.label("project_id"), *_PERSON)
+            .join(users, projects.c.owner_id == users.c.id)
+            .where(projects.c.id.in_(project_ids))
+        )
+        result = await connection.execute(stmt)
+        return {row["project_id"]: dict(row) for row in result.mappings()}
 
     @staticmethod
     async def get_by_slug(connection: AsyncConnection, slug: str) -> dict | None:
@@ -124,6 +146,16 @@ class LabelRepository:
         return [dict(row._mapping) for row in result.fetchall()]
 
     @staticmethod
+    async def list_names(connection: AsyncConnection, project_ids: Collection[int]) -> list[dict]:
+        """The labels of several projects by name, each with its color and nothing else."""
+        stmt = (
+            select(labels.c.project_id, labels.c.id, labels.c.name, labels.c.color)
+            .where(labels.c.project_id.in_(project_ids))
+            .order_by(labels.c.name)
+        )
+        return [dict(row) for row in (await connection.execute(stmt)).mappings()]
+
+    @staticmethod
     async def create(connection: AsyncConnection, project_id: int, data: dict) -> dict:
         """Create a new label."""
         data["project_id"] = project_id
@@ -182,6 +214,41 @@ class ProjectMemberRepository:
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None
+
+    @staticmethod
+    async def list_for_user(
+        connection: AsyncConnection, project_ids: Collection[int], user_id: UUID
+    ) -> list[dict]:
+        """The user's memberships in these projects."""
+        stmt = select(project_members).where(
+            project_members.c.project_id.in_(project_ids), project_members.c.user_id == user_id
+        )
+        return [dict(row) for row in (await connection.execute(stmt)).mappings()]
+
+    @staticmethod
+    async def list_first(
+        connection: AsyncConnection, project_ids: Collection[int], limit: int
+    ) -> list[dict]:
+        """The accounts that joined each of these projects first, at most `limit` a project, each with the project's `member_count`."""
+        of_project = {"partition_by": project_members.c.project_id}
+        joined = (project_members.c.created_at, project_members.c.id)
+        ranked = (
+            select(
+                project_members.c.project_id,
+                *_PERSON,
+                func.count().over(**of_project).label("member_count"),
+                func.row_number().over(**of_project, order_by=joined).label("position"),
+            )
+            .join(users, project_members.c.user_id == users.c.id)
+            .where(project_members.c.project_id.in_(project_ids))
+            .subquery()
+        )
+        stmt = (
+            select(ranked)
+            .where(ranked.c.position <= limit)
+            .order_by(ranked.c.project_id, ranked.c.position)
+        )
+        return [dict(row) for row in (await connection.execute(stmt)).mappings()]
 
     @staticmethod
     async def list_for_project(connection: AsyncConnection, project_id: int) -> list[dict]:

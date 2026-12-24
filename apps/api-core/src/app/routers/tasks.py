@@ -7,6 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 
 from app.dependencies.auth import get_admin_user, get_current_active_user
 from app.dependencies.database import TransactionConn
+from app.dependencies.previews import PreviewIds, PreviewLimit
 from app.dependencies.rbac import ProjectPermission, TaskPermission, allows_task
 from app.helpers.response_api import JsonResponse
 from app.models.data_management import project_images as project_images_table
@@ -19,6 +20,7 @@ from app.repositories.task import TaskRepository
 from app.schemas.auth import UserBase
 from app.schemas.data_management import TaskCreateWithFilePaths
 from app.schemas.job import JobResponse
+from app.schemas.preview import PreviewPicture
 from app.schemas.task import (
     JobPreview,
     TaskCreate,
@@ -30,6 +32,7 @@ from app.schemas.task import (
     TaskWithJobsResponse,
 )
 from app.services.image_file import require_relative_path
+from app.services.preview import list_previews
 from app.services.project import require_user, require_values
 from app.services.table_statistics import analyze_after_large_write
 from app.services.task_creation import TaskCreationService, job_sizes
@@ -74,6 +77,23 @@ async def create_task(
         data=TaskResponse(**task),
         message="Task created successfully",
         status_code=status.HTTP_201_CREATED,
+    )
+
+
+# Before /tasks/{task_id}, which would take the word for an id
+@router.get("/tasks/previews", response_model=JsonResponse[dict[int, list[PreviewPicture]], None])
+async def list_task_previews(
+    ids: PreviewIds,
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
+    limit: PreviewLimit = 3,
+):
+    """A few pictures of each task, annotated ones first. A task without pictures, or one the caller does not see in its list, is left out."""
+    pictures = await list_previews(connection, "tasks", ids, limit, current_user)
+    return JsonResponse(
+        data=pictures,
+        message=f"Found pictures for {len(pictures)} task(s)",
+        status_code=status.HTTP_200_OK,
     )
 
 

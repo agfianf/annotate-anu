@@ -8,10 +8,12 @@ from pydantic import BaseModel
 
 from app.dependencies.auth import get_admin_user, get_current_active_user
 from app.dependencies.database import TransactionConn
+from app.dependencies.previews import PreviewIds, PreviewLimit
 from app.dependencies.rbac import ProjectPermission
 from app.helpers.response_api import JsonResponse
 from app.schemas.activity import ActivityListMeta, ProjectActivityCreate, ProjectActivityResponse
 from app.schemas.auth import UserBase
+from app.schemas.preview import PreviewPicture
 from app.schemas.project import (
     LabelCreate,
     LabelResponse,
@@ -21,9 +23,11 @@ from app.schemas.project import (
     ProjectMemberCreate,
     ProjectMemberResponse,
     ProjectMemberUpdate,
+    ProjectOverview,
     ProjectResponse,
     ProjectUpdate,
 )
+from app.services.preview import list_previews
 from app.services.project import ProjectService
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
@@ -59,6 +63,38 @@ async def create_project(
         data=ProjectResponse(**project),
         message="Project created successfully",
         status_code=status.HTTP_201_CREATED,
+    )
+
+
+# These two come before /{project_id}, which would take the word for an id
+@router.get("/overview", response_model=JsonResponse[list[ProjectOverview], None])
+async def list_project_overviews(
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
+    include_archived: bool = False,
+):
+    """Counts, labels and people of every project in the caller's list, in the same order."""
+    overviews = await ProjectService.list_overviews(connection, current_user, include_archived)
+    return JsonResponse(
+        data=[ProjectOverview(**overview) for overview in overviews],
+        message=f"Found {len(overviews)} project(s)",
+        status_code=status.HTTP_200_OK,
+    )
+
+
+@router.get("/previews", response_model=JsonResponse[dict[int, list[PreviewPicture]], None])
+async def list_project_previews(
+    ids: PreviewIds,
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
+    limit: PreviewLimit = 3,
+):
+    """A few pictures of each project, annotated ones first. A project without pictures, an archived one or one closed to the caller is left out."""
+    pictures = await list_previews(connection, "projects", ids, limit, current_user)
+    return JsonResponse(
+        data=pictures,
+        message=f"Found pictures for {len(pictures)} project(s)",
+        status_code=status.HTTP_200_OK,
     )
 
 

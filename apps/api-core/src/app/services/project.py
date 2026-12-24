@@ -3,6 +3,7 @@
 Role checks by project live in :mod:`app.dependencies.rbac`; the rules here are the rest.
 """
 
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -10,16 +11,20 @@ from fastapi import HTTPException, status
 from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.dependencies.rbac import ROLE_HIERARCHY
+from app.dependencies.rbac import ROLE_HIERARCHY, allows_task, resolve_projects_access
 from app.models.project import labels, project_members, projects
 from app.repositories.activity import ProjectActivityRepository
+from app.repositories.job import JobRepository
 from app.repositories.project import LabelRepository, ProjectMemberRepository, ProjectRepository
 from app.repositories.tag_category import TagCategoryRepository
+from app.repositories.task import TaskRepository
 from app.repositories.user import UserAsyncRepository
 from app.schemas.auth import UserBase, UserRole
 
 PROJECT_CREATOR_ROLES = (UserRole.ADMIN, UserRole.MEMBER)
 ACTIVITY_KEPT_PER_PROJECT = 365
+#: People an overview names; the rest are only counted
+OVERVIEW_MEMBERS = 4
 
 
 def _not_found(what: str) -> HTTPException:
@@ -52,6 +57,10 @@ def _require_known_role(role: str) -> None:
         raise _unprocessable(f"role: must be one of {', '.join(ROLE_HIERARCHY)}")
 
 
+def _person(account: dict) -> dict:
+    return {"id": account["id"], "name": account["full_name"] or account["username"]}
+
+
 class ProjectService:
     """Business rules for projects, labels, members and activity."""
 
@@ -62,6 +71,84 @@ class ProjectService:
         connection: AsyncConnection, user_id: UUID, include_archived: bool
     ) -> list[dict]:
         return await ProjectRepository.list_for_user(connection, user_id, include_archived)
+
+    @staticmethod
+    async def list_overviews(
+        connection: AsyncConnection, user: UserBase, include_archived: bool
+    ) -> list[dict]:
+        """What a list shows of each of the user's projects besides its name, in the order of `list_for_user`.
+
+        The counts add up the tasks that `GET /projects/{id}/tasks` lists for this user: without archived ones, and for a member limited to some tasks or jobs without the others.
+        """
+        found = await ProjectRepository.list_for_user(connection, user.id, include_archived)
+        access = await resolve_projects_access(connection, [p["id"] for p in found], user)
+        ids = [project["id"] for project in found if project["id"] in access]
+        changed = {project["id"]: project["updated_at"] for project in found}
+        overviews = {
+            project_id: {
+                "project_id": project_id,
+                "task_count": 0,
+                "total_images": 0,
+                "annotated_images": 0,
+                "changed_at": changed[project_id],
+                "labels": [],
+                "member_count": 0,
+                "members": [],
+            }
+            for project_id in ids
+        }
+        if not ids:
+            return []
+
+        for task in await ProjectService._listed_tasks(
+            connection, {project_id: access[project_id][1] for project_id in ids}
+        ):
+            overview = overviews[task["project_id"]]
+            overview["task_count"] += 1
+            overview["total_images"] += task["total_images"]
+            overview["annotated_images"] += task["annotated_images"]
+            overview["changed_at"] = max(overview["changed_at"], task["updated_at"])
+        for label in await LabelRepository.list_names(connection, ids):
+            overviews[label["project_id"]]["labels"].append(label)
+
+        # The owner is often a member too, and does not have to be one
+        owners = await ProjectRepository.owners_of(connection, ids)
+        for project_id, owner in owners.items():
+            overviews[project_id]["members"].append(_person(owner))
+        for member in await ProjectMemberRepository.list_first(connection, ids, OVERVIEW_MEMBERS):
+            project_id = member["project_id"]
+            overviews[project_id]["member_count"] = member["member_count"]
+            people = overviews[project_id]["members"]
+            if len(people) < OVERVIEW_MEMBERS and member["id"] != owners[project_id]["id"]:
+                people.append(_person(member))
+        return list(overviews.values())
+
+    @staticmethod
+    async def _listed_tasks(
+        connection: AsyncConnection, memberships: dict[int, dict | None]
+    ) -> list[Mapping]:
+        """The tasks of these projects that a user with these memberships gets in the task lists."""
+        # A member limited to some jobs sees the tasks those are in
+        allowed_jobs = {
+            project_id: membership["allowed_job_ids"]
+            for project_id, membership in memberships.items()
+            if membership and membership["allowed_job_ids"]
+        }
+        open_tasks = {}
+        if allowed_jobs:
+            task_by_job = await JobRepository.task_by_job(
+                connection, set().union(*allowed_jobs.values())
+            )
+            open_tasks = {
+                project_id: {task_by_job.get(job_id) for job_id in job_ids}
+                for project_id, job_ids in allowed_jobs.items()
+            }
+        return [
+            task
+            for task in await TaskRepository.list_progress(connection, memberships)
+            if allows_task(memberships[task["project_id"]], task["id"])
+            and task["id"] in open_tasks.get(task["project_id"], (task["id"],))
+        ]
 
     @staticmethod
     async def create(connection: AsyncConnection, data: dict, current_user: UserBase) -> dict:

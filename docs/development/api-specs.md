@@ -29,6 +29,8 @@ Base URL: `http://localhost:18711/api/v1`
 ### Projects, Labels, Members, Activity
 
 - `GET /projects`
+- `GET /projects/overview` (counts, last change, labels and first members of each project)
+- `GET /projects/previews`, `GET /tasks/previews`, `GET /jobs/previews` (a few pictures with their annotations; `ids` up to 24, `limit` 1 to 6)
 - `POST /projects`
 - `GET /projects/{project_id}`
 - `PATCH /projects/{project_id}`
@@ -107,6 +109,7 @@ Base URL: `http://localhost:18711/api/v1`
 - `POST /share/mkdir-nested`
 - `POST /share/upload`
 - `GET /share/thumbnail/{path}`
+- `GET /share/original/{path}`
 - `POST /share/batch-info`
 - `POST /share/resolve-selection`
 

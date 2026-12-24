@@ -18,6 +18,7 @@ from PIL import Image
 from app.config import settings
 from app.dependencies.auth import get_current_active_user
 from app.routers import share as share_router
+from app.services.project_image import thumbnail_url
 from app.services.thumbnail import ThumbnailService
 
 #: The full ladder, as the client's tier selection sees it. 3x = 3 x 256, following the existing naming.
@@ -254,3 +255,10 @@ async def test_3x_against_a_real_share_image(tmp_path, monkeypatch):
 
     assert max(width, height) == min(768, max(original))
     assert abs(width / height - original[0] / original[1]) < 0.01
+
+
+def test_a_link_to_a_thumbnail_survives_signs_that_mean_something_in_an_address():
+    assert (
+        thumbnail_url("odd names/no. #1 100%?.jpg")
+        == "/api/v1/share/thumbnail/odd%20names/no.%20%231%20100%25%3F.jpg"
+    )
