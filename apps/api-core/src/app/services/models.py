@@ -13,8 +13,10 @@ from app.schemas.models import (
     ModelCreatePayload,
     ModelUpdatePayload,
 )
+from app.schemas.models.payload import EndpointConfig
 from app.schemas.models.response import ModelHealthResponse, ModelResponse
 from app.services.health_checker import HealthChecker
+from app.services.moondream_proxy import address, speaks_moondream
 
 
 class ModelService:
@@ -164,13 +166,9 @@ class ModelService:
 
         # Check health
         endpoint_url = str(payload.endpoint_url)
-        health_path = "/health"
-        if payload.endpoint_config:
-            health_path = payload.endpoint_config.health_path
-        is_healthy, status_msg, response_time_ms = await self.health_checker.check_health(
-            endpoint_url,
-            payload.auth_token,
-            health_path=health_path,
+        is_healthy, _, _ = await self._ask_health(
+            # Not in the database yet, so it has no id and no dates
+            ModelBase.model_construct(**data | {"capabilities": payload.capabilities})
         )
 
         data["is_healthy"] = is_healthy
@@ -266,6 +264,18 @@ class ModelService:
 
         return result
 
+    async def _ask_health(self, model: ModelBase) -> tuple[bool, str, float | None]:
+        """Whether a model answers, what it said and after how many milliseconds."""
+        usual = EndpointConfig.model_fields["health_path"].default
+        health_path = (model.endpoint_config or {}).get("health_path", usual)
+        ask_first = None
+        if health_path == usual and speaks_moondream(model):
+            # Its cloud has no address for the health, but lists the models for free and refuses a wrong key
+            ask_first = address(model, "models")
+        return await self.health_checker.check_health(
+            model.endpoint_url, model.auth_token, health_path=health_path, ask_first=ask_first
+        )
+
     async def check_health(self, connection: AsyncConnection, model_id: str) -> ModelHealthResponse:
         """Perform health check on model.
 
@@ -284,17 +294,8 @@ class ModelService:
         # Get model
         model = await self.repo.get_by_id(connection, model_id)
 
-        # Extract health_path from endpoint_config if available
-        health_path = "/health"
-        if model.endpoint_config and isinstance(model.endpoint_config, dict):
-            health_path = model.endpoint_config.get("health_path", "/health")
-
         # Perform health check
-        is_healthy, status_msg, response_time_ms = await self.health_checker.check_health(
-            model.endpoint_url,
-            model.auth_token,
-            health_path=health_path,
-        )
+        is_healthy, status_msg, response_time_ms = await self._ask_health(model)
 
         # Update health status in database
         await self.repo.update(

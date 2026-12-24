@@ -257,7 +257,7 @@ curl -X POST http://localhost:18711/api/v1/models \
 - **How it is recognised**: by any of the six capabilities above that start with `supports_`, or by the word `moondream` in its address. A model with `api_format` `openai_chat` is always a vision LLM, so Moondream behind vLLM is one.
 - **Capabilities**: each switches one use on. "Tag with AI" needs `supports_query`, and the tools on the canvas need `supports_detect`, `supports_segment` and `supports_ocr`. Captions and points can only be asked for through the API.
 - **Address**: with or without `/v1` at the end. `inference_path` names the version, and is added unless the address ends with it already. An empty `inference_path` adds nothing.
-- **Which Moondream**: `model_name` in `endpoint_config` is sent as `model` when it is set, such as `moondream3-preview`, and nothing is sent without one. It can be set through the API only. Moondream's own Python client treats it as optional, while its API reference lists it as required for some requests, so set it if the cloud refuses a request without one.
+- **Which Moondream**: `model_name` in `endpoint_config` is sent as `model` when it is set, such as `moondream3-preview`, and nothing is sent without one. It can be set through the API only. The cloud does not require one, although its API reference says so for some requests.
 
 Models that were registered before API Core stored these capabilities have lost them and show no tools on the canvas. They can still tag if their address contains `moondream` or `supports_query` was kept; others are not recognised as Moondream any more. Send the `capabilities` above with `PATCH /api/v1/models/<model_id>`, or register the model again.
 
@@ -286,7 +286,8 @@ Errors are told as [for vision LLMs](#when-something-goes-wrong), and a rate lim
 ### Limits
 
 - Moondream does not say how sure it is. Every result gets the score 1.0.
-- The health check asks for `health_path`, `/health` unless set. The API of Moondream describes no such address, so a model can be shown as not answering although it works. `POST /api/v1/moondream/test-connection` asks a real question instead, which the cloud may charge for.
+- The health check asks for the list of models at `/v1/models`, because Moondream Cloud has no address for its health. This is free and notices a wrong key, but not a missing one, since the cloud shows the list without a key, too. A server that has no such list is asked for `/health` instead. A `health_path` other than `/health` is asked in place of both. `POST /api/v1/moondream/test-connection` asks a real question, which the cloud may charge for.
+- A model that was shown as not answering before API Core checked it this way keeps that status until its next health check.
 
 ## Response Mapping
 
