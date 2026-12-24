@@ -48,6 +48,7 @@ class HealthChecker:
         endpoint_url: str,
         auth_token: str | None = None,
         health_path: str = "/health",
+        ask_first: str | None = None,
     ) -> tuple[bool, str, float | None]:
         """Check health of external model endpoint.
 
@@ -59,6 +60,8 @@ class HealthChecker:
             Bearer token for authentication
         health_path : str
             Path to the health check endpoint (default: "/health")
+        ask_first : str | None
+            Whole address that tells more than the health check. A server that does not have it is asked for its health
 
         Returns
         -------
@@ -81,7 +84,9 @@ class HealthChecker:
 
         try:
             client = self._get_client()
-            response = await client.get(health_url, headers=headers)
+            response = await client.get(ask_first or health_url, headers=headers)
+            if ask_first and response.status_code == 404:
+                response = await client.get(health_url, headers=headers)
             response_time_ms = (time.time() - start_time) * 1000
 
             if response.status_code == 200:

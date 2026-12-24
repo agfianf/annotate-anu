@@ -380,3 +380,82 @@ async def test_a_connection_test_uses_the_stored_key(client, moondream, register
     moondream.answers = [httpx.Response(401, json={"error": {"message": KEY}})]
     result = await test(model)
     assert (result["success"], result["message"]) == (False, "API error (401)")
+
+
+MODELS = httpx.Response(200, json={"data": [{"id": "moondream3-preview"}]})
+NOT_FOUND = httpx.Response(404, text="404 Not Found")
+
+
+async def add(client, db_engine, endpoint_url=CLOUD, **config) -> dict:
+    payload = {
+        "name": f"Moon {uuid.uuid4().hex[:8]}",
+        "endpoint_url": endpoint_url,
+        "auth_token": KEY,
+        "capabilities": can(*ABILITIES),
+        "endpoint_config": {"inference_path": "/v1"} | config,
+    }
+    admin = World(db_engine).user("admin")["headers"]
+    added = await client.post("/api/v1/models", json=payload, headers=admin)
+    assert added.is_success and KEY not in added.text, added.text
+    return added.json()["data"]
+
+
+def asked(moondream) -> list[tuple[str, str]]:
+    return [(request.method, str(request.url)) for request in moondream.requests]
+
+
+@pytest.mark.parametrize("endpoint_url", [CLOUD, f"{CLOUD}/v1", "http://station.test:2020/v1/"])
+async def test_a_model_that_works_is_healthy(client, db_engine, moondream, endpoint_url):
+    """Moondream has no address for its health, but lists its models for free."""
+    moondream.answers = [MODELS]
+    model = await add(client, db_engine, endpoint_url)
+    checked = await client.post(f"/api/v1/models/{model['id']}/health")
+    assert (model["is_healthy"], checked.json()["data"]["is_healthy"]) == (True, True)
+    listed = f"{endpoint_url.removesuffix('/').removesuffix('/v1')}/v1/models"
+    assert asked(moondream) == [("GET", listed)] * 2
+    assert {request.headers["authorization"] for request in moondream.requests} == {f"Bearer {KEY}"}
+
+
+async def test_a_wrong_key_is_noticed(client, db_engine, moondream):
+    moondream.answers = [httpx.Response(401, json={"error": "Invalid API key"})]
+    model = await add(client, db_engine)
+    checked = await client.post(f"/api/v1/models/{model['id']}/health")
+    result = checked.json()["data"]
+    assert (model["is_healthy"], result["is_healthy"]) == (False, False)
+    assert result["status_message"] == "HTTP 401" and KEY not in checked.text
+    assert len(moondream.requests) == 2  # Refused is an answer, so nothing else is asked
+
+
+async def test_a_server_that_lists_no_models_is_asked_for_its_health(client, db_engine, moondream):
+    moondream.answers = [NOT_FOUND, httpx.Response(200, json={"status": "ok"})]
+    model = await add(client, db_engine, "http://moondream.test")
+    assert model["is_healthy"] is True
+    assert [url for _, url in asked(moondream)] == [
+        "http://moondream.test/v1/models",
+        "http://moondream.test/health",
+    ]
+    moondream.answers = [NOT_FOUND]
+    checked = await client.post(f"/api/v1/models/{model['id']}/health")
+    result = checked.json()["data"]
+    assert (result["is_healthy"], result["status_message"]) == (False, "HTTP 404")
+
+
+async def test_an_address_for_the_health_check_is_respected(client, db_engine, moondream):
+    moondream.answers = [httpx.Response(200, json={"status": "ok"})]
+    model = await add(client, db_engine, health_path="/ready")
+    checked = await client.post(f"/api/v1/models/{model['id']}/health")
+    assert (model["is_healthy"], checked.json()["data"]["is_healthy"]) == (True, True)
+    assert asked(moondream) == [("GET", f"{CLOUD}/ready")] * 2
+
+
+async def test_other_models_are_asked_for_their_health_only(client, db_engine, moondream):
+    moondream.answers = [NOT_FOUND]
+    payload = {
+        "name": f"Yolo {uuid.uuid4().hex[:8]}",
+        "endpoint_url": "http://yolo.test",
+        "capabilities": {"supports_auto_detect": True},
+    }
+    admin = World(db_engine).user("admin")["headers"]
+    added = await client.post("/api/v1/models", json=payload, headers=admin)
+    assert added.json()["data"]["is_healthy"] is False
+    assert asked(moondream) == [("GET", "http://yolo.test/health")]
