@@ -44,10 +44,11 @@ function Footer() {
           <nav aria-label="Project">
             <a href={REPOSITORY} target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href={`${REPOSITORY}/tree/main/docs`} target="_blank" rel="noopener noreferrer">Documentation</a>
+            <a href={`${REPOSITORY}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer">Changelog</a>
             <a href={`${REPOSITORY}/issues`} target="_blank" rel="noopener noreferrer">Report a problem</a>
             <a href="https://huggingface.co/facebook/sam3" target="_blank" rel="noopener noreferrer">SAM3 model</a>
           </nav>
-          <p>MIT licence, {new Date().getFullYear()}</p>
+          <p>Version {__APP_VERSION__}, MIT licence, {new Date().getFullYear()}</p>
         </div>
         <span className="lp-mark" aria-hidden="true">AnnotateANU</span>
       </div>

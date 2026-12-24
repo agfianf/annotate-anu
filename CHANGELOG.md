@@ -1,0 +1,73 @@
+# Changelog
+
+What changes in AnnotateANU for the people who use it or run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). All four apps share one version number. The app shows it at the bottom of the sidebar.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-24
+
+The first numbered version. It covers everything since the project started in November 2025. If you already run an earlier copy, read "Upgrading from an earlier copy" first.
+
+### Added
+
+- **Annotation canvas:** rectangles and polygons, selecting and moving several shapes at once, label attributes, undo and redo, keyboard shortcuts, and saving in the background.
+- **SAM3 tools:** text prompts, box prompts, batch runs, and Magic Select, which segments the object you click.
+- **Your own models (BYOM):** register detection, segmentation and classification models by address, with health checks and a mapping from the model's classes to your labels.
+- **YOLO files:** upload a `.pt` file and use it straight away through the built-in model server.
+- **Vision LLMs:** register any model that speaks the OpenAI chat completions format, such as GPT, Gemini or Claude, directly, through OpenRouter, or self-hosted behind vLLM or Ollama. They tag images and draw boxes around objects you name. ([#23](https://github.com/agfianf/annotate-anu/pull/23))
+- **Moondream:** tagging, Detect, Segment and OCR.
+- **Projects, tasks and jobs:** members and roles, assignment, approvals, train/val/test splits, and a project history.
+- **Explore:** a gallery with filters for tags, attributes, labels, confidence and image quality, bulk tagging, saved views and statistics panels.
+- **Quality control:** review whole images or a grid of crops per class, combine the votes of several reviewers, and get a list of images that need work. ([#10](https://github.com/agfianf/annotate-anu/pull/10))
+- **Exports:** COCO JSON, YOLO detection and segmentation, a CSV manifest and image folders, with a history of earlier exports.
+- **S3 and MinIO connections**, to publish the results of a review to a bucket. ([#10](https://github.com/agfianf/annotate-anu/pull/10))
+- **Landing page** with a working canvas and gallery to try. ([#24](https://github.com/agfianf/annotate-anu/pull/24))
+- **Crystal logo** that turns by itself on the sign-in and register pages. ([#28](https://github.com/agfianf/annotate-anu/pull/28), [#30](https://github.com/agfianf/annotate-anu/pull/30))
+- **Version number** in the sidebar, on the landing page and in the README, and this changelog.
+- **MIT licence.** ([#8](https://github.com/agfianf/annotate-anu/pull/8))
+
+### Changed
+
+- The theme is white, ink and blue instead of emerald. In buttons, links and menus green is gone; it still marks good results and some data colours. Tags keep the colour they were saved with. ([#29](https://github.com/agfianf/annotate-anu/pull/29))
+- Large data is much faster: a job whose image has 2,000 shapes opens in 0.34 s instead of 1.9 s, and exporting 2,000 images with files takes 2.5 s instead of 87 s. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
+- Setting up a project with labels takes 2 clicks instead of 7, a task from new images 3 instead of 8, and an export 3 instead of 8. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
+- Approved jobs are closed to annotators until a maintainer returns them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
+- Reviews follow project membership, so a reviewer who is not a member has to be added. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
+- The Explore gallery works with the keyboard and with screen readers. ([#18](https://github.com/agfianf/annotate-anu/pull/18))
+
+### Fixed
+
+- Edits made while a save is running are no longer lost or doubled. ([#17](https://github.com/agfianf/annotate-anu/pull/17))
+- The gallery, the statistics and an export of the same view now cover the same images. ([#18](https://github.com/agfianf/annotate-anu/pull/18))
+- Box exports include the boxes of outlines, which they used to skip. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
+- Newly added photos that are stored on their side are measured, shown and exported upright. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
+- Registered Moondream models work, and are no longer shown as not answering. ([#26](https://github.com/agfianf/annotate-anu/pull/26), [#27](https://github.com/agfianf/annotate-anu/pull/27))
+
+### Security
+
+- The model server can only be reached through the signed-in API. Before, anyone on the network could upload a `.pt` file, which can run code. ([#15](https://github.com/agfianf/annotate-anu/pull/15))
+- Images, annotations, review crops and storage connections check who is asking. ([#15](https://github.com/agfianf/annotate-anu/pull/15), [#17](https://github.com/agfianf/annotate-anu/pull/17))
+- Only admins can add, change or delete registered models and `.pt` files. ([#21](https://github.com/agfianf/annotate-anu/pull/21), [#22](https://github.com/agfianf/annotate-anu/pull/22))
+- Members limited to some tasks or jobs can no longer change the labels, tags and attributes of the whole project. ([#21](https://github.com/agfianf/annotate-anu/pull/21), [#22](https://github.com/agfianf/annotate-anu/pull/22))
+- Requests that are too large are refused before they are stored: 1 MB without a sign-in, 512 MB with one. `MAX_REQUEST_SIZE_MB` changes the second limit. ([#22](https://github.com/agfianf/annotate-anu/pull/22))
+- Model tokens and password hashes stay out of the api-core log. If you registered a model while `API_CORE_DEBUG` was on, older logs can still contain its token. ([#25](https://github.com/agfianf/annotate-anu/pull/25))
+
+### Upgrading from an earlier copy
+
+1. Back up the database.
+2. Rebuild the images with `make docker-rebuild`.
+3. Run the migrations from `apps/api-core/src` in the api-core container: `uv run alembic upgrade head`.
+4. Repeat box exports that should contain outlines.
+
+Also check these if they apply to you:
+
+- **Ports:** the Docker stack uses 18710 (SAM3), 18711 (API) and 18712 (web) instead of 8000, 8001 and 5173. ([#11](https://github.com/agfianf/annotate-anu/pull/11))
+- **Compose file:** `docker-compose.dev.yml` is now `docker-compose.yml`, and settings for one machine go in `docker-compose.override.yml`. ([#14](https://github.com/agfianf/annotate-anu/pull/14))
+- **Database port:** Postgres is published on `127.0.0.1` only. Use an SSH tunnel to reach it from another machine. ([#21](https://github.com/agfianf/annotate-anu/pull/21))
+- **Moondream routes:** `/moondream/*` moved to `/api/v1/moondream/*` and take a `model_id` instead of `base_url` and `api_key`. ([#26](https://github.com/agfianf/annotate-anu/pull/26))
+- **Scripts that register models** need an admin's token. ([#22](https://github.com/agfianf/annotate-anu/pull/22))
+- **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
+- **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
+
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/agfianf/annotate-anu/releases/tag/v0.1.0
