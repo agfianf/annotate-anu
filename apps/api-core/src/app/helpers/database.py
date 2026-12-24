@@ -3,7 +3,7 @@
 from time import monotonic
 
 from pydantic_core import from_json
-from sqlalchemy import MetaData, create_engine, event, exc
+from sqlalchemy import MetaData, create_engine, event, exc, make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.config import settings
@@ -56,11 +56,17 @@ def get_async_engine() -> AsyncEngine:
     AsyncEngine
         Configured async database engine using asyncpg
     """
+    # Compiling a statement to machine code takes Postgres longer than running the ones here: up to 2 of 5 seconds for the counts beside the gallery. An address without a driver gets psycopg, which takes settings in another form.
+    uses_asyncpg = make_url(settings.DATABASE_URL).drivername == "postgresql+asyncpg"
+    connect_args = (
+        {"server_settings": {"jit": "off"}} if uses_asyncpg else {"options": "-c jit=off"}
+    )
     engine = create_async_engine(
         settings.DATABASE_URL,
         echo=settings.API_CORE_DEBUG,
         hide_parameters=True,
         json_deserializer=from_json,
+        connect_args=connect_args,
         pool_size=20,
         max_overflow=30,
         pool_timeout=10,

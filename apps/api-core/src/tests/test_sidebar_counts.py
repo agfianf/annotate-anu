@@ -215,6 +215,46 @@ async def test_facets_narrow_with_the_filter(gallery_with_attributes):
     assert data["computed"]["width_stats"]["max_value"] == 50
 
 
+async def test_the_filter_runs_once_for_all_panels(gallery_with_attributes):
+    """Inside each aggregate it ran seven times, which made the sidebar of a big project take seconds."""
+    project = gallery_with_attributes
+    filters = ImageFilterParams(search="dup", object_count_max=0)
+    statements: list[str] = []
+
+    def note(_conn, _cursor, statement, *_):
+        statements.append(statement)
+
+    engine = project["conn"].sync_connection.engine
+    event.listen(engine, "before_cursor_execute", note)
+    try:
+        data = await sidebar(project, filters)
+    finally:
+        event.remove(engine, "before_cursor_execute", note)
+
+    assert data["filtered_images"] == len(await explore_ids(project, filters)) > 0
+    assert sum("ILIKE" in statement.upper() for statement in statements) == 1
+
+
+async def test_two_filters_after_each_other_do_not_mix(gallery):  # noqa: F811
+    """Both run in one transaction, so the second finds the table of the first."""
+    red = gallery["tags"]["red"]
+    for filters in (
+        ImageFilterParams(search="dup"),
+        ImageFilterParams(search="no-such-image"),
+        ImageFilterParams(tag_ids=[red]),
+        ImageFilterParams(),
+    ):
+        data = await sidebar(gallery, filters)
+        matching = await explore_ids(gallery, filters)
+        assert data["filtered_images"] == len(matching)
+        expected = dict(
+            await AnalyticsRepository.tag_image_counts(
+                gallery["conn"], gallery["project_id"], filters
+            )
+        )
+        assert {tag["id"]: tag["count"] for tag in data["tags"] if tag["count"]} == expected
+
+
 def test_sidebar_binds_the_shared_filter_dependency():
     """`Annotated[ImageFilterParams, Query()]` inlined here would 422 every request.
 

@@ -8,16 +8,34 @@ One convention throughout, the same one `AnalyticsRepository` states: `None` mea
 """
 
 from typing import Sequence
+from uuid import UUID
 
-from sqlalchemy import Column, Select, case, func, literal, select, tuple_, union
+from sqlalchemy import (
+    Column,
+    MetaData,
+    Select,
+    Table,
+    Uuid,
+    case,
+    func,
+    insert,
+    literal,
+    select,
+    text,
+    tuple_,
+    union,
+)
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.annotation import detections, segmentations
-from app.models.data_management import project_images, shared_images
+from app.models.data_management import project_images, shared_image_tags, shared_images
 from app.models.image import images
 from app.models.project import labels
 from app.repositories.project_image import ProjectImageRepository, in_job_or_tasks
 from app.schemas.image_filters import ImageFilterParams
+
+#: The table `keep_scope` fills. It has metadata of its own, so that migrations do not see it.
+_KEPT_SCOPE = Table("kept_image_scope", MetaData(), Column("id", Uuid))
 
 #: Shape every numeric aggregate returns when nothing is in range.
 EMPTY_NUMERIC_STATS: dict = {"min_value": 0, "max_value": 0, "mean": 0, "histogram": []}
@@ -51,6 +69,43 @@ class ImageScopeRepository:
         if excluded_image_ids:
             ids_query = ids_query.where(shared_images.c.id.notin_(excluded_image_ids))
         return ids_query
+
+    @staticmethod
+    async def keep_scope(connection: AsyncConnection, ids_query: Select) -> Select:
+        """Looks the scope up once and returns a statement that reads the result, for a request with several aggregates over one scope.
+
+        Handed the scope itself, each aggregate runs the filter again and Postgres guesses its size wrong each time. The ids go into a temporary table, which only this connection sees and which goes away with the transaction. Its statistics tell Postgres the real size.
+        """
+        await connection.execute(text("DROP TABLE IF EXISTS pg_temp.kept_image_scope"))
+        await connection.execute(
+            text("CREATE TEMPORARY TABLE kept_image_scope (id uuid) ON COMMIT DROP")
+        )
+        await connection.execute(insert(_KEPT_SCOPE).from_select(["id"], ids_query))
+        await connection.execute(text("ANALYZE kept_image_scope"))
+        return select(_KEPT_SCOPE.c.id)
+
+    @staticmethod
+    async def tag_counts(
+        connection: AsyncConnection, project_id: int, ids_query: Select | None = None
+    ) -> dict[UUID, int]:
+        """How many images of the scope carry each tag. A tag no image carries is left out.
+
+        A tag can be on an image only once per project (`ix_shared_image_tags_unique`), so counting rows counts images.
+        """
+        in_scope = (
+            select(project_images.c.shared_image_id).where(
+                project_images.c.project_id == project_id
+            )
+            if ids_query is None
+            else scope_ids(ids_query)
+        )
+        stmt = (
+            select(shared_image_tags.c.tag_id, func.count())
+            .where(shared_image_tags.c.project_id == project_id)
+            .where(shared_image_tags.c.shared_image_id.in_(in_scope))
+            .group_by(shared_image_tags.c.tag_id)
+        )
+        return {tag_id: count for tag_id, count in (await connection.execute(stmt)).all()}
 
     @staticmethod
     async def count_scope(connection: AsyncConnection, ids_query: Select) -> int:

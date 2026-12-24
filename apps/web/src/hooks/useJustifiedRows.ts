@@ -8,6 +8,9 @@ import {
   calculateJustifiedLayout,
   type ImageDimensions,
 } from '../lib/justified-layout';
+import { placeRows, type PlacedImage } from '../lib/placed-rows';
+
+export type ImageWithRowInfo = PlacedImage<SharedImage>;
 
 interface UseJustifiedRowsOptions {
   images: SharedImage[];
@@ -16,28 +19,13 @@ interface UseJustifiedRowsOptions {
   spacing: number;
 }
 
-export interface ImageWithRowInfo extends SharedImage {
-  rowIndex: number;
-  columnIndex: number;
-  scaleFactor: number;
-}
-
 export function useJustifiedRows({
   images,
   containerWidth,
   targetRowHeight,
   spacing,
 }: UseJustifiedRowsOptions) {
-  // Index images by id once per images array so row assembly is O(n), not O(n²)
-  const imagesById = useMemo(() => {
-    const map = new Map<string, SharedImage>();
-    for (const img of images) {
-      map.set(img.id, img);
-    }
-    return map;
-  }, [images]);
-
-  const layout = useMemo(() => {
+  const calculated = useMemo(() => {
     if (containerWidth === 0 || images.length === 0) {
       return { rows: [], totalHeight: 0 };
     }
@@ -58,29 +46,9 @@ export function useJustifiedRows({
     });
   }, [images, containerWidth, targetRowHeight, spacing]);
 
-  // Create flat array with row metadata
-  const imagesWithRowInfo = useMemo(() => {
-    const result: ImageWithRowInfo[] = [];
-
-    layout.rows.forEach((row, rowIndex) => {
-      row.images.forEach((imageId, columnIndex) => {
-        const image = imagesById.get(imageId);
-        if (image) {
-          result.push({
-            ...image,
-            rowIndex,
-            columnIndex,
-            scaleFactor: row.scaleFactor,
-          });
-        }
-      });
-    });
-
-    return result;
-  }, [layout, imagesById]);
-
-  return {
-    layout,
-    imagesWithRowInfo,
-  };
+  // A new page lays out every image again. Rows that come out as before keep their objects, so that the ones on screen are not drawn again.
+  return useMemo(() => {
+    const { rows, rowImageLists } = placeRows(images, calculated.rows);
+    return { layout: { rows, totalHeight: calculated.totalHeight }, rowImageLists };
+  }, [images, calculated]);
 }

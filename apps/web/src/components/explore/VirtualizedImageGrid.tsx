@@ -7,7 +7,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { AlertCircle, Loader2, RefreshCw } from '@/components/ui/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VisibilityState } from '../../hooks/useExploreVisibility';
-import { useJustifiedRows, type ImageWithRowInfo } from '../../hooks/useJustifiedRows';
+import { useJustifiedRows } from '../../hooks/useJustifiedRows';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { SharedImage } from '../../lib/data-management-client';
 import { JustifiedRow } from './JustifiedRow';
@@ -22,6 +22,8 @@ interface VirtualizedImageGridProps {
   spacing?: number; // Gap between images
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
+  /** Any reading of the gallery, the loaded pages included. */
+  isFetching: boolean;
   fetchNextPage: () => void;
   onRemoveTag?: (imageId: string, tagId: string) => void;
   /** Optional visibility state for filtering displayed tags */
@@ -40,8 +42,6 @@ interface VirtualizedImageGridProps {
   /** Retry just the failed next page (contract C8). */
   onRetryNextPage?: () => void;
 }
-
-const EMPTY_ROW: ImageWithRowInfo[] = [];
 
 /** Keys the grid consumes for tile-to-tile movement. */
 const NAVIGATION_KEYS = new Set([
@@ -75,6 +75,7 @@ export function VirtualizedImageGrid({
   spacing = 4,
   hasNextPage,
   isFetchingNextPage,
+  isFetching,
   fetchNextPage,
   onRemoveTag,
   visibility,
@@ -107,30 +108,12 @@ export function VirtualizedImageGrid({
   const [, forceUpdate] = useState(0);
 
   // Calculate justified layout
-  const { layout, imagesWithRowInfo } = useJustifiedRows({
+  const { layout, rowImageLists } = useJustifiedRows({
     images,
     containerWidth,
     targetRowHeight,
     spacing,
   });
-
-  // Resolve each row's image list once per layout, not per visible row per scroll tick.
-  // Rows are stable array references so memoized JustifiedRow instances skip re-rendering
-  // while scrolling.
-  const rowImageLists = useMemo(() => {
-    const byId = new Map<string, ImageWithRowInfo>();
-    for (const img of imagesWithRowInfo) {
-      byId.set(img.id, img);
-    }
-    return layout.rows.map((row) => {
-      const list: ImageWithRowInfo[] = [];
-      for (const id of row.images) {
-        const img = byId.get(id);
-        if (img) list.push(img);
-      }
-      return list;
-    });
-  }, [layout, imagesWithRowInfo]);
 
   // Custom onChange handler that defers updates to avoid flushSync warning
   // See: https://github.com/TanStack/virtual/issues/613
@@ -172,14 +155,15 @@ export function VirtualizedImageGrid({
   const virtualItems = rowVirtualizer.getVirtualItems();
   const lastVisibleIndex = virtualItems.length > 0 ? virtualItems[virtualItems.length - 1].index : -1;
 
-  // Infinite scroll trigger. A failed next page stops the loop: retry is explicit, so the
-  // sentinel cannot spin (or refetch) forever.
+  // Infinite scroll trigger. Asking earlier than two rows before the end was tried: with small tiles, more pictures are then asked for than arrive, and the scroll shows twice as many grey tiles at half the frame rate. A failed next page stops the loop: retry is explicit, so the sentinel cannot spin (or refetch) forever.
   useEffect(() => {
+    // No rows means that the width is not known yet, and it stays unknown in a tab in the background. Asking for pages then would load the whole project, one page after the other.
     if (
-      lastVisibleIndex >= 0 &&
+      layout.rows.length > 0 &&
       lastVisibleIndex >= layout.rows.length - 2 &&
       hasNextPage &&
-      !isFetchingNextPage &&
+      // Asking while the loaded pages are read again would stop that and leave them as they were
+      !isFetching &&
       !nextPageError
     ) {
       fetchNextPage();
@@ -188,7 +172,7 @@ export function VirtualizedImageGrid({
     lastVisibleIndex,
     layout.rows.length,
     hasNextPage,
-    isFetchingNextPage,
+    isFetching,
     nextPageError,
     fetchNextPage,
   ]);
@@ -431,7 +415,7 @@ export function VirtualizedImageGrid({
           }
 
           const row = layout.rows[virtualRow.index];
-          const rowImages = rowImageLists[virtualRow.index] ?? EMPTY_ROW;
+          const rowImages = rowImageLists[virtualRow.index];
 
           return (
             <JustifiedRow

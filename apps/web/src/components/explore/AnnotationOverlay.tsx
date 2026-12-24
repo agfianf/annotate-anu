@@ -238,20 +238,27 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
         const labelText = `${bbox.label_name}${confidenceText}`;
         const textColor = getTextColorForBackground(bbox.label_color);
 
+        const shape = (
+          <rect
+            key={`bbox-${idx}`}
+            x={bbox.x_min}
+            y={bbox.y_min}
+            width={bbox.x_max - bbox.x_min}
+            height={bbox.y_max - bbox.y_min}
+            fill={bbox.label_color}
+            fillOpacity={fillOpacity}
+            stroke={bbox.label_color}
+            strokeWidth={strokeWidth}
+            strokeOpacity={strokeOpacity}
+          />
+        );
+        // A group is only needed to hold the name beside the shape. A page can show 20,000 shapes.
+        if (!showLabels || !bbox.label_name) return shape;
+
         return (
           <g key={`bbox-${idx}`}>
-            <rect
-              x={bbox.x_min}
-              y={bbox.y_min}
-              width={bbox.x_max - bbox.x_min}
-              height={bbox.y_max - bbox.y_min}
-              fill={bbox.label_color}
-              fillOpacity={fillOpacity}
-              stroke={bbox.label_color}
-              strokeWidth={strokeWidth}
-              strokeOpacity={strokeOpacity}
-            />
-            {showLabels && bbox.label_name && (() => {
+            {shape}
+            {(() => {
               // Calculate dynamic width based on text length
               const textWidth = labelText.length * LABEL_CHAR_WIDTH + LABEL_PADDING_X * 2;
               const textHeight = LABEL_FONT_SIZE + LABEL_PADDING_Y * 2;
@@ -299,18 +306,24 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
         const labelText = `${poly.label_name}${confidenceText}`;
         const textColor = getTextColorForBackground(poly.label_color);
 
+        const shape = (
+          <path
+            key={`poly-${idx}`}
+            d={pathD}
+            fill={poly.label_color}
+            fillOpacity={fillOpacity}
+            stroke={poly.label_color}
+            strokeWidth={strokeWidth}
+            strokeOpacity={strokeOpacity}
+            strokeLinejoin="round"
+          />
+        );
+        if (!showLabels || !poly.label_name) return shape;
+
         return (
           <g key={`poly-${idx}`}>
-            <path
-              d={pathD}
-              fill={poly.label_color}
-              fillOpacity={fillOpacity}
-              stroke={poly.label_color}
-              strokeWidth={strokeWidth}
-              strokeOpacity={strokeOpacity}
-              strokeLinejoin="round"
-            />
-            {showLabels && poly.label_name && (() => {
+            {shape}
+            {(() => {
               // Calculate dynamic width based on text length
               const textWidth = labelText.length * LABEL_CHAR_WIDTH + LABEL_PADDING_X * 2;
               const textHeight = LABEL_FONT_SIZE + LABEL_PADDING_Y * 2;

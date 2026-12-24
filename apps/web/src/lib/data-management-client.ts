@@ -36,7 +36,8 @@ export interface Tag {
   color: string;
   created_by: string | null;
   created_at: string;
-  usage_count?: number;
+  /** `null` in lists that do not count, such as the tags inside a tag group. */
+  usage_count?: number | null;
 }
 
 export interface SharedImage {

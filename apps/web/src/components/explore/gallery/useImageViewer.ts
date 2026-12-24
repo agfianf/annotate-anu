@@ -8,11 +8,14 @@ interface ImageViewerOptions {
   projectId: string;
   images: SharedImage[];
   hasNextPage: boolean;
-  isFetchingNextPage: boolean;
+  /** Any reading of the gallery, the loaded pages included. */
+  isFetching: boolean;
+  /** The next page could not be loaded. It is only asked for again when the user does. */
+  nextPageError: Error | null;
   fetchNextPage: () => void;
 }
 
-export function useImageViewer({ projectId, images, hasNextPage, isFetchingNextPage, fetchNextPage }: ImageViewerOptions) {
+export function useImageViewer({ projectId, images, hasNextPage, isFetching, nextPageError, fetchNextPage }: ImageViewerOptions) {
   const navigate = useNavigate();
 
   /**
@@ -24,8 +27,8 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetchingNextP
   const [viewerImageId, setViewerImageId] = useState<string | null>(null);
   /** Last known object for the viewed image, so the dialog survives the moment between an invalidation and the refreshed page. */
   const [viewerImageSnapshot, setViewerImageSnapshot] = useState<SharedImage | null>(null);
-  /** True while a next page is being fetched so the viewer can step past the last loaded image. */
-  const [isAdvancingViewer, setIsAdvancingViewer] = useState(false);
+  /** The place of the last loaded image while Next waits for the page after it. */
+  const [advancingFrom, setAdvancingFrom] = useState<number | null>(null);
 
   // The viewer reads the live image out of the query data by id. The fallback covers the instant
   // between an invalidation and the refreshed page, so the dialog does not blink out.
@@ -57,7 +60,7 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetchingNextP
 
   const closeImageViewer = useCallback(() => {
     setViewerImageId(null);
-    setIsAdvancingViewer(false);
+    setAdvancingFrom(null);
   }, []);
 
   const handlePreviousImage = useCallback(() => {
@@ -78,28 +81,33 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetchingNextP
       return;
     }
     if (hasNextPage) {
-      setIsAdvancingViewer(true);
-      fetchNextPage();
+      setAdvancingFrom(currentImageIndex);
+      // While the loaded pages are read again, the effect below asks as soon as that is done
+      if (!isFetching) fetchNextPage();
     }
-  }, [currentImageIndex, images, hasNextPage, fetchNextPage]);
+  }, [currentImageIndex, images, hasNextPage, isFetching, fetchNextPage]);
 
   // Once the next page has landed, step into it. Adjusted during render: the new image is shown in
   // the same pass as the page that brought it.
-  if (isAdvancingViewer) {
+  if (advancingFrom !== null) {
     if (currentImageIndex >= 0 && currentImageIndex < images.length - 1) {
-      setIsAdvancingViewer(false);
+      setAdvancingFrom(null);
       setViewerImageId(images[currentImageIndex + 1].id);
-    } else if (!isFetchingNextPage && !hasNextPage) {
-      setIsAdvancingViewer(false);
+    } else if (currentImageIndex < 0 && !isFetching) {
+      // The image does not match the filter any more, so the next one has moved up to its place
+      setAdvancingFrom(null);
+      setViewerImageId(images[advancingFrom]?.id ?? null);
+    } else if (!isFetching && (!hasNextPage || nextPageError)) {
+      setAdvancingFrom(null);
     }
   }
 
   // Fetch the next page as the review approaches the end of the loaded images, so stepping
   // through the viewer does not stall at every page boundary.
   useEffect(() => {
-    if (currentImageIndex < 0 || !hasNextPage || isFetchingNextPage) return;
+    if (currentImageIndex < 0 || !hasNextPage || isFetching || nextPageError) return;
     if (currentImageIndex >= images.length - 5) fetchNextPage();
-  }, [currentImageIndex, images.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [currentImageIndex, images.length, hasNextPage, isFetching, nextPageError, fetchNextPage]);
 
   const handleAnnotate = useCallback(
     (imageId: string, jobId: number) => {
@@ -158,7 +166,7 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetchingNextP
     viewerImage,
     setViewerImageSnapshot,
     currentImageIndex,
-    isAdvancingViewer,
+    isAdvancingViewer: advancingFrom !== null,
     viewerPrefetchUrls,
     viewerOpener,
     openImageViewer,
