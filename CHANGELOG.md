@@ -46,6 +46,11 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Fixed
 
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.
+- **Export, tags as classes:** the file holds the classes you chose, from a tag category or your own. It used to ignore the choice and take the labels of whole images. The API refuses a request that says how to choose but not which category or classes. An image with several classes gets the first by name, and the preview says how many there are.
+- **Export, one folder per class** has a folder for every class in each split that has images, and always holds the images. `manifest.csv` says where each image is. It had no classes in it before.
+- **Export:** an image in tasks with different splits always goes to the same one: test before val, val before train. It could change from one export to the next. The preview says how many there are and counts each image once.
+- **Export:** outlines exported as YOLO detection get the box around them. The label files were empty before.
+- **Image quality:** a near-duplicate is found among all measured images of the project, where only images measured together were compared. This holds for images measured from now on.
 - **Export:** COCO files hold the attributes of every annotation, under `attributes`. They were left out without a word. YOLO files have no place for them.
 - **Annotation page:** what you type in Edit Attributes goes into the field right away. It used to go to the page, where it could change labels, draw a box or show another image.
 - **Annotation page:** Delete in the menu of an annotation deletes that annotation. It deleted the selected one, which could be another.
@@ -58,6 +63,13 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Quality:** the reason of a reviewer who was outvoted is no longer shown as the reason for the result.
 - **Your own segmentation models:** an object too small for an outline no longer gives its label and confidence to the next object.
 - **Your own models for turned boxes (OBB)** return what they find, as outlines with the angle. They always returned nothing.
+- **Returned jobs** can be handed in again. When the person who has the job opens it, it is in progress and "Mark as done" is back. The reviewer's reason stays until the job is accepted. A maintainer had to reopen the job first.
+- **Tags without a category** add up on an image, also in projects made since January 2026. There, a new one replaced the one before. Tags that were replaced do not come back. Run the database migration, which corrects these projects.
+- **Tagging many images** with two tags of the same category leaves the last one on them. It left both. Images that already have two keep them until you tag them again.
+- **API, removing tags from many images:** the answer has the number under `tags_removed`. It was under `tags_added`, which is now 0 there.
+- **Quality:** when reviewers name different labels for a shape, it gets the one named most often, and only votes for the verdict that won count. When they disagree evenly, the shape keeps its label. Before, any one of them could decide it, even one who was outvoted.
+- **AI suggestions:** Undo for a whole job leaves out suggestions that somebody else decided about in the meantime. It used to delete the labels they had accepted.
+- **Files:** uploads that are not pictures are refused, each with the reason. Only the ending of the name was checked before.
 
 ## [0.1.0] - 2026-12-24
 

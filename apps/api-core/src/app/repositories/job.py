@@ -186,10 +186,10 @@ class JobRepository:
 
     @staticmethod
     async def start_work(connection: AsyncConnection, job_id: int) -> dict | None:
-        """Mark job as started."""
+        """Mark job as started. Returned work began when it was first started, and keeps the reviewer's reason until it is accepted."""
         data = {
             "status": "in_progress",
-            "started_at": datetime.now(timezone.utc),
+            "started_at": func.coalesce(jobs.c.started_at, datetime.now(timezone.utc)),
             "updated_at": datetime.now(timezone.utc),
         }
         stmt = update(jobs).where(jobs.c.id == job_id).values(**data).returning(jobs)

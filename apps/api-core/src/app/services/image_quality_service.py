@@ -272,28 +272,21 @@ class ImageQualityService:
             if m.get("perceptual_hash")
         }
 
-        # Compute uniqueness for each new image
+        # Compared as numbers, all at once: one pair at a time takes minutes per batch in a large project
+        others = {**existing_hashes, **{id_: hash_ for id_, hash_ in new_hashes.items() if hash_}}
+        ids = list(others)
+        bits = np.array([int(hash_, 16) for hash_ in others.values()], dtype=np.uint64)
+        place = {id_: n for n, id_ in enumerate(ids)}
+
         uniqueness_scores = {}
         for image_id, new_hash in new_hashes.items():
-            if not new_hash:
+            if not new_hash or len(ids) == 1:
                 uniqueness_scores[image_id] = 1.0
                 continue
-
-            # Find max similarity to any other image
-            max_similarity = 0.0
-            for other_id, other_hash in existing_hashes.items():
-                if other_id != image_id and other_hash:
-                    similarity = ImageQualityService.compute_hash_similarity(new_hash, other_hash)
-                    max_similarity = max(max_similarity, similarity)
-
-            # Also compare within new batch
-            for other_id, other_hash in new_hashes.items():
-                if other_id != image_id and other_hash:
-                    similarity = ImageQualityService.compute_hash_similarity(new_hash, other_hash)
-                    max_similarity = max(max_similarity, similarity)
-
-            # Uniqueness = 1 - max_similarity
-            uniqueness_scores[image_id] = 1.0 - max_similarity
+            different = np.bitwise_count(bits ^ bits[place[image_id]])
+            # Not compared with itself
+            different[place[image_id]] = 64
+            uniqueness_scores[image_id] = int(different.min()) / 64
 
         return uniqueness_scores
 

@@ -416,7 +416,7 @@ async def bulk_untag_images(
 
     return JsonResponse(
         data=BulkTagResponse(
-            tags_added=tags_removed,  # Reusing field for removed count
+            tags_removed=tags_removed,
             images_affected=image_count,
         ),
         message=f"Removed {tags_removed} tag(s) from {image_count} image(s)",

@@ -238,8 +238,8 @@ async def start_job(
     job: Annotated[dict, Depends(JobPermission("annotator"))],
     connection: TransactionConn,
 ):
-    """Start working on a job. Requires annotator role."""
-    if job["status"] not in ["pending", "assigned"]:
+    """Start working on a job, or take up one that a reviewer returned. Requires annotator role."""
+    if job["status"] not in ["pending", "assigned", "rejected"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot start job with status '{job['status']}'",
