@@ -1081,8 +1081,15 @@ export const suggestionsApi = {
   },
 
   async reopen(jobId: string, ids: string[]): Promise<{ ids: string[]; image_ids: string[] }> {
-    const response = await apiClient.post<ApiResponse<{ ids: string[]; image_ids: string[] }>>(`/api/v1/jobs/${jobId}/predictions/reopen`, { ids });
-    return response.data.data;
+    const opened: string[] = [];
+    const images = new Set<string>();
+    // The server takes 100,000 at a time. Repeating this after a failure does no harm.
+    for (let start = 0; start < ids.length; start += 50_000) {
+      const response = await apiClient.post<ApiResponse<{ ids: string[]; image_ids: string[] }>>(`/api/v1/jobs/${jobId}/predictions/reopen`, { ids: ids.slice(start, start + 50_000) });
+      for (const id of response.data.data.ids) opened.push(id);
+      for (const id of response.data.data.image_ids) images.add(id);
+    }
+    return { ids: opened, image_ids: [...images] };
   },
 };
 

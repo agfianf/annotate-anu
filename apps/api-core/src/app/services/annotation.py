@@ -157,6 +157,10 @@ class AnnotationService:
                 except (ValidationError, ValueError, KeyError) as exc:
                     raise HTTPException(422, f"Invalid {kind} sync data") from exc
 
+                # First, because a suggestion accepted, opened and accepted again since the last save has its old label among these. Creating the new one first would find that label, and then delete it.
+                image_ops += await AnnotationService.delete_many(
+                    connection, image, kind, changes.deleted
+                )
                 if creates:
                     rows = await AnnotationService.create_once(connection, image, kind, creates)
                     for row in rows:
@@ -167,9 +171,6 @@ class AnnotationService:
                 for item_id, values in updates:
                     await AnnotationService.update(connection, image, kind, item_id, values)
                     image_ops += 1
-                image_ops += await AnnotationService.delete_many(
-                    connection, image, kind, changes.deleted
-                )
             # Last, because undoing an acceptance deletes the label and opens its suggestion in one save
             if data.predictions and data.predictions.rejected:
                 image_ops += await PredictionRepository.reject_on_image(

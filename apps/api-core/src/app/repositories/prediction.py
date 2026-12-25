@@ -1,5 +1,6 @@
 """Repository for suggestions of models. A suggestion becomes a label by `accept` here or, one at a time, by saving a label that names it."""
 
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -34,7 +35,7 @@ LABEL_TABLES = {"detections": detections, "segmentations": segmentations}
 PERCENT = cast(func.floor(predictions.c.confidence * 100 + 1e-6), Integer)
 
 
-def among(column, ids: list[UUID]) -> ColumnElement[bool]:
+def among(column, ids: Iterable[UUID]) -> ColumnElement[bool]:
     """`column IN ids` with one parameter however many ids there are."""
     return column == any_(literal(list(ids), ARRAY(Uuid)))
 
@@ -63,6 +64,16 @@ def _open_in_job(
     if image_ids is not None:
         conditions.append(among(predictions.c.image_id, image_ids))
     return and_(*conditions)
+
+
+def _has_label() -> ColumnElement[bool]:
+    """Whether a label was made from the suggestion and is still there."""
+    return or_(
+        *(
+            select(table.c.id).where(table.c.prediction_id == predictions.c.id).exists()
+            for table in LABEL_TABLES.values()
+        )
+    )
 
 
 def _decided(state: str, user_id: UUID | None) -> dict:
@@ -120,7 +131,7 @@ class PredictionRepository:
     async def shapes_of_image(
         connection: AsyncConnection, image_id: UUID, label_ids: set[UUID]
     ) -> list[dict]:
-        """Everything with one of these labels that is on the image or was suggested for it, with `state` empty for labels."""
+        """Everything with one of these labels that is on the image or was suggested for it, with `state` empty for labels. A corrected suggestion is left out once the label made from it is gone."""
         box = ("x_min", "y_min", "x_max", "y_max")
 
         def of(table, prefix="", **extra) -> Select:
@@ -135,7 +146,9 @@ class PredictionRepository:
             of(segmentations, "bbox_", polygon=segmentations.c.polygon).where(
                 segmentations.c.bbox_x_min.isnot(None)
             ),
-            of(predictions, polygon=predictions.c.polygon, state=predictions.c.state),
+            of(predictions, polygon=predictions.c.polygon, state=predictions.c.state).where(
+                or_(predictions.c.state != "corrected", _has_label())
+            ),
         ):
             for row in (await connection.execute(stmt)).mappings():
                 shapes.append({"polygon": None, "state": None, **row})
@@ -328,8 +341,8 @@ class PredictionRepository:
         return {row.id: row.made for row in await connection.execute(stmt)}
 
     @staticmethod
-    async def by_ids(connection: AsyncConnection, ids: set[UUID]) -> list[dict]:
-        stmt = select(predictions).where(predictions.c.id.in_(ids))
+    async def by_ids(connection: AsyncConnection, ids: Iterable[UUID]) -> list[dict]:
+        stmt = select(predictions).where(among(predictions.c.id, ids))
         return [dict(row) for row in (await connection.execute(stmt)).mappings()]
 
     @staticmethod
@@ -363,15 +376,9 @@ class PredictionRepository:
     @staticmethod
     async def reopen_on_image(connection: AsyncConnection, image_id: UUID, ids: list[UUID]) -> int:
         """Open them again, except those that a label was made from."""
-        is_label = or_(
-            *(
-                select(table.c.id).where(table.c.prediction_id == predictions.c.id).exists()
-                for table in LABEL_TABLES.values()
-            )
-        )
         result = await connection.execute(
             update(predictions)
-            .where(predictions.c.image_id == image_id, among(predictions.c.id, ids), ~is_label)
+            .where(predictions.c.image_id == image_id, among(predictions.c.id, ids), ~_has_label())
             .values(**_decided("open", None))
         )
         return result.rowcount

@@ -238,6 +238,26 @@ async def test_running_a_model_again_adds_only_what_is_new(client, db_engine):
     assert len((await job.suggest(halves[1:]))["predictions"]) == 1
 
 
+async def test_a_corrected_suggestion_does_not_come_back(client, db_engine):
+    job = Job(client, db_engine)
+    found = [job.box(0.1), job.box(0.6)]
+    renamed, moved = (await job.suggest(found))["predictions"]
+    if renamed["x_min"] != 0.1:
+        renamed, moved = moved, renamed
+    other = str(job.other_label["id"])
+    created = [job.accepted(renamed, label_id=other), job.accepted(moved, y_max=1)]
+    answer = await job.sync(detections={"created": created})
+    assert [job.state(p) for p in (renamed, moved)] == ["corrected"] * 2
+    again = await job.suggest(found)
+    assert (again["predictions"], again["known"], again["rejected_before"]) == ([], 2, 0)
+
+    # Deleting the label says that the model was wrong altogether
+    row_id = answer["created_ids"][f"f-{renamed['id'][:6]}"]
+    await job.sync(detections={"deleted": [row_id]})
+    again = await job.suggest(found)
+    assert (again["predictions"], again["known"], again["rejected_before"]) == ([], 1, 1)
+
+
 async def test_a_shape_past_the_edge_is_cut_and_one_outside_is_dropped(client, db_engine):
     job = Job(client, db_engine)
     over, outside = job.box(0.95), job.box(1.2)
@@ -273,6 +293,23 @@ async def test_undo_and_redo_of_a_decision(client, db_engine):
     await job.sync(detections={"deleted": [row_id]})
     row = job.world.row(predictions, uuid.UUID(one["id"]))
     assert (row["state"], row["decided_by"]) == ("rejected", job.user["id"])
+
+
+async def test_accepting_undoing_and_accepting_otherwise_in_one_save(client, db_engine):
+    job = Job(client, db_engine)
+    (one,) = (await job.suggest([job.box(0.1)]))["predictions"]
+    created = await job.sync(detections={"created": [job.accepted(one)]})
+    row_id = next(iter(created["created_ids"].values()))
+
+    # With the wrong label, so it is undone and accepted with another one before the next save
+    again = job.accepted(
+        one, label_id=str(job.other_label["id"]), attributes={"frontendId": "again"}
+    )
+    created = await job.sync(detections={"created": [again], "deleted": [row_id]})
+    (label,) = (await job.shown())["detections"]
+    assert label["id"] == created["created_ids"]["again"]
+    assert (label["label_id"], label["prediction_id"]) == (again["label_id"], one["id"])
+    assert job.state(one) == "corrected"
 
 
 async def test_changing_a_label_later_makes_it_corrected_and_keeps_its_suggestion(
@@ -490,3 +527,14 @@ async def test_a_big_decision_takes_few_statements(client, db_engine):
     assert len(decided["ids"]) == 2000
     assert len(statements) <= 20
     assert job.world.count(detections, detections.c.prediction_id.isnot(None)) >= 2000
+
+
+async def test_a_decision_on_tens_of_thousands_can_be_taken_back(client, db_engine):
+    job = Job(client, db_engine)
+    (one,) = (await job.suggest([job.box(0.1)]))["predictions"]
+    await job.call("POST", f"/jobs/{job.job['id']}/predictions/decide", {"action": "accept"})
+    # More than a statement can have parameters
+    ids = [one["id"], *(str(uuid.uuid4()) for _ in range(69_999))]
+    opened = await job.call("POST", f"/jobs/{job.job['id']}/predictions/reopen", {"ids": ids})
+    assert opened["ids"] == [one["id"]]
+    assert (await job.shown())["detections"] == []

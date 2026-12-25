@@ -128,7 +128,8 @@ class PredictionService:
         for item in items:
             same = [s for s in there.get(item["label_id"], []) if is_same_shape(item, s)]
             # One rejected before and drawn by hand since is there
-            if any(shape["state"] in (None, "open") for shape in same):
+            # So is one that became a label in another place or with another name
+            if any(shape["state"] in (None, "open", "corrected") for shape in same):
                 known += 1
             elif any(shape["state"] == "rejected" for shape in same):
                 rejected_before += 1
