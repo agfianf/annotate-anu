@@ -130,6 +130,29 @@ A model looks at many images in the Celery worker, one run at a time. What it fi
 | POST | `/runs/{run_id}/continue` | Go on, with `retry_failed` also with the images that failed |
 | DELETE | `/runs/{run_id}/open` | Delete the suggestions nobody has decided on |
 
+### Dataset versions
+
+A version is a frozen copy of the images and labels of a project, made by the Celery worker, one at a time. Looking and downloading need access to the whole project; creating, changing and sending one to a bucket need the role maintainer. All paths start with `/api/v1/projects/{project_id}/versions`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/preview` | What a version would hold now, and what it would leave out |
+| POST | `/preview/changes` | How that differs from the newest version, with pictures |
+| POST | `` | Create a version |
+| GET | `` | The versions, filtered by `search` and `person` |
+| GET | `/previews` | The first pictures of up to 24 versions |
+| GET | `/{version_id}` | One version and how far it is |
+| GET | `/{version_id}/details` | The buckets it was sent to |
+| PATCH | `/{version_id}` | Change the note |
+| DELETE | `/{version_id}` | Delete it, or cancel it while it is made. Its number is not used again |
+| POST | `/{version_id}/check` | Check whether the image files are still the same |
+| GET | `/{version_id}/compare` | How it differs from the version in `from` |
+| GET | `/{version_id}/compare/images` | The images that are new, changed or gone |
+| GET | `/{version_id}/compare/images/{image_id}` | One image in both versions |
+| GET | `/{version_id}/compare/list` | All of them as CSV |
+| POST | `/{version_id}/downloads` | Build the files, or send them to a bucket |
+| GET | `/{version_id}/downloads/{download_id}` | How far that is. The file itself comes from `/exports/{download_id}/download` |
+
 ### File Share and Shared Images
 
 - `GET /share` (browse)

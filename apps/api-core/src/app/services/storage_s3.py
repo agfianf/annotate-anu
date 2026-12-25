@@ -7,6 +7,7 @@ QC manifest is written back as an object rather than moving any source data.
 import base64
 import hashlib
 import json
+from pathlib import Path
 from typing import Any
 
 import boto3
@@ -116,6 +117,12 @@ class S3Service:
             Bucket=self.bucket, Key=full_key, Body=body, ContentType="application/json"
         )
         logger.info(f"Wrote {len(body)} bytes to s3://{self.bucket}/{full_key}")
+        return full_key
+
+    def put_file(self, path: Path, key: str) -> str:
+        """Upload a file, in parts when it is large, and return its full key."""
+        full_key = self._full_key(key)
+        self.client.upload_file(str(path), self.bucket, full_key)
         return full_key
 
     def presigned_url(self, key: str, expires: int = 3600) -> str:

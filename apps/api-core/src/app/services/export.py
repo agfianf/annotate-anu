@@ -505,6 +505,21 @@ class ExportService:
             )
         return path
 
+    @staticmethod
+    def is_ready(export_data: dict) -> bool:
+        """Whether its archive can be handed out."""
+        return bool(
+            export_data["status"] == "completed"
+            and export_data["artifact_path"]
+            and (settings.EXPORT_ROOT / export_data["artifact_path"]).is_file()
+        )
+
+    @staticmethod
+    def is_under_way(export_data: dict, seconds: float) -> bool:
+        """Whether a worker is about to finish it. After so many seconds nobody believes it any more."""
+        age = datetime.now(timezone.utc) - export_data["created_at"]
+        return export_data["status"] in ("pending", "processing") and age.total_seconds() < seconds
+
     async def delete_export(
         self, connection: AsyncConnection, project_id: int, export_id: UUID
     ) -> None:

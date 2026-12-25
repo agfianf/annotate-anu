@@ -18,6 +18,7 @@ from app.models.data_management import (
     tag_categories,
     tags,
 )
+from app.models.dataset_version import dataset_version_images, dataset_versions
 from app.models.export import exports, saved_filters
 from app.models.history import annotation_events, version_snapshots
 from app.models.image import images
@@ -77,6 +78,8 @@ __all__ = [
     "image_attributes",
     # Exports
     "saved_filters",
+    "dataset_version_images",
+    "dataset_versions",
     "exports",
     # BYOM
     "registered_models",
