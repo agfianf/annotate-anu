@@ -143,7 +143,20 @@ detections = Table(
         nullable=False,
         server_default=text("now()"),
     ),
+    Column(
+        "prediction_id",
+        UUID(as_uuid=True),
+        ForeignKey("predictions.id", name="fk_detections_prediction_id", ondelete="SET NULL"),
+        nullable=True,
+        comment="The suggestion a person accepted as this label",
+    ),
     # Indexes
+    Index(
+        "ix_detections_prediction_id",
+        "prediction_id",
+        unique=True,
+        postgresql_where=text("prediction_id IS NOT NULL"),
+    ),
     Index("ix_detections_image_id", "image_id"),
     Index("ix_detections_label_id", "label_id"),
 )
@@ -247,7 +260,20 @@ segmentations = Table(
         nullable=False,
         server_default=text("now()"),
     ),
+    Column(
+        "prediction_id",
+        UUID(as_uuid=True),
+        ForeignKey("predictions.id", name="fk_segmentations_prediction_id", ondelete="SET NULL"),
+        nullable=True,
+        comment="The suggestion a person accepted as this label",
+    ),
     # Indexes
+    Index(
+        "ix_segmentations_prediction_id",
+        "prediction_id",
+        unique=True,
+        postgresql_where=text("prediction_id IS NOT NULL"),
+    ),
     Index("ix_segmentations_image_id", "image_id"),
     Index("ix_segmentations_label_id", "label_id"),
     Index("ix_segmentations_confidence", "confidence"),

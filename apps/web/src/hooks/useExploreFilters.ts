@@ -14,6 +14,8 @@ export interface ExploreFiltersState {
   excludeMatchMode: 'AND' | 'OR';
   /** Labels an image must have a box or an outline of, by id, each with the confidence in percent. */
   labelRanges: Record<string, { min: number; max: number }>;
+  /** Only images with an open suggestion of a model, or only images without one. */
+  hasSuggestions?: boolean;
   selectedAttributes: Record<string, string[]>; // schema_id -> selected values
   numericRanges: Record<string, { min: number; max: number }>; // schema_id -> range
   sizeFilter: ('small' | 'medium' | 'large')[];
@@ -132,6 +134,11 @@ export function useSidebarAggregations(
     refetchOnWindowFocus: false,
   });
 
+  // The answer to new filters takes a moment. Until then the sidebar keeps what it knew, or the section would vanish and come back with every filter.
+  const [suggestedProjectId, setSuggestedProjectId] = useState<string | null>(null);
+  const answer = query.data && (query.data.has_suggestions ? projectId : null);
+  if (answer !== undefined && answer !== suggestedProjectId) setSuggestedProjectId(answer);
+
   const widthFacet = useSidebarFacet(projectId, contract, NUMERIC_FACET_FIELDS.width);
   const heightFacet = useSidebarFacet(projectId, contract, NUMERIC_FACET_FIELDS.height);
   const fileSizeFacet = useSidebarFacet(projectId, contract, NUMERIC_FACET_FIELDS.fileSize);
@@ -147,6 +154,8 @@ export function useSidebarAggregations(
   return {
     ...query,
     labelCounts: query.data?.labels,
+    hasSuggestions: suggestedProjectId === projectId,
+    suggestionCount: query.data?.images_with_suggestions,
     widthAggregation,
     heightAggregation,
     sizeAggregation,
@@ -206,6 +215,10 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
 
   const setLabelRange = useCallback((labelId: string, min: number, max: number) => {
     setFilters((prev) => ({ ...prev, labelRanges: { ...prev.labelRanges, [labelId]: { min: Math.round(min), max: Math.round(max) } } }));
+  }, []);
+
+  const toggleSuggestions = useCallback(() => {
+    setFilters((prev) => ({ ...prev, hasSuggestions: prev.hasSuggestions ? undefined : true }));
   }, []);
 
   const getIncludedTagIds = useCallback(() => {
@@ -342,6 +355,7 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
   const hasActiveFilters =
     Object.keys(filters.tagFilters).length > 0 ||
     Object.keys(filters.labelRanges).length > 0 ||
+    filters.hasSuggestions !== undefined ||
     Object.values(filters.selectedAttributes).some((arr) => arr.length > 0) ||
     Object.keys(filters.numericRanges).length > 0 ||
     filters.sizeFilter.length > 0 ||
@@ -367,6 +381,7 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     setTagModes,
     removeTag,
     toggleLabel,
+    toggleSuggestions,
     setLabelRange,
     getIncludedTagIds,
     getExcludedTagIds,

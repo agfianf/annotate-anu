@@ -4,6 +4,7 @@
  */
 
 import type { SavePayload } from './annotation-payload';
+import type { PredictionItem, PredictionRow } from './suggestions';
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import axios from 'axios';
 
@@ -928,6 +929,7 @@ export interface DetectionCreate {
   confidence?: number;
   source?: string;  // 'manual' | 'model:{model_id}' | 'import'
   attributes?: Record<string, unknown>;
+  prediction_id?: string;  // The suggestion accepted with this label
 }
 
 export interface DetectionUpdate {
@@ -955,6 +957,7 @@ export interface DetectionResponse {
   attributes: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
+  prediction_id?: string | null;
 }
 
 // Segmentation (Polygon) types
@@ -967,6 +970,7 @@ export interface SegmentationCreate {
   confidence?: number;
   source?: string;  // 'manual' | 'model:{model_id}' | 'import'
   attributes?: Record<string, unknown>;
+  prediction_id?: string;  // The suggestion accepted with this label
 }
 
 export interface SegmentationUpdate {
@@ -991,6 +995,7 @@ export interface SegmentationResponse {
   attributes: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
+  prediction_id?: string | null;
 }
 
 // Combined annotations response
@@ -1000,7 +1005,93 @@ export interface ImageAnnotationsResponse {
   detections: DetectionResponse[];
   segmentations: SegmentationResponse[];
   keypoints: unknown[];
+  /** What models suggested and nobody decided on yet. */
+  predictions: PredictionRow[];
 }
+
+/** What a model found on an image, to be stored as suggestions. `run.id` is the same for every image that the model was asked about in one go. */
+export interface PredictionsCreate {
+  run: { id: string; model_id: string; model_name: string; settings?: Record<string, unknown> };
+  items: PredictionItem[];
+}
+
+export interface PredictionsAnswer {
+  /** Those that are new. */
+  predictions: PredictionRow[];
+  /** How many are on the image already, as a label or as a suggestion. */
+  known: number;
+  rejected_before: number;
+}
+
+/** The open suggestions of a job. `by_percent` counts them for every whole percent of confidence, from 0 to 100. */
+export interface SuggestionSummary {
+  open: number;
+  /** By the ID of the image in the job. */
+  images: Record<string, number>;
+  by_percent: number[];
+  without_confidence: number;
+  labels: Array<{ label_id: string; open: number; by_percent: number[] }>;
+}
+
+export interface SuggestionExample {
+  id: string;
+  label_id: string;
+  confidence: number;
+  /** Its corners in shares of the crop. */
+  outline: Array<[number, number]>;
+}
+
+export interface SuggestionExamples {
+  /** Images with suggestions from this confidence up. */
+  images: number;
+  above: SuggestionExample[];
+  below: SuggestionExample[];
+}
+
+export interface SuggestionDecision {
+  action: 'accept' | 'reject';
+  min_percent?: number;
+  label_ids?: string[];
+}
+
+export const suggestionsApi = {
+  async add(imageId: string, body: PredictionsCreate): Promise<PredictionsAnswer> {
+    const response = await apiClient.post<ApiResponse<PredictionsAnswer>>(`/api/v1/images/${imageId}/predictions`, body);
+    return response.data.data;
+  },
+
+  async summary(jobId: string | number): Promise<SuggestionSummary> {
+    const response = await apiClient.get<ApiResponse<SuggestionSummary>>(`/api/v1/jobs/${jobId}/predictions`);
+    return response.data.data;
+  },
+
+  async examples(jobId: string, minPercent: number, labelIds: readonly string[], signal?: AbortSignal): Promise<SuggestionExamples> {
+    const params = new URLSearchParams([['min_percent', String(minPercent)], ...labelIds.map(id => ['label_id', id])]);
+    const response = await apiClient.get<ApiResponse<SuggestionExamples>>(`/api/v1/jobs/${jobId}/predictions/examples`, { params, signal });
+    return response.data.data;
+  },
+
+  /** The part of the picture around a suggestion. It needs the session, so show it with useAuthenticatedImage. */
+  cropUrl: (jobId: string, id: string) => `${apiClient.defaults.baseURL}/api/v1/jobs/${jobId}/predictions/${id}/crop`,
+
+  /** Accept or reject all that meet the conditions. The answer has what `reopen` needs to undo it. */
+  async decide(jobId: string, decision: SuggestionDecision): Promise<{ ids: string[]; image_ids: string[] }> {
+    const response = await apiClient.post<ApiResponse<{ ids: string[]; image_ids: string[] }>>(`/api/v1/jobs/${jobId}/predictions/decide`, decision);
+    return response.data.data;
+  },
+
+  async reopen(jobId: string, ids: string[]): Promise<{ ids: string[]; image_ids: string[] }> {
+    const opened: string[] = [];
+    const images = new Set<string>();
+    // The server takes 100,000 at a time. Repeating this after a failure does no harm.
+    for (let start = 0; start < ids.length; start += 50_000) {
+      const response = await apiClient.post<ApiResponse<{ ids: string[]; image_ids: string[] }>>(`/api/v1/jobs/${jobId}/predictions/reopen`, { ids: ids.slice(start, start + 50_000) });
+      for (const id of response.data.data.ids) opened.push(id);
+      for (const id of response.data.data.image_ids) images.add(id);
+    }
+    return { ids: opened, image_ids: [...images] };
+  },
+};
 
 export const annotationsApi = {
   /**

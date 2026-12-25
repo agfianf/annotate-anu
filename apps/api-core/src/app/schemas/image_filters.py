@@ -15,7 +15,9 @@ from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from app.schemas.data_management import (
     AnnotationSummary,
+    BboxPreview,
     ExploreResponse,
+    PolygonPreview,
     SharedImageWithAnnotations,
 )
 
@@ -61,6 +63,7 @@ class ImageFilterParams(BaseModel):
     - `job_id` wins over `task_ids`: when a job is given, task ids are ignored. `is_annotated` is evaluated inside whichever scope applies — within that job, within those tasks, or across every job of the project when neither is given. A job, task, tag or label of another project matches nothing.
     - `is_annotated` means **an annotation of any kind**: a tag (`image_tags`), a box (`detections`), a mask (`segmentations`), or a pose (`keypoints`). Those are exactly the four tables that maintain the `images.is_annotated` column, and the predicate is built from the same mapping the write path uses, so the filter and the column can never disagree. It is not a per-kind filter: an image carrying only a classification tag matches `is_annotated=True` even though it has no geometry, and `is_annotated=False` means no annotation of any kind.
     - `labels` keeps images with a box (`detections`) or an outline (`segmentations`) of **any** of the labels, looked for in the same job or tasks as `is_annotated`. A label may carry a confidence range; a shape without a confidence was drawn by a person and counts as 1. Each entry is one string because a query string cannot carry nested objects.
+    - `has_suggestions` keeps images on which a model's suggestion still waits for a decision (`predictions` with the state `open`), looked for in the same job or tasks as `is_annotated`. A suggestion is no annotation: it changes neither `is_annotated` nor any of the counts.
     - `filepath_pattern` is a glob (`*`, `?`) matched case-insensitively against the whole path; `filepath_paths` are directory prefixes combined with OR.
     - Quality, RGB, and `issues` constraints only ever match images whose quality metrics finished computing; an image without completed metrics is excluded as soon as any of them is set.
     """
@@ -77,6 +80,12 @@ class ImageFilterParams(BaseModel):
     is_annotated: bool | None = Field(
         default=None,
         description="True matches images carrying an annotation of any kind — tag, box, mask, or keypoint; False matches images carrying none. Not per-annotation-kind: a classification-only image counts as annotated.",
+    )
+
+    # What models suggest
+    has_suggestions: bool | None = Field(
+        default=None,
+        description="True matches images with at least one open suggestion of a model, False images without one. Accepted and rejected suggestions do not count",
     )
 
     # Labels of boxes and outlines
@@ -257,13 +266,36 @@ class AnnotationSummaryWithTruncation(AnnotationSummary):
     )
 
 
+class OpenSuggestions(BaseModel):
+    """What models suggest on an image and nobody has decided on yet. None of it is part of the annotation counts.
+
+    Every suggestion is listed at most once: as an outline if it has one and outlines were asked for, else as a box.
+    """
+
+    count: int = Field(..., description="Open suggestions of the image, however many are listed")
+    bboxes: list[BboxPreview] = Field(default_factory=list)
+    polygons: list[PolygonPreview] = Field(default_factory=list)
+    truncated: bool = Field(
+        default=False,
+        description="True when a per-image cap left some out. The most confident ones are kept",
+    )
+
+
+class ExploreAnnotationSummary(AnnotationSummaryWithTruncation):
+    """The annotation summary of a gallery image, with the open suggestions beside it."""
+
+    suggestions: OpenSuggestions | None = Field(
+        default=None, description="Null when the image has no open suggestion"
+    )
+
+
 class SharedImageWithAnnotationPreview(SharedImageWithAnnotations):
     """Shared image whose annotation summary carries truncation flags.
 
     Narrows `annotation_summary` to the truncation-aware summary. That is a subtype of what the base declares, so anything reading a base instance still reads a valid one; nothing constructs a base `SharedImageWithAnnotations` with a plain summary and then assigns it here.
     """
 
-    annotation_summary: AnnotationSummaryWithTruncation | None = None
+    annotation_summary: ExploreAnnotationSummary | None = None
 
 
 class ExplorePageResponse(ExploreResponse):

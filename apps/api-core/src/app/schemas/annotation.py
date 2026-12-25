@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.schemas.prediction import PredictionResponse
+
 
 # ============================================================================
 # Image Tags (Classification)
@@ -46,6 +48,7 @@ class DetectionCreate(BaseModel):
     confidence: float | None = Field(None, ge=0.0, le=1.0)
     source: str = Field("manual", max_length=50, description="Source: manual, model:<id>, import")
     attributes: dict | None = None
+    prediction_id: UUID | None = Field(None, description="The suggestion accepted with this label")
 
 
 class DetectionUpdate(BaseModel):
@@ -75,6 +78,7 @@ class DetectionResponse(BaseModel):
     confidence: float | None
     source: str
     attributes: dict | None
+    prediction_id: UUID | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -95,6 +99,7 @@ class SegmentationCreate(BaseModel):
     confidence: float | None = Field(None, ge=0.0, le=1.0)
     source: str = Field("manual", max_length=50, description="Source: manual, model:<id>, import")
     attributes: dict | None = None
+    prediction_id: UUID | None = Field(None, description="The suggestion accepted with this label")
 
 
 class SegmentationUpdate(BaseModel):
@@ -121,6 +126,7 @@ class SegmentationResponse(BaseModel):
     confidence: float | None
     source: str
     attributes: dict | None
+    prediction_id: UUID | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -193,10 +199,11 @@ class BulkAnnotationDelete(BaseModel):
 # Image Annotations (Combined Response)
 # ============================================================================
 class ImageAnnotationsResponse(BaseModel):
-    """All annotations for an image."""
+    """All annotations for an image, and the suggestions nobody has decided about yet."""
 
     image_id: UUID
     tags: list[ImageTagResponse] = []
     detections: list[DetectionResponse] = []
     segmentations: list[SegmentationResponse] = []
     keypoints: list[KeypointResponse] = []
+    predictions: list[PredictionResponse] = []

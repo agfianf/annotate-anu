@@ -44,6 +44,7 @@ export interface FilterSnapshot {
   task_ids?: number[];
   job_id?: number;
   is_annotated?: boolean;
+  has_suggestions?: boolean;
   labels?: string[];
   filepath_pattern?: string;
   filepath_paths?: string[];

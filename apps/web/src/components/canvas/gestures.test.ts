@@ -11,7 +11,7 @@ const triangle: PolygonAnnotation = { ...base, id: 't', type: 'polygon', points:
 const plain = { shift: false, ctrl: false }
 
 /** A canvas where one screen pixel is one image pixel. */
-function setup(annotations: Annotation[], selectedIds: string[] = []) {
+function setup(annotations: Annotation[], selectedIds: string[] = [], { suggestions = [] as Annotation[], isDeciding = false } = {}) {
   const view = new CanvasView()
   view.setCanvas({ width: 1000, height: 1000 })
   view.setImage({ width: 1000, height: 1000 })
@@ -20,10 +20,14 @@ function setup(annotations: Annotation[], selectedIds: string[] = []) {
   const updated: Annotation[] = []
   let tooSmall = 0
   let ids = selectedIds
+  let chosenIds: string[] = []
   const model = (): CanvasModel => ({
     tool: 'select', image: { width: 1000, height: 1000 }, selectedIds: ids,
     selected: annotations.filter(a => ids.includes(a.id)), resting: new AnnotationIndex(annotations.filter(a => !ids.includes(a.id))),
-    onSelect: next => { ids = next }, onAdd: shape => added.push(shape), onUpdate: list => updated.push(...list), onTooSmall: () => { tooSmall++ },
+    suggested: new AnnotationIndex(suggestions.filter(a => !chosenIds.includes(a.id))), chosen: suggestions.filter(a => chosenIds.includes(a.id)), isDeciding,
+    // As on the page, where only one of the two can be
+    onChoose: next => { chosenIds = next; if (next.length > 0) ids = [] },
+    onSelect: next => { ids = next; chosenIds = [] }, onAdd: shape => added.push(shape), onUpdate: list => updated.push(...list), onTooSmall: () => { tooSmall++ },
   })
   const press = (from: [number, number], to?: [number, number], keys = plain) => {
     const gesture = pressSelect(model, state, view, { x: from[0], y: from[1] }, keys)
@@ -31,7 +35,7 @@ function setup(annotations: Annotation[], selectedIds: string[] = []) {
     if (to) gesture.move?.({ x: end[0], y: end[1] })
     gesture.end?.({ x: end[0], y: end[1] }, !!to)
   }
-  return { view, state, added, updated, model, press, selected: () => ids, tooSmall: () => tooSmall }
+  return { view, state, added, updated, model, press, selected: () => ids, chosen: () => chosenIds, tooSmall: () => tooSmall }
 }
 
 test('a click selects, with Shift it adds and removes, on empty space it clears', () => {
@@ -112,4 +116,37 @@ test('a pasted box starts at the pointer, a pasted polygon is centred on it', ()
   assert.deepEqual({ ...pasted(box('a', 0, 0), { x: 950, y: 10 }, image), id: '' }, { id: '', type: 'rectangle', x: 950, y: 10, width: 50, height: 100 })
   assert.deepEqual((pasted(triangle, { x: 200, y: 200 }, image) as PolygonAnnotation).points[0], { x: 100, y: 100 })
   assert.equal((pasted(box('a', 5, 5), null, image) as RectangleAnnotation).x, 25)
+})
+
+const suggested = (id: string, x: number, y: number, size = 100): Annotation => ({ ...box(id, x, y, size, size), isSuggestion: true })
+
+test('a click chooses a suggestion, and it cannot be dragged away', () => {
+  const c = setup([box('a', 0, 0)], ['a'], { suggestions: [suggested('s', 300, 300), suggested('t', 500, 300)] })
+  c.press([350, 350])
+  assert.deepEqual([c.chosen(), c.selected()], [['s'], []])
+  c.press([350, 350], [380, 380])
+  assert.equal(c.updated.length, 0)
+  assert.equal(c.state.drag.get(), null)
+  c.press([550, 350], undefined, { shift: true, ctrl: false })
+  assert.deepEqual(c.chosen(), ['s', 't'])
+  c.press([900, 900])
+  assert.deepEqual(c.chosen(), [], 'a click beside them lets go')
+})
+
+test('of a suggestion and an annotation in the same place the smaller one is meant', () => {
+  const c = setup([box('large', 0, 0, 400, 400), box('small', 500, 500, 20, 20)], [], { suggestions: [suggested('in', 100, 100), suggested('around', 450, 450, 200)] })
+  c.press([150, 150])
+  assert.deepEqual(c.chosen(), ['in'])
+  c.press([510, 510])
+  assert.deepEqual([c.selected(), c.chosen()], [['small'], []])
+})
+
+test('a frame takes what the list shows', () => {
+  const all = { suggestions: [suggested('s', 200, 0)] }
+  const drawing = setup([box('a', 50, 50)], [], all)
+  drawing.press([10, 10], [400, 400])
+  assert.deepEqual([drawing.selected(), drawing.chosen()], [['a'], []])
+  const deciding = setup([box('a', 50, 50)], [], { ...all, isDeciding: true })
+  deciding.press([10, 10], [400, 400])
+  assert.deepEqual([deciding.selected(), deciding.chosen()], [[], ['s']])
 })

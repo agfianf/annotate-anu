@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import toast from 'react-hot-toast'
 import { useAuth } from '../contexts/AuthContext'
-import { jobsApi, type JobDetail } from '../lib/api-client'
+import { jobsApi, suggestionsApi, type JobDetail } from '../lib/api-client'
 import { describeServiceError } from '../lib/api-error'
 import { invalidateWork, patchCachedJob, projectQuery, taskQuery } from '../lib/queries'
 import { hasProjectRole } from '../lib/roles'
@@ -18,6 +18,8 @@ export interface FinishQuestion {
   atEnd: boolean
   unfinished: number
   total: number
+  /** What models suggested and nobody decided on. `images` has the number for each image, by its ID in the job. */
+  suggestions: { open: number; images: Record<string, number> } | null
 }
 
 const REVIEWS = '/dashboard/qc'
@@ -75,14 +77,14 @@ export function useJobWork(job: JobDetail | null, saveNow: () => Promise<void>, 
     }
   }
 
-  /** Saves, then finishes the job, or asks first when images are empty or the user did not ask for it. */
+  /** Saves, then finishes the job, or asks first when images are empty, suggestions are open or the user did not ask for it. */
   const handIn = async (atEnd: boolean) => {
     if (!job || !canFinish || isBusy) return
     setIsBusy(true)
     try {
       await saveNow()
-      const { total_images: total, annotated_images: annotated } = await jobsApi.get(job.id)
-      if (atEnd || annotated < total) setQuestion({ atEnd, unfinished: total - annotated, total })
+      const [{ total_images: total, annotated_images: annotated }, { open, images }] = await Promise.all([jobsApi.get(job.id), suggestionsApi.summary(job.id)])
+      if (atEnd || annotated < total || open > 0) setQuestion({ atEnd, unfinished: total - annotated, total, suggestions: open > 0 ? { open, images } : null })
       else await finish()
     } catch (error) {
       toast.error(`The job cannot be marked as done yet. ${describeServiceError(error)}`, { id: SAVE_NOTICE })

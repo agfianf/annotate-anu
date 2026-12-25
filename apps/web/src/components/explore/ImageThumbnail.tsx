@@ -3,7 +3,7 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Check, ImageOff, RefreshCw, X, MousePointer2, Maximize2 } from '@/components/ui/icons';
+import { Check, ImageOff, RefreshCw, X, MousePointer2, Maximize2, Sparkle } from '@/components/ui/icons';
 import type { SharedImage } from '../../lib/data-management-client';
 import { getAbsoluteThumbnailUrl } from '../../lib/data-management-client';
 import { useAuthenticatedImage } from '../../hooks/useAuthenticatedImage';
@@ -12,6 +12,7 @@ import type { VisibilityState } from '../../hooks/useExploreVisibility';
 import { MetadataBadge } from './MetadataBadge';
 import { SoftTag } from '../ui/SoftTag';
 import { DEFAULT_CHIP_COLOR, DEFAULT_TAG_COLOR, softColors } from '../../lib/colors';
+import { plural } from '../../lib/format';
 import { cn } from '../../lib/utils';
 
 /** Longest-side bound the server fits each thumbnail tier into (see `share.py` `size` query param). */
@@ -351,6 +352,9 @@ export const ImageThumbnail = memo(function ImageThumbnail({
     ? image.annotation_summary!.detection_count + image.annotation_summary!.segmentation_count
     : 0;
 
+  const suggestions = image.annotation_summary?.suggestions;
+  const suggestionCount = suggestions?.count ?? 0;
+
   // Handle click area division: top 50% = select, bottom 50% = fullscreen
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const element = e.currentTarget;
@@ -382,9 +386,11 @@ export const ImageThumbnail = memo(function ImageThumbnail({
 
   const failureKind = classifyFailure(error);
   const tileTabIndex = isActive ? 0 : -1;
-  const accessibleName = annotationCount > 0
-    ? `${image.filename}, ${annotationCount} annotations`
-    : image.filename;
+  const accessibleName = [
+    image.filename,
+    annotationCount > 0 && `${annotationCount} annotations`,
+    suggestionCount > 0 && plural(suggestionCount, 'open suggestion'),
+  ].filter(Boolean).join(', ');
   // Failure text needs room; very small tiles keep only the icon-sized retry control.
   const showFailureText = !renderedHeight || renderedHeight >= 96;
 
@@ -487,10 +493,11 @@ export const ImageThumbnail = memo(function ImageThumbnail({
       )}
 
       {/* Annotation overlay (render when annotations exist OR highlight mode is on) */}
-      {(overlayBboxes?.length || overlayPolygons?.length || visibility?.annotationDisplay?.highlightMode) && (
+      {(overlayBboxes?.length || overlayPolygons?.length || suggestions || visibility?.annotationDisplay?.highlightMode) && (
         <AnnotationOverlay
           bboxes={overlayBboxes}
           polygons={overlayPolygons}
+          suggestions={suggestions}
           displayOptions={visibility?.annotationDisplay}
           showOnHover={false}
           shouldShowAnnotation={shouldShowAnnotation}
@@ -535,10 +542,16 @@ export const ImageThumbnail = memo(function ImageThumbnail({
         </div>
       )}
 
-      {/* Annotation count badge */}
-      {annotationCount > 0 && (
-        <div className="absolute top-1 right-1 z-20 bg-black text-white text-[11px] leading-4 px-1.5 rounded-full font-medium tabular-nums pointer-events-none">
-          {annotationCount}
+      {/* How many suggestions wait and how many labels there are */}
+      {(annotationCount > 0 || suggestionCount > 0) && (
+        <div className="absolute top-1 right-1 z-20 flex gap-0.5 text-[11px] leading-4 font-medium tabular-nums pointer-events-none">
+          {suggestionCount > 0 && (
+            <div className="flex items-center gap-[3px] rounded-full bg-brand-100 px-1.5 font-semibold text-brand-800">
+              <Sparkle size={10} strokeWidth={2.2} />
+              {suggestionCount}
+            </div>
+          )}
+          {annotationCount > 0 && <div className="rounded-full bg-black px-1.5 text-white">{annotationCount}</div>}
         </div>
       )}
 
@@ -630,11 +643,13 @@ export const ImageThumbnail = memo(function ImageThumbnail({
       {/* Metadata badges - positioned at top-left */}
       {visibleMetadata.length > 0 && (
         <div
-          // Beside the checkbox and short of the annotation count, so none of the three covers another.
+          // Beside the checkbox and short of the counts, so none of them covers another.
           className="absolute top-1.5 left-8 z-20 flex flex-col items-start pointer-events-none"
           style={{
             gap: `${Math.round(2 * scaleFactor)}px`,
-            right: annotationCount > 0 ? 24 + 7 * String(annotationCount).length : 4,
+            right:
+              (annotationCount > 0 ? 24 + 7 * String(annotationCount).length : 4) +
+              (suggestionCount > 0 ? 28 + 7 * String(suggestionCount).length : 0),
           }}
         >
           {visibleMetadata.map(({ field, color }) => (

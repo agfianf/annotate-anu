@@ -574,6 +574,12 @@ export function ImageDetailDialog({
                       <span className="text-gray-600">Segmentations</span>
                       <span className="text-gray-900">{image.annotation_summary.segmentation_count}</span>
                     </div>
+                    {!!image.annotation_summary.suggestions && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Open suggestions</span>
+                        <span className="text-gray-900">{image.annotation_summary.suggestions.count}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

@@ -3,10 +3,12 @@ import type { Tool } from '../types/annotations'
 export type Shortcut =
   | Exclude<Tool, 'point'>
   | 'newShape' | 'delete' | 'next' | 'previous' | 'undo' | 'redo' | 'zoomIn' | 'zoomOut' | 'fit' | 'help' | 'sidebar'
+  | 'accept' | 'reject'
 
 const PLAIN: Record<string, Shortcut | undefined> = {
   v: 'select', r: 'rectangle', p: 'polygon', g: 'magic',
   n: 'newShape', delete: 'delete', backspace: 'delete', f: 'next', d: 'previous',
+  a: 'accept', x: 'reject',
 }
 /** Whatever else is held: on many keyboards these need Shift, and with Ctrl they would zoom the whole page. */
 const ANYHOW: Record<string, Shortcut | undefined> = { '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', '?': 'help' }

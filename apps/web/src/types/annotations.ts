@@ -68,6 +68,9 @@ export interface BaseAnnotation {
   originalFrontendId?: string // Original frontend ID that never changes (used to prevent ID corruption during sync)
   attributes?: Record<string, AttributeValue> // Custom key-value attributes (like CVAT)
   source?: string // 'manual' | 'model:{model_id}' | 'import'
+  predictionId?: string // The suggestion that this is, or that it was before it was accepted
+  modelName?: string // Of a suggestion: who found it
+  isSuggestion?: boolean // Found by a model and not accepted yet, see lib/suggestions.ts
 }
 
 // Rectangle annotation

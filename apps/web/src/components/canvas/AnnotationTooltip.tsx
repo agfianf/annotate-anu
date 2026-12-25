@@ -92,9 +92,11 @@ export function AnnotationTooltip({ annotation, label, box, image, onPointerEnte
       <div className="flex items-center gap-2 font-semibold text-gray-900">
         <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: label?.color || FALLBACK_COLOR }} />
         <span className="flex-1 truncate">{facts.label}</span>
+        {annotation.isSuggestion && <span className="font-normal text-gray-700">Suggested</span>}
         <CopyButton title="Copy all info" name="Annotation JSON" text={() => JSON.stringify(facts, null, 2)} />
       </div>
       <dl className="space-y-1.5">
+        {annotation.modelName && <Line name="Model"><span title={annotation.modelName}>{annotation.modelName}</span></Line>}
         {annotation.confidence !== undefined && <Line name="Confidence">{(annotation.confidence * 100).toFixed(1)}%</Line>}
         <Line name="Size">{facts.metrics.dimensions} px</Line>
         <Line name="Area">{facts.metrics.area.toLocaleString()} px² ({facts.metrics.areaPercent.toFixed(2)}%)</Line>

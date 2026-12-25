@@ -13,6 +13,11 @@ export interface Detections {
   labelIds?: string[] // per-detection label IDs (from label mapping)
   imageId?: string
   modelId?: string
+  modelName?: string
+  /** The same for every image that the model was asked about in one go. */
+  runId?: string
+  /** What the model was asked, to be kept with its suggestions. */
+  settings?: Record<string, unknown>
   attributes?: Record<string, AttributeValue> // for all of them
 }
 
@@ -20,9 +25,26 @@ export interface Detections {
 export interface Outcome {
   found: number
   added: number
+  /** They wait as suggestions for somebody to accept them. */
+  isSuggested?: boolean
+  /** Those of the rest that somebody rejected on this image before. */
+  rejectedBefore?: number
 }
 
-export function describeOutcome({ found, added }: Outcome): string {
+/** Several answers about one image as one. */
+export const together = (outcomes: readonly Outcome[]): Outcome => outcomes.reduce((sum, { found, added, isSuggested, rejectedBefore = 0 }) => ({
+  found: sum.found + found, added: sum.added + added, isSuggested: sum.isSuggested || isSuggested, rejectedBefore: (sum.rejectedBefore ?? 0) + rejectedBefore,
+}), { found: 0, added: 0 })
+
+function describeSuggested({ found, added, rejectedBefore = 0 }: Outcome): string {
+  const there = found - added - rejectedBefore
+  const rest = [there > 0 && `${there} already there`, rejectedBefore > 0 && `${rejectedBefore} rejected before`].filter(Boolean)
+  return [`${added === 0 ? 'No new' : added} suggestion${added === 1 ? '' : 's'}`, ...rest].join(', ')
+}
+
+export function describeOutcome(outcome: Outcome): string {
+  const { found, added } = outcome
+  if (outcome.isSuggested) return describeSuggested(outcome)
   const known = found - added
   if (known === 0) return `Found ${found} object${found === 1 ? '' : 's'}`
   if (added > 0) return `${found} found, ${known} already there`

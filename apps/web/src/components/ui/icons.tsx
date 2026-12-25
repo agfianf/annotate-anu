@@ -289,6 +289,12 @@ export const ShieldX = icon(ShieldXIcon, 'ShieldX', 'wiggle');
 export const Shuffle = icon(ShuffleIcon, 'Shuffle', 'spin');
 export const SlidersHorizontal = icon(SlidersHorizontalIcon, 'SlidersHorizontal');
 export const SortDesc = icon(SortByDown01Icon, 'SortDesc');
+/** What a model suggests. Drawn here, because the one star of HugeIcons looks like a square in the small sizes this is used in. */
+export const Sparkle = icon(
+  [['path', { d: 'M12 4c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8z', stroke: 'currentColor', strokeLinejoin: 'round', strokeWidth: '1.5', key: '0' }]],
+  'Sparkle',
+  'pop'
+);
 export const Sparkles = icon(SparklesIcon, 'Sparkles', 'pop');
 export const SplitSquareVertical = icon(SquareSplitVerticalIcon, 'SplitSquareVertical');
 export const Square = icon(SquareIcon, 'Square');

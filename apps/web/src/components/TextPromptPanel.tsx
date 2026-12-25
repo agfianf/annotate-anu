@@ -5,6 +5,7 @@ import { promptImage } from '@/hooks/usePreparedImage'
 import { takesNoMoreRequests } from '@/lib/api-error'
 import { describeOutcome, type Outcome } from '@/lib/detections'
 import { inferenceClient } from '@/lib/inference-client'
+import { generateUUID } from '@/lib/utils'
 import { givesOnlyBoxes } from '@/lib/vision-models'
 import type { Annotation, ImageData, PromptMode } from '@/types/annotations'
 import { Choices, LabelField, MaskSettings, Panel, RunButton, TextField } from './annotation/PanelParts'
@@ -63,10 +64,10 @@ export function TextPromptPanel({
   }
 
   /** Adds what is found to the image it was found on, which may no longer be the one on screen. */
-  const detect = async (image: ImageData): Promise<Outcome> => {
+  const detect = async (image: ImageData, runId?: string): Promise<Outcome> => {
     const { num_objects, boxes, masks, scores } = await inferenceClient.textPrompt(selectedModel, { ...await promptImage(image, 'boxes'), text_prompt: text, ...mask.parameters })
     if (num_objects === 0) return { found: 0, added: 0 }
-    return onAnnotationsCreated({ boxes, masks, scores, annotationType: kind, labelId, imageId: image.id, modelId: selectedModel.id })
+    return onAnnotationsCreated({ boxes, masks, scores, annotationType: kind, labelId, imageId: image.id, modelId: selectedModel.id, modelName: selectedModel.name, runId, settings: { prompt: text, ...(isVisionLlm ? {} : mask.parameters) } })
   }
 
   const run = async () => {
@@ -126,12 +127,13 @@ export function TextPromptPanel({
       items[current] = { ...items[current], ...change }
       setBatch({ items: [...items], current })
     }
+    const runId = generateUUID()
     let empty = 0
     isCancelled.current = false
     for (const [i, image] of queue.entries()) {
       show(i, { status: 'processing' })
       try {
-        const outcome = await detect(image)
+        const outcome = await detect(image, runId)
         if (isCancelled.current) break
         if (outcome.found === 0) empty++
         show(i, { status: 'success', result: outcome.found > 0 ? describeOutcome(outcome) : 'Nothing found' })

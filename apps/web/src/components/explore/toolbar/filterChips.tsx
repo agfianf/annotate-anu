@@ -1,13 +1,13 @@
 /** Turns the active filters into chips. A filter without a chip here could be seen by nobody and removed by nobody. */
 
 import type { ComponentType } from 'react';
-import { AlertTriangle, Briefcase, FolderOpen, Image as ImageIcon, Palette, Ratio, Ruler, Search, Sparkles } from '@/components/ui/icons';
+import { AlertTriangle, Briefcase, FolderOpen, Image as ImageIcon, Palette, Ratio, Ruler, Search, Sparkle, Sparkles } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import { plural } from '@/lib/format';
 
 /** Identifies one removable filter. Removing a chip clears only this one. */
 export type ExploreFilterChipKey =
-  | 'search' | 'tags' | 'excludedTags' | 'tasks' | 'job' | 'annotated'
+  | 'search' | 'tags' | 'excludedTags' | 'tasks' | 'job' | 'annotated' | 'suggestions'
   | 'width' | 'height' | 'fileSize' | 'aspectRatio'
   | 'objectCount' | 'bboxCount' | 'polygonCount'
   | 'quality' | 'sharpness' | 'brightness' | 'contrast' | 'uniqueness'
@@ -64,7 +64,8 @@ export function filterChips(filters: ExploreFiltersState, toolbar: ToolbarFilter
   if (selectedJobId !== undefined) chips.push({ key: 'job', label: 'Job', value: `#${selectedJobId}`, icon: Briefcase });
   if (isAnnotated !== undefined) chips.push({ key: 'annotated', label: isAnnotated ? 'Annotated' : 'Not annotated' });
 
-  const { widthRange, heightRange, aspectRatioRange, sizeRange, filepathPattern, filepathPaths, imageId, issues } = filters;
+  const { widthRange, heightRange, aspectRatioRange, sizeRange, filepathPattern, filepathPaths, imageId, issues, hasSuggestions } = filters;
+  if (hasSuggestions !== undefined) chips.push({ key: 'suggestions', label: hasSuggestions ? 'Open suggestions' : 'No open suggestions', icon: Sparkle });
   if (widthRange) chips.push({ key: 'width', label: 'Width', value: `${range(widthRange.min, widthRange.max)} px`, icon: Ruler });
   if (heightRange) chips.push({ key: 'height', label: 'Height', value: `${range(heightRange.min, heightRange.max)} px`, icon: Ruler });
   if (aspectRatioRange) {

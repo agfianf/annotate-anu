@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { Annotation, Label, Tool } from '@/types/annotations'
 import { AnnotationTooltip } from './AnnotationTooltip'
 import { annotationBounds, type Size } from './geometry'
@@ -7,6 +8,7 @@ import { FALLBACK_COLOR } from './paint'
 import type { Hover } from './useHover'
 import type { CanvasView } from './view'
 import { getTextColorForBackground } from '@/lib/colors'
+import { percentOf } from '@/lib/suggestions'
 
 const chip = 'absolute px-1.5 py-0.5 rounded text-[11px] font-mono pointer-events-none leading-tight whitespace-nowrap'
 
@@ -25,6 +27,50 @@ export function CornerCoordinates({ annotation, label, view, state }: { annotati
       <div className={chip} style={{ backgroundColor, color, left: x + left * scale - 20, top: y + top * scale - 30 }}>x1={left}, y1={top}</div>
       <div className={chip} style={{ backgroundColor, color, left: x + right * scale + 2, top: y + bottom * scale + 10 }}>x2={right}, y2={bottom}</div>
     </>
+  )
+}
+
+interface SuggestionButtonsProps {
+  chosen: readonly Annotation[]
+  labels: ReadonlyMap<string, Label>
+  view: CanvasView
+  /** Missing when nothing can be decided. */
+  onAccept?: () => void
+  onReject?: () => void
+}
+
+const Key = ({ name, className }: { name: string; className: string }) => <kbd className={`grid h-4 w-4 place-items-center rounded-[3px] font-sans text-[10px] font-semibold leading-3 ${className}`}>{name}</kbd>
+const decideButton = 'flex h-7 items-center gap-1.5 rounded-[5px] px-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white'
+/** Pixels between the buttons and the shape or the edge of the canvas. */
+const GAP = 10
+const EDGE = 6
+
+/** What the chosen suggestion says, with the buttons that decide on it, above it wherever it goes. */
+export function SuggestionButtons({ chosen, labels, view, onAccept, onReject }: SuggestionButtonsProps) {
+  const { x, y, scale } = useObservable(view)
+  const element = useRef<HTMLDivElement>(null)
+  const boxes = chosen.map(annotationBounds)
+  const left = Math.min(...boxes.map(b => b.x)), right = Math.max(...boxes.map(b => b.x + b.width))
+  const top = Math.min(...boxes.map(b => b.y)), bottom = Math.max(...boxes.map(b => b.y + b.height))
+  useLayoutEffect(() => {
+    const { style, offsetWidth, offsetHeight } = element.current!
+    const { width, height } = view.canvas
+    const above = y + top * scale - offsetHeight - GAP
+    const place = above >= EDGE ? above : y + bottom * scale + GAP
+    style.left = `${Math.round(Math.max(EDGE, Math.min(width - offsetWidth - EDGE, x + (left + right) / 2 * scale - offsetWidth / 2)))}px`
+    style.top = `${Math.round(Math.max(EDGE, Math.min(height - offsetHeight - EDGE, place)))}px`
+  })
+  const label = labels.get(chosen[0].labelId)
+  const percent = percentOf(chosen[0])
+  return (
+    <div ref={element} role="group" aria-label="Decide on this suggestion" className="absolute flex h-9 items-center rounded-lg bg-[#0e0e10] pl-2.5 pr-1 text-xs font-medium text-white shadow-lg shadow-black/35">
+      <span className="flex items-center gap-1.5 whitespace-nowrap pr-3">
+        {chosen.length === 1 && <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: label?.color || FALLBACK_COLOR }} />}
+        {chosen.length === 1 ? <><span className="max-w-40 truncate">{label?.name || 'Unknown'}</span>{percent !== null && `${percent}%`}</> : `${chosen.length} suggestions`}
+      </span>
+      {onAccept && <button type="button" onClick={onAccept} className={`${decideButton} bg-[#ffffff] text-[#0e0e10] hover:bg-[#e5e7eb]`}>Accept<Key name="A" className="bg-[#e5e7eb] text-[#364153]" /></button>}
+      {onReject && <button type="button" onClick={onReject} className={`${decideButton} ml-0.5 hover:bg-[#2a2a30]`}>Reject<Key name="X" className="bg-[#3a3a41] text-[#d3d3d9]" /></button>}
+    </div>
   )
 }
 

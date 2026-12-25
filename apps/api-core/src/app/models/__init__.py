@@ -22,6 +22,7 @@ from app.models.history import annotation_events, version_snapshots
 from app.models.image import images
 from app.models.image_quality import image_quality_metrics, quality_jobs
 from app.models.job import jobs
+from app.models.prediction import prediction_runs, predictions
 from app.models.project import labels, project_members, projects
 from app.models.qc import qc_consolidated, qc_sessions, qc_verdicts
 from app.models.storage import storage_connections
@@ -47,6 +48,9 @@ __all__ = [
     "segmentations",
     "keypoints",
     "pose_skeletons",
+    # Suggestions of models
+    "prediction_runs",
+    "predictions",
     # History
     "annotation_events",
     "version_snapshots",

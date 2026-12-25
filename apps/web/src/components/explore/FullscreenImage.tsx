@@ -23,8 +23,9 @@ interface FullscreenImageProps {
    */
   shouldShowAnnotation?: AnnotationVisibilityPredicate;
   /**
-   * The image's own annotation summary. Only its counts are read, to report
-   * when the previewed geometry is a capped subset of the image's annotations.
+   * The image's own annotation summary. Its counts are read to report when the
+   * previewed geometry is a capped subset of the image's annotations, and its
+   * open suggestions are drawn.
    */
   annotationSummary?: AnnotationSummary;
   /** Source image width in pixels, used to label the preview resolution honestly. */
@@ -146,7 +147,8 @@ function FullscreenImageContent({
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
   const [bounds, setBounds] = useState<MeasuredBounds | null>(null);
 
-  const hasAnnotations = (bboxes && bboxes.length > 0) || (polygons && polygons.length > 0);
+  const suggestions = annotationSummary?.suggestions;
+  const hasAnnotations = (bboxes && bboxes.length > 0) || (polygons && polygons.length > 0) || suggestions;
   const shouldShowOverlay = hasAnnotations || displayOptions?.highlightMode;
 
   const updateBounds = useCallback(() => {
@@ -221,6 +223,7 @@ function FullscreenImageContent({
     ? [
         bboxesTruncated && loadedBboxes > 0 ? `${loadedBboxes} boxes` : null,
         polygonsTruncated && loadedPolygons > 0 ? `${loadedPolygons} shapes` : null,
+        suggestions?.truncated ? `${suggestions.bboxes.length + suggestions.polygons.length} suggestions` : null,
       ].filter(Boolean)
     : [];
 
@@ -291,6 +294,7 @@ function FullscreenImageContent({
           <AnnotationOverlay
             bboxes={bboxes}
             polygons={polygons}
+            suggestions={suggestions}
             displayOptions={displayOptions}
             showOnHover={false}
             shouldShowAnnotation={shouldShowAnnotation}

@@ -14,6 +14,8 @@ interface ImageGalleryProps {
   images: ImageData[]
   currentImageId: string | null
   store: AnnotationStore
+  /** How many suggestions are open, by image. */
+  suggested: ReadonlyMap<string, number>
   unsaved: ReadonlyMap<string, ImageSaveState>
   isCollapsed: boolean
   onToggle: () => void
@@ -44,7 +46,7 @@ function UploadButton({ folder = false, onUpload }: { folder?: boolean; onUpload
 
 const arrowClass = 'p-2 shrink-0 bg-white hover:bg-gray-100 disabled:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed text-gray-900 rounded transition-colors border border-gray-300'
 
-export function ImageGallery({ images, currentImageId, store, unsaved, isCollapsed, onToggle, onSelect, onVisibleChange, local }: ImageGalleryProps) {
+export function ImageGallery({ images, currentImageId, store, suggested, unsaved, isCollapsed, onToggle, onSelect, onVisibleChange, local }: ImageGalleryProps) {
   const current = images.findIndex(image => image.id === currentImageId)
   return (
     <section aria-label="Image gallery" className={`shrink-0 glass border-t border-gray-200 ${isCollapsed ? 'h-8' : 'h-32'}`}>
@@ -61,7 +63,7 @@ export function ImageGallery({ images, currentImageId, store, unsaved, isCollaps
           <button className={arrowClass} disabled={current <= 0} onClick={() => onSelect(images[current - 1].id)} title="Previous image (D)" aria-label="Previous image"><ChevronLeft className="w-5 h-5" /></button>
           {local && <UploadButton onUpload={local.onUpload} />}
           {local && isFolderUploadSupported() && <UploadButton folder onUpload={local.onUpload} />}
-          <Strip images={images} current={current} store={store} unsaved={unsaved} onSelect={onSelect} onRemove={local?.onRemove} onVisibleChange={onVisibleChange} />
+          <Strip images={images} current={current} store={store} suggested={suggested} unsaved={unsaved} onSelect={onSelect} onRemove={local?.onRemove} onVisibleChange={onVisibleChange} />
           <button className={arrowClass} disabled={current >= images.length - 1} onClick={() => onSelect(images[current + 1].id)} title="Next image (F)" aria-label="Next image"><ChevronRight className="w-5 h-5" /></button>
         </div>
       )}
@@ -70,7 +72,7 @@ export function ImageGallery({ images, currentImageId, store, unsaved, isCollaps
 }
 
 /** The thumbnails around the current image, which stays in the middle. Only those in view exist and are loaded. */
-function Strip({ images, current, store, unsaved, onSelect, onRemove, onVisibleChange }: Pick<ImageGalleryProps, 'images' | 'store' | 'unsaved' | 'onSelect' | 'onVisibleChange'> & {
+function Strip({ images, current, store, suggested, unsaved, onSelect, onRemove, onVisibleChange }: Pick<ImageGalleryProps, 'images' | 'store' | 'suggested' | 'unsaved' | 'onSelect' | 'onVisibleChange'> & {
   current: number
   onRemove?: (image: ImageData) => void
 }) {
@@ -139,7 +141,7 @@ function Strip({ images, current, store, unsaved, onSelect, onRemove, onVisibleC
           return (
             <div key={key} className="absolute top-1/2 -mt-[45px]" style={{ left: start }}>
               <ImageThumbnail
-                image={image} position={index + 1} isCurrent={index === current} store={store} unsaved={unsaved.get(image.id)}
+                image={image} position={index + 1} isCurrent={index === current} store={store} suggested={suggested.get(image.id)} unsaved={unsaved.get(image.id)}
                 onSelect={() => onSelect(image.id)} onRemove={onRemove && (() => onRemove(image))}
               />
             </div>

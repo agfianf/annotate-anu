@@ -670,6 +670,12 @@ class SidebarAggregationResponse(BaseModel):
     filtered_images: int
     tags: list[TagCount] = Field(default_factory=list)
     labels: list[LabelCount] = Field(default_factory=list)
+    images_with_suggestions: int = Field(
+        default=0, description="How many of the images found have an open suggestion of a model"
+    )
+    has_suggestions: bool = Field(
+        default=False, description="Whether any image of the project has one, whatever the filters"
+    )
     categorical_attributes: list[CategoricalAggregation] = Field(default_factory=list)
     numeric_attributes: list[NumericAggregation] = Field(default_factory=list)
     computed: ComputedFieldsAggregation = Field(default_factory=ComputedFieldsAggregation)

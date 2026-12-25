@@ -1,4 +1,5 @@
 import type { Annotation, Label, PolygonAnnotation } from '../../types/annotations'
+import { isAtLeast } from '../../lib/suggestions.ts'
 import { annotationBounds, type Bounds, type Point, type Size } from './geometry.ts'
 import type { View } from './view.ts'
 
@@ -11,6 +12,8 @@ export interface ShapeStyle {
   /** 0–1, of shapes that are selected or under the pointer. */
   activeOpacity: number
   showLabels: boolean
+  /** Of suggestions, which are drawn in dashes: those that the model is less sure of than this, in percent, are pale. */
+  suggestedFrom?: number
 }
 
 export function rgba(hex: string, alpha: number): string {
@@ -110,20 +113,59 @@ export function paintShapes(ctx: CanvasRenderingContext2D, annotations: Iterable
     if (!drawable(annotation)) continue
     const label = labels.get(annotation.labelId)
     const color = label?.color || FALLBACK_COLOR
-    const opacity = isActive(annotation) ? style.activeOpacity : style.fillOpacity
+    const isPale = style.suggestedFrom !== undefined && !isAtLeast(annotation, style.suggestedFrom) && !isActive(annotation)
+    const opacity = isActive(annotation) ? style.activeOpacity : isPale ? 0 : style.fillOpacity
     ctx.beginPath()
     traceShape(ctx, annotation, scale, FINEST_DETAIL / pixelRatio)
     if (opacity > 0) {
       ctx.fillStyle = rgba(color, opacity)
       ctx.fill()
     }
-    ctx.strokeStyle = color
-    ctx.stroke()
+    if (style.suggestedFrom !== undefined) {
+      ctx.globalAlpha = isPale ? 0.65 : 1
+      strokeDashes(ctx, isPale ? null : 'rgba(255, 255, 255, 0.8)', color)
+    } else {
+      ctx.strokeStyle = color
+      ctx.stroke()
+    }
     if (withLabels) {
       const anchor = labelAnchor(annotation)
       ctx.fillStyle = 'white'
       ctx.fillText(label?.name || 'Unknown', anchor.x * scale + onScreen(LABEL_PADDING, zoom), anchor.y * scale + textY)
     }
+    ctx.globalAlpha = 1
+  }
+  ctx.restore()
+}
+
+/** Dashes over a line, if there is one, so that they are seen on any picture. */
+function strokeDashes(ctx: CanvasRenderingContext2D, line: string | null, dashes: string, more = 0) {
+  const width = ctx.lineWidth
+  if (line) {
+    ctx.lineWidth = width + more
+    ctx.strokeStyle = line
+    ctx.stroke()
+    ctx.lineWidth = width
+  }
+  ctx.strokeStyle = dashes
+  ctx.setLineDash([6, 4])
+  ctx.stroke()
+  ctx.setLineDash([])
+}
+
+/** Draw the suggestions that are being decided on, white on dark so that none of the others looks like them. */
+export function paintChosen(ctx: CanvasRenderingContext2D, suggestions: readonly Annotation[], { scale, zoom, x, y }: View, pixelRatio: number, strokeWidth: number) {
+  ctx.save()
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, x * pixelRatio, y * pixelRatio)
+  ctx.lineWidth = outlineWidth(strokeWidth, zoom) + 0.5
+  ctx.miterLimit = MITER_LIMIT
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.18)'
+  for (const suggestion of suggestions) {
+    if (!drawable(suggestion)) continue
+    ctx.beginPath()
+    traceShape(ctx, suggestion, scale, FINEST_DETAIL / pixelRatio)
+    ctx.fill()
+    strokeDashes(ctx, 'rgba(14, 14, 16, 0.6)', '#ffffff', 2.5)
   }
   ctx.restore()
 }

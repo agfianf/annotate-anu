@@ -58,6 +58,17 @@ export class AnnotationLoader {
     await Promise.all(open.map(id => this.load(id, false).then(() => onProgress?.(++done, imageIds.length))))
   }
 
+  /** Fetch images again that were loaded already, because they changed on the server. Others are left for when they are needed. */
+  async reload(imageIds: readonly string[], first?: string | null): Promise<void> {
+    await Promise.all(imageIds.map(async id => {
+      // What is on its way may be from before the change
+      if (this.states.get(id) === 'loading') await this.load(id).catch(() => {})
+      if (this.states.get(id) !== 'ready') return
+      this.states.delete(id)
+      await this.load(id, id === first)
+    }))
+  }
+
   private next(): void {
     while (this.running < this.concurrency) {
       const imageId = this.urgent.shift() ?? this.wanted.shift()

@@ -29,6 +29,7 @@ export function useExploreFilterState() {
     removeTag: removeSidebarTag,
     toggleLabel,
     setLabelRange,
+    toggleSuggestions,
     getIncludedTagIds,
     getExcludedTagIds,
     setIncludeMatchMode,
@@ -150,6 +151,7 @@ export function useExploreFilterState() {
         case 'tasks': setSelectedTaskIds([]); break;
         case 'job': setSelectedJobId(undefined); break;
         case 'annotated': setIsAnnotatedFilter(undefined); break;
+        case 'suggestions': setFilters(p => ({ ...p, hasSuggestions: undefined })); break;
         case 'tags': getIncludedTagIds().forEach(removeSidebarTag); break;
         case 'excludedTags': getExcludedTagIds().forEach(removeSidebarTag); break;
         case 'width': clearWidthRange(); break;
@@ -205,6 +207,7 @@ export function useExploreFilterState() {
     removeSidebarTag,
     toggleLabel,
     setLabelRange,
+    toggleSuggestions,
     setIncludeMatchMode,
     setExcludeMatchMode,
     setSidebarWidthRange,

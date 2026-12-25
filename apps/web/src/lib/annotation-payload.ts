@@ -1,11 +1,20 @@
 import type { Annotation } from '../types/annotations'
 import { asShare, separateAnnotationsByType } from './annotation-converter.ts'
+import type { Decision } from './suggestions.ts'
 
 export interface SaveTarget {
   /** ID of the image in the job; the page may know the image under another ID. */
   serverImageId: string
   width: number
   height: number
+}
+
+/** Rejecting a suggestion, or opening it again. */
+export interface DecisionOperation {
+  kind: 'decide'
+  predictionId: string
+  decision: Decision
+  target: SaveTarget
 }
 
 export interface SaveOperation {
@@ -24,7 +33,9 @@ interface Category {
   deleted: string[]
 }
 
-export type SavePayload = Record<string, Record<string, Category>>
+type CategoryName = 'detections' | 'segmentations' | 'keypoints'
+
+export type SavePayload = Record<string, Partial<Record<CategoryName, Category>> & { predictions?: { rejected: string[]; reopened: string[] } }>
 
 const CATEGORY = { rectangle: 'detections', polygon: 'segmentations', point: 'keypoints' } as const
 
@@ -45,10 +56,17 @@ function serverFormat(annotation: Annotation, { width, height }: SaveTarget): ob
 }
 
 /** Request body for the job's bulk annotation endpoint. */
-export function buildSavePayload(operations: readonly SaveOperation[]): SavePayload {
+export function buildSavePayload(operations: ReadonlyArray<SaveOperation | DecisionOperation>): SavePayload {
   const payload: SavePayload = {}
-  for (const { kind, type, annotation, backendId, createKey, target } of operations) {
+  for (const operation of operations) {
+    const { kind, target } = operation
     const image = (payload[target.serverImageId] ??= {})
+    if (kind === 'decide') {
+      const predictions = (image.predictions ??= { rejected: [], reopened: [] })
+      predictions[operation.decision === 'rejected' ? 'rejected' : 'reopened'].push(operation.predictionId)
+      continue
+    }
+    const { type, annotation, backendId, createKey } = operation
     const category = (image[CATEGORY[type]] ??= { created: [], updated: [], deleted: [] })
     if (kind === 'delete') category.deleted.push(backendId!)
     else if (kind === 'update') category.updated.push({ id: backendId, ...serverFormat(annotation!, target) })

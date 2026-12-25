@@ -69,7 +69,7 @@ export function useCanvasKeys({ container, view, state, pointer }: CanvasKeysOpt
 
     /** Returns whether the key was used. */
     const onKey = (event: KeyboardEvent): boolean => {
-      const { tool, selected, selectedIds, isReadOnly, onSelect } = pointer.model
+      const { tool, selected, selectedIds, chosen, isReadOnly, onSelect } = pointer.model
       const draft = state.draft.get()
       const command = event.ctrlKey || event.metaKey
       const onCanvas = event.target === document.body || event.target === container.current
@@ -80,7 +80,7 @@ export function useCanvasKeys({ container, view, state, pointer }: CanvasKeysOpt
           return true
         }
         // A menu or tooltip that is open closes first
-        if (selectedIds.length === 0 || document.querySelector('[role="menu"], [role="listbox"], [data-popover]')) return false
+        if ((selectedIds.length === 0 && chosen.length === 0) || document.querySelector('[role="menu"], [role="listbox"], [data-popover]')) return false
         onSelect([])
         return true
       }

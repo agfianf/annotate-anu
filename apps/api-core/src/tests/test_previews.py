@@ -144,6 +144,8 @@ async def test_a_picture_looks_as_in_explore(client, shop):
     keys = {"id", "filename", "width", "height", "thumbnail_url", "annotation_summary"}
     assert set(shown[0]) == keys
     summary, there = shown[0]["annotation_summary"], explored["annotation_summary"]
+    # Suggestions are for Explore only
+    assert there.pop("suggestions") is None
     # The box around the outline is not sent a second time
     there["bboxes"] = [box for box in there["bboxes"] if box["source"] == "manual"]
     assert summary == there

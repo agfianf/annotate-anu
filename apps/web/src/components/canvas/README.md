@@ -18,7 +18,16 @@
 3. A shape has a front-end ID from the moment it is drawn. The server stores it as the attribute `frontendId` and answers with the ID of its row, which later updates and deletes need. The saver outlives the page, so leaving does not lose anything.
 4. `lib/annotation-loader.ts` loads annotations per image, the one on screen first. Loaded rows never replace an edit that is not stored yet.
 
-Without a job the page keeps images, labels and annotations in IndexedDB (`hooks/useStorage.ts`, `lib/storage.ts`).
+## Suggestions
+
+In a job, what a model finds with a text prompt, boxes or Auto-Detect is no annotation yet. It is stored in its own table, `predictions`, so exports, counts and reviews leave it out. Magic Select still makes annotations, because the user points at each object.
+
+- `hooks/useJobStorage.ts` keeps suggestions in a second store. They have the shape of an annotation with `isSuggestion`, so the same code finds, draws and lists them. `hooks/useSuggestions.ts` holds what is chosen, the confidence of the slider and the tab of the list.
+- Accepting is one edit: the suggestion goes and an annotation with its `predictionId` comes. The saver sends the two together, so undo takes both back, and a suggestion that was accepted twice makes one annotation.
+- What somebody rejected is remembered, and the server leaves it out when a model finds it again. Removing an annotation that was a suggestion counts as rejecting it.
+- Deciding on a whole job happens on the server (`POST /api/v1/jobs/{id}/predictions/decide`), after the page has saved its edits. `reopen` with the IDs of the answer takes it back.
+
+Without a job there are no suggestions, and models make annotations right away. The page then keeps images, labels and annotations in IndexedDB (`hooks/useStorage.ts`, `lib/storage.ts`).
 
 ## Images and models
 

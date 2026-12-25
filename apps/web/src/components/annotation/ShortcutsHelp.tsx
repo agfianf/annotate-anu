@@ -17,6 +17,7 @@ const GROUPS: Array<{ title: string; keys: Array<[keys: string, action: string]>
     ['Shift + Click', 'Add to the selection, or take out'], ['Escape', 'Clear the selection'], ['Arrow keys', 'Move by 1 pixel, with Shift by 10'], ['Alt + Arrow keys', 'Resize boxes'],
     ['Command + C', 'Copy'], ['Command + V', 'Paste at the pointer'], ['Delete / Backspace', 'Delete'], ['Right-click', 'Change the label or attributes'],
   ] },
+  { title: 'Suggestions of a model', keys: [['A', 'Accept, and go to the next one'], ['X', 'Reject, and go to the next one'], ['1 – 9', 'Accept with this label']] },
   { title: 'Points of a selected polygon', keys: [['Command + Click', 'Add a point on an edge'], ['Double-click', 'Remove a point']] },
   { title: 'History', keys: [['Command + Z', 'Undo'], ['Command + Shift + Z / Command + Y', 'Redo']] },
   { title: 'View', keys: [

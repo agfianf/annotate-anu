@@ -34,6 +34,13 @@ class KeypointSync(BaseModel):
     deleted: list[UUID] = Field(default_factory=list)
 
 
+class PredictionSync(BaseModel):
+    """Decisions about suggestions. Accepting one is not among them: that is a created label with its `prediction_id`."""
+
+    rejected: list[UUID] = Field(default_factory=list)
+    reopened: list[UUID] = Field(default_factory=list)
+
+
 class ImageSyncData(BaseModel):
     """Sync data for a single image."""
 
@@ -41,6 +48,7 @@ class ImageSyncData(BaseModel):
     detections: DetectionSync | None = None
     segmentations: SegmentationSync | None = None
     keypoints: KeypointSync | None = None
+    predictions: PredictionSync | None = None
 
 
 class JobSyncRequest(BaseModel):

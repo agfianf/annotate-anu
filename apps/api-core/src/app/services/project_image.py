@@ -35,10 +35,11 @@ from app.schemas.data_management import (
 )
 from app.schemas.image_filters import (
     MAX_FILTER_RESOLVED_IMAGES,
-    AnnotationSummaryWithTruncation,
     BulkTagScopedRequest,
+    ExploreAnnotationSummary,
     ExplorePageResponse,
     ImageFilterParams,
+    OpenSuggestions,
     SharedImageWithAnnotationPreview,
 )
 from app.services.task_queue import commit_and_queue
@@ -170,8 +171,11 @@ async def remove_from_pool(
 # Explore
 # ============================================================================
 def _annotation_preview(
-    annotation_summary: dict | None, bbox_limit: int | None, polygon_limit: int | None
-) -> AnnotationSummaryWithTruncation | None:
+    annotation_summary: dict | None,
+    suggestions: dict | None,
+    bbox_limit: int | None,
+    polygon_limit: int | None,
+) -> ExploreAnnotationSummary | None:
     """The overlay of one image.
 
     The limits are the per-image geometry caps the summary was built with, `None` for geometry nobody asked for. Reaching a cap sets the matching `*_truncated` flag so the client can label the image as showing a partial overlay; the counts stay exact either way.
@@ -184,7 +188,7 @@ def _annotation_preview(
         polygons = None
         if annotation_summary.get("polygons"):
             polygons = [PolygonPreview(**poly) for poly in annotation_summary["polygons"]]
-        ann_summary = AnnotationSummaryWithTruncation(
+        ann_summary = ExploreAnnotationSummary(
             detection_count=annotation_summary.get("detection_count", 0),
             segmentation_count=annotation_summary.get("segmentation_count", 0),
             bboxes=bboxes,
@@ -195,6 +199,7 @@ def _annotation_preview(
             polygons_truncated=polygon_limit is not None
             and polygons is not None
             and len(polygons) >= polygon_limit,
+            suggestions=suggestions and OpenSuggestions(**suggestions),
         )
     return ann_summary
 
@@ -225,6 +230,11 @@ async def explore(
         max_bboxes_per_image=max_bboxes_per_image,
         max_polygons_per_image=max_polygons_per_image,
     )
+    bbox_limit = max_bboxes_per_image if include_bboxes else None
+    polygon_limit = max_polygons_per_image if include_polygons else None
+    suggestions = await ProjectImageRepository.open_suggestions(
+        connection, project_id, image_ids, max_bboxes=bbox_limit, max_polygons=polygon_limit
+    )
     tags_by_image = await SharedImageRepository.get_tags_bulk(connection, image_ids, project_id)
     models = _TagModels()
     return ExplorePageResponse(
@@ -235,8 +245,9 @@ async def explore(
                 tags=models.of(tags_by_image.get(image["id"], [])),
                 annotation_summary=_annotation_preview(
                     summaries.get(image["id"]),
-                    max_bboxes_per_image if include_bboxes else None,
-                    max_polygons_per_image if include_polygons else None,
+                    suggestions.get(image["id"]),
+                    bbox_limit,
+                    polygon_limit,
                 ),
             )
             for image in images
@@ -266,6 +277,8 @@ def _filters_applied(filters: ImageFilterParams) -> dict:
         filters_applied["job_id"] = filters.job_id
     if filters.is_annotated is not None:
         filters_applied["is_annotated"] = filters.is_annotated
+    if filters.has_suggestions is not None:
+        filters_applied["has_suggestions"] = filters.has_suggestions
     if filters.filepath_paths is not None and len(filters.filepath_paths) > 0:
         filters_applied["filepath_paths"] = filters.filepath_paths
     if filters.image_uids is not None and len(filters.image_uids) > 0:
@@ -322,6 +335,10 @@ async def sidebar(
     ]
 
     label_counts = await ImageScopeRepository.label_counts(
+        connection, project_id, filters, filtered_ids
+    )
+
+    suggested_images = await ImageScopeRepository.suggestion_count(
         connection, project_id, filters, filtered_ids
     )
 
@@ -384,6 +401,9 @@ async def sidebar(
         filtered_images=filtered_images_count,
         tags=tag_counts,
         labels=[LabelCount(**label) for label in label_counts],
+        images_with_suggestions=suggested_images,
+        has_suggestions=suggested_images > 0
+        or await ImageScopeRepository.any_suggestion(connection, project_id),
         categorical_attributes=categorical_aggregations,
         numeric_attributes=numeric_aggregations,
         computed=ComputedFieldsAggregation(

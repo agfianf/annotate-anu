@@ -11,6 +11,7 @@ import { Choices, Panel, RunButton, Slider, Switch } from './annotation/PanelPar
 import type { PanelProps } from './annotation/panel-props'
 import { SHAPE_KINDS, announce, failure, type ShapeKind } from './annotation/panel-state'
 import { plural } from '@/lib/plural'
+import { generateUUID } from '@/lib/utils'
 
 const NO_CLASSES: string[] = []
 
@@ -46,7 +47,7 @@ export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images,
     saveLabelMapping(mappingKey, mapping)
   }
 
-  const detect = async (image: ImageData): Promise<Outcome> => {
+  const detect = async (image: ImageData, runId?: string): Promise<Outcome> => {
     const nothing = { found: 0, added: 0 }
     const found = await inferenceClient.autoDetect(selectedModel, { image: await imageFile(image), threshold, class_filter: filter.length > 0 ? filter : undefined })
     if (found.num_objects === 0) return nothing
@@ -54,7 +55,8 @@ export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images,
     const { filtered: boxes, labelIds } = filterSkippedDetections(found.boxes, resolved)
     if (boxes.length === 0) return nothing
     return onAnnotationsCreated({
-      boxes, labelIds, annotationType: kind, imageId: image.id, modelId: selectedModel.id,
+      boxes, labelIds, annotationType: kind, imageId: image.id, modelId: selectedModel.id, modelName: selectedModel.name, runId,
+      settings: { threshold, ...(filter.length > 0 ? { classes: filter } : {}) },
       masks: filterSkippedDetections(found.masks, resolved).filtered,
       scores: filterSkippedDetections(found.scores, resolved).filtered,
     })
@@ -71,29 +73,32 @@ export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images,
     const source = `model:${selectedModel.id}`
     const annotated = await loadAllAnnotations().then(
       all => new Set(all.filter(a => a.source === source).map(a => a.imageId)),
-      () => { throw new Error('Could not check which images already have detections. Please try again.') },
+      () => { throw new Error('Could not check which images this model has been on. Please try again.') },
     )
     const queue = images.filter(image => !annotated.has(image.id))
     const skipped = images.length - queue.length
     if (queue.length === 0) {
-      toast.error('All images already have detections from this model')
+      toast.error('This model has already found something on every image')
       return
     }
-    let detections = 0, processed = 0, failed = 0
+    const runId = generateUUID()
+    let added = 0, processed = 0, failed = 0, noun = 'annotation'
     isCancelled.current = false
     for (const [i, image] of queue.entries()) {
       if (isCancelled.current) break
       setProgress({ current: i + 1, total: queue.length, skipped })
       try {
-        detections += (await detect(image)).added
+        const outcome = await detect(image, runId)
+        added += outcome.added
+        if (outcome.isSuggested) noun = 'suggestion'
         processed++
       } catch (error) {
         console.error(`Batch detect failed for image ${image.name}:`, error)
         failed++
       }
     }
-    if (isCancelled.current) toast(`Cancelled. ${detections} detections in ${processed} images.`)
-    else toast.success(`Batch complete: ${detections} detections across ${processed} images.${failed > 0 ? ` ${failed} failed.` : ''}${skipped > 0 ? ` ${skipped} skipped (already detected).` : ''}`)
+    if (isCancelled.current) toast(`Cancelled. ${plural(added, `new ${noun}`)} in ${plural(processed, 'image')}.`)
+    else toast.success(`${plural(added, `new ${noun}`)} in ${plural(processed, 'image')}.${failed > 0 ? ` ${failed} failed.` : ''}${skipped > 0 ? ` ${skipped} skipped, where this model found something before.` : ''}`)
   }
 
   const start = async () => {
@@ -159,7 +164,7 @@ export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images,
       {images.length > 1 && (
         <div className="py-2 px-3 bg-gray-50 rounded-lg border border-gray-200">
           <Switch {...common} name="Run on all images" value={isBatch} onChange={setIsBatch} />
-          {isBatch && <p className="text-xs text-gray-600 mt-2">Will process {images.length} images. Images with existing detections from this model will be skipped.</p>}
+          {isBatch && <p className="text-xs text-gray-600 mt-2">Goes through {plural(images.length, 'image')} and skips those where this model found something before.</p>}
         </div>
       )}
     </Panel>

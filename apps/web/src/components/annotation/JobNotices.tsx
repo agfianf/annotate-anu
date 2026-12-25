@@ -1,8 +1,13 @@
 import { useState } from 'react'
 import ConfirmationModal from '@/components/ConfirmationModal'
 import { CheckCircle2, RotateCcw, X } from '@/components/ui/icons'
+import { Modal } from '@/components/ui/Modal'
 import type { FinishQuestion } from '@/hooks/useJobWork'
+import { useThumbnail } from '@/hooks/useThumbnail'
 import { plural } from '@/lib/plural'
+import type { ImageData } from '@/types/annotations'
+import { dialogButton } from './dialog-styles'
+import { SuggestionCount } from './SuggestionCount'
 
 /** Why the reviewer sent the job back. It is gone until the job is opened again once it was read. */
 export function ReturnedNote({ reason }: { reason: string }) {
@@ -25,15 +30,70 @@ export const ApprovedNote = ({ mayCorrect }: { mayCorrect: boolean | undefined }
   </div>
 )
 
-/** Before a job is handed in: at the last image, or when images have no annotations. */
-export const FinishDialog = ({ jobId, question: { atEnd, unfinished, total }, onClose, onFinish }: { jobId: string; question: FinishQuestion; onClose: () => void; onFinish: () => Promise<void> }) => (
-  <ConfirmationModal
-    isOpen onClose={onClose} onConfirm={onFinish} title={atEnd ? 'That was the last image' : `Mark job #${jobId} as done?`} confirmText="Mark as done" cancelText="Keep working"
-    message={
-      <>
-        {atEnd && `Mark job #${jobId} as done and hand it in for review? `}
-        {unfinished > 0 ? `${plural(unfinished, 'image')} of ${total.toLocaleString()} ${unfinished === 1 ? 'has' : 'have'} no annotations. That is fine when there is nothing to mark on them.` : 'Every image has annotations.'}
-      </>
-    }
-  />
-)
+/** Pictures shown of the images that somebody should look at. */
+const SHOWN_IMAGES = 4
+
+function ImageToLookAt({ image, position, count, onOpen }: { image: ImageData; position: number; count: number; onOpen: () => void }) {
+  const url = useThumbnail(image)
+  return (
+    <button type="button" onClick={onOpen} title={image.displayName} aria-label={`Open image ${position}, ${plural(count, 'suggestion')}`} className="group min-w-0 text-left text-xs text-gray-600">
+      <span className="relative block aspect-[3/2] overflow-hidden rounded-md bg-gray-200 ring-gray-400 group-hover:ring-2">
+        {url && <img src={url} alt="" className="h-full w-full object-cover" />}
+        <SuggestionCount count={count} />
+      </span>
+      <span className="mt-1 block">Image {position}</span>
+    </button>
+  )
+}
+
+interface FinishDialogProps {
+  jobId: string
+  question: FinishQuestion
+  images: ImageData[]
+  onOpenImage: (imageId: string) => void
+  onClose: () => void
+  onFinish: () => Promise<void>
+}
+
+/** Before a job is handed in: at the last image, when images have no annotations, or when suggestions are open. */
+export function FinishDialog({ jobId, question: { atEnd, unfinished, total, suggestions }, images, onOpenImage, onClose, onFinish }: FinishDialogProps) {
+  const [isBusy, setIsBusy] = useState(false)
+  const withoutAnnotations = unfinished > 0 && `${plural(unfinished, 'image')} of ${total.toLocaleString()} ${unfinished === 1 ? 'has' : 'have'} no annotations. That is fine when there is nothing to mark on them.`
+  if (!suggestions) {
+    return (
+      <ConfirmationModal
+        isOpen onClose={onClose} onConfirm={onFinish} title={atEnd ? 'That was the last image' : `Mark job #${jobId} as done?`} confirmText="Mark as done" cancelText="Keep working"
+        message={<>{atEnd && `Mark job #${jobId} as done and hand it in for review? `}{withoutAnnotations || 'Every image has annotations.'}</>}
+      />
+    )
+  }
+  const toLookAt = images.flatMap((image, i) => {
+    const count = suggestions.images[image.jobImageId ?? '']
+    return count ? [{ image, count, position: i + 1 }] : []
+  })
+  const open = (id: string) => { onOpenImage(id); onClose() }
+  const finish = async () => {
+    setIsBusy(true)
+    await onFinish()
+    onClose()
+  }
+  return (
+    <Modal
+      isOpen onClose={onClose} blocking={isBusy} maxWidth="lg" title={`${plural(suggestions.open, 'suggestion')} ${suggestions.open === 1 ? 'is' : 'are'} still open`}
+      footer={
+        <>
+          <button onClick={() => void finish()} disabled={isBusy} className={dialogButton.cancel}>Mark as done anyway</button>
+          <button data-autofocus onClick={() => { if (toLookAt.length > 0) open(toLookAt[0].image.id); else onClose() }} disabled={isBusy} className={dialogButton.confirm}>Look at them</button>
+        </>
+      }
+    >
+      <div className="space-y-4 text-sm leading-relaxed text-gray-700">
+        <p>Nobody has decided on them yet, so they stay out of exports. They are in {plural(toLookAt.length, 'image')}.</p>
+        <div className="grid grid-cols-4 gap-2.5">
+          {toLookAt.slice(0, SHOWN_IMAGES).map(({ image, ...rest }) => <ImageToLookAt key={image.id} image={image} {...rest} onOpen={() => open(image.id)} />)}
+        </div>
+        {withoutAnnotations && <p>{withoutAnnotations}</p>}
+      </div>
+    </Modal>
+  )
+}

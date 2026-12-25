@@ -29,6 +29,7 @@ from app.routers import jobs as jobs_router
 from app.routers import model_server as model_server_router
 from app.routers import models as models_router
 from app.routers import moondream as moondream_router
+from app.routers import predictions as predictions_router
 from app.routers import project_images as project_images_router
 from app.routers import projects as projects_router
 from app.routers import qc as qc_router
@@ -246,6 +247,7 @@ app.include_router(tasks_router.router)
 app.include_router(jobs_router.router)
 app.include_router(images_router.router)
 app.include_router(annotations_router.router)
+app.include_router(predictions_router.router)
 app.include_router(models_router.router)
 app.include_router(model_server_router.router)
 app.include_router(inference_router.router)

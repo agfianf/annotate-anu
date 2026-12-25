@@ -16,12 +16,16 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Members:** you see everybody's open jobs and how far they are, and an owner can change a role in the list.
 - **Quality:** the list shows pictures and the results of every review so far. While you judge, a film strip shows the last and the next images, labels can be hidden, and after Refine or Bad you can say what needs work with the keys 1 to 4. When all is judged, a gallery shows what needs work, by verdict and reason.
 - **Annotation page:** the labels are buttons above the image, each with its number key. When there are too many, the rest are in a list with a search. The size of the image is shown when you point at its name.
+- **AI suggestions:** in a job, what a model finds with a text prompt, boxes or Auto-Detect is a suggestion, drawn in dashes, until somebody accepts it. Accept with A, reject with X, or accept with another label with 1 to 9. The new Suggested tab accepts everything from a confidence of your choice, on one image or in the whole job, with examples from just above and below it, and you can undo it. What you rejected does not come back when a model runs again.
+- **Explore** shows suggestions as dashed shapes with their own count on each image, and a new filter finds the images with open suggestions.
 - **Dark theme** for every page, the landing page included. Choose light, dark or like your device in the menu behind your initials, or in the main menu on a phone. It starts light, and each browser keeps its own choice.
 - **Sign in:** a click on a field, and signing in, draw detection boxes on the form. They appear at once, without movement, for people who asked their system for less motion.
 
 ### Changed
 
 - **New frame:** a narrow menu with icons on the left and one bar on top of every page. A project's sections are in that bar, which leaves more room for the images in Explore. Your profile, signing out and the version number are in the menu behind your initials at the bottom left.
+- **Exports, counts and reviews** hold labels only. What models suggest is in them once it is accepted, where it used to go in right away. Shapes that models made before this version stay labels. Magic Select still makes a label at once.
+- **Mark as done** says how many suggestions in the job are still open, and on which images.
 - **Deleting a label** now tells you how many annotations in how many images go with it.
 - **Quality:** a verdict shows the next image at once and is saved behind it. If saving fails, the page says so and tries again when you ask, and it warns before you leave or sign out with verdicts that are not saved.
 - **Members** are added, changed and removed by the owner of a project or an admin. Maintainers no longer see buttons for it, which the server always refused.

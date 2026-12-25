@@ -5,6 +5,7 @@ import { AnnotationHistory } from '../lib/annotation-history'
 import type { AnnotationChange } from '../lib/annotation-store'
 import { withoutKnown } from '../lib/annotation-dedup'
 import { fromDetections, type Detections, type Outcome } from '../lib/detections'
+import { accepting } from '../lib/suggestions'
 import type { Annotation, AttributeValue } from '../types/annotations'
 import type { JobStorage } from './useJobStorage'
 
@@ -14,14 +15,14 @@ import type { JobStorage } from './useJobStorage'
  * With `isReadOnly` nothing is changed, whatever asks for it. Hiding still works.
  */
 export function useAnnotationActions(storage: JobStorage, selectedLabelId: string | null, isReadOnly: boolean) {
-  const { store, loader, isJobMode, commit, currentImageId } = storage
+  const { store, suggestions, loader, isJobMode, commit, addSuggestions, currentImageId } = storage
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the history belongs to the annotations in the store
   const history = useMemo(() => new AnnotationHistory(), [store])
   const canUndo = useSyncExternalStore(history.subscribe, () => history.canUndo(currentImageId))
   const canRedo = useSyncExternalStore(history.subscribe, () => history.canRedo(currentImageId))
 
-  const live = useRef({ commit, currentImageId, selectedLabelId, isReadOnly })
-  useEffect(() => { live.current = { commit, currentImageId, selectedLabelId, isReadOnly } })
+  const live = useRef({ commit, addSuggestions, currentImageId, selectedLabelId, isReadOnly })
+  useEffect(() => { live.current = { commit, addSuggestions, currentImageId, selectedLabelId, isReadOnly } })
 
   const edit = useCallback((changes: AnnotationChange[]) => {
     if (changes.length > 0 && !live.current.isReadOnly) history.record(live.current.commit(changes))
@@ -89,12 +90,17 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
     toast.success('Attributes updated')
   }, [change])
 
+  const findSuggestions = useCallback((ids: readonly string[]) => {
+    const wanted = new Set(ids)
+    return suggestions.get(live.current.currentImageId).filter(suggestion => wanted.has(suggestion.id))
+  }, [suggestions])
+
   const toggleVisibility = useCallback((ids: string[]) => {
     live.current.commit(
-      find(ids).map(before => ({ before, after: { ...before, isVisible: !(before.isVisible ?? true) } })),
+      [...find(ids), ...findSuggestions(ids)].map(before => ({ before, after: { ...before, isVisible: !(before.isVisible ?? true) } })),
       { save: false },
     )
-  }, [find])
+  }, [find, findSuggestions])
 
   const toggleOne = useCallback((id: string) => toggleVisibility([id]), [toggleVisibility])
 
@@ -112,6 +118,21 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
     return { found: found.length, added: added.length }
   }, [edit, isJobMode, loader, store])
 
+  /** Keeps what a model found as suggestions, for somebody to accept or reject. Without a job there is nowhere to keep them, so there they become annotations at once. */
+  const suggest = useCallback(async (results: Detections): Promise<Outcome> => {
+    const { currentImageId, selectedLabelId, isReadOnly } = live.current
+    const imageId = results.imageId || currentImageId
+    if (!isJobMode) return addDetections(results)
+    if (!imageId || isReadOnly) return { found: 0, added: 0 }
+    // Loaded first, so that the answer does not come before what was there
+    await loader.load(imageId).catch(() => {})
+    return live.current.addSuggestions(fromDetections(results, imageId, results.labelId || selectedLabelId), results)
+  }, [addDetections, isJobMode, loader])
+
+  /** Makes labels of suggestions, as they are or with another label. One step to undo, whatever the number. */
+  const accept = useCallback((ids: readonly string[], labelId?: string) => edit(accepting(findSuggestions(ids), labelId)), [edit, findSuggestions])
+  const reject = useCallback((ids: readonly string[]) => edit(findSuggestions(ids).map(before => ({ before, after: null }))), [edit, findSuggestions])
+
   const undo = useCallback(() => {
     const changes = live.current.isReadOnly ? null : history.undo(live.current.currentImageId)
     if (changes) live.current.commit(changes)
@@ -127,6 +148,6 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
   return {
     canUndo, canRedo, undo, redo, clearHistory, edit,
     add, update, updateMany, remove, removeMany, removeAnnotations, relabelAnnotations,
-    changeLabel, changeLabels, changeAttributes, toggleVisibility, toggleOne, addDetections,
+    changeLabel, changeLabels, changeAttributes, toggleVisibility, toggleOne, addDetections, suggest, accept, reject,
   }
 }
