@@ -4,11 +4,12 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.models.data_management import shared_image_tags, tag_categories, tags
 from app.models.image_quality import image_quality_metrics
+from app.models.user import users
 from tests.api_support import add_pool_images, asgi_client, make_world
 
 
@@ -157,3 +158,60 @@ async def test_images_join_and_leave_the_pool_in_one_go(engine, monkeypatch):
             ids[1]: "pending",
             ids[2]: "pending",
         }
+
+
+async def test_tags_without_a_category_add_up_in_a_new_project(engine):
+    """Only one tag of a category fits on an image. Tags without one are no alternatives to each other."""
+    world = await make_world(engine)
+    async with engine.begin() as conn:
+        await conn.execute(update(users).where(users.c.id == world.user_id).values(role="member"))
+    async with asgi_client(engine, world) as client:
+        made = await client.post("/api/v1/projects", json={"name": "New", "slug": uuid4().hex})
+        assert made.is_success, made.text
+        world.project_id = made.json()["data"]["id"]
+        image, other = await add_pool_images(engine, world, [f"n/{uuid4().hex}" for _ in "ab"])
+        ids = []
+        for name in ("night", "blurry"):
+            answer = await client.post(f"{world.url}/tags", json={"name": name})
+            ids.append(answer.json()["data"]["id"])
+        for tag in ids:
+            answer = await client.post(f"{world.url}/images/{image}/tags", json={"tag_ids": [tag]})
+        body = {"shared_image_ids": [str(other)], "tag_ids": ids}
+        bulk = await client.post(f"{world.url}/images/bulk-tag", json=body)
+    assert {tag["name"] for tag in answer.json()["data"]["tags"]} == {"night", "blurry"}
+    assert (bulk.json()["data"]["tags_added"], bulk.json()["data"]["tags_replaced"]) == (2, 0)
+
+
+async def test_many_images_get_one_tag_of_a_category_and_removing_says_removed(engine):
+    world = await make_world(engine)
+    images = await add_pool_images(engine, world, [f"b/{uuid4().hex}" for _ in "abc"])
+    async with engine.begin() as conn:
+        category = await conn.scalar(
+            insert(tag_categories)
+            .values(project_id=world.project_id, name="weather")
+            .returning(tag_categories.c.id)
+        )
+        rain, sun = [
+            await conn.scalar(
+                insert(tags)
+                .values(project_id=world.project_id, category_id=category, name=name)
+                .returning(tags.c.id)
+            )
+            for name in ("rain", "sun")
+        ]
+    body = {"shared_image_ids": [str(i) for i in images], "tag_ids": [str(rain), str(sun)]}
+    path = f"{world.url}/images/bulk-tag"
+    async with asgi_client(engine, world) as client:
+        preview = (await client.post(f"{path}/preview", json=body)).json()["data"]
+        added = (await client.post(path, json=body)).json()["data"]
+        async with engine.connect() as conn:
+            on_images = await conn.execute(
+                select(shared_image_tags.c.tag_id).where(
+                    shared_image_tags.c.project_id == world.project_id
+                )
+            )
+            # The last one asked for, as when they are added one after the other
+            assert list(on_images.scalars()) == [sun] * 3
+        removed = (await client.request("DELETE", path, json=body)).json()["data"]
+    assert preview["total_tags_to_add"] == added["tags_added"] == 3
+    assert (removed["tags_removed"], removed["tags_added"]) == (3, 0)

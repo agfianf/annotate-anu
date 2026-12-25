@@ -85,7 +85,7 @@ Base URL: `http://localhost:18711/api/v1`
 - `PATCH /jobs/{job_id}`
 - `POST /jobs/{job_id}/assign`
 - `POST /jobs/{job_id}/unassign`
-- `POST /jobs/{job_id}/start`
+- `POST /jobs/{job_id}/start` - Begin a new job, or take up a returned one
 - `POST /jobs/{job_id}/complete`
 - `POST /jobs/{job_id}/approve`
 - `POST /jobs/{job_id}/archive`

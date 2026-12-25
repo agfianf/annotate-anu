@@ -744,17 +744,17 @@ class QCItemRepository:
         )
 
     @staticmethod
-    async def list_corrections(connection: AsyncConnection, session: dict) -> dict[str, UUID]:
-        """item_key -> the label of the session's project that a reviewer said the crop actually is."""
+    async def list_corrections(connection: AsyncConnection, session: dict) -> list[dict]:
+        """Every vote that names the label of the session's project that the crop actually is."""
         result = await connection.execute(
-            select(qc_verdicts.c.item_key, qc_verdicts.c.corrected_label_id)
+            select(qc_verdicts.c.item_key, qc_verdicts.c.verdict, qc_verdicts.c.corrected_label_id)
             .select_from(qc_verdicts.join(labels, qc_verdicts.c.corrected_label_id == labels.c.id))
             .where(
                 qc_verdicts.c.session_id == session["id"],
                 labels.c.project_id == session["project_id"],
             )
         )
-        return {r["item_key"]: r["corrected_label_id"] for r in result.mappings().all()}
+        return [dict(r) for r in result.mappings().all()]
 
     @staticmethod
     async def segmentation_labels(

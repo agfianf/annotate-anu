@@ -210,9 +210,10 @@ class BulkTagRequest(BaseModel):
 
 
 class BulkTagResponse(BaseModel):
-    """Response for bulk tagging."""
+    """Response for adding tags to many images, or removing them."""
 
-    tags_added: int
+    tags_added: int = 0
+    tags_removed: int = 0
     tags_replaced: int = 0
     images_affected: int
     conflicts_by_label: dict[str, int] = Field(

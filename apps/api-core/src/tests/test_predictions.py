@@ -538,3 +538,28 @@ async def test_a_decision_on_tens_of_thousands_can_be_taken_back(client, db_engi
     opened = await job.call("POST", f"/jobs/{job.job['id']}/predictions/reopen", {"ids": ids})
     assert opened["ids"] == [one["id"]]
     assert (await job.shown())["detections"] == []
+
+
+async def test_an_old_undo_leaves_what_somebody_else_decided_since(client, db_engine):
+    job = Job(client, db_engine)
+    one, two = (await job.suggest([job.box(0.1), job.box(0.5)]))["predictions"]
+    path = f"/jobs/{job.job['id']}/predictions"
+    decided = await job.call("POST", f"{path}/decide", {"action": "accept"})
+    row_id = next(
+        str(row["id"])
+        for row in job.world.rows(detections)
+        if str(row["prediction_id"]) == one["id"]
+    )
+
+    # A colleague deletes one of the labels, thinks better of it and accepts it by hand
+    sync = f"/jobs/{job.job['id']}/annotations/sync"
+    image = str(job.images[0]["id"])
+    colleague = job.team["maintainer"]
+    for change in ({"deleted": [row_id]}, {"created": [job.accepted(one)]}):
+        await job.call("POST", sync, {"images": {image: {"detections": change}}}, user=colleague)
+
+    undone = await job.call("POST", f"{path}/reopen", {"ids": decided["ids"]})
+    assert undone["ids"] == [two["id"]]
+    assert (job.state(one), job.state(two)) == ("accepted", "open")
+    (label,) = (await job.shown())["detections"]
+    assert label["prediction_id"] == one["id"]

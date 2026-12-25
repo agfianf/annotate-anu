@@ -127,8 +127,12 @@ class TagCategoryRepository:
 
     @staticmethod
     async def create(connection: AsyncConnection, project_id: int, data: dict) -> dict:
-        """Create a new tag category within a project."""
-        data["project_id"] = project_id
+        """Create a new tag category within a project. The one called "uncategorized" holds the tags without a category, wherever it is made."""
+        data = {
+            **data,
+            "project_id": project_id,
+            "is_uncategorized": data["name"] == "uncategorized",
+        }
         try:
             stmt = insert(tag_categories).values(**data).returning(tag_categories)
             result = await connection.execute(stmt)
