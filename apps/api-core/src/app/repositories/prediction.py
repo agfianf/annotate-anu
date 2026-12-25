@@ -292,9 +292,9 @@ class PredictionRepository:
 
     @staticmethod
     async def take_back(
-        connection: AsyncConnection, job_id: int, ids: list[UUID]
+        connection: AsyncConnection, job_id: int, ids: list[UUID], user_id: UUID
     ) -> dict[UUID, UUID]:
-        """Open these suggestions of the job again and delete the labels made from them, except labels somebody has changed since. Returns the image of each."""
+        """Open these suggestions of the job again and delete the labels made from them, except labels somebody has changed since and suggestions that somebody else decided about last. Returns the image of each."""
         is_edited = or_(
             *(
                 select(table.c.id)
@@ -313,6 +313,7 @@ class PredictionRepository:
                 ~is_edited,
                 predictions.c.image_id.in_(select(images.c.id).where(images.c.job_id == job_id)),
                 predictions.c.state.in_(("accepted", "rejected")),
+                predictions.c.decided_by == user_id,
             )
             .values(**_decided("open", None))
             .returning(predictions.c.id, predictions.c.image_id)
