@@ -5,7 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import (
+    get_current_active_user,
+    oauth2_scheme,
+    refuse_personal_token,
+)
 from app.dependencies.database import TransactionConn
 from app.helpers.response_api import JsonResponse
 from app.schemas.auth import (
@@ -294,6 +298,7 @@ async def get_me(
 @router.patch("/me", response_model=JsonResponse[UserResponse, None])
 async def update_me(
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    token: Annotated[str, Depends(oauth2_scheme)],
     connection: TransactionConn,
     full_name: Annotated[str | None, Form(max_length=255, description="New full name")] = None,
     current_password: Annotated[
@@ -308,7 +313,7 @@ async def update_me(
     ] = None,
     confirm_new_password: Annotated[str | None, Form(description="Confirm new password")] = None,
 ):
-    """Update current user profile.
+    """Update current user profile. A personal access token can change the name but not the password.
 
     Parameters
     ----------
@@ -347,6 +352,8 @@ async def update_me(
     }
     ```
     """
+    if new_password is not None:
+        refuse_personal_token(token)
     try:
         payload = UserUpdate(
             full_name=full_name,

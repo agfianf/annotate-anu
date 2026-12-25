@@ -1,7 +1,6 @@
 """Authentication service with business logic."""
 
 import asyncio
-import hashlib
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -13,6 +12,7 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     hash_password,
+    hash_token,
     verify_password,
     verify_token_type,
 )
@@ -49,7 +49,7 @@ class AuthService:
         str
             SHA256 hash of token
         """
-        return hashlib.sha256(token.encode()).hexdigest()
+        return hash_token(token)
 
     def _user_to_response(self, user_data) -> UserResponse:
         """Convert user dict or UserBase to UserResponse.

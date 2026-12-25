@@ -100,6 +100,7 @@ export interface BulkRegisterResponse {
 
 export interface BulkTagResponse {
   tags_added: number;
+  tags_removed: number;
   tags_replaced: number;
   images_affected: number;
   conflicts_by_label: Record<string, number>;

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, status
 
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import get_current_active_user, only_reads
 from app.dependencies.database import TransactionConn
 from app.dependencies.image_filters import ImageFilters
 from app.dependencies.rbac import ProjectPermission
@@ -325,6 +325,7 @@ async def remove_tag_from_image(
     "/{project_id}/images/bulk-tag/preview",
     response_model=JsonResponse[BulkTagPreviewResponse, None],
 )
+@only_reads
 async def preview_bulk_tag(
     payload: BulkTagPreviewScopedRequest,
     project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
@@ -415,7 +416,7 @@ async def bulk_untag_images(
 
     return JsonResponse(
         data=BulkTagResponse(
-            tags_added=tags_removed,  # Reusing field for removed count
+            tags_removed=tags_removed,
             images_affected=image_count,
         ),
         message=f"Removed {tags_removed} tag(s) from {image_count} image(s)",

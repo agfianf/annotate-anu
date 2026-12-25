@@ -1,5 +1,7 @@
 """What was accepted stays as it was accepted, until a maintainer returns the job."""
 
+from datetime import datetime, timezone
+
 import pytest
 
 from app.dependencies.rbac import APPROVED_IS_CLOSED
@@ -51,3 +53,32 @@ async def test_an_approved_job_is_closed_to_annotators_until_it_is_returned(clie
     assert returned.is_success
     assert world.row(jobs, job["id"])["is_approved"] is False
     assert (await call("POST", sync, annotator, payload)).is_success
+
+
+async def test_returned_work_can_be_taken_up_and_handed_in_again(client, db_engine):
+    world = World(db_engine)
+    team = world.team()
+    begun = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    job = world.job(
+        world.task(team["project"]),
+        status="rejected",
+        assignee_id=team["annotator"]["id"],
+        rejection_reason="one is missing",
+        started_at=begun,
+    )
+
+    async def call(action, user="annotator", body=None):
+        path = f"/api/v1/jobs/{job['id']}/{action}"
+        return await client.post(path, json=body, headers=team[user]["headers"])
+
+    assert (await call("start", "viewer")).status_code == 403
+    started = await call("start")
+    assert started.is_success, started.text
+    # What has to be done stays readable, and the work began when it began
+    assert started.json()["data"]["status"] == "in_progress"
+    row = world.row(jobs, job["id"])
+    assert (row["rejection_reason"], row["started_at"]) == ("one is missing", begun)
+    assert (await call("complete")).json()["data"]["status"] == "completed"
+    assert (await call("start")).status_code == 400
+    accepted = await call("approve", "maintainer", {"is_approved": True})
+    assert accepted.json()["data"]["status"] == "approved"

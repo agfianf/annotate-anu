@@ -49,3 +49,17 @@ def upright_file(path: Path) -> bytes:
     except (OSError, ValueError, SyntaxError):
         pass  # not readable as a picture: hand it over unchanged
     return path.read_bytes()
+
+
+def is_picture(content: bytes, extension: str, allowed: set[str]) -> bool:
+    """Whether the bytes begin as a picture of one of the allowed kinds, which are given as file extensions. Reads the header only. A kind that Pillow does not know cannot be checked and counts as one."""
+    kinds = Image.registered_extensions()
+    if extension.lower() not in kinds:
+        return True
+    try:
+        with Image.open(BytesIO(content), formats=[kinds[end] for end in allowed if end in kinds]):
+            return True
+    except Image.DecompressionBombError:
+        return True  # a picture, however large
+    except (OSError, ValueError, SyntaxError):
+        return False

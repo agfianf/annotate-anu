@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 
-from app.dependencies.auth import get_admin_user, get_current_active_user
+from app.dependencies.auth import get_admin_user, get_current_active_user, only_reads
 from app.dependencies.database import TransactionConn
 from app.dependencies.previews import PreviewIds, PreviewLimit
 from app.dependencies.rbac import ProjectPermission, TaskPermission, allows_task
@@ -243,6 +243,7 @@ async def assign_task(
     "/projects/{project_id}/tasks/preview",
     response_model=JsonResponse[TaskCreationPreview, None],
 )
+@only_reads
 async def preview_task_creation(
     payload: TaskCreateWithMockImages,
     project: Annotated[dict, Depends(ProjectPermission("maintainer"))],

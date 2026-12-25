@@ -78,6 +78,16 @@ def test_a_token_is_asked_about_once_a_minute(client, core, monkeypatch):
     assert core["asked"] == ["good", "good"]
 
 
+def test_a_withdrawn_personal_access_token_stops_at_once(client, core):
+    token = f"{sign_in.PERSONAL_TOKEN_PREFIX}abc"
+    statuses = []
+    for answer in (200, 401):
+        core["answers"][token] = answer
+        statuses.append(client.post("/api/v1/sam3/inference/text", headers=signed(token)).status_code)
+    assert statuses == [422, 401]
+    assert core["asked"] == [token, token]
+
+
 @pytest.mark.parametrize("trouble", [{"is_down": True}, {"answers": {"good": 500}}])
 def test_nobody_gets_in_while_api_core_cannot_be_asked(client, core, trouble):
     core.update(trouble)

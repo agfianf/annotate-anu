@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.image_filters import ImageFilterParams
 
@@ -78,10 +78,19 @@ class ClassificationMappingConfig(BaseModel):
         ..., description="Mapping mode: categorized or free_form"
     )
     category_id: UUID | None = Field(None, description="Tag category ID for categorized mode")
-    class_mapping: dict[str, list[str]] | None = Field(
+    class_mapping: dict[str, list[UUID]] | None = Field(
         None,
         description="Manual class mapping for free_form mode: class_name -> [tag_ids]",
     )
+
+    @model_validator(mode="after")
+    def _says_which_tags(self) -> "ClassificationMappingConfig":
+        """Without them the export would hold no class at all."""
+        if self.mode == ClassificationMappingMode.CATEGORIZED and self.category_id is None:
+            raise ValueError("categorized needs a category_id")
+        if self.mode == ClassificationMappingMode.FREE_FORM and not self.class_mapping:
+            raise ValueError("free_form needs a class_mapping with at least one class")
+        return self
 
 
 class ModeOptions(BaseModel):
@@ -155,7 +164,9 @@ class ExportCreate(BaseModel):
 
     export_mode: ExportMode = Field(..., description="Export mode")
     output_format: ExportOutputFormat = Field(..., description="Output format")
-    include_images: bool = Field(default=False, description="Include image files in export")
+    include_images: bool = Field(
+        default=False, description="Include image files in export. An image_folder always has them"
+    )
 
     # Filter
     filter_snapshot: FilterSnapshot = Field(..., description="Filter configuration")
@@ -180,6 +191,13 @@ class ExportCreate(BaseModel):
 
     # User message
     message: str | None = Field(None, max_length=1000, description="Export description")
+
+    @model_validator(mode="after")
+    def _folders_need_images(self) -> "ExportCreate":
+        """One folder per class is nothing without the images in the folders."""
+        if self.output_format == ExportOutputFormat.IMAGE_FOLDER:
+            self.include_images = True
+        return self
 
 
 class ExportSummary(BaseModel):

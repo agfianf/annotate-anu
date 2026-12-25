@@ -91,6 +91,24 @@ def consolidate_votes(votes: list[dict], config: dict) -> dict:
     }
 
 
+def agreed_labels(rows: list[dict], corrections: list[dict]) -> dict[str, UUID]:
+    """item_key -> the label that most reviewers said the crop actually is.
+
+    Only those who gave the verdict that won have a say. Where no verdict won, or as many name one label as another, there is none and the crop keeps its label.
+    """
+    winning = {row["item_key"]: row["verdict"] for row in rows if row["consensus"]}
+    named: dict[str, Counter] = {}
+    for vote in corrections:
+        if winning.get(vote["item_key"]) == vote["verdict"]:
+            named.setdefault(vote["item_key"], Counter())[vote["corrected_label_id"]] += 1
+    agreed = {}
+    for key, counts in named.items():
+        (label_id, most), *others = counts.most_common(2)
+        if not others or others[0][1] < most:
+            agreed[key] = label_id
+    return agreed
+
+
 def manifest_key(key: str | None, session: dict) -> str:
     """Resolve the object key the manifest is written to, keeping it a manifest.
 
@@ -769,12 +787,8 @@ class QCService:
             return {"mode": "roi", "tagged": 0, "relabelled": 0}
 
         # By UUID, as one can be written in several ways: what is checked below must be what is written
-        corrections = {
-            _as_uuid(key): label_id
-            for key, label_id in (
-                await QCItemRepository.list_corrections(connection, session)
-            ).items()
-        }
+        votes = await QCItemRepository.list_corrections(connection, session)
+        corrections = {_as_uuid(key): label for key, label in agreed_labels(rows, votes).items()}
         current = await QCItemRepository.segmentation_labels(
             connection, session, [i for i, _ in items]
         )
