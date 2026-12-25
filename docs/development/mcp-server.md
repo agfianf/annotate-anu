@@ -80,6 +80,15 @@ If AnnotateANU runs on another machine, set `ANNOTATEANU_CORE_URL`, `ANNOTATEANU
 | `decide_suggestions` | Accept or reject all open suggestions of a job that meet every condition given; without any, all of them. | asks |
 | `reopen_suggestions` | Undo a decide_suggestions: its suggestions wait for a decision again. | asks |
 
+**Many images on the server** (`auto_label`)
+
+| Tool | What it does | Changes something |
+| --- | --- | --- |
+| `start_auto_label_run` | Send SAM3 or a registered model over many images of a project. | yes |
+| `list_auto_label_runs` | The auto-label runs of a project: those at work or in line, and earlier ones. |  |
+| `get_auto_label_run` | How far an auto-label run is, what people decided about its suggestions so far, and which jobs have open ones. |  |
+| `change_auto_label_run` | Stop an auto-label run or let it go on. | asks |
+
 **Reviewing in the chat** (`review_app`)
 
 | Tool | What it does | Changes something |

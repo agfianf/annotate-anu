@@ -167,6 +167,7 @@ async def describe_dataset(
         whole_image_use(api, project_id),
     )
 
+    in_whole = whole.images if whole else {}
     # The overview has no filter. The facets do, but count images only
     shapes = {} if query else {row["label_id"]: row["annotation_count"] for row in used}
     labels = [
@@ -207,6 +208,10 @@ async def describe_dataset(
         notes.append(
             "Your role does not allow to count labels of whole images, so unused_labels can name some that are in use there"
         )
+    elif not whole.is_all:
+        notes.append(
+            "Some images have several labels as a whole and count for only one of them, so unused_labels can name some that are in use there"
+        )
     if len(in_use) > MAX_LABELS:
         notes.append(f"Only the {MAX_LABELS} most used of {len(in_use)} labels are listed")
 
@@ -228,7 +233,7 @@ async def describe_dataset(
         labels=in_use[:MAX_LABELS],
         labels_in_use=len(in_use),
         unused_labels=[
-            label.name for label in labels if not label.images and label.name not in (whole or {})
+            label.name for label in labels if not label.images and label.name not in in_whole
         ][:MAX_LABELS],
         label_ratio=round(amounts[0] / amounts[-1], 1) if amounts else None,
         width=span("width"),
@@ -332,13 +337,14 @@ async def find_problems(api: ApiDep, project_id: ProjectId) -> Problems:
                 "nothing_labelled",
                 "high",
                 f"None of the {total} images has a box or an outline",
-                "auto_label_job or find_objects suggest labels for people to accept",
+                "start_auto_label_run, auto_label_job or find_objects suggest labels for people to accept",
             )
     else:
         idle = [name for name, count in shapes.items() if not count]
-        whole = await whole_image_use(api, project_id) if idle else {}
-        if unused := [name for name in idle if name not in (whole or {})]:
-            without = "without any box or outline" if whole is None else "that nothing has"
+        whole = await whole_image_use(api, project_id) if idle else None
+        if unused := [name for name in idle if not whole or name not in whole.images]:
+            is_sure = whole and whole.is_all
+            without = "that nothing has" if is_sure else "without any box or outline"
             await add(
                 "unused_labels",
                 "medium",

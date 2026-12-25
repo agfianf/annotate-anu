@@ -1,6 +1,7 @@
 """Finding things by what an agent has at hand: labels by name, images by either of their ids."""
 
 from collections.abc import AsyncIterator, Iterable
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -67,8 +68,20 @@ async def tag_ids(api: Api, project_id: int, wanted: Iterable[str]) -> list[str]
     return [str(pick("tag", name, rows)["id"]) for name in names]
 
 
-async def whole_image_use(api: Api, project_id: int) -> dict[str, int] | None:
-    """How many images as a whole have each label, by name, or None if that cannot be told. The overview of labels counts only boxes and outlines."""
+@dataclass
+class WholeImageUse:
+    """Labels that images have as a whole. The overview of labels counts only boxes and outlines."""
+
+    images: dict[str, int]
+    #: False if some images have several and count for only one of them, so that the others can have more
+    is_all: bool
+
+
+async def whole_image_use(api: Api, project_id: int) -> WholeImageUse | None:
+    """How many images as a whole have each label, by name, or None if that cannot be told.
+
+    api-core has no count of its own for this, only the preview of an export of classes. Such an export gives an image one class. Newer versions of the preview count that one and warn when an image has several.
+    """
     request = {
         "export_mode": "classification",
         "output_format": "manifest_csv",
@@ -80,7 +93,10 @@ async def whole_image_use(api: Api, project_id: int) -> dict[str, int] | None:
         if error.status != 403:
             raise
         return None
-    return {name: count for name, count in found["class_counts"].items() if count}
+    return WholeImageUse(
+        images={name: count for name, count in found["class_counts"].items() if count},
+        is_all=not any("several classes" in warning for warning in found.get("warnings", ())),
+    )
 
 
 class JobImage(BaseModel):

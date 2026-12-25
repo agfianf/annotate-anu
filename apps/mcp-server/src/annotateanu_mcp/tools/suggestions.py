@@ -182,7 +182,9 @@ def _shapes(answer: dict[str, Any], sent: Sent, as_boxes: bool) -> list[dict[str
 Wanted = dict[str, dict[str, Any] | None]
 
 
-def _wanted(prompts: list[str] | dict[str, str], labels: Labels, needs_labels: bool) -> Wanted:
+def wanted_labels(
+    prompts: list[str] | dict[str, str], labels: Labels, needs_labels: bool
+) -> Wanted:
     """Each prompt with its label, or with none when it is only for looking."""
     wanted: Wanted = {}
     pairs = prompts.items() if isinstance(prompts, dict) else [(name, None) for name in prompts]
@@ -405,7 +407,7 @@ async def find_objects(
         raise ToolError("Say with label what the examples show, so that it can be saved")
     image, labels, data = await _open(api, image_id, job_id, (SAM3, SAM3_NAME), save)
     if prompts:
-        wanted = _wanted(prompts, labels, needs_labels=save)
+        wanted = wanted_labels(prompts, labels, needs_labels=save)
         sent, picture = await _prepare(data)
         found = await _ask_sam3(api, sent, wanted, threshold, as_boxes)
         settings = _question(wanted, threshold)
@@ -707,11 +709,11 @@ async def auto_label_job(
     max_images: MaxImages = 20,
     cursor: Cursor = None,
 ) -> LabelledImages:
-    """Have SAM3 look for objects on the images of a job and store them as suggestions. Try the prompts with find_objects on an image or two first, and go on with next_cursor until it is null. Then see get_suggestions."""
+    """Have SAM3 look for objects on the images of a job and store them as suggestions. Try the prompts with find_objects on an image or two first, and go on with next_cursor until it is null. Then see get_suggestions. For many images of a project, maintainers have start_auto_label_run."""
     job = await job_of(api, job_id)
     _check_allowed(job.get("allowed_model_ids"), SAM3, SAM3_NAME)
     await _check_open(api, job)
-    wanted = _wanted(prompts, Labels(job["labels"]), needs_labels=True)
+    wanted = wanted_labels(prompts, Labels(job["labels"]), needs_labels=True)
 
     async def ask(sent: Sent) -> list[Found]:
         return await _ask_sam3(api, sent, wanted, threshold, as_boxes)
@@ -772,7 +774,7 @@ def _is_moondream(model: dict[str, Any]) -> bool:
     return "moondream" in model["endpoint_url"] or any(can.get(f"supports_{it}") for it in own)
 
 
-async def _registered(api: Api) -> list[dict[str, Any]]:
+async def registered_models(api: Api) -> list[dict[str, Any]]:
     return [row for row in (await api.get("/models"))["models"] if row["is_active"]]
 
 
@@ -789,7 +791,7 @@ async def list_models(
         return (await api.get(f"/projects/{project_id}"))["allowed_model_ids"]
 
     registered, health, allowed = await asyncio.gather(
-        _registered(api),
+        registered_models(api),
         api.health(f"{api.settings.sam3_url}/api/v1/sam3/health"),
         allowed_ones(),
     )
@@ -803,7 +805,7 @@ async def list_models(
             name=SAM3_NAME,
             description="Finds and outlines anything that can be described or shown",
             can=["find_by_words", "find_by_examples", "outline_by_points"],
-            use="find_objects, outline_object, auto_label_job",
+            use="find_objects, outline_object, auto_label_job, start_auto_label_run",
             classes=[],
             class_count=0,
             healthy=health.get("status") == "healthy",
@@ -881,7 +883,7 @@ async def run_model(
     """Run a registered model on images of a job and store what it finds as suggestions. For SAM3 use auto_label_job."""
     if model.strip().casefold() in (SAM3, SAM3_NAME.casefold()):
         raise ToolError("SAM3 is run with auto_label_job, or with find_objects on one image")
-    job, rows = await asyncio.gather(job_of(api, job_id), _registered(api))
+    job, rows = await asyncio.gather(job_of(api, job_id), registered_models(api))
     row = pick("model", model, rows)
     _check_allowed(job.get("allowed_model_ids"), row["id"], row["name"])
     await _check_open(api, job)
@@ -915,7 +917,7 @@ async def run_model(
         return confidence is None or confidence >= threshold - 1e-6
 
     if prompts:
-        wanted = _wanted(prompts, labels, needs_labels=True)
+        wanted = wanted_labels(prompts, labels, needs_labels=True)
         settings = _question(wanted, threshold)
 
         async def ask(sent: Sent) -> list[Found]:

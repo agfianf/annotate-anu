@@ -49,7 +49,7 @@ AnnotateANU is a tool for labelling images. A project holds labels, tags and a p
 How to work:
 - Start with get_status, then list_projects and get_project. Labels, tags and models can be given by name.
 - Look before you judge: view_image and view_images show pictures with their labels drawn and numbered.
-- Suggestions and labels are different. What you or a model find goes in as suggestions (find_objects, suggest_annotations, auto_label_job). They count as labels only once somebody accepts them, so prefer them to add_annotations, which writes labels at once.
+- Suggestions and labels are different. What you or a model find goes in as suggestions (find_objects, suggest_annotations, auto_label_job, start_auto_label_run). They count as labels only once somebody accepts them, so prefer them to add_annotations, which writes labels at once.
 - New pictures: browse_files, then create_task. Before training: find_problems, then preview_export and create_export.
 - Accepting suggestions, approving jobs and deleting are decisions of the user. Show what would change and let them decide.
 - Positions are shares of the picture from 0 to 1, with the origin at the top left.

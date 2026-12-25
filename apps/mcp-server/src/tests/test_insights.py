@@ -327,6 +327,14 @@ async def test_a_label_of_whole_images_is_not_called_unused(connect, project):
     project.on("POST", "/projects/1/exports/preview", {"class_counts": {"Bottle": 6}})
     found, _ = await problems(connect)
     assert "unused_labels" not in found
+    # Bottle may be the second label of an image
+    several = {
+        "class_counts": {"Car": 1},
+        "warnings": ["1 image has several classes and gets the first by name"],
+    }
+    project.on("POST", "/projects/1/exports/preview", several)
+    found, _ = await problems(connect)
+    assert "without any box or outline: Bottle" in found["unused_labels"]["evidence"]
     # Not everybody may ask for it
     project.on("POST", "/projects/1/exports/preview", "No", status=403)
     found, _ = await problems(connect)

@@ -287,8 +287,14 @@ async def _deletion(api: ApiDep, project_id: int, label: str) -> str:
     if whole is None:
         rest = ", and it is taken off whole images that have it, which could not be counted"
     else:
-        count = whole.get(found["name"], 0)
-        rest = f", and it is taken off {count} images that have it as a whole" if count else ""
+        count = whole.images.get(found["name"], 0)
+        rest = f", and it is taken off at least {count} images that have it as a whole"
+        if not count:
+            rest = (
+                ""
+                if whole.is_all
+                else ", and it is taken off whole images that have it next to another label, which could not be counted"
+            )
     return f"Delete the label {quoted(found['name'])}? {shapes} annotations in {images} images go with it{rest}. Open suggestions and keypoints with this label go too. This cannot be undone."
 
 

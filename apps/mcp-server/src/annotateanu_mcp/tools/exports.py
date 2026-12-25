@@ -155,7 +155,7 @@ async def _preview(
             )
     if export_format == "classification_csv" and sum(found["class_counts"].values()):
         warnings.append(
-            "Each image gets one class. These counts are of all labels given to whole images; where an image has several, only one is written, so the file can hold fewer"
+            "An image that has several labels as a whole is in the file with only one of them, so the file can hold fewer of a label than there are"
         )
     return ExportPreview(
         format=export_format,

@@ -84,9 +84,16 @@ async def test_labels_of_whole_images_are_named_too(connect, project):
     """The overview of labels counts only shapes, so a label can look unused although images have it."""
     delete = {"project_id": 1, "label": "Car"}
     async with connect() as client:
-        assert "taken off 3 images" in text(await client.call_tool("delete_label", delete))
+        assert "taken off at least 3 images" in text(await client.call_tool("delete_label", delete))
         [asked] = project.sent("POST", "/projects/1/exports/preview")
         assert body(asked)["output_format"] == "manifest_csv" and "filter_snapshot" in body(asked)
+        # An image with several counts for only one of them
+        several = {
+            "class_counts": {"Bus": 2},
+            "warnings": ["2 images have several classes and get the first by name"],
+        }
+        project.on("POST", "/projects/1/exports/preview", several)
+        assert "next to another label" in text(await client.call_tool("delete_label", delete))
         project.on("POST", "/projects/1/exports/preview", "no", status=403)
         assert "could not be counted" in text(await client.call_tool("delete_label", delete))
 

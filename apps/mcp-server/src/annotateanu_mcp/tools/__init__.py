@@ -2,6 +2,7 @@
 
 from . import (
     annotations,
+    auto_label,
     exports,
     files,
     images,
@@ -17,6 +18,7 @@ TOOLSETS = [
     projects.toolset,
     images.toolset,
     suggestions.toolset,
+    auto_label.toolset,
     review_app.toolset,
     annotations.toolset,
     work.toolset,

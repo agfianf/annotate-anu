@@ -12,6 +12,7 @@ GROUPS = {
     "projects": "Projects and labels",
     "images": "Finding and looking at images",
     "suggestions": "Suggestions",
+    "auto_label": "Many images on the server",
     "review_app": "Reviewing in the chat",
     "annotations": "Labels on images",
     "work": "Tasks and jobs",
