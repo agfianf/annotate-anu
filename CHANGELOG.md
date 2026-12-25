@@ -45,6 +45,11 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Fixed
 
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.
+- **Export, tags as classes:** the file holds the classes you chose, from a tag category or your own. It used to ignore the choice and take the labels of whole images. The API refuses a request that says how to choose but not which category or classes. An image with several classes gets the first by name, and the preview says how many there are.
+- **Export, one folder per class** has a folder for every class in each split that has images, and always holds the images. `manifest.csv` says where each image is. It had no classes in it before.
+- **Export:** an image in tasks with different splits always goes to the same one: test before val, val before train. It could change from one export to the next. The preview says how many there are and counts each image once.
+- **Export:** outlines exported as YOLO detection get the box around them. The label files were empty before.
+- **Image quality:** a near-duplicate is found among all measured images of the project, where only images measured together were compared. This holds for images measured from now on.
 - **Export:** COCO files hold the attributes of every annotation, under `attributes`. They were left out without a word. YOLO files have no place for them.
 - **Annotation page:** what you type in Edit Attributes goes into the field right away. It used to go to the page, where it could change labels, draw a box or show another image.
 - **Annotation page:** Delete in the menu of an annotation deletes that annotation. It deleted the selected one, which could be another.
