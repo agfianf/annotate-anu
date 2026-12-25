@@ -22,6 +22,7 @@ from app.routers import analytics as analytics_router
 from app.routers import annotations as annotations_router
 from app.routers import attributes as attributes_router
 from app.routers import auth as auth_router
+from app.routers import auto_label as auto_label_router
 from app.routers import exports as exports_router
 from app.routers import images as images_router
 from app.routers import inference as inference_router
@@ -248,6 +249,7 @@ app.include_router(jobs_router.router)
 app.include_router(images_router.router)
 app.include_router(annotations_router.router)
 app.include_router(predictions_router.router)
+app.include_router(auto_label_router.router)
 app.include_router(models_router.router)
 app.include_router(model_server_router.router)
 app.include_router(inference_router.router)

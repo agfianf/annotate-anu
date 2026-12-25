@@ -113,6 +113,23 @@ Base URL: `http://localhost:18711/api/v1`
 - `POST /images/{image_id}/annotations/segmentations/bulk`
 - `POST /images/{image_id}/annotations/keypoints`
 
+### Auto-label
+
+A model looks at many images in the Celery worker, one run at a time. What it finds is stored as suggestions. Looking needs access to the whole project, changing needs the role maintainer. All paths start with `/api/v1/projects/{project_id}/auto-label`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/selection` | How many images a choice comes to, and five of them to try a model on |
+| POST | `/try` | What a model finds on one image. Nothing is stored |
+| POST | `/runs` | Start a run |
+| GET | `/runs` | Runs that work or wait, and a page of earlier ones, filtered by `search`, `model` and `person` |
+| GET | `/runs/previews` | The last pictures of up to 24 runs |
+| GET | `/runs/{run_id}` | One run and how far it is |
+| GET | `/runs/{run_id}/details` | What people decided, by label, the jobs still to review, and the images that failed |
+| POST | `/runs/{run_id}/stop` | Stop it, or take it out of the line |
+| POST | `/runs/{run_id}/continue` | Go on, with `retry_failed` also with the images that failed |
+| DELETE | `/runs/{run_id}/open` | Delete the suggestions nobody has decided on |
+
 ### File Share and Shared Images
 
 - `GET /share` (browse)
