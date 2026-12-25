@@ -111,6 +111,34 @@ services:
       - postgres
       - redis
 
+  # MCP server - lets AI agents work in AnnotateANU. Start it with `make docker-up-mcp`
+  mcp-server:
+    build:
+      context: ../apps/mcp-server
+      dockerfile: Dockerfile
+    container_name: anu-mcp-server-dev
+    ports:
+      # Only this machine. It has no account of its own: every request brings the token of its user, so put TLS in front before opening it to a network, and name the host in ANNOTATEANU_ALLOWED_HOSTS
+      - "127.0.0.1:18714:18714"
+    environment:
+      - ANNOTATEANU_CORE_URL=http://api-core:8001
+      - ANNOTATEANU_SAM3_URL=http://backend:8000
+      - ANNOTATEANU_WEB_URL=http://localhost:18712
+      - ANNOTATEANU_HTTP_HOST=0.0.0.0
+    depends_on:
+      - backend
+      - api-core
+    networks:
+      - anu-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18714/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    profiles:
+      - mcp
+
   # PostgreSQL - Primary Database
   postgres:
     image: postgres:16-alpine

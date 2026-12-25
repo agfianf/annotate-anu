@@ -1,0 +1,46 @@
+[project]
+name = "annotateanu-mcp"
+version = "0.1.0"
+description = "MCP server that lets AI agents work in AnnotateANU: find images, look at them, suggest labels, review and export"
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    # 2.x speaks the 2026-07-28 revision of MCP and still answers older clients. The skills extension is provisional, so a new minor has to be tried before the lock moves.
+    "mcp[cli,skills]>=2.4.1,<3",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pillow>=13.0.0",
+]
+
+[project.scripts]
+annotateanu-mcp = "annotateanu_mcp.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/annotateanu_mcp"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.7",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["src/tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B"]
+# B006: a mutable default is how a list in the input schema gets its default, and no tool changes its arguments
+ignore = ["E501", "B006"]

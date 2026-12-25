@@ -123,12 +123,13 @@ Diagram source: `docs/architecture/system-overview.mmd`.
 | Web app | Annotation UI, dashboards, explore, exports | 18712 | 5173 |
 | API Core | Auth, projects, tasks, jobs, model registry, exports | 18711 | 8001 |
 | SAM3 Inference API | Text, bbox, batch segmentation | 18710 | 8000 |
+| MCP server | Lets AI agents work in AnnotateANU; optional, `make docker-up-mcp` | 18714 | 18714 |
 | API Core Worker | Export jobs and background tasks | - | - |
 | Model server | Runs uploaded `.pt` models; never published, reached through API Core | - | 8002 |
 | PostgreSQL | Core data store; reachable only from the host itself | 5432 | 5432 |
 | Redis | Cache and task queue | - | 6379 |
 
-Host ports use the `18710-18712` block instead of the defaults (`8000`, `8001`, `5173`) to avoid clashing with other services on the same machine. Only the host side is remapped — inside the `anu-network` bridge the services still talk over their standard ports, so `SAM3_API_URL=http://backend:8000` and friends stay unchanged.
+Host ports use the `18710-18714` block instead of the defaults (`8000`, `8001`, `5173`) to avoid clashing with other services on the same machine. Only the host side is remapped — inside the `anu-network` bridge the services still talk over their standard ports, so `SAM3_API_URL=http://backend:8000` and friends stay unchanged.
 
 To use a different block, edit the `ports:` entries in `docker/docker-compose.yml` and keep these in sync:
 
@@ -167,6 +168,10 @@ Services:
 - Web: http://localhost:18712
 - SAM3 API docs: http://localhost:18710/docs
 - API Core docs: http://localhost:18711/docs
+
+### Connect an AI agent
+
+Claude and other MCP clients can find images, suggest labels with SAM3, review and export for you. Sign in once with `make mcp-login`, then add the server to your client as described in [docs/development/mcp-server.md](docs/development/mcp-server.md).
 
 ## Local Development (no Docker)
 

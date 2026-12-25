@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review suggestions</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #ffffff; --sunken: #f3f4f7; --ink: #0e0e10; --quiet: #586374; --line: #dfe2e8; --edge: #8a93a3;
+    --brand: #2b5cff; --brand-hover: #2450e6; --on-brand: #ffffff; --tint: #f0f4ff; --bad: #b42318;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #0e0e10; --sunken: #19191d; --ink: #f4f4f6; --quiet: #a3a8b4; --line: #2b2b31; --edge: #6b6f7b;
+    --brand: #7d9bff; --brand-hover: #9db4ff; --on-brand: #0e0e10; --tint: #171d33; --bad: #ff9b8f;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body { margin: 0; padding: 12px; color: var(--ink); background: var(--paper); font: 14px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+  button, input { font: inherit; color: inherit; }
+  button { height: 36px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button:hover:not(:disabled) { background: var(--sunken); }
+  button:disabled { cursor: default; color: var(--quiet); border-color: var(--line); }
+  button.main { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 600; }
+  button.main:hover:not(:disabled) { background: var(--brand-hover); }
+  button.main:disabled { background: var(--sunken); border-color: var(--line); color: var(--quiet); }
+  button.plain { border-color: transparent; background: none; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  h1, h2, p, ul { margin: 0; padding: 0; font-size: inherit; }
+
+  header { display: flex; gap: 12px; align-items: baseline; height: 28px; }
+  h1 { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .quiet { color: var(--quiet); }
+
+  /* The frame of the picture and the height of the list never depend on what is in them, so nothing moves when they change. */
+  main { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  #stage { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; background: var(--sunken); overflow: hidden; }
+  #stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #note { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--quiet); }
+  #under { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-top: 8px; }
+  #zoom { width: 104px; }
+
+  #panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  #sure { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; }
+  #sure label { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+  #sure input { grid-column: 1 / -1; width: 100%; height: 24px; margin: 0; accent-color: var(--brand); cursor: pointer; }
+  #list { list-style: none; height: 264px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; overscroll-behavior: contain; }
+  #list li { display: flex; align-items: center; gap: 4px; height: 44px; padding-right: 6px; border-bottom: 1px solid var(--line); }
+  #list li.chosen { background: var(--tint); box-shadow: inset 3px 0 var(--brand); }
+  #list .pick { flex: 1; min-width: 0; height: 43px; display: flex; align-items: center; gap: 8px; text-align: left; border-radius: 0; }
+  #list .pick:hover { background: none; }
+  #list .pick:focus-visible { outline-offset: -3px; }
+  .dot { flex: none; width: 10px; height: 10px; border-radius: 3px; box-shadow: 0 0 0 1px rgb(127 127 127 / .5); }
+  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  li.rejected .name { text-decoration: line-through; color: var(--quiet); }
+  .number { flex: none; min-width: 18px; text-align: right; color: var(--quiet); }
+  .icon { flex: none; width: 36px; padding: 0; display: grid; place-content: center; }
+  .icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icon.yes { color: var(--brand); }
+  .state { flex: none; width: 76px; padding: 0; text-align: center; font-size: 13px; }
+  li.accepted .state { color: var(--brand); font-weight: 600; }
+  #foot { display: flex; align-items: center; gap: 8px; height: 36px; }
+  #status { flex: 1; min-width: 0; font-size: 13px; line-height: 17px; max-height: 34px; overflow: hidden; color: var(--quiet); }
+  #status.bad { color: var(--bad); }
+  .keys { display: none; margin-top: 8px; font-size: 12px; color: var(--quiet); }
+  kbd { font: inherit; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); }
+
+  @media (min-width: 640px) {
+    main { grid-template-columns: minmax(0, 1fr) 280px; }
+    /* As high as the picture beside it, whatever is in the list */
+    #panel { height: 0; min-height: 100%; }
+    #list { flex: 1; height: auto; min-height: 0; }
+  }
+  @media (min-width: 640px) and (hover: hover) { .keys { display: block; } }
+
+  #picture polygon { fill: transparent; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  #picture .halo { stroke: rgb(0 0 0 / .5); stroke-width: 4; pointer-events: none; }
+  #picture .shape { stroke-width: 2; stroke-dasharray: 7 5; cursor: pointer; }
+  #picture .accepted .shape, #picture .label .shape { stroke-dasharray: none; }
+  #picture .label { pointer-events: none; opacity: .75; }
+  #picture .rejected { display: none; }
+  #picture .chosen.rejected { display: inline; opacity: .55; }
+  #picture .chosen .halo { stroke: #ffffff; stroke-width: 7; }
+  #picture .chosen .shape { stroke-width: 3.5; }
+  #picture text { font-weight: 600; pointer-events: none; }
+  #picture rect { pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="file">Suggestions</h1>
+  <span id="place" class="quiet"></span>
+</header>
+<main>
+  <section aria-label="Picture">
+    <div id="stage">
+      <svg id="picture" role="img" aria-label="The picture with its suggestions" preserveAspectRatio="xMidYMid meet"></svg>
+      <div id="note"><p id="note-text" role="status">Loading</p><button id="web" hidden>Open in AnnotateANU</button></div>
+    </div>
+    <div id="under">
+      <button id="previous" disabled>Previous</button>
+      <button id="zoom" aria-pressed="false" disabled>Zoom in</button>
+      <button id="next" disabled>Next image</button>
+    </div>
+    <p class="keys"><kbd>A</kbd> accept &nbsp;<kbd>X</kbd> reject &nbsp;<kbd>↑</kbd> <kbd>↓</kbd> choose &nbsp;<kbd>D</kbd> <kbd>F</kbd> image &nbsp;<kbd>+</kbd> <kbd>−</kbd> zoom &nbsp;<kbd>Ctrl Z</kbd> undo</p>
+  </section>
+  <section id="panel" aria-label="Suggestions">
+    <div id="sure">
+      <label for="percent"><span>Confidence</span><span id="from">from 80%</span></label>
+      <input id="percent" type="range" min="0" max="100" value="80" disabled>
+      <button id="accept-many" class="main" disabled>Accept 0</button>
+      <button id="reject-many" disabled>Reject 0 below</button>
+    </div>
+    <ul id="list" aria-label="Suggestions, the surest first"></ul>
+    <div id="foot">
+      <p id="status" role="status"></p>
+      <button id="undo" disabled>Undo</button>
+    </div>
+  </section>
+</main>
+<script>
+'use strict'
+/* Everything from the server is text that somebody else wrote. It goes into the page with textContent and setAttribute only. */
+const $ = id => document.getElementById(id)
+const SVG = 'http://www.w3.org/2000/svg'
+const META = 'annotateanu/review'
+
+// ---- The host: JSON-RPC over postMessage ----
+
+const waiting = new Map()
+let lastId = 0
+let host = {}
+
+const post = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*')
+const notify = (method, params = {}) => post({ method, params })
+const ask = (method, params) => new Promise((resolve, reject) => {
+  const id = ++lastId
+  waiting.set(id, { resolve, reject })
+  post({ id, method, params })
+})
+
+const textOf = result => (result?.content ?? []).filter(block => block.type === 'text').map(block => block.text).join('\n').replace(/^Error executing tool \w+: /, '')
+
+async function call(name, args) {
+  const result = await ask('tools/call', { name, arguments: args })
+  if (result?.isError) throw new Error(textOf(result) || 'AnnotateANU refused')
+  return result
+}
+
+const setTheme = theme => { if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme }
+setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+
+window.addEventListener('message', event => {
+  const message = event.data
+  if (event.source !== window.parent || message?.jsonrpc !== '2.0') return
+  if (!message.method) {
+    const request = waiting.get(message.id)
+    waiting.delete(message.id)
+    if (message.error) request?.reject(new Error(message.error.message || 'The chat refused'))
+    else request?.resolve(message.result)
+    return
+  }
+  if (message.method === 'ui/notifications/tool-result') return start(message.params)
+  if (message.method === 'ui/notifications/tool-cancelled') return say('The review was cancelled')
+  if (message.method === 'ui/notifications/host-context-changed') return setTheme(message.params?.theme)
+  if (message.id === undefined) return
+  // Decisions on their way are finished before the page goes
+  if (message.method === 'ui/resource-teardown') saving.finally(() => post({ id: message.id, result: {} }))
+  else if (message.method === 'ping') post({ id: message.id, result: {} })
+  else post({ id: message.id, error: { code: -32601, message: 'Method not found' } })
+})
+
+// ---- What is shown ----
+
+let review = null       // What open_review gave: ticket, queue, canDecide, link
+let images = new Map()  // Image id to a promise of what the page shows of it
+let now = null          // The image on the page
+let position = 0        // Its place in the queue
+let chosen = null       // The id of the suggestion that A and X are about
+let zoomed = false
+let history = []        // Decisions that can be taken back, the last one at the end
+let saving = Promise.resolve()
+const tally = { accepted: 0, rejected: 0 }
+
+function start(result) {
+  if (review) return
+  const meta = result?._meta?.[META]
+  const data = result?.structuredContent
+  if (result?.isError) return say(textOf(result) || 'The review could not be opened')
+  if (!meta?.ticket || !data) return say('This chat shows the page but does not let it work. Decide in AnnotateANU instead.', data?.link)
+  const queue = Array.isArray(meta.queue) ? meta.queue : []
+  review = { ticket: meta.ticket, jobId: data.job_id, canDecide: meta.can_decide === true, queue: queue.includes(data.image_id) ? queue : [data.image_id, ...queue] }
+  position = review.queue.indexOf(data.image_id)
+  void show(position)
+}
+
+function say(text, link) {
+  $('note').hidden = false
+  $('note-text').textContent = text
+  $('web').hidden = !(link && host.openLinks)
+  $('web').onclick = () => ask('ui/open-link', { url: link }).catch(error => report(error.message, true))
+}
+
+function report(text, isBad = false) {
+  $('status').textContent = text
+  $('status').title = text
+  $('status').classList.toggle('bad', isBad)
+}
+
+function load(imageId) {
+  if (!images.has(imageId)) {
+    const found = call('review_page_image', { ticket: review.ticket, image_id: imageId }).then(result => {
+      const image = result.structuredContent
+      const picture = (result.content ?? []).find(block => block.type === 'image')
+      return { ...image, src: picture ? `data:${picture.mimeType};base64,${picture.data}` : '', suggestions: image.suggestions.map(one => ({ ...one, state: 'open' })) }
+    })
+    // Tried again the next time
+    found.catch(() => images.delete(imageId))
+    images.set(imageId, found)
+  }
+  return images.get(imageId)
+}
+
+async function show(index) {
+  position = index
+  const imageId = review.queue[index]
+  now = null
+  $('file').textContent = ''
+  $('place').textContent = `${index + 1} of ${review.queue.length}`
+  $('picture').replaceChildren()
+  $('list').replaceChildren()
+  say('Loading')
+  refresh()
+  try {
+    const image = await load(imageId)
+    if (review.queue[position] !== imageId) return
+    now = image
+  } catch (error) {
+    if (review.queue[position] !== imageId) return
+    say(error.message)
+    return refresh()
+  }
+  zoomed = false
+  chosen = open()[0]?.id ?? null
+  $('note').hidden = true
+  $('file').textContent = now.filename
+  $('file').title = now.filename
+  drawPicture()
+  drawList()
+  refresh()
+  report(!now.suggestions.length ? 'Nothing left to decide on this image' : now.more ? `${now.more} more once these are decided` : '')
+  keepFew()
+  if (index + 1 < review.queue.length) load(review.queue[index + 1]).catch(() => {})
+}
+
+/** Pictures are large, so only those near the one on the page are kept, and those whose decisions can be taken back. */
+function keepFew() {
+  const needed = new Set([...review.queue.slice(Math.max(0, position - 3), position + 2), ...history.map(step => step.image.image_id)])
+  for (const id of images.keys()) if (images.size > 24 && !needed.has(id)) images.delete(id)
+}
+
+const open = () => (now?.suggestions ?? []).filter(one => one.state === 'open')
+const percent = () => Number($('percent').value)
+
+const COLOR = /^#[0-9a-f]{6}$/i
+const colorOf = shape => COLOR.test(shape.color) ? shape.color : '#64748B'
+function readableOn(color) {
+  const [red, green, blue] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16))
+  return 0.299 * red + 0.587 * green + 0.114 * blue > 150 ? '#000000' : '#ffffff'
+}
+
+function svg(name, attributes, parent) {
+  const element = document.createElementNS(SVG, name)
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value)
+  parent?.append(element)
+  return element
+}
+
+function outline(shape, kind) {
+  const group = svg('g', { class: kind }, $('picture'))
+  const points = shape.points.map(([x, y]) => `${x * now.width},${y * now.height}`).join(' ')
+  svg('polygon', { points, class: 'halo' }, group)
+  svg('polygon', { points, class: 'shape', stroke: colorOf(shape) }, group)
+  return group
+}
+
+function drawPicture() {
+  $('picture').replaceChildren()
+  svg('image', { href: now.src, width: now.width, height: now.height, preserveAspectRatio: 'none' }, $('picture'))
+  for (const label of now.labels) outline(label, 'label')
+  // The largest first, so that a small one inside it can be clicked
+  const area = one => { const box = boxOf(one); return box.width * box.height }
+  for (const one of [...now.suggestions].sort((a, b) => area(b) - area(a))) {
+    one.group = outline(one, one.state)
+    one.group.addEventListener('click', () => choose(one.id))
+  }
+  for (const one of now.suggestions) {
+    one.tag = svg('g', {}, $('picture'))
+    svg('rect', { fill: colorOf(one) }, one.tag)
+    svg('text', { fill: readableOn(colorOf(one)) }, one.tag).textContent = String(one.number)
+  }
+}
+
+function boxOf(shape) {
+  const xs = shape.points.map(point => point[0] * now.width)
+  const ys = shape.points.map(point => point[1] * now.height)
+  const x = Math.min(...xs), y = Math.min(...ys)
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
+}
+
+/** Which part of the picture is shown, and numbers that keep their size on the screen. A number that would cover another one is left out until there is room; the chosen one always shows. */
+function frame() {
+  if (!now) return
+  const stage = $('stage').getBoundingClientRect()
+  const ratio = stage.width / stage.height
+  let view = { x: 0, y: 0, width: now.width, height: now.height }
+  const one = now.suggestions.find(each => each.id === chosen)
+  if (zoomed && one) {
+    const box = boxOf(one)
+    const width = Math.min(Math.max(box.width * 1.6, box.height * 1.6 * ratio, now.width / 12), Math.max(now.width, now.height * ratio))
+    const height = width / ratio
+    // Moved inside the picture where it fits
+    const within = (start, length, whole) => length > whole ? (whole - length) / 2 : Math.min(Math.max(start, 0), whole - length)
+    view = { x: within(box.x + box.width / 2 - width / 2, width, now.width), y: within(box.y + box.height / 2 - height / 2, height, now.height), width, height }
+  }
+  $('picture').setAttribute('viewBox', `${view.x} ${view.y} ${view.width} ${view.height}`)
+  const unit = Math.max(view.width / stage.width, view.height / stage.height)
+  const placed = []
+  for (const each of [...now.suggestions].sort((a, b) => (b.id === chosen) - (a.id === chosen))) {
+    if (each.state === 'rejected' && each.id !== chosen) { each.tag.style.display = 'none'; continue }
+    const box = boxOf(each)
+    const width = (String(each.number).length * 8 + 8) * unit, height = 18 * unit
+    const x = Math.min(Math.max(box.x, 0), now.width - width)
+    const y = box.y >= height ? box.y - height : Math.max(box.y, 0)
+    const isHidden = placed.some(other => x < other.x + other.width && other.x < x + width && y < other.y + height && other.y < y + height)
+    each.tag.style.display = isHidden ? 'none' : ''
+    if (isHidden) continue
+    placed.push({ x, y, width })
+    const [back, text] = each.tag.children
+    for (const [key, value] of Object.entries({ x, y, width, height, rx: 3 * unit })) back.setAttribute(key, value)
+    for (const [key, value] of Object.entries({ x: x + 4 * unit, y: y + 13.5 * unit, 'font-size': 13 * unit })) text.setAttribute(key, value)
+  }
+}
+
+function html(name, className, parent, text) {
+  const element = document.createElement(name)
+  if (className) element.className = className
+  if (text !== undefined) element.textContent = text
+  parent?.append(element)
+  return element
+}
+
+function iconButton(className, label, path, parent, onClick) {
+  const button = html('button', `icon plain ${className}`, parent)
+  button.setAttribute('aria-label', label)
+  button.title = label
+  svg('path', { d: path }, svg('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, button))
+  button.onclick = onClick
+  return button
+}
+
+function drawList() {
+  $('list').replaceChildren()
+  $('list').scrollTop = 0
+  for (const one of now.suggestions) {
+    one.row = html('li', '', $('list'))
+    one.pick = html('button', 'pick plain', one.row)
+    one.pick.onclick = () => choose(one.id)
+    html('span', 'number', one.pick, one.number)
+    html('span', 'dot', one.pick).style.backgroundColor = colorOf(one)
+    html('span', 'name', one.pick, one.label)
+    html('span', 'quiet', one.pick, one.percent === null ? '–' : `${one.percent}%`)
+    one.pick.title = `${one.label}, found by ${one.model}`
+    const name = `${one.number} ${one.label}`
+    one.yes = iconButton('yes', `Accept ${name}`, 'M3 8.5l3.5 3.5L13 4.5', one.row, () => { chosen = one.id; void decide([one], 'accepted') })
+    one.no = iconButton('no', `Reject ${name}`, 'M4 4l8 8M12 4l-8 8', one.row, () => { chosen = one.id; void decide([one], 'rejected') })
+    one.says = html('span', 'state', one.row)
+  }
+}
+
+/** Bring the page in line with what was decided and chosen. */
+function refresh() {
+  const left = open()
+  const canDecide = Boolean(review?.canDecide)
+  for (const one of now?.suggestions ?? []) {
+    const isChosen = one.id === chosen
+    const isOpen = one.state === 'open'
+    one.row.className = `${one.state}${isChosen ? ' chosen' : ''}`
+    one.pick.setAttribute('aria-current', isChosen)
+    one.yes.hidden = one.no.hidden = !isOpen || !canDecide
+    one.says.hidden = isOpen
+    one.says.textContent = isOpen ? '' : one.state === 'accepted' ? 'Accepted' : one.state === 'rejected' ? 'Rejected' : 'Decided'
+    one.group.setAttribute('class', `${one.state}${isChosen ? ' chosen' : ''}`)
+  }
+  const chosenGroup = now?.suggestions.find(one => one.id === chosen)?.group
+  // On top of the other outlines, but below the numbers. A group that is in place already stays, so that a click on it is not lost.
+  const firstTag = now?.suggestions[0]?.tag
+  if (chosenGroup && chosenGroup.nextSibling !== firstTag) $('picture').insertBefore(chosenGroup, firstTag)
+
+  const sure = left.filter(one => one.percent !== null && one.percent >= percent())
+  const unsure = left.filter(one => one.percent !== null && one.percent < percent())
+  $('from').textContent = `from ${percent()}%`
+  $('percent').disabled = !canDecide || !left.some(one => one.percent !== null)
+  $('accept-many').textContent = `Accept ${sure.length}`
+  $('reject-many').textContent = `Reject ${unsure.length} below`
+  $('accept-many').disabled = !canDecide || !sure.length
+  $('reject-many').disabled = !canDecide || !unsure.length
+  $('previous').disabled = !review || position === 0
+  $('next').disabled = !review || position + 1 >= review.queue.length
+  $('next').classList.toggle('main', Boolean(now) && !left.length)
+  $('zoom').disabled = !chosenGroup
+  $('zoom').textContent = zoomed ? 'Zoom out' : 'Zoom in'
+  $('zoom').setAttribute('aria-pressed', zoomed)
+  $('undo').disabled = !history.length
+  frame()
+}
+
+function choose(id) {
+  const one = now?.suggestions.find(each => each.id === id)
+  if (!one) return
+  chosen = id
+  refresh()
+  // Only the list scrolls, never the chat around the page
+  const list = $('list'), top = one.row.offsetTop - list.offsetTop
+  if (top < list.scrollTop) list.scrollTop = top
+  else if (top + one.row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + one.row.offsetHeight - list.clientHeight
+  if (document.activeElement === document.body || list.contains(document.activeElement)) one.pick.focus({ preventScroll: true })
+}
+
+// ---- Deciding ----
+
+/** Decisions are sent one after the other, so that taking one back cannot overtake it. */
+function send(image, args) {
+  const answer = saving.then(() => call('review_page_decide', { ticket: review.ticket, image_id: image.image_id, ...args })).then(result => result.structuredContent)
+  saving = answer.catch(() => {})
+  return answer
+}
+
+const things = count => `${count} suggestion${count === 1 ? '' : 's'}`
+
+async function decide(some, state) {
+  const wanted = some.filter(one => one.state === 'open')
+  if (!wanted.length || !review?.canDecide) return
+  const image = now
+  const ids = wanted.map(one => one.id)
+  let settle
+  const step = { image, some: wanted, state, saved: new Promise(resolve => { settle = resolve }) }
+  for (const one of wanted) one.state = state
+  history.push(step)
+  tally[state] += wanted.length
+  if (ids.includes(chosen)) {
+    const list = image.suggestions, at = list.findIndex(one => one.id === chosen)
+    const next = list.slice(at + 1).find(one => one.state === 'open') ?? open()[0]
+    refresh()
+    if (next) choose(next.id)
+    else if ($('list').contains(document.activeElement)) image.suggestions[at].pick.focus({ preventScroll: true })
+  }
+  refresh()
+  report(`${state === 'accepted' ? 'Accepted' : 'Rejected'} ${things(wanted.length)}`)
+  try {
+    const done = await send(image, state === 'accepted' ? { accept: ids } : { reject: ids })
+    const skipped = wanted.filter(one => done.skipped.includes(one.id))
+    if (skipped.length) {
+      forget(step, skipped, 'gone')
+      report(`Somebody else decided ${things(skipped.length)} in the meantime`)
+    }
+  } catch (error) {
+    forget(step, wanted, 'open')
+    report(`Not saved. ${error.message}`, true)
+  }
+  settle()
+  refresh()
+  tellModel()
+}
+
+/** These were not decided here after all. */
+function forget(step, some, state) {
+  for (const one of some) one.state = state
+  tally[step.state] -= some.length
+  step.some = step.some.filter(one => !some.includes(one))
+  if (!step.some.length) history = history.filter(each => each !== step)
+}
+
+async function undo() {
+  const step = history.pop()
+  if (!step) return
+  refresh()
+  // Only then it is known which of them were decided here
+  await step.saved
+  if (!step.some.length) return
+  if (step.image !== now) {
+    images.set(step.image.image_id, Promise.resolve(step.image))
+    await show(review.queue.indexOf(step.image.image_id))
+  }
+  const { some, state } = step
+  for (const one of some) one.state = 'open'
+  tally[state] -= some.length
+  choose(some[0].id)
+  report(`${things(some.length)} open again`)
+  try {
+    const done = await send(step.image, { reopen: some.map(one => one.id) })
+    const kept = some.filter(one => !done.reopened.includes(one.id))
+    for (const one of kept) one.state = state
+    tally[state] += kept.length
+    if (kept.length) report(`${things(kept.length)} stay${kept.length === 1 ? 's' : ''} ${state}, because somebody changed the label since`)
+  } catch (error) {
+    for (const one of some) one.state = state
+    tally[state] += some.length
+    history.push(step)
+    report(`Not undone. ${error.message}`, true)
+  }
+  refresh()
+  tellModel()
+}
+
+let telling
+/** The model learns what became of the suggestions, in counts only: names are not its instructions. */
+function tellModel() {
+  if (!host.updateModelContext) return
+  clearTimeout(telling)
+  telling = setTimeout(() => {
+    const text = `On the review page of job ${review.jobId} the user has accepted ${tally.accepted} and rejected ${tally.rejected} suggestions so far.`
+    ask('ui/update-model-context', { content: [{ type: 'text', text }] }).catch(() => {})
+  }, 600)
+}
+
+// ---- Controls ----
+
+const go = by => {
+  const index = position + by
+  if (review && index >= 0 && index < review.queue.length) void show(index)
+}
+const zoom = on => { if (now && chosen) { zoomed = on; refresh() } }
+const move = by => {
+  const list = now?.suggestions ?? []
+  const at = list.findIndex(one => one.id === chosen)
+  const next = list[Math.min(Math.max(at + by, 0), list.length - 1)]
+  if (next) choose(next.id)
+}
+const decideChosen = state => { const one = now?.suggestions.find(each => each.id === chosen); if (one) void decide([one], state) }
+
+$('previous').onclick = () => go(-1)
+$('next').onclick = () => go(1)
+$('zoom').onclick = () => zoom(!zoomed)
+$('undo').onclick = () => void undo()
+$('percent').oninput = refresh
+$('accept-many').onclick = () => void decide(open().filter(one => one.percent !== null && one.percent >= percent()), 'accepted')
+$('reject-many').onclick = () => void decide(open().filter(one => one.percent !== null && one.percent < percent()), 'rejected')
+
+const KEYS = {
+  a: () => decideChosen('accepted'), x: () => decideChosen('rejected'), f: () => go(1), d: () => go(-1),
+  '+': () => zoom(true), '=': () => zoom(true), '-': () => zoom(false), arrowdown: () => move(1), arrowup: () => move(-1),
+}
+document.addEventListener('keydown', event => {
+  const key = event.key.toLowerCase()
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && key === 'z') { event.preventDefault(); return void undo() }
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.target === $('percent') && key.startsWith('arrow')) return
+  if (!KEYS[key] || (event.repeat && !key.startsWith('arrow'))) return
+  event.preventDefault()
+  KEYS[key]()
+})
+
+new ResizeObserver(frame).observe($('stage'))
+let told = ''
+new ResizeObserver(() => {
+  const size = { width: Math.ceil(document.body.scrollWidth), height: Math.ceil(document.body.getBoundingClientRect().height) }
+  if (host.ready && told !== JSON.stringify(size)) { told = JSON.stringify(size); notify('ui/notifications/size-changed', size) }
+}).observe(document.body)
+
+ask('ui/initialize', {
+  protocolVersion: '2026-01-26',
+  appInfo: { name: 'annotateanu-review', version: '1' },
+  appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
+}).then(result => {
+  host = { ...result?.hostCapabilities, ready: true }
+  setTheme(result?.hostContext?.theme)
+  notify('ui/notifications/initialized')
+  const height = Math.ceil(document.body.getBoundingClientRect().height)
+  notify('ui/notifications/size-changed', { width: Math.ceil(document.body.scrollWidth), height })
+}).catch(error => say(error.message))
+</script>
+</body>
+</html>
