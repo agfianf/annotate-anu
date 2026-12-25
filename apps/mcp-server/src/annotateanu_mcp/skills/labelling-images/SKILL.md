@@ -32,7 +32,7 @@ Use the lowest `threshold` that still finds no nonsense, often 0.3 to 0.4. Weak 
 
 It leaves out images that have labels already. `only_unannotated: false` includes them; objects that are labelled are not suggested twice.
 
-For many jobs at once, a maintainer has `start_auto_label_run`: the server works through the images of a project by itself, also while nobody is connected. Do a `dry_run` first, tell the user how many images it is, and try the prompts on some of its `samples`. All projects share one line of runs, so a large one keeps others waiting. `get_auto_label_run` tells how far it is and which jobs to look at then. If the prompts turn out wrong, `change_auto_label_run` stops it, and `remove_open` clears what nobody has decided about.
+For many jobs at once, a maintainer can have the server work through the images of a project by itself, also while nobody is connected. If you have the tools for auto-label runs: do a dry run first, tell the user how many images it is, and try the prompts on some of the samples it names. All projects share one line of runs, so a large one keeps others waiting. The run itself tells how far it is and which jobs to look at then. If the prompts turn out wrong, stop it and remove its open suggestions.
 
 A better prompt later adds to what is there and does not replace it. Reject the old suggestions first if they were wrong, but know that a rejected shape is not suggested again on that image.
 

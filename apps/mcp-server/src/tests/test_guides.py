@@ -9,6 +9,7 @@ from mcp.extensions.skills.client import SkillsClientExtension
 from mcp.types import INTERNAL_ERROR, INVALID_PARAMS, PromptReference, ResourceTemplateReference
 
 from annotateanu_mcp import guides, server, tools
+from annotateanu_mcp.tools import TOOLSETS
 
 HERE = Path(guides.__file__).parent
 SKILLS = sorted((HERE / "skills").glob("*/SKILL.md"))
@@ -268,3 +269,11 @@ async def test_a_server_with_a_part_of_its_tools_says_so(connect):
         assert not [
             one for one in (await client.list_resources()).resources if "SKILL" in str(one.uri)
         ]
+
+
+async def test_the_guide_to_labelling_stays_without_auto_label_runs(connect):
+    """Whoever keeps agents off the line of runs still wants them to label well."""
+    others = [toolset.name for toolset in TOOLSETS if toolset.name != "auto_label"]
+    async with connect(toolsets=others) as client:
+        offered = {str(row.uri) for row in (await client.list_resources()).resources}
+    assert "skill://labelling-images/SKILL.md" in offered
