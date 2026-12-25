@@ -174,12 +174,17 @@ class UserAsyncRepository:
 
     @staticmethod
     async def get_password_hash(connection: AsyncConnection, user_id: UUID) -> str | None:
-        """The stored password hash of a user, which :class:`UserBase` leaves out on purpose."""
+        """The stored password hash of a user, which :class:`UserBase` leaves out on purpose.
+
+        Read it to change it: the row stays locked until the transaction ends, so a second change and a sign-in wait and then see the new hash.
+        """
         stmt = UserStatements.select_by_id(user_id).with_only_columns(users.c.hashed_password)
-        return await connection.scalar(stmt)
+        return await connection.scalar(stmt.with_for_update(key_share=True))
 
     @staticmethod
-    async def get_by_email(connection: AsyncConnection, email: str) -> dict | None:
+    async def get_by_email(
+        connection: AsyncConnection, email: str, *, for_sign_in: bool = False
+    ) -> dict | None:
         """Retrieve user by email (includes hashed_password for auth).
 
         Parameters
@@ -188,6 +193,8 @@ class UserAsyncRepository:
             Database connection
         email : str
             User email
+        for_sign_in : bool
+            Keep the password from changing until the transaction ends, so that a change finds the session of this sign-in and can end it. Sign-ins do not wait for each other
 
         Returns
         -------
@@ -195,6 +202,8 @@ class UserAsyncRepository:
             User data including hashed_password, or None if not found
         """
         stmt = UserStatements.select_by_email(email)
+        if for_sign_in:
+            stmt = stmt.with_for_update(read=True)
         result = await connection.execute(stmt)
         row = result.fetchone()
 

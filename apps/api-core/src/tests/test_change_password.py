@@ -1,10 +1,12 @@
 """Changing one's own password through `PATCH /api/v1/auth/me`."""
 
+import asyncio
+import threading
 import uuid
 
 import pytest
 
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from tests.router_support import World, error, http_client
 
 ME = "/api/v1/auth/me"
@@ -116,3 +118,44 @@ async def test_a_refused_password_or_a_new_name_signs_nobody_out(client, user):
     assert renamed.status_code == 200
     assert await is_signed_in(client, here)
     assert await is_signed_in(client, elsewhere)
+
+
+async def overtake(monkeypatch, first, second):
+    """Start `second` while `first` has checked the password but not saved anything yet, and return both results."""
+    checked, go_on = threading.Event(), threading.Event()
+
+    def verify(password, hashed):
+        is_right = verify_password(password, hashed)
+        if not checked.is_set():
+            checked.set()
+            go_on.wait(20)
+        return is_right
+
+    monkeypatch.setattr("app.services.auth.verify_password", verify)
+    leading = asyncio.create_task(first)
+    assert await asyncio.to_thread(checked.wait, 20)
+    following = asyncio.create_task(second)
+    # Long enough to finish, unless it waits for the first one as it should
+    await asyncio.wait({following}, timeout=2)
+    go_on.set()
+    return await leading, await following
+
+
+async def test_a_sign_in_during_the_change_is_signed_out_too(client, user, monkeypatch):
+    device, response = await overtake(
+        monkeypatch, sign_in(client, user), change(client, user, current_password=OLD)
+    )
+    assert response.status_code == 200, response.text
+    assert not await is_signed_in(client, device)
+
+
+async def test_of_two_changes_at_once_only_the_first_counts(client, user, monkeypatch):
+    other = "Other-secret-4!"
+    first, second = await overtake(
+        monkeypatch,
+        change(client, user, current_password=OLD),
+        change(client, user, current_password=OLD, new_password=other, confirm_new_password=other),
+    )
+    assert first.status_code == 200, first.text
+    assert second.json() == error(400, "Current password is incorrect")
+    assert await sign_in_status(client, user, NEW) == 200

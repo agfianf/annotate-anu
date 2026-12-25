@@ -179,7 +179,7 @@ class AuthService:
             If credentials are invalid
         """
         # Get user by email
-        user_data = await self.user_repo.get_by_email(connection, payload.email)
+        user_data = await self.user_repo.get_by_email(connection, payload.email, for_sign_in=True)
         if not user_data:
             raise ValueError("Invalid email or password")
 

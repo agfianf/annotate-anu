@@ -88,7 +88,11 @@ function PasswordForm() {
       setNext('');
       setAgain('');
     } catch (err) {
-      setErrors({ current: describeError(err) });
+      const reason = describeError(err);
+      const status = (err as { response?: { status?: number } }).response?.status;
+      // The server also refuses what the rules here let through, such as a password like the username
+      const isAboutNew = (status === 400 || status === 422) && !reason.startsWith('Current password');
+      setErrors(isAboutNew ? { next: reason } : { current: reason });
     } finally {
       setIsSaving(false);
     }
