@@ -15,13 +15,19 @@ from app.helpers.errors import RefusalError, public_message
 from app.helpers.logger import logger
 from app.repositories.dataset_version import DatasetVersionRepository, _now
 from app.schemas.dataset_version import VersionRules
-from app.services.dataset_version import FILES_NAMED, _rules
+from app.services.dataset_version import FILES_NAMED, _rules, missing_files
 from app.services.image_file import resolve_image_path
 
 #: How long one task works before it hands over to the next, so that exports and other jobs get their turn
 SLICE_SECONDS = 120
 FILES_AT_ONCE = 64
+#: How long to wait before asking again for a version that somebody else works on
+BUSY_SECONDS = 30
 READERS = 4
+
+
+class BusyError(Exception):
+    """Another worker has this version, or one that just died still seems to."""
 
 
 def checksum_of(path: str) -> tuple[str, int] | None:
@@ -103,6 +109,13 @@ async def _read_new(engine: AsyncEngine, version_id: UUID, until: float) -> bool
         found = await _read(files)
         read = [(file["position"], *known) for file, known in zip(files, found) if known]
         missing = [file for file, known in zip(files, found) if not known]
+        paths = [file["file_path"] for file in missing]
+        # A share that has trouble for a moment must not take images out of the version for good
+        gone = set(await asyncio.to_thread(missing_files, paths))
+        if unreadable := [path for path in paths if path not in gone]:
+            raise RefusalError(
+                f"{len(unreadable)} image file(s) are there but could not be read, such as {unreadable[0]}. Create the version again once they can"
+            )
         async with engine.begin() as connection:
             await DatasetVersionRepository.set_checksums(connection, version_id, read)
             await DatasetVersionRepository.drop_images(
@@ -112,7 +125,7 @@ async def _read_new(engine: AsyncEngine, version_id: UUID, until: float) -> bool
                 connection,
                 version_id,
                 files_done=version["files_done"] + len(files),
-                left_out=_with(version["left_out"], [file["file_path"] for file in missing]),
+                left_out=_with(version["left_out"], paths),
             )
     return False
 
@@ -197,19 +210,21 @@ async def _work(engine: AsyncEngine, version_id: UUID, until: float) -> bool:
 
 
 async def work(engine: AsyncEngine, version_id: UUID, seconds: float = SLICE_SECONDS) -> bool:
-    """Work on a version for a while. True when there is more to do and nobody else does it."""
+    """Work on a version for a while. True when there is more to do. Raises BusyError when somebody else works on it."""
     # The lock belongs to this connection, so it goes away with a worker that dies
     async with engine.connect() as connection:
         guard = await connection.execution_options(isolation_level="AUTOCOMMIT")
         if not await DatasetVersionRepository.take_lock(guard, version_id):
-            return False
+            raise BusyError
         try:
             return await _work(engine, version_id, time.monotonic() + seconds)
         except Exception as error:
             reason = public_message(error, f"working on dataset version {version_id}")
             version = await DatasetVersionRepository.get(guard, version_id)
             if version and version["is_checking"]:
-                await DatasetVersionRepository.update(guard, version_id, is_checking=False)
+                await DatasetVersionRepository.update(
+                    guard, version_id, is_checking=False, files_checked_at=None
+                )
             elif version and version["state"] == "freezing":
                 await DatasetVersionRepository.update(
                     guard, version_id, state="failed", error=reason[:500]

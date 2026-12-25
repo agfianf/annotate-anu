@@ -7,7 +7,7 @@ from celery.signals import worker_ready
 
 from app.helpers.database import get_async_engine
 from app.helpers.logger import logger
-from app.services.dataset_version_worker import unfinished, work
+from app.services.dataset_version_worker import BUSY_SECONDS, BusyError, unfinished, work
 from app.tasks.main import celery_app
 
 
@@ -25,6 +25,10 @@ def work_on_version(self, version_id: str) -> None:
     """Freeze a version or check its files for a while, then queue itself again if there is more."""
     try:
         is_more = asyncio.run(_with_engine(work, UUID(version_id)))
+    except BusyError:
+        # Whoever has it may be dead or about to finish, and this message must not be the last one
+        work_on_version.apply_async(kwargs={"version_id": version_id}, countdown=BUSY_SECONDS)
+        return
     except Exception as error:
         logger.exception("Work on a dataset version was interrupted")
         raise self.retry(exc=error)

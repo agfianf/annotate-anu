@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 from PIL import Image
-from sqlalchemy import delete, update
+from sqlalchemy import delete, func, update
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import settings
@@ -27,7 +27,7 @@ from app.models.storage import storage_connections
 from app.models.task import tasks
 from app.repositories.dataset_version import DatasetVersionRepository
 from app.services import dataset_version_files, dataset_version_worker
-from app.services.dataset_version_worker import work
+from app.services.dataset_version_worker import BusyError, work
 from app.services.label_changes import count_kinds, label_changes
 from app.services.storage_s3 import S3Service, encrypt_secret
 from app.tasks.dataset_version import work_on_version
@@ -400,8 +400,52 @@ async def test_two_workers_do_not_work_on_one_version(street, engine):
     version = await street.call("POST", "", {})
     async with engine.connect() as connection:
         assert await DatasetVersionRepository.take_lock(connection, uuid.UUID(version["id"]))
-        assert await work(engine, uuid.UUID(version["id"])) is False
+        with pytest.raises(BusyError):
+            await work(engine, uuid.UUID(version["id"]))
         assert street.row(version)["state"] == "freezing"
+
+
+def test_a_version_somebody_else_works_on_is_asked_for_again(monkeypatch):
+    """A worker that died can keep its lock for a moment, and nobody else would go on."""
+
+    async def busy(*_):
+        raise BusyError
+
+    asked = []
+    monkeypatch.setattr("app.tasks.dataset_version.work", busy)
+    monkeypatch.setattr(work_on_version, "apply_async", lambda **how: asked.append(how))
+    version_id = str(uuid.uuid4())
+    work_on_version.run(version_id)
+    assert [how["kwargs"] for how in asked] == [{"version_id": version_id}]
+    assert asked[0]["countdown"] > 0
+
+
+async def test_a_file_that_cannot_be_read_does_not_shrink_the_version(street, monkeypatch):
+    monkeypatch.setattr(dataset_version_worker, "checksum_of", lambda path: None)
+    version = await street.freeze()
+    assert version["state"] == "failed"
+    assert "could not be read" in version["error"]
+    assert version["missing"]["count"] == 0
+
+
+async def test_a_check_that_breaks_off_does_not_vouch_for_the_files(street, engine, monkeypatch):
+    version = await street.freeze()
+
+    def broken(*_, **__):
+        raise ConnectionError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(dataset_version_worker, "checksum_of", broken)
+        await street.call("POST", f"/{version['id']}/check")
+        assert await work(engine, uuid.UUID(version["id"])) is False
+    after = await street.call("GET", f"/{version['id']}")
+    assert (after["is_checking"], after["files_checked_at"]) == (False, None)
+
+    street.world.execute(update(dataset_versions).values(files_checked_at=func.now()))
+    monkeypatch.setattr(work_on_version, "apply_async", broken)
+    assert (await street.ask("POST", f"/{version['id']}/check")).status_code == 503
+    after = await street.call("GET", f"/{version['id']}")
+    assert (after["is_checking"], after["files_checked_at"]) == (False, None)
 
 
 async def test_an_unreachable_queue_is_said_at_once(street, monkeypatch):
@@ -758,7 +802,12 @@ async def test_a_version_is_sent_to_a_bucket(street, monkeypatch):
     found = await street.download(version, **body)
     assert found["status"] == "completed"
     assert list(sent) == [found["key"]]
-    assert found["key"].endswith("-yolo_seg.zip") and "/v1/" in found["key"]
+    assert found["key"].endswith("-yolo_seg.zip")
+    # Another project can have the same name
+    assert f"-{street.project['id']}/v1/" in found["key"]
+    # The bucket has it, so the server does not keep it
+    assert street.world.row(exports, uuid.UUID(found["id"]))["artifact_path"] is None
+    assert not (settings.EXPORT_ROOT / str(street.project["id"]) / found["id"]).exists()
 
     mine = (await street.call("GET", f"/{version['id']}/details"))["buckets"]
     assert [(copy["bucket"], copy["key"]) for copy in mine] == [("street-data", found["key"])]

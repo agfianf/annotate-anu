@@ -307,7 +307,8 @@ class DatasetVersionService:
             if row["state"] == "freezing":
                 changed = {"state": "failed", "error": NO_WORKER}
             else:
-                changed = {"is_checking": False}
+                # What the check before found is gone, so its date must not vouch for the files
+                changed = {"is_checking": False, "files_checked_at": None}
             await DatasetVersionRepository.update(connection, version_id, **changed)
             await connection.commit()
             if row["state"] != "freezing":

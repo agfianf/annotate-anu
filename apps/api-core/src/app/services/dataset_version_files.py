@@ -237,6 +237,15 @@ def _slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or "project"
 
 
+def _remove(path: Path) -> None:
+    """Delete an archive and its folder, which holds nothing else."""
+    path.unlink(missing_ok=True)
+    try:
+        path.parent.rmdir()
+    except OSError:
+        pass
+
+
 async def make_download(connection: AsyncConnection, export: dict) -> dict:
     """Build the archive that a row of `exports` asks for, and send it to a bucket if it says so. What goes wrong is written into the row."""
     export_id: UUID = export["id"]
@@ -278,13 +287,15 @@ async def make_download(connection: AsyncConnection, export: dict) -> dict:
         size = await asyncio.to_thread(build)
         key = None
         if bucket:
-            key = f"{_slug(project['name'])}/v{version['number']}/{name}"
-            key = await _send(bucket, path, key)
+            # Two projects can have the same name, and neither may replace a version of the other
+            folder = f"{_slug(project['name'])}-{version['project_id']}"
+            key = await _send(bucket, path, f"{folder}/v{version['number']}/{name}")
+            _remove(path)
         await ExportRepository.update_status(
             connection,
             export_id,
             "completed",
-            artifact_path=str(path.relative_to(settings.EXPORT_ROOT)),
+            artifact_path=None if bucket else str(path.relative_to(settings.EXPORT_ROOT)),
             artifact_size_bytes=size,
             storage_key=key,
         )
@@ -294,7 +305,7 @@ async def make_download(connection: AsyncConnection, export: dict) -> dict:
         await connection.rollback()
         message = public_message(error, f"making download {export_id} of a dataset version")
         if path:
-            path.unlink(missing_ok=True)
+            _remove(path)
         await ExportRepository.update_status(connection, export_id, "failed", error_message=message)
         await connection.commit()
         return {"status": "failed"}
