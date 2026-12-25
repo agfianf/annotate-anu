@@ -275,6 +275,7 @@ class ImageQualityRepository:
                 image_quality_metrics.c.blue_avg,
                 image_quality_metrics.c.overall_quality,
                 image_quality_metrics.c.issues,
+                image_quality_metrics.c.perceptual_hash,
             )
             .join(
                 project_images,
