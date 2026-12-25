@@ -28,7 +28,7 @@ function Chips({ items }: { items: { id: string; name: string; color: string }[]
 
 export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete, compare }: ExportRowProps) {
   const { summary, resolved_metadata: resolved, classification_config: mapping } = item;
-  const title = `Version ${item.version_number || 1}`;
+  const title = `Export ${item.version_number || 1}`;
   const author = item.created_by_user && (item.created_by_user.full_name || item.created_by_user.email);
   const splits = Object.entries(summary?.split_counts ?? {}).filter(([, count]) => count > 0);
   const withCategory = (tags: NonNullable<typeof resolved>['tags']) =>

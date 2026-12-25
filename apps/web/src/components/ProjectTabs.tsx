@@ -2,16 +2,16 @@
 
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
-import { BookOpen, History, Image, ListTodo, Settings, Sparkles } from '@/components/ui/icons';
+import { BookOpen, Image, Layers, ListTodo, Settings, Sparkles } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
-export type ProjectTabId = 'readme' | 'tasks' | 'configuration' | 'history' | 'explore' | 'auto-label';
+export type ProjectTabId = 'readme' | 'tasks' | 'configuration' | 'versions' | 'explore' | 'auto-label';
 
 const tabs: { id: ProjectTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'readme', label: 'README', icon: BookOpen },
   { id: 'tasks', label: 'Tasks', icon: ListTodo },
   { id: 'configuration', label: 'Configuration', icon: Settings },
-  { id: 'history', label: 'History', icon: History },
+  { id: 'versions', label: 'Versions', icon: Layers },
   { id: 'explore', label: 'Explore', icon: Image },
   { id: 'auto-label', label: 'Auto-label', icon: Sparkles },
 ];

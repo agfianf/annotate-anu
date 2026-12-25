@@ -1,7 +1,7 @@
 /** The image gallery of a project: find, inspect, tag and export images. Scrolls through 10,000 and more. */
 
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { X } from '@/components/ui/icons';
@@ -35,6 +35,7 @@ import { useTagActions } from './explore/gallery/useTagActions';
 import { UnifiedExploreSidebar } from './explore/sidebar/unified';
 import { ExploreToolbar, useGridSize } from './explore/toolbar';
 import { ExportDialog } from './export';
+import { PickImagesBar } from './versions/PickImagesBar';
 
 interface ProjectExploreTabProps {
   projectId: string;
@@ -111,11 +112,12 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const selectedImageIds = useMemo(() => Array.from(selectedImages), [selectedImages]);
 
   const navigate = useNavigate();
-  const canAutoLabel = project?.user_role === 'owner' || project?.user_role === 'maintainer';
+  const canManage = project?.user_role === 'owner' || project?.user_role === 'maintainer';
+  // A picture can be in several tasks, and only those on screen are meant
+  const chosenScope = selectionMode === 'loaded' && selectedCount > 0 ? { filters: { image_uids: selectedImageIds, task_ids: filters.task_ids, job_id: filters.job_id } } : { filters, excluded_image_ids: [...excludedImageIds] };
+  const { pick } = useSearch({ strict: false }) as { pick?: 'version' };
   const autoLabel = () => {
-    // A picture can be in several tasks, and only those on screen are meant
-    const chosen = selectionMode === 'loaded' && selectedCount > 0 ? { filters: { image_uids: selectedImageIds, task_ids: filters.task_ids, job_id: filters.job_id } } : { filters, excluded_image_ids: [...excludedImageIds] };
-    const newRun: NewRunStart = { images: { which: 'chosen', scope: chosen } };
+    const newRun: NewRunStart = { images: { which: 'chosen', scope: chosenScope } };
     // Too much for the address, and nobody shares it
     void navigate({ to: '/dashboard/projects/$projectId', params: { projectId }, search: { tab: 'auto-label', run: 'new' }, state: { newRun } as never });
   };
@@ -160,6 +162,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   return (
     <AnalyticsPanelProvider projectId={projectId} onFilterUpdate={handlePanelFilterUpdate}>
       <div className="even-borders flex h-full min-h-0 max-w-full flex-col gap-1.5 overflow-hidden">
+        {pick === 'version' && canManage && <PickImagesBar projectId={projectId} count={hasSelection ? selectedCount : total} scope={chosenScope} isPending={isLoading || isPending} />}
         <ExploreToolbar
           filterState={filterState}
           results={{ matching: total, loaded: images.length, isLoading, isPending, isRefreshing }}
@@ -178,7 +181,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onSelectLoaded={selection.handleSelectLoaded}
           onSelectAllMatching={selection.handleSelectAllMatching}
           onClearSelection={selection.handleClearSelection}
-          onAutoLabel={canAutoLabel ? autoLabel : undefined}
+          onAutoLabel={canManage ? autoLabel : undefined}
           onCopyViewLink={handleCopyViewLink}
           onRefresh={handleRefresh}
           resume={

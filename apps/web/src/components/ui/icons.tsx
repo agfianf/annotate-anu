@@ -44,6 +44,7 @@ import {
   ChevronUpIcon,
   CircleIcon,
   ClipboardCheckIcon,
+  GitCompareIcon,
   ClipboardListIcon,
   Clock01Icon,
   CloudIcon,
@@ -99,6 +100,7 @@ import {
   InfoIcon,
   KeyboardIcon,
   Layers01Icon,
+  SquareLock02Icon,
   LayoutGridIcon,
   LayoutPanelTopIcon,
   LightbulbIcon,
@@ -227,6 +229,7 @@ export const FolderPlus = icon(FolderPlusIcon, 'FolderPlus');
 export const FolderUp = icon(FolderUploadIcon, 'FolderUp');
 export const GitBranch = icon(GitBranchIcon, 'GitBranch');
 export const GitCompare = icon(ChartScatterIcon, 'GitCompare');
+export const Compare = icon(GitCompareIcon, 'Compare');
 export const GraduationCap = icon(GraduationCapIcon, 'GraduationCap');
 export const Grid2X2 = icon(Grid2X2Icon, 'Grid2X2');
 export const Grid3X3 = icon(Grid3X3Icon, 'Grid3X3');
@@ -243,6 +246,7 @@ export const Images = icon(ImagesIcon, 'Images');
 export const Inbox = icon(InboxIcon, 'Inbox');
 export const Info = icon(InfoIcon, 'Info');
 export const Keyboard = icon(KeyboardIcon, 'Keyboard');
+export const Lock = icon(SquareLock02Icon, 'Lock');
 export const Layers = icon(Layers01Icon, 'Layers');
 export const LayoutGrid = icon(LayoutGridIcon, 'LayoutGrid');
 export const LayoutPanelTop = icon(LayoutPanelTopIcon, 'LayoutPanelTop');

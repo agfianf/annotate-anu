@@ -1,10 +1,11 @@
-/** The exports of a project: download one again, see its images, or compare two versions. */
+/** The exports of a project: download one again, see its images, or compare two. */
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import { Choice } from '@/components/project-config/ListParts';
 import { Button } from '@/components/ui/button';
 import { ArrowLeftRight, Download, GitBranch, List } from '@/components/ui/icons';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
@@ -116,29 +117,19 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-5 py-3">
-        <select
-          aria-label="Kind of export"
-          className="field !w-auto !py-1.5 text-sm"
-          value={mode}
-          onChange={(event) => setMode(event.target.value as ExportMode | 'all')}
-        >
+        <Choice label="Kind of export" value={mode} onChange={(value) => setMode(value as ExportMode | 'all')}>
           <option value="all">All kinds</option>
           <option value="detection">Detection</option>
           <option value="segmentation">Segmentation</option>
           <option value="classification">Classification</option>
-        </select>
+        </Choice>
         {view === 'list' && (
-          <select
-            aria-label="Order"
-            className="field !w-auto !py-1.5 text-sm"
-            value={sort}
-            onChange={(event) => setSort(event.target.value)}
-          >
+          <Choice label="Order" value={sort} onChange={setSort}>
             <option value="created_at-desc">Newest first</option>
             <option value="created_at-asc">Oldest first</option>
-            <option value="version_number-desc">Highest version first</option>
-            <option value="version_number-asc">Lowest version first</option>
-          </select>
+            <option value="version_number-desc">Highest number first</option>
+            <option value="version_number-asc">Lowest number first</option>
+          </Choice>
         )}
         <div className="ml-auto flex items-center gap-2">
           {picked ? (
@@ -235,7 +226,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
         isOpen={toDelete !== null}
         onClose={() => setToDelete(null)}
         onConfirm={() => (toDelete ? remove(toDelete) : undefined)}
-        title={`Delete version ${toDelete?.version_number || 1}?`}
+        title={`Delete export ${toDelete?.version_number || 1}?`}
         message="The file is deleted from the server. The images and annotations in the project stay as they are."
         confirmText="Delete export"
         isDangerous
