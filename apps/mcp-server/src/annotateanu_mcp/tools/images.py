@@ -773,9 +773,10 @@ async def tag_images(
     path = f"/projects/{project_id}/images/bulk-tag"
     if remove:
         done = await api.delete(path, plan.body)
-        # The API reports what it removed as added
+        # Older versions of the API report what they removed as added
+        removed = done.get("tags_removed", done["tags_added"])
         return TaggedImages(
-            images=done["images_affected"], tags=plan.names, replaced=0, removed=done["tags_added"]
+            images=done["images_affected"], tags=plan.names, replaced=0, removed=removed
         )
     done = await api.post(path, plan.body)
     return TaggedImages(

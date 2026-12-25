@@ -542,3 +542,11 @@ async def test_a_yes_to_a_filter_does_not_cover_images_that_match_later(connect,
         assert result.is_error and "while the user was deciding" in text(result) and not done
     else:
         assert len(asked) == 2 and "7 of 'Light'" in asked[1] and len(done) == 1
+
+
+async def test_newer_apis_count_removed_tags_by_themselves(connect, mode, tagged):
+    done = {"images_affected": 40, "tags_added": 0, "tags_removed": 7}
+    tagged.on("DELETE", "/projects/1/images/bulk-tag", done)
+    arguments = {"tags": ["day"], "image_ids": [POOL], "remove": True}
+    result, _ = await ask(connect, mode, arguments, True)
+    assert result.structured_content["removed"] == 7

@@ -11,7 +11,7 @@ from mcp.server.mcpserver import Context, Elicit, Resolve
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
-from ..client import Api
+from ..client import Api, ApiError
 from ..lookups import job_of
 from ..pictures import AT_ONCE
 from ..toolkit import (
@@ -61,6 +61,7 @@ BY_ANNOTATORS: dict[str, list[Action]] = {
     "pending": ["start"],
     "assigned": ["start"],
     "in_progress": ["complete"],
+    "rejected": ["start"],
 }
 BY_MAINTAINERS: dict[str, list[Action]] = {
     "pending": ["assign", "unassign"],
@@ -70,7 +71,7 @@ BY_MAINTAINERS: dict[str, list[Action]] = {
     "review": ["approve", "return", "assign"],
     "curate": ["assign"],
     "approved": ["return"],
-    "rejected": ["start", "assign"],
+    "rejected": ["assign"],
 }
 #: api-core takes no more for one task.
 MAX_IMAGES = 10_000
@@ -500,10 +501,6 @@ def _change_question(
     job: Job, action: Action, username: str | None, reason: str | None
 ) -> str | None:
     """What to ask, or None. What cannot be done is refused before the user is asked about it."""
-    if job.status == "rejected" and job.your_role == "annotator":
-        raise ToolError(
-            f"Job {job.job_id} was returned. You can change its labels, but only a maintainer can put it back in progress, and then it can be handed in again"
-        )
     if action not in job.next_actions:
         possible = ", ".join(job.next_actions) or "nothing"
         raise ToolError(
@@ -537,6 +534,21 @@ def _agree_to_change(
     return ask_user(ctx, question, confirm) if question else Confirmation(confirm=True)
 
 
+async def _take_up_again(api: Api, job: Job) -> dict[str, Any]:
+    """Put a returned job back in progress. Older versions of the API do not start such jobs, and there only maintainers can set the status."""
+    path = f"/jobs/{job.job_id}"
+    try:
+        return await api.post(f"{path}/start")
+    except ApiError as error:
+        if error.status != 400:
+            raise
+        if job.your_role == "annotator":
+            raise ToolError(
+                f"Job {job.job_id} was returned. You can change its labels, but only a maintainer can put it back in progress, and then it can be handed in again"
+            ) from error
+    return await api.patch(path, {"status": "in_progress"})
+
+
 class ChangedJob(BaseModel):
     job_id: int
     status: str
@@ -567,8 +579,7 @@ async def change_job(
     path = f"/jobs/{job_id}"
     assignee = job.assignee
     if action == "start" and job.status == "rejected":
-        # The route for starting refuses returned jobs, so the web app reopens them this way too
-        changed = await api.patch(path, {"status": "in_progress"})
+        changed = await _take_up_again(api, job)
     elif action in ("approve", "return"):
         body = {"is_approved": action == "approve", "rejection_reason": reason}
         changed = await api.post(f"{path}/approve", body)

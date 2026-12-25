@@ -308,7 +308,7 @@ async def test_images_of_a_job_come_in_pages(connect, one_job):
     ("status", "arguments", "sent"),
     [
         ("pending", {"action": "start"}, ("POST", "/jobs/3/start")),
-        ("rejected", {"action": "start"}, ("PATCH", "/jobs/3")),
+        ("rejected", {"action": "start"}, ("POST", "/jobs/3/start")),
         ("in_progress", {"action": "complete"}, ("POST", "/jobs/3/complete")),
         ("assigned", {"action": "unassign"}, ("POST", "/jobs/3/unassign")),
         ("completed", {"action": "assign", "username": "ANA"}, ("POST", "/jobs/3/assign")),
@@ -375,7 +375,6 @@ async def test_without_questions_the_agent_has_to_confirm(connect, mode, one_job
         ("completed", "annotator", "approve", "you can: nothing"),
         ("approved", "maintainer", "assign", "you can: return"),
         ("in_progress", "viewer", "complete", "you can: nothing"),
-        ("rejected", "annotator", "start", "only a maintainer"),
         ("in_progress", "maintainer", "assign", "Say with username"),
     ],
 )
@@ -409,3 +408,25 @@ async def test_a_yes_to_a_job_does_not_cover_later_suggestions(connect, mode, on
         assert not changes(one_job)
     else:
         assert len(asked) == 2 and "still open: 30" in asked[1] and changes(one_job)
+
+
+@pytest.mark.parametrize("role", ["annotator", "maintainer"])
+async def test_older_apis_let_only_maintainers_take_up_returned_work(connect, one_job, role):
+    one_job.state.status, one_job.state.role = "rejected", role
+    async with connect() as client:
+        one_job.on("POST", "/jobs/3/start", "Cannot start job with status 'rejected'", status=400)
+        result = await client.call_tool("change_job", {"job_id": 3, "action": "start"})
+    if role == "annotator":
+        assert result.is_error and "only a maintainer" in text(result)
+        assert not one_job.sent("PATCH", "/jobs/3")
+    else:
+        assert result.structured_content["status"] == "in_progress"
+
+
+async def test_an_annotator_takes_up_returned_work(connect, one_job):
+    one_job.state.status, one_job.state.role = "rejected", "annotator"
+    async with connect() as client:
+        seen = await client.call_tool("get_job", {"job_id": 3})
+        result = await client.call_tool("change_job", {"job_id": 3, "action": "start"})
+    assert seen.structured_content["next_actions"] == ["start"]
+    assert result.structured_content["next_actions"] == ["complete"]
