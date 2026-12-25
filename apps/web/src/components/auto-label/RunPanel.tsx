@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { ConfigPanel } from '@/components/project-config/ConfigPanel'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -110,6 +110,16 @@ export function RunPanel({ projectId, run, canManage, actions, onClose, onAgain,
   const isLive = run.status === 'running'
   const { data: details, error, isFetching, refetch } = useQuery(runDetailsQuery(projectId, run.id, isLive))
   const pictures = useQuery(runPicturesQuery(projectId, [run.id], 6, isLive))
+  const refetchPictures = pictures.refetch
+  const wasLive = useRef(isLive)
+  useEffect(() => {
+    // Nobody asks again after the end, and the last images are not in yet
+    if (wasLive.current && !isLive) {
+      void refetch()
+      void refetchPictures()
+    }
+    wasLive.current = isLive
+  }, [isLive, refetch, refetchPictures])
   const shown = pictures.data?.[run.id] ?? []
   const { total, done, failed } = run.images
   const left = imagesLeft(run)

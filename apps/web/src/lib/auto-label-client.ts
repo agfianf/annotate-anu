@@ -121,6 +121,8 @@ async function post<T>(address: string, body?: object, signal?: AbortSignal): Pr
 export const runsKey = (projectId: number) => key(projectId, 'runs')
 
 const PAGE = 50
+/** People decide on suggestions on another page, so what is remembered of a run is only shown until the answer comes. */
+const staleTime = 0
 /** While a run works its numbers move. */
 const LIVE = 3_000
 
@@ -130,6 +132,7 @@ export const runsQuery = (projectId: number, { search, model, person }: RunFilte
     queryFn: ({ pageParam, signal }) =>
       get<RunsPage>(url(projectId, '/runs'), { search: search || undefined, model: model || undefined, person: person || undefined, limit: PAGE, offset: pageParam }, signal),
     initialPageParam: 0,
+    staleTime,
     getNextPageParam: (page, _, offset) => (offset + page.earlier.length < page.total_earlier && page.earlier.length > 0 ? offset + page.earlier.length : undefined),
     refetchInterval: ({ state }) => (state.data?.pages[0].active.length ? LIVE : false),
   })
@@ -139,12 +142,14 @@ export const runQuery = (projectId: number, runId: string) =>
     queryKey: [...runsKey(projectId), 'one', runId],
     queryFn: ({ signal }) => get<AutoLabelRun>(url(projectId, `/runs/${runId}`), undefined, signal),
     retry: false,
+    staleTime,
   })
 
 export const runDetailsQuery = (projectId: number, runId: string, isLive = false) =>
   queryOptions({
     queryKey: [...runsKey(projectId), 'details', runId],
     queryFn: ({ signal }) => get<RunDetails>(url(projectId, `/runs/${runId}/details`), undefined, signal),
+    staleTime,
     refetchInterval: isLive && 2 * LIVE,
   })
 

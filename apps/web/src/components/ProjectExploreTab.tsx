@@ -113,7 +113,8 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const navigate = useNavigate();
   const canAutoLabel = project?.user_role === 'owner' || project?.user_role === 'maintainer';
   const autoLabel = () => {
-    const chosen = selectionMode === 'loaded' && selectedCount > 0 ? { filters: { image_uids: selectedImageIds } } : { filters, excluded_image_ids: [...excludedImageIds] };
+    // A picture can be in several tasks, and only those on screen are meant
+    const chosen = selectionMode === 'loaded' && selectedCount > 0 ? { filters: { image_uids: selectedImageIds, task_ids: filters.task_ids, job_id: filters.job_id } } : { filters, excluded_image_ids: [...excludedImageIds] };
     const newRun: NewRunStart = { images: { which: 'chosen', scope: chosen } };
     // Too much for the address, and nobody shares it
     void navigate({ to: '/dashboard/projects/$projectId', params: { projectId }, search: { tab: 'auto-label', run: 'new' }, state: { newRun } as never });
