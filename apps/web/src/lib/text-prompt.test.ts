@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { InferenceResult } from '../types/byom'
-import { askForNames, namesIn } from './text-prompt.ts'
+import { askForNames, nameMeant, namesIn } from './text-prompt.ts'
 
 const labels = [{ id: 'L1', name: 'Car' }, { id: 'L2', name: 'Person' }]
 const answer = (n: number, at: number, names?: string[]) => ({
@@ -33,6 +33,12 @@ test('a vision LLM is asked once and says which object is which', async () => {
   })
   assert.deepEqual(asked, ['car, dog'])
   assert.deepEqual(found.labelIds, ['chosen', 'L1', 'L1'])
+})
+
+test('a vision LLM may call things a little differently', () => {
+  const names = ['car', 'traffic light', 'bus']
+  assert.deepEqual(['Cars', 'red car', 'traffic lights', 'light', 'cargo ship', 'car next to a bus', 'bus', ''].map(answer => nameMeant(answer, names)),
+    ['car', 'car', 'traffic light', undefined, undefined, undefined, 'bus', undefined])
 })
 
 test('one name gets the label that was chosen, also when another label is called that', async () => {

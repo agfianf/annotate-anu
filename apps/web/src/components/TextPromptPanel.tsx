@@ -4,7 +4,7 @@ import { Sparkles } from '@/components/ui/icons'
 import { promptImage } from '@/hooks/usePreparedImage'
 import { takesNoMoreRequests } from '@/lib/api-error'
 import { describeOutcome, type Outcome } from '@/lib/detections'
-import { inferenceClient, isBuiltinSam3 } from '@/lib/inference-client'
+import { inferenceClient } from '@/lib/inference-client'
 import { askForNames, labelNamed, namesIn } from '@/lib/text-prompt'
 import { generateUUID } from '@/lib/utils'
 import { givesOnlyBoxes } from '@/lib/vision-models'
@@ -38,12 +38,8 @@ export function TextPromptPanel({
 }: TextPromptPanelProps) {
   const [text, setText] = useState(() => localStorage.getItem('textPrompt') ?? '')
   const [labelId, setLabelId] = useDetectionLabel(labels, selectedLabelId)
-  /** The label from before the text was the name of one, until another is chosen by hand. */
-  const beforeNamed = useRef<string | null>(null)
-  const chooseLabel = (id: string) => {
-    beforeNamed.current = null
-    setLabelId(id)
-  }
+  /** The label that the text named, and the one it took the place of. */
+  const named = useRef<{ id: string; insteadOf: string } | null>(null)
   const [chosenKind, setKind] = useState<ShapeKind>('polygon')
   const onlyBoxes = givesOnlyBoxes(selectedModel)
   const kind = onlyBoxes ? 'bbox' : chosenKind
@@ -66,21 +62,18 @@ export function TextPromptPanel({
   const changeText = (value: string) => {
     setText(value)
     // Whoever looks for “person” nearly always wants the label of that name.
-    const named = namesIn(value).length === 1 && !value.includes(',') ? labelNamed(labels, value) : undefined
-    if (named) {
-      beforeNamed.current ??= labelId
-      setLabelId(named.id)
-    } else if (beforeNamed.current !== null) {
-      // “car, wheel” begins as “car”
-      setLabelId(beforeNamed.current)
-      beforeNamed.current = null
-    }
+    const label = value.includes(',') ? undefined : labelNamed(labels, value)
+    // Another label may have been chosen since, in the panel or above the image
+    const before = named.current?.id === labelId ? named.current.insteadOf : labelId
+    named.current = label ? { id: label.id, insteadOf: before } : null
+    // “car, wheel” begins as “car”
+    if ((label?.id ?? before) !== labelId) setLabelId(label?.id ?? before)
   }
 
   /** Adds what is found to the image it was found on, which may no longer be the one on screen. */
   const detect = async (image: ImageData, runId?: string): Promise<Outcome> => {
     const { boxes, masks, scores, labelIds } = await askForNames(text, {
-      labels, labelId, isOneByOne: isBuiltinSam3(selectedModel),
+      labels, labelId, isOneByOne: !isVisionLlm,
       ask: async text_prompt => inferenceClient.textPrompt(selectedModel, { ...await promptImage(image, 'boxes'), text_prompt, ...mask.parameters }),
     })
     if (boxes.length === 0) return { found: 0, added: 0 }
@@ -110,8 +103,10 @@ export function TextPromptPanel({
   const unnamed = names.filter(name => !labelNamed(labels, name))
   // Only of several names is the label told from the name
   const isAllNamed = names.length > 1 && unnamed.length === 0
-  const hasLabel = !!labelId || isAllNamed
+  // A vision LLM may call an object something that nobody asked for
+  const hasLabel = !!labelId || (isAllNamed && !isVisionLlm)
   const labelHint = names.length < 2 ? undefined
+    : isAllNamed && isVisionLlm ? 'For what the model gives another name. The rest gets the label of its name.'
     : isAllNamed ? 'Not used: every name above is the name of a label, and gets that one.'
     : unnamed.length < names.length ? `For ${unnamed.join(', ')}. The other names get the label of the same name.`
     : 'For all of them. A name that is also the name of a label gets that one.'
@@ -202,7 +197,7 @@ export function TextPromptPanel({
         footer={<RunButton color="purple" icon={Sparkles} busy={isRunning && 'Processing...'} blocked={blocked} onClick={start}>{isBatch ? 'Select Images & Process' : 'Run Auto-Annotate'}</RunButton>}
       >
         <TextField {...common} field={field} name="Text Prompt" placeholder="e.g., person, car, truck plate" value={text} onChange={changeText} onEnter={start} />
-        <LabelField {...common} name="Assign Label" hint={labelHint} labels={labels} value={labelId} onChange={chooseLabel} />
+        <LabelField {...common} name="Assign Label" hint={labelHint} labels={labels} value={labelId} onChange={setLabelId} />
         <Choices {...common} name="Annotation Type" options={SHAPE_KINDS.filter(({ value }) => value === 'bbox' || !onlyBoxes)} value={kind} onChange={setKind} />
         <Choices {...common} name="Apply Mode" options={MODES} value={promptMode} onChange={changeMode} />
         {!isVisionLlm && <MaskSettings {...common} {...mask} />}
