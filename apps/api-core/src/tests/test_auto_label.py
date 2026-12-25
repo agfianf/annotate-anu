@@ -1,6 +1,7 @@
 """Models that look at many images on the server, from choosing the images to what came of them."""
 
 import uuid
+from datetime import datetime, timezone
 from io import BytesIO
 
 import httpx
@@ -321,6 +322,34 @@ async def test_two_names_for_one_label_give_one_suggestion(street):
     assert (await street.run(run))["suggested"] == 6
     kept = street.world.rows(predictions, predictions.c.run_id == uuid.UUID(run["id"]))
     assert {row["confidence"] for row in kept} == {0.9}
+
+
+async def test_a_run_goes_on_when_whoever_started_it_changes_their_password(street):
+    starter = street.team["maintainer"]
+
+    class Sam3(Proxy):
+        """Lets in whom api-core lets in, as the real one does."""
+
+        refused = 0
+
+        async def text_prompt(self, *args):
+            if len(self.asked) == 1 and not self.refused:
+                changed = {"password_changed_at": datetime.now(timezone.utc)}
+                street.world.execute(
+                    update(users).where(users.c.id == starter["id"]).values(**changed)
+                )
+            me = await street.client.get("/api/v1/auth/me", headers={"Authorization": args[-1]})
+            if me.status_code != 200:
+                self.refused += 1
+                raise http_error(me.status_code)
+            return await super().text_prompt(*args)
+
+    run, proxy = await street.start(), Sam3(car=answer(CAR))
+    await street.work(proxy)
+    assert proxy.refused == 1
+    [row] = street.world.rows(auto_label_runs, auto_label_runs.c.id == uuid.UUID(run["id"]))
+    assert row["status"] == "done"
+    assert street.states(run) == ["done"] * 3
 
 
 async def test_what_the_worker_asks_a_model_with_classes(street):

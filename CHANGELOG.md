@@ -44,7 +44,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Files:** selecting every image in a folder no longer selects the folder itself, so deleting them leaves the folder.
 - **Crystal logo:** it now runs smoothly on computers without a graphics card, and also turns in browsers without 3D support, where it used to be a still picture.
 - **SAM3 needs a signed-in user.** Its server answered everybody who could reach the port. Without an account the AI tools on the annotation page no longer work, and scripts that call the server have to send an access token.
-- **Profile:** a new password signs you out on every other device, within 30 minutes unless whoever runs the server set another time. The one you change it on stays signed in.
+- **Profile:** a new password signs you out on every other device at once. The AI tools of SAM3 can answer there for up to a minute more. The device you change it on stays signed in, and your access tokens stay valid until you withdraw them. Run `uv run alembic upgrade head` when you update.
 
 ### Fixed
 

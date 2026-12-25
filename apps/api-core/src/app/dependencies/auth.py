@@ -8,7 +8,12 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.core.security import decode_token, is_personal_token, verify_token_type
+from app.core.security import (
+    decode_token,
+    is_from_before,
+    is_personal_token,
+    verify_token_type,
+)
 from app.dependencies.database import get_async_conn
 from app.repositories.user import UserAsyncRepository
 from app.schemas.auth import UserBase
@@ -57,7 +62,7 @@ async def get_current_user(
     Raises
     ------
     HTTPException
-        401 if token is invalid or user not found, 403 if a read-only token is used to change something
+        401 if token is invalid, older than the user's password, or user not found, 403 if a read-only token is used to change something
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -97,8 +102,13 @@ async def get_current_user(
         raise credentials_exception
 
     # Get user from database
-    user = await UserAsyncRepository.get_by_id(connection, user_id)
-    if not user:
+    found = await UserAsyncRepository.get_with_password_change(connection, user_id)
+    if not found:
+        raise credentials_exception
+    user, password_changed_at = found
+
+    # A new password ends what was signed in with the old one
+    if is_from_before(payload, password_changed_at):
         raise credentials_exception
 
     return user

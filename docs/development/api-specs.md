@@ -16,7 +16,7 @@ Base URL: `http://localhost:18711/api/v1`
 - `POST /auth/refresh`
 - `POST /auth/logout`
 - `GET /auth/me`
-- `PATCH /auth/me`
+- `PATCH /auth/me` - Change your name or password. A new password ends every session at once but the one whose `refresh_token` you send along. Every access token from before the change is refused with 401, so that session has to get a new one from `/auth/refresh`
 - `GET /auth/first-user-check`
 - `POST /auth/tokens` - Create a personal access token: `name`, `expires_in_days` (1 to 365, 90 if left out), `is_read_only`. The answer is the only one that holds the token
 - `GET /auth/tokens` - Your tokens, the expired and withdrawn ones included

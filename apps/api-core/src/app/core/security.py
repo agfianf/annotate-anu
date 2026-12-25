@@ -75,6 +75,8 @@ def create_access_token(
 ) -> str:
     """Create a JWT access token.
 
+    Its issue time (`iat`) keeps the fraction of the second. In whole seconds, a token from just before a password change could not be told from one from just after it.
+
     Parameters
     ----------
     data : dict
@@ -88,15 +90,14 @@ def create_access_token(
         Encoded JWT token
     """
     to_encode = data.copy()
+    now = datetime.now(timezone.utc)
 
     if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
+        expire = now + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(
-            minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES
-        )
+        expire = now + timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
 
-    to_encode.update({"exp": expire, "type": "access"})
+    to_encode.update({"iat": now.timestamp(), "exp": expire, "type": "access"})
     encoded_jwt = jwt.encode(
         to_encode,
         settings.JWT_SECRET_KEY,
@@ -180,6 +181,14 @@ def verify_token_type(payload: dict, expected_type: str) -> bool:
         True if token type matches, False otherwise
     """
     return payload.get("type") == expected_type
+
+
+def is_from_before(payload: dict, password_changed_at: datetime | None) -> bool:
+    """Whether a token was issued before the password last changed. One without an issue time, from before they had one, counts as older than any change."""
+    if password_changed_at is None:
+        return False
+    issued_at = payload.get("iat")
+    return issued_at is None or issued_at < password_changed_at.timestamp()
 
 
 #: Tells a personal access token from a JWT, and lets secret scanners find one that leaked. api-inference knows it too.
