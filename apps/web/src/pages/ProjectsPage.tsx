@@ -1,4 +1,4 @@
-/** All projects of the user as cards with their own pictures, with search, order, creation and (for administrators) archiving. */
+/** All projects of the user as small cards, with search, order, creation and (for administrators) archiving. */
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -6,9 +6,8 @@ import { useCallback, useDeferredValue, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
-import { ProjectCard, ProjectCardLoading, type ProjectAction } from '@/components/projects/ProjectCard';
+import { PROJECT_GRID, ProjectCard, ProjectCardLoading, type ProjectAction } from '@/components/projects/ProjectCard';
 import { findProjects, PROJECT_ORDERS, sortProjects, toProjectOrder } from '@/components/projects/projectList';
-import { useCovers } from '@/components/projects/useCovers';
 import Toggle from '@/components/Toggle';
 import { Button } from '@/components/ui/button';
 import { Boxes, ChevronDown, Plus, Search } from '@/components/ui/icons';
@@ -21,9 +20,6 @@ import { getApiErrorMessage } from '@/lib/api-error';
 import { plural } from '@/lib/format';
 import { projectOverviewQuery } from '@/lib/previews';
 import { projectsQuery } from '@/lib/queries';
-
-/** Three cards a row at 1440 px, one on a phone. */
-const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-1.5';
 
 /** Somebody who changes what the list shows wants to see its start. */
 const toTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
@@ -43,7 +39,6 @@ export default function ProjectsPage() {
     placeholderData: keepPreviousData,
   });
   const numbers = useQuery({ ...projectOverviewQuery(includeArchived), placeholderData: keepPreviousData });
-  const { watch, near, pictures } = useCovers();
 
   const canCreate = user?.role === 'admin' || user?.role === 'member';
   const isAdmin = user?.role === 'admin';
@@ -148,8 +143,8 @@ export default function ProjectsPage() {
               <ErrorState title="Could not load the projects" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
             </div>
           ) : !shown ? (
-            <div className={GRID} role="status" aria-label="Loading projects">
-              {Array.from({ length: 6 }, (_, index) => (
+            <div className={PROJECT_GRID} role="status" aria-label="Loading projects">
+              {Array.from({ length: 12 }, (_, index) => (
                 <ProjectCardLoading key={index} />
               ))}
             </div>
@@ -178,17 +173,13 @@ export default function ProjectsPage() {
               />
             </div>
           ) : (
-            <ul className={GRID}>
+            <ul className={PROJECT_GRID}>
               {shown.map((project) => (
                 <ProjectCard
                   key={project.id}
                   project={project}
                   overview={overviewOf(project.id)}
-                  pictures={pictures.get(project.id)}
-                  isNear={near.has(project.id)}
-                  canManage={isAdmin}
-                  onAction={handleAction}
-                  watch={watch}
+                  onAction={isAdmin ? handleAction : undefined}
                 />
               ))}
             </ul>
