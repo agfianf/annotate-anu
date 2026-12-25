@@ -9,6 +9,7 @@ from app.models.annotation import (
     segmentations,
 )
 from app.models.attribute import attribute_schemas, image_attributes
+from app.models.auto_label import auto_label_images, auto_label_runs
 from app.models.byom import registered_models
 from app.models.data_management import (
     project_images,
@@ -51,6 +52,9 @@ __all__ = [
     # Suggestions of models
     "prediction_runs",
     "predictions",
+    # Models that look at many images
+    "auto_label_runs",
+    "auto_label_images",
     # History
     "annotation_events",
     "version_snapshots",

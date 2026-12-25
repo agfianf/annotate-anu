@@ -17,7 +17,7 @@
 | `api-core` | 18711 | API reference at `/docs` |
 | `backend` | 18710 | SAM3; API reference at `/docs` |
 | `mcp-server` | 18714, only from this machine | For AI agents; profile `mcp` only. Every request needs the token of its user |
-| `api-core-worker` | none | Exports and image-quality jobs |
+| `api-core-worker` | none | Exports, image-quality jobs and auto-label runs |
 | `model-server` | none, on purpose | Runs uploaded `.pt` files, which can execute code. Only api-core may reach it, and only admins may upload or delete files |
 | `postgres` | 5432, only from this machine | Its password is in the compose file and so public. From another machine, use an SSH tunnel |
 | `redis` | none | |
