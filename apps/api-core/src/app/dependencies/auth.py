@@ -2,22 +2,16 @@
 
 from collections.abc import Callable
 from typing import Annotated, TypeVar
-from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.core.security import (
-    decode_token,
-    is_from_before,
-    is_personal_token,
-    verify_token_type,
-)
+from app.core.security import is_personal_token
 from app.dependencies.database import get_async_conn
-from app.repositories.user import UserAsyncRepository
 from app.schemas.auth import UserBase
 from app.services.access_token import AccessTokenService
+from app.services.auth import AuthService
 
 # OAuth2 scheme for bearer token
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -82,33 +76,8 @@ async def get_current_user(
             )
         return owner
 
-    # Decode token
-    payload = decode_token(token)
-    if not payload:
-        raise credentials_exception
-
-    # Verify it's an access token
-    if not verify_token_type(payload, "access"):
-        raise credentials_exception
-
-    # Get user ID from token
-    user_id_str = payload.get("sub")
-    if not user_id_str:
-        raise credentials_exception
-
-    try:
-        user_id = UUID(user_id_str)
-    except ValueError:
-        raise credentials_exception
-
-    # Get user from database
-    found = await UserAsyncRepository.get_with_password_change(connection, user_id)
-    if not found:
-        raise credentials_exception
-    user, password_changed_at = found
-
-    # A new password ends what was signed in with the old one
-    if is_from_before(payload, password_changed_at):
+    user = await AuthService.authenticate(connection, token)
+    if not user:
         raise credentials_exception
 
     return user

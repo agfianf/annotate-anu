@@ -250,6 +250,14 @@ def test_tokens_of_the_same_second_are_told_apart():
     assert isinstance(issued_at, float)
 
 
+async def test_a_token_from_a_clock_that_is_ahead_works(client, user):
+    now = datetime.now(timezone.utc)
+    claims = {"sub": str(user["id"]), "exp": now + timedelta(minutes=5), "type": "access"}
+    claims["iat"] = now.timestamp() + 30
+    token = jwt.encode(claims, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    await assert_is_let_in(client, token)
+
+
 async def test_other_users_are_not_affected(client, user, db_engine):
     somebody = World(db_engine).user()
     assert (await change(client, user, current_password=OLD)).status_code == 200

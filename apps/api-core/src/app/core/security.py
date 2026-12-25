@@ -159,6 +159,8 @@ def decode_token(token: str) -> dict | None:
             token,
             settings.JWT_SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM],
+            # The time of issue is there to compare with a password change. A clock that is a little off, or was set back, must not refuse a new token
+            options={"verify_iat": False},
         )
         return payload
     except jwt.PyJWTError:
