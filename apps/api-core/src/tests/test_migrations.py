@@ -223,3 +223,22 @@ class TestMigrations:
             conn.execute(text("DELETE FROM segmentations"))
         assert boxes.pop("triangle") == (0.1, 0.2, 0.7, 0.9)
         assert set(boxes.values()) == {(None,) * 4} and len(boxes) == 4
+
+    def test_tag_categories_made_without_the_flag_get_it(self, alembic_config, db_engine):
+        command.downgrade(alembic_config, "v7c8d9e0f1a2")
+        with db_engine.begin() as conn:
+            # Without the project they belong to
+            conn.execute(text("SET LOCAL session_replication_role = replica"))
+            for name in ("uncategorized", "weather"):
+                conn.execute(
+                    text(
+                        "INSERT INTO tag_categories (id, project_id, name) VALUES (gen_random_uuid(), 0, :name)"
+                    ),
+                    {"name": name},
+                )
+        command.upgrade(alembic_config, "head")
+        with db_engine.begin() as conn:
+            rows = conn.execute(text("SELECT name, is_uncategorized FROM tag_categories"))
+            flags = {row.name: row.is_uncategorized for row in rows}
+            conn.execute(text("DELETE FROM tag_categories"))
+        assert flags == {"uncategorized": True, "weather": False}
