@@ -1,6 +1,6 @@
 /** What the gallery shows: how many images, which filters are on, and what to do with the result. */
 
-import { Link as LinkIcon, Maximize2, Minimize2, RefreshCw, X } from '@/components/ui/icons';
+import { Link as LinkIcon, Maximize2, Minimize2, RefreshCw, Sparkles, X } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { Tag } from '@/lib/data-management-client';
 import type { ExploreFilterChipKey, FilterChip } from './filterChips';
@@ -31,6 +31,8 @@ interface FilterBarProps {
   onSelectLoaded: () => void;
   onSelectAllMatching: () => void;
   onClearSelection: () => void;
+  /** Sends a model over the selected images, or over all that match. Only for those who may start one. */
+  onAutoLabel?: () => void;
   onCopyViewLink: () => void;
   onRefresh: () => void;
   /** Without the title of the project, its tabs and the wide menu. */
@@ -102,7 +104,7 @@ function LabelChips({ filters, labels, onRemoveLabel }: Pick<FilterBarProps, 'fi
 
 export function FilterBar({
   results, chips, filters, allTags, labels, onRemoveFilter, onRemoveTag, onRemoveLabel, onClearAll, selectedCount, isAllMatchingSelected,
-  onSelectLoaded, onSelectAllMatching, onClearSelection, onCopyViewLink, onRefresh, isFullView, onToggleFullView, resume,
+  onSelectLoaded, onSelectAllMatching, onClearSelection, onAutoLabel, onCopyViewLink, onRefresh, isFullView, onToggleFullView, resume,
 }: FilterBarProps) {
   const { matching, loaded, isLoading, isPending, isRefreshing } = results;
   const hasFilters = chips.length > 0 || Object.keys(filters.tagFilters).length > 0 || Object.keys(filters.labelRanges).length > 0;
@@ -133,6 +135,12 @@ export function FilterBar({
           {matching > loaded && !isAllMatchingSelected && (
             <button type="button" className={textButton} disabled={isPending} onClick={onSelectAllMatching}>
               Select all {matching.toLocaleString()}
+            </button>
+          )}
+          {onAutoLabel && (
+            <button type="button" className={textButton} disabled={isPending} onClick={onAutoLabel} title={selectedCount > 0 ? 'Let a model label the selected images' : hasFilters ? 'Let a model label the images that match' : 'Let a model label all images'}>
+              <Sparkles className="h-3.5 w-3.5" />
+              Auto-label {(selectedCount || matching).toLocaleString()} {(selectedCount || matching) === 1 ? 'image' : 'images'}
             </button>
           )}
         </div>

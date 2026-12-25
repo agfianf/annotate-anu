@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { PROJECT_ACTIONS_ID } from '@/components/projectActions';
 import {
   preloadProjectTab,
+  ProjectAutoLabelTab,
   ProjectConfigurationTab,
   ProjectExploreTab,
   ProjectHistoryTab,
@@ -55,13 +56,14 @@ function Facts({ project }: { project: ProjectDetail }) {
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams({ strict: false }) as { projectId: string };
-  const search = useSearch({ strict: false }) as { tab?: ProjectTabId };
+  const search = useSearch({ strict: false }) as { tab?: ProjectTabId; run?: string };
   const { isFullView } = useExploreView();
   const { data: project, error, isFetching, refetch } = useQuery(projectQuery(projectId));
 
   // Until the project is known, the tasks are the best guess: most projects have no README.
   const activeTab: ProjectTabId = search.tab ?? (project?.readme?.trim() ? 'readme' : 'tasks');
   const isExplore = activeTab === 'explore';
+  const isNewRun = activeTab === 'auto-label' && search.run === 'new';
   const showHeader = !(isExplore && isFullView);
 
   if (!project && error) {
@@ -97,13 +99,24 @@ export default function ProjectDetailPage() {
     );
   }
 
-  // Explore, the tasks and the configuration fill the window up to its edges, the other sections are pages with room around them.
-  const hasOwnActions = activeTab === 'tasks' || activeTab === 'configuration';
+  // Explore, the tasks, the configuration and the auto-label runs fill the window up to its edges, the other sections are pages with room around them.
+  const hasOwnActions = activeTab === 'tasks' || activeTab === 'configuration' || activeTab === 'auto-label';
   const isFlush = isExplore || hasOwnActions;
 
   return (
     <div className={cn(isExplore && 'flex h-[calc(100dvh-4rem)] min-h-[34rem] flex-col lg:h-dvh')}>
-      {showHeader && (
+      {showHeader && isNewRun && (
+        <PageHeader
+          back={
+            <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: 'auto-label' }} aria-label="All runs" title="All runs" className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
+              <ArrowLeft className="size-[18px]" />
+            </Link>
+          }
+          small={project ? `${project.name}, Auto-label` : <span className="skeleton block h-3 w-24" />}
+          title="New run"
+        />
+      )}
+      {showHeader && !isNewRun && (
         <PageHeader
           back={
             <Link to="/dashboard/projects" aria-label="All projects" title="All projects" className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
@@ -114,7 +127,7 @@ export default function ProjectDetailPage() {
           title={project ? project.name : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}
           tabs={<ProjectTabs projectId={projectId} activeTab={activeTab} onIntent={(tab) => void preloadProjectTab(tab)} />}
         >
-          {/* The tasks, the labels and the members have their own action in this place. */}
+          {/* The tasks, the labels, the members and the runs have their own action in this place. */}
           <div id={PROJECT_ACTIONS_ID} className="flex items-center gap-2 empty:hidden" />
           {project && !hasOwnActions && <Facts project={project} />}
         </PageHeader>
@@ -132,6 +145,8 @@ export default function ProjectDetailPage() {
             <ProjectReadmeTab key={project.id} project={project} />
           ) : activeTab === 'configuration' ? (
             <ProjectConfigurationTab key={project.id} project={project} onUpdate={() => void refetch()} />
+          ) : activeTab === 'auto-label' ? (
+            <ProjectAutoLabelTab key={project.id} project={project} />
           ) : (
             <ProjectTasksTab key={project.id} project={project} />
           )}

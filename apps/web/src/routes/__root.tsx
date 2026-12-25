@@ -74,13 +74,15 @@ const loginSearchSchema = z.object({
 const projectDetailSearchSchema = z
   .object({
     // Without a tab, the page opens the README when the project has one and the tasks otherwise.
-    tab: z.enum(['readme', 'tasks', 'configuration', 'history', 'explore']).optional().catch(undefined),
+    tab: z.enum(['readme', 'tasks', 'configuration', 'history', 'explore', 'auto-label']).optional().catch(undefined),
     fullview: z.coerce.boolean().optional(),
     /** The task whose details are open next to the list. */
     task: z.coerce.number().int().optional().catch(undefined),
     /** The open part of the configuration, and the label or member whose details are open there. */
     part: z.enum(['labels', 'members', 'settings']).optional().catch(undefined),
     item: z.coerce.string().optional().catch(undefined),
+    /** The auto-label run whose details are open, or `new` for the form that starts one. */
+    run: z.coerce.string().optional().catch(undefined),
   })
   .extend(exploreViewSearchSchema.shape)
 

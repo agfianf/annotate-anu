@@ -15,12 +15,14 @@ interface LabelMenuProps {
   /** Those of the image on screen, which are counted. */
   annotations: Annotation[]
   anchor: HTMLElement
+  /** Without the number keys, which only the annotation page has. */
+  hasNoKeys?: boolean
   onSelect: (labelId: string) => void
   onClose: () => void
 }
 
 /** All labels, with a search that has the focus all the time: the arrow keys go through what it found. */
-export function LabelMenu({ labels, selectedLabelId, annotations, anchor, onSelect, onClose }: LabelMenuProps) {
+export function LabelMenu({ labels, selectedLabelId, annotations, anchor, hasNoKeys, onSelect, onClose }: LabelMenuProps) {
   const element = usePopover(onClose, anchor)
   const listId = useId()
   const [search, setSearch] = useState('')
@@ -99,7 +101,7 @@ export function LabelMenu({ labels, selectedLabelId, annotations, anchor, onSele
               <span className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: color }} />
               <span className={`min-w-0 flex-1 truncate ${id === selectedLabelId ? 'font-semibold' : ''}`} title={name}>{name}</span>
               {count > 0 && <span className="tabular-nums text-gray-600" title="Shapes on this image">{count}</span>}
-              {key ? <kbd className="grid size-5 shrink-0 place-items-center rounded border border-gray-200 font-sans text-[11px] font-medium text-gray-600">{key}</kbd> : <span className="w-5 shrink-0" />}
+              {hasNoKeys ? null : key ? <kbd className="grid size-5 shrink-0 place-items-center rounded border border-gray-200 font-sans text-[11px] font-medium text-gray-600">{key}</kbd> : <span className="w-5 shrink-0" />}
             </div>
           )
         })}

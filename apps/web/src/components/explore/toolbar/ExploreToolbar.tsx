@@ -14,7 +14,7 @@ import type { ComponentProps } from 'react';
 interface ExploreToolbarProps
   extends Pick<
     ComponentProps<typeof FilterBar>,
-    'allTags' | 'labels' | 'selectedCount' | 'isAllMatchingSelected' | 'onSelectLoaded' | 'onSelectAllMatching' | 'onClearSelection' | 'onCopyViewLink' | 'onRefresh' | 'resume' | 'isFullView' | 'onToggleFullView'
+    'allTags' | 'labels' | 'selectedCount' | 'isAllMatchingSelected' | 'onSelectLoaded' | 'onSelectAllMatching' | 'onClearSelection' | 'onAutoLabel' | 'onCopyViewLink' | 'onRefresh' | 'resume' | 'isFullView' | 'onToggleFullView'
   > {
   filterState: ExploreFilterState;
   results: GalleryResults;

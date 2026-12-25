@@ -101,6 +101,13 @@ def _is_unchanged(kind: str, label: dict, prediction: dict) -> bool:
     return all(abs(a - b) <= ROUNDING_ERROR for a, b in pairs)
 
 
+class ImageGoneError(HTTPException):
+    """Somebody deleted the image while a model looked at it."""
+
+    def __init__(self) -> None:
+        super().__init__(404, "Image not found")
+
+
 class PredictionService:
     @staticmethod
     async def suggest(
@@ -117,12 +124,19 @@ class PredictionService:
         )
         if run["project_id"] != image["_project_id"] or run["created_by"] != user_id:
             raise HTTPException(409, "This run id is taken")
-        # Two answers for one image follow each other, so that the second sees the first
-        await ImageRepository.lock_many(connection, [image["id"]])
+        return await PredictionService.store(connection, run["id"], image["id"], items)
 
+    @staticmethod
+    async def store(
+        connection: AsyncConnection, run_id: UUID, image_id: UUID, items: list[dict]
+    ) -> dict:
+        """Keep what is new of the finds of a run on an image. Their labels have to be the project's."""
+        # Two answers for one image follow each other, so that the second sees the first
+        if not await ImageRepository.lock_many(connection, [image_id]):
+            raise ImageGoneError
         there: dict[UUID, list[dict]] = {}
         labels = {item["label_id"] for item in items}
-        for shape in await PredictionRepository.shapes_of_image(connection, image["id"], labels):
+        for shape in await PredictionRepository.shapes_of_image(connection, image_id, labels):
             there.setdefault(shape["label_id"], []).append(shape)
         new, known, rejected_before = [], 0, 0
         for item in items:
@@ -136,8 +150,8 @@ class PredictionService:
             else:
                 new.append(item)
 
-        ids = set(await PredictionRepository.create_many(connection, run["id"], image["id"], new))
-        rows = await PredictionRepository.open_of_image(connection, image["id"]) if ids else []
+        ids = set(await PredictionRepository.create_many(connection, run_id, image_id, new))
+        rows = await PredictionRepository.open_of_image(connection, image_id) if ids else []
         return {
             "predictions": [row for row in rows if row["id"] in ids],
             "known": known,
