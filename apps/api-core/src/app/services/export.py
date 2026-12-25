@@ -4,6 +4,8 @@ import csv
 import io
 import json
 import logging
+import re
+import unicodedata
 import zipfile
 from collections import Counter
 from datetime import datetime, timezone
@@ -12,20 +14,18 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from pydantic_core import to_json
-from sqlalchemy import CompoundSelect, Select, Table, func, select, union
+from sqlalchemy import CompoundSelect, Select, Subquery, Table, func, select, union
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config import settings
 from app.helpers.images import upright_file
-from app.models.annotation import detections, image_tags, segmentations
+from app.models.annotation import detections, segmentations
 from app.models.data_management import (
     tag_categories,
     tags,
 )
 from app.models.image import images
-from app.models.job import jobs
 from app.models.project import labels, projects
-from app.models.task import tasks
 from app.models.user import users
 from app.repositories.activity import ProjectActivityRepository
 from app.repositories.annotation_write import CREATE_KEY
@@ -36,6 +36,7 @@ from app.repositories.project_scope import in_project
 from app.schemas.export import (
     ClassificationMappingConfig,
     ExportCreate,
+    ExportMode,
     ExportPreview,
     ExportScope,
     FilterSnapshot,
@@ -290,17 +291,20 @@ class ExportService:
         # Get annotation counts
         annotation_counts = {}
         class_counts = {}
-        split_counts = {"train": 0, "val": 0, "test": 0, "none": 0}
         warnings = []
         with_converted = False
 
-        if export_config.export_mode == "classification":
-            # Count image_tags
-            tag_count = await self._count_image_tags(connection, project_id, filters)
-            annotation_counts["classification"] = tag_count
-            class_counts = await self._get_class_counts_for_classification(
+        if export_config.export_mode == ExportMode.CLASSIFICATION:
+            class_counts, several = await self._count_classes(
                 connection, project_id, filters, export_config.classification_config
             )
+            # Every image has one class at most, so these are images as well as annotations
+            annotation_counts["classification"] = sum(class_counts.values())
+            if several:
+                has, gets = ("has", "gets") if several == 1 else ("have", "get")
+                warnings.append(
+                    f"{counted(several, 'image')} {has} several classes and {gets} the first by name"
+                )
 
         else:
             options = export_config.mode_options or ModeOptions()
@@ -326,7 +330,12 @@ class ExportService:
             class_counts = dict(own)
 
         # Get split counts
-        split_counts = await self._get_split_counts(connection, project_id, filters)
+        split_counts, several = await self._count_splits(connection, project_id, filters)
+        if several:
+            are = "is" if several == 1 else "are"
+            warnings.append(
+                f"{counted(several, 'image')} {are} in tasks with different splits: test goes before val, and val before train"
+            )
 
         # Generate warnings
         if image_count == 0:
@@ -334,9 +343,12 @@ class ExportService:
         if sum(annotation_counts.values()) == 0:
             warnings.append("No annotations found for the selected images")
 
-        images_without_annotations = await self._count_images_without_annotations(
-            connection, project_id, filters, export_config.export_mode, with_converted
-        )
+        if export_config.export_mode == ExportMode.CLASSIFICATION:
+            images_without_annotations = image_count - annotation_counts["classification"]
+        else:
+            images_without_annotations = await self._count_images_without_annotations(
+                connection, project_id, filters, export_config.export_mode, with_converted
+            )
         if images_without_annotations > 0:
             warnings.append(f"{counted(images_without_annotations, 'image')} without annotations")
 
@@ -505,6 +517,21 @@ class ExportService:
             )
         return path
 
+    @staticmethod
+    def is_ready(export_data: dict) -> bool:
+        """Whether its archive can be handed out."""
+        return bool(
+            export_data["status"] == "completed"
+            and export_data["artifact_path"]
+            and (settings.EXPORT_ROOT / export_data["artifact_path"]).is_file()
+        )
+
+    @staticmethod
+    def is_under_way(export_data: dict, seconds: float) -> bool:
+        """Whether a worker is about to finish it. After so many seconds nobody believes it any more."""
+        age = datetime.now(timezone.utc) - export_data["created_at"]
+        return export_data["status"] in ("pending", "processing") and age.total_seconds() < seconds
+
     async def delete_export(
         self, connection: AsyncConnection, project_id: int, export_id: UUID
     ) -> None:
@@ -518,20 +545,6 @@ class ExportService:
             except OSError:
                 pass  # Other archives are still in it
         await ExportRepository.delete(connection, export_id)
-
-    async def _count_image_tags(
-        self,
-        connection: AsyncConnection,
-        project_id: int,
-        filters: FilterSnapshot,
-    ) -> int:
-        """Count image tags across the exported images."""
-        subquery = exported_job_image_ids(project_id, filters)
-        stmt = (
-            select(func.count()).select_from(image_tags).where(image_tags.c.image_id.in_(subquery))
-        )
-        result = await connection.execute(stmt)
-        return result.scalar() or 0
 
     async def _count_by_label(
         self,
@@ -552,61 +565,49 @@ class ExportService:
             query = query.where(table.c.label_id.in_(options.label_filter))
         return Counter({row.name: row.count for row in await connection.execute(query)})
 
-    async def _get_class_counts_for_classification(
+    async def _count_classes(
         self,
         connection: AsyncConnection,
         project_id: int,
         filters: FilterSnapshot,
         classification_config: ClassificationMappingConfig | None,
-    ) -> dict[str, int]:
-        """Get class counts for classification export."""
-        subquery = exported_job_image_ids(project_id, filters)
+    ) -> tuple[dict[str, int], int]:
+        """How many exported images each class gets, and how many images had several to choose from."""
+        found = ExportRepository.class_of_images(project_id, classification_config).subquery()
+        return await self._count_images_by(connection, project_id, filters, found, "class_name")
 
-        # Query image_tags with labels
-        query = (
-            select(labels.c.name, func.count().label("count"))
-            .select_from(image_tags.join(labels, image_tags.c.label_id == labels.c.id))
-            .where(image_tags.c.image_id.in_(subquery))
-            .group_by(labels.c.name)
+    async def _count_splits(
+        self, connection: AsyncConnection, project_id: int, filters: FilterSnapshot
+    ) -> tuple[dict[str, int], int]:
+        """How many exported images each split gets, and how many are in tasks with different ones."""
+        found = ExportRepository.split_of_images(project_id).subquery()
+        counts, several = await self._count_images_by(
+            connection, project_id, filters, found, "split"
         )
+        return {"train": 0, "val": 0, "test": 0, "none": 0} | counts, several
 
-        result = await connection.execute(query)
-        return {row.name: row.count for row in result.fetchall()}
-
-    async def _get_split_counts(
-        self,
+    @staticmethod
+    async def _count_images_by(
         connection: AsyncConnection,
         project_id: int,
         filters: FilterSnapshot,
-    ) -> dict[str, int]:
-        """Get counts per task split."""
+        found: Subquery,
+        name: str,
+    ) -> tuple[dict[str, int], int]:
         exported_ids = ProjectImageRepository.filtered_image_ids_subquery(
             project_id, as_filter_snapshot(filters)
         )
-
-        # Query images -> jobs -> tasks to get splits
         query = (
             select(
-                func.coalesce(tasks.c.split, "none").label("split"),
-                func.count(func.distinct(images.c.shared_image_id)).label("count"),
+                found.c[name].label("name"),
+                func.count().label("count"),
+                func.count().filter(found.c.candidates > 1).label("several"),
             )
-            .select_from(
-                images.join(jobs, images.c.job_id == jobs.c.id).join(
-                    tasks, jobs.c.task_id == tasks.c.id
-                )
-            )
-            .where(images.c.shared_image_id.in_(exported_ids))
-            .where(in_project(project_id))
-            .group_by(tasks.c.split)
+            .where(found.c.shared_image_id.in_(exported_ids))
+            .group_by(found.c[name])
         )
-
-        result = await connection.execute(query)
-        counts = {"train": 0, "val": 0, "test": 0, "none": 0}
-        for row in result.fetchall():
-            split_key = row.split if row.split else "none"
-            counts[split_key] = row.count
-
-        return counts
+        rows = (await connection.execute(query)).all()
+        return {row.name: row.count for row in rows}, sum(row.several for row in rows)
 
     async def _count_images_without_annotations(
         self,
@@ -829,17 +830,23 @@ def build_classification_manifest(
     images_data: list[dict],
     class_assignments: dict[str, str],  # image_id -> class_name
     split_assignments: dict[str, str],  # image_id -> split
+    image_names: dict[str, str] | None = None,  # file_path -> name below images/
 ) -> str:
-    """Build classification manifest as CSV."""
+    """Build classification manifest as CSV. With `image_names`, `archive_path` says where the archive has each image, and is empty for one that is not in it."""
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["file_path", "class_name", "split"])
+    has_places = image_names is not None
+    writer.writerow(["file_path", "class_name", "split"] + ["archive_path"] * has_places)
 
     for img in images_data:
         img_id = str(img["id"])
         class_name = class_assignments.get(img_id, "")
         split = split_assignments.get(img_id, "none")
-        writer.writerow([img["file_path"], class_name, split])
+        row = [img["file_path"], class_name, split]
+        if has_places:
+            name = image_names.get(img["file_path"])
+            row.append(f"images/{name}" if name else "")
+        writer.writerow(row)
 
     return output.getvalue()
 
@@ -892,8 +899,8 @@ def build_yolo_from_coco(coco: dict, task: str, split_assignments: dict | None =
             ]
             # One format call for the whole outline is three times faster than one per number
             lines_by_image[img["id"]].append(f"{cls}" + " %.6f" * len(coords) % tuple(coords))
-        elif ann.get("bbox"):
-            x, y, w, h = ann["bbox"]
+        elif bbox := ann.get("bbox") or _box_around(ann):
+            x, y, w, h = bbox
             if w <= 0 or h <= 0:
                 continue
             xc = min(max((x + w / 2) / width, 0.0), 1.0)
@@ -909,7 +916,7 @@ def build_yolo_from_coco(coco: dict, task: str, split_assignments: dict | None =
         split_of[img_id] = split if split in counts else "train"
         counts[split_of[img_id]] += 1
 
-    stems = _yolo_stems({img["file_name"]: split_of[key] for key, img in images_by_id.items()})
+    stems = _unique_stems({img["file_name"]: split_of[key] for key, img in images_by_id.items()})
     label_files: dict[str, str] = {}
     image_names: dict[str, str] = {}
     for img_id, img in images_by_id.items():
@@ -926,24 +933,77 @@ def build_yolo_from_coco(coco: dict, task: str, split_assignments: dict | None =
     }
 
 
-def _yolo_stems(split_by_path: dict[str, str]) -> dict[str, str]:
-    """A file name without extension for every image, unique within its split.
+def _box_around(ann: dict) -> list[float] | None:
+    """The box of a COCO outline, which has one of its own only when somebody asked for it."""
+    points = [value for polygon in ann.get("segmentation") or [] for value in polygon]
+    if not points:
+        return None
+    xs, ys = points[::2], points[1::2]
+    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+
+
+def _on_disk(name: str) -> str:
+    """What a name comes down to on a disk that ignores case and how accents are encoded, as on Windows and macOS."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
+
+
+def _unique_stems(folder_by_path: dict[str, str]) -> dict[str, str]:
+    """A file name without extension for every image, unique within the folder it goes to.
 
     YOLO puts all images of a split in one folder and pairs each with the label file of the same stem, so two images named `0001` from different folders would share one label file and overwrite each other. An image whose name is taken more than once gets its folders in front of it; every other image keeps its own name.
     """
-    wanted = Counter((split, Path(path).stem) for path, split in split_by_path.items())
+    wanted = Counter((folder, _on_disk(Path(path).stem)) for path, folder in folder_by_path.items())
     taken = {key for key, count in wanted.items() if count == 1}
     stems = {}
-    for path, split in split_by_path.items():
+    for path, folder in folder_by_path.items():
         stem = Path(path).stem
-        if wanted[split, stem] > 1:
+        if wanted[folder, _on_disk(stem)] > 1:
             full = Path(path).with_suffix("").as_posix().strip("/").replace("/", "_")
             stem, number = full, 2
-            while (split, stem) in taken or wanted[split, stem] > 1:
+            while (folder, _on_disk(stem)) in taken or wanted[folder, _on_disk(stem)] > 1:
                 stem, number = f"{full}_{number}", number + 1
-            taken.add((split, stem))
+            taken.add((folder, _on_disk(stem)))
         stems[path] = stem
     return stems
+
+
+#: Names of devices, which Windows takes for no file or folder, with an ending neither
+WINDOWS_DEVICE = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE)
+
+#: Disks allow 255. The rest is for a number behind the name
+FOLDER_NAME_BYTES = 200
+
+
+def _class_folders(classes: set[str]) -> dict[str, str]:
+    """A folder name for every class: what people call a class may hold a slash, lead out of the archive, be too long or be no file name at all. No two classes share one, not even where Cat and cat are the same folder."""
+    folders: dict[str, str] = {}
+    taken: set[str] = set()
+    for name in sorted(classes):
+        wanted = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", name).strip(" .")
+        wanted = wanted.encode()[:FOLDER_NAME_BYTES].decode(errors="ignore").strip(" .") or "_"
+        if WINDOWS_DEVICE.fullmatch(wanted):
+            wanted = f"_{wanted}"
+        folder, number = wanted, 2
+        while _on_disk(folder) in taken:
+            folder, number = f"{wanted}_{number}", number + 1
+        taken.add(_on_disk(folder))
+        folders[name] = folder
+    return folders
+
+
+def names_in_class_folders(
+    class_assignments: dict[str, str], split_assignments: dict[str, str | None]
+) -> dict[str, str]:
+    """File path -> "<split>/<class>/<name>", the layout that training tools read classes from. As for YOLO, anything without a split goes to train."""
+    folders = _class_folders(set(class_assignments.values()))
+    folder_of = {}
+    for path, name in class_assignments.items():
+        split = split_assignments.get(path)
+        folder_of[path] = f"{split if split in ('val', 'test') else 'train'}/{folders[name]}"
+    stems = _unique_stems(folder_of)
+    return {
+        path: f"{folder}/{stems[path]}{Path(path).suffix}" for path, folder in folder_of.items()
+    }
 
 
 def build_yolo_data_yaml(names: list[str], counts: dict) -> str:
@@ -978,21 +1038,31 @@ def create_export_zip(
     include_images: bool = False,
     images_data: list[dict] | None = None,
     split_assignments: dict | None = None,
+    image_names: dict[str, str] | None = None,
 ) -> tuple[Path, int]:
-    """Create export ZIP file and return path and size."""
+    """Create export ZIP file and return path and size.
+
+    `split_assignments` and `image_names` are by file path. The second one is for an `image_folder` export and comes from `names_in_class_folders`; images it does not name stay out of the archive.
+    """
     # Ensure export directory exists
     export_dir.mkdir(parents=True, exist_ok=True)
 
     zip_path = export_dir / f"export_{export_id}.zip"
-    image_names: dict[str, str] = {}
+    image_names = image_names or {}
 
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as zf:
         if output_format == "coco_json":
             # Write COCO JSON
             zf.writestr("annotations.json", to_json(content, indent=2))
-        elif output_format == "manifest_csv":
-            # Write CSV manifest
+        elif output_format in ("manifest_csv", "image_folder"):
             zf.writestr("manifest.csv", content)
+            if output_format == "image_folder":
+                # Every split gets every class, also without images: tools number the classes by the folders they find in a split
+                parts = [name.split("/") for name in image_names.values()]
+                for split in sorted({part[0] for part in parts}):
+                    for folder in sorted({part[1] for part in parts}):
+                        zf.mkdir(f"images/{split}/{folder}")
+                images_data = [img for img in images_data or [] if img["file_path"] in image_names]
         elif output_format in ("yolo_detect", "yolo_seg"):
             task = "segment" if output_format == "yolo_seg" else "detect"
             yolo = build_yolo_from_coco(content, task, split_assignments)

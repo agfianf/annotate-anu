@@ -18,6 +18,18 @@ Base URL: `http://localhost:18711/api/v1`
 - `GET /auth/me`
 - `PATCH /auth/me`
 - `GET /auth/first-user-check`
+- `POST /auth/tokens` - Create a personal access token: `name`, `expires_in_days` (1 to 365, 90 if left out), `is_read_only`. The answer is the only one that holds the token
+- `GET /auth/tokens` - Your tokens, the expired and withdrawn ones included
+- `DELETE /auth/tokens/{token_id}` - Withdraw one of your tokens
+
+#### Personal access tokens
+
+A program sends such a token as `Authorization: Bearer anu_pat_...`, in place of the access token from `/auth/login`, to API Core and to the SAM3 service. It has the rights its owner has at that moment, apart from the exceptions below. It is refused with 401 once it has expired or was withdrawn, and with 403 while its owner is deactivated; it works again if the owner is activated again. Changing the password does not withdraw tokens.
+
+- A token cannot create, list or withdraw tokens, and cannot change the password. An admin's token cannot activate or deactivate accounts or change roles either, because an account made with a leaked token would stay when the token is withdrawn. All of those answer 403 and need a sign-in.
+- A read-only token may use every `GET` route, and the few `POST` routes that change nothing: `/projects/{project_id}/exports/preview`, `/projects/{project_id}/images/bulk-tag/preview`, `/projects/{project_id}/tasks/preview`, `/projects/{project_id}/auto-label/selection`, `/projects/{project_id}/versions/preview`, `/projects/{project_id}/versions/preview/changes`, `/share/batch-info` and `/share/resolve-selection`. Everything else answers 403, running a registered model included. The SAM3 service accepts it, because it stores nothing.
+- A new `POST` route is closed to read-only tokens until it is marked with `@only_reads` from `app.dependencies.auth`.
+- Only a SHA256 hash of a token is stored. `last_used_at` is accurate to about a minute.
 
 ### Admin
 
@@ -85,7 +97,7 @@ Base URL: `http://localhost:18711/api/v1`
 - `PATCH /jobs/{job_id}`
 - `POST /jobs/{job_id}/assign`
 - `POST /jobs/{job_id}/unassign`
-- `POST /jobs/{job_id}/start`
+- `POST /jobs/{job_id}/start` - Begin a new job, or take up a returned one
 - `POST /jobs/{job_id}/complete`
 - `POST /jobs/{job_id}/approve`
 - `POST /jobs/{job_id}/archive`
@@ -129,6 +141,29 @@ A model looks at many images in the Celery worker, one run at a time. What it fi
 | POST | `/runs/{run_id}/stop` | Stop it, or take it out of the line |
 | POST | `/runs/{run_id}/continue` | Go on, with `retry_failed` also with the images that failed |
 | DELETE | `/runs/{run_id}/open` | Delete the suggestions nobody has decided on |
+
+### Dataset versions
+
+A version is a frozen copy of the images and labels of a project, made by the Celery worker, one at a time. Looking and downloading need access to the whole project; creating, changing and sending one to a bucket need the role maintainer. All paths start with `/api/v1/projects/{project_id}/versions`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/preview` | What a version would hold now, and what it would leave out |
+| POST | `/preview/changes` | How that differs from the newest version, with pictures |
+| POST | `` | Create a version |
+| GET | `` | The versions, filtered by `search` and `person` |
+| GET | `/previews` | The first pictures of up to 24 versions |
+| GET | `/{version_id}` | One version and how far it is |
+| GET | `/{version_id}/details` | The buckets it was sent to |
+| PATCH | `/{version_id}` | Change the note |
+| DELETE | `/{version_id}` | Delete it, or cancel it while it is made. Its number is not used again |
+| POST | `/{version_id}/check` | Check whether the image files are still the same |
+| GET | `/{version_id}/compare` | How it differs from the version in `from` |
+| GET | `/{version_id}/compare/images` | The images that are new, changed or gone |
+| GET | `/{version_id}/compare/images/{image_id}` | One image in both versions |
+| GET | `/{version_id}/compare/list` | All of them as CSV |
+| POST | `/{version_id}/downloads` | Build the files, or send them to a bucket |
+| GET | `/{version_id}/downloads/{download_id}` | How far that is. The file itself comes from `/exports/{download_id}/download` |
 
 ### File Share and Shared Images
 
@@ -239,7 +274,7 @@ Base URL: `http://localhost:18710/api/v1/sam3`
 
 Requests are `multipart/form-data` with images and prompt fields.
 
-Every request except `GET /health` needs the access token of a signed-in user, the one that `POST /api/v1/auth/login` of api-core returns. The server asks api-core at `CORE_API_URL` whether the token is valid and remembers the answer for a minute. An empty `CORE_API_URL` turns the check off, for a setup without api-core.
+Every request except `GET /health` needs the access token of a signed-in user, the one that `POST /api/v1/auth/login` of api-core returns, or a personal access token. The server asks api-core at `CORE_API_URL` whether the token is valid and remembers the answer for a minute, except for a personal access token, which it asks about every time so that a withdrawn one stops at once. An empty `CORE_API_URL` turns the check off, for a setup without api-core.
 
 ### Polygon Simplification Parameters
 

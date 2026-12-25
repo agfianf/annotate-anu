@@ -454,7 +454,7 @@ class SharedImageTagRepository:
     ) -> tuple[list, dict, dict]:
         """Resolve the requested tags into ``(applied, winner_by_label, label_name_by_label)``.
 
-        ``applied`` are the requested tags that exist, in request order and deduplicated. ``winner_by_label`` is the tag that ends up on the image for each non-uncategorized label: the **last** requested tag of that label, which is the tag the old per-pair loop also left behind, since each iteration replaced whatever the previous one had just written. Uncategorized labels are exempt from the one-tag-per-label rule and appear in neither map.
+        ``applied`` are the requested tags that end up on the images, in request order and deduplicated: those that exist and that no later one of the same label replaces. ``winner_by_label`` is the tag that ends up on the image for each non-uncategorized label: the **last** requested tag of that label, which is the tag the old per-pair loop also left behind, since each iteration replaced whatever the previous one had just written. Uncategorized labels are exempt from the one-tag-per-label rule and appear in neither map.
         """
         unique_tag_ids = list(dict.fromkeys(tag_ids))
         if not unique_tag_ids:
@@ -481,6 +481,7 @@ class SharedImageTagRepository:
                 continue
             winners[row.category_id] = row.id
             labels[row.category_id] = row.category_display_name or row.category_name
+        applied = [row for row in applied if winners.get(row.category_id, row.id) == row.id]
         return applied, winners, labels
 
     @staticmethod
@@ -634,7 +635,7 @@ class SharedImageTagRepository:
             "conflicts_by_label": {label_name: count}
         }
         """
-        _, winners, labels = await SharedImageTagRepository._tag_plan(connection, tag_ids)
+        applied, winners, labels = await SharedImageTagRepository._tag_plan(connection, tag_ids)
 
         async with SharedImageTagRepository._frozen_scope(connection, shared_image_ids) as (
             in_operand,
@@ -657,7 +658,7 @@ class SharedImageTagRepository:
 
             return {
                 "total_images": image_count,
-                "total_tags_to_add": image_count * len(tag_ids),
+                "total_tags_to_add": image_count * len(applied),
                 "tags_to_replace": total_replacements,
                 "conflicts_by_label": conflicts_by_label,
             }

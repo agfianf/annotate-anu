@@ -3,13 +3,32 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, func, insert, outerjoin, select, update
+from sqlalchemy import (
+    ARRAY,
+    Select,
+    String,
+    Uuid,
+    case,
+    delete,
+    func,
+    insert,
+    literal,
+    outerjoin,
+    select,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.models.data_management import tag_categories, tags
+from app.models.annotation import image_tags
+from app.models.data_management import shared_image_tags, tag_categories, tags
 from app.models.export import exports, saved_filters
+from app.models.image import images
+from app.models.job import jobs
 from app.models.project import labels
+from app.models.task import tasks
 from app.models.user import users
+from app.repositories.project_scope import in_project
+from app.schemas.export import ClassificationMappingConfig, ClassificationMappingMode
 
 
 class SavedFilterRepository:
@@ -108,6 +127,82 @@ class SavedFilterRepository:
 
 class ExportRepository:
     """Async repository for export operations."""
+
+    @staticmethod
+    def class_of_images(
+        project_id: int, classification_config: ClassificationMappingConfig | None
+    ) -> Select:
+        """The one class of every image in the project that has any, and how many it could have had.
+
+        The classes are the tags of the chosen category, or the user's own ones, each made of several tags. Without a choice they are the labels given to whole images. An image with several gets the first by name. The preview counts these rows and the export writes them, so both say the same.
+        """
+        config = classification_config
+        if config is None:
+            found = (
+                select(images.c.shared_image_id, labels.c.name.label("class_name"))
+                .select_from(
+                    image_tags.join(labels, image_tags.c.label_id == labels.c.id).join(
+                        images, image_tags.c.image_id == images.c.id
+                    )
+                )
+                .where(images.c.shared_image_id.isnot(None), in_project(project_id))
+            )
+        else:
+            tagged = shared_image_tags.join(tags, shared_image_tags.c.tag_id == tags.c.id)
+            if config.mode == ClassificationMappingMode.CATEGORIZED:
+                class_name = tags.c.name
+                is_chosen = tags.c.category_id == config.category_id
+            else:
+                pairs = [
+                    (name, tag_id)
+                    for name, tag_ids in (config.class_mapping or {}).items()
+                    for tag_id in tag_ids
+                ]
+                mapping = select(
+                    func.unnest(literal([name for name, _ in pairs], ARRAY(String))).label("name"),
+                    func.unnest(literal([tag_id for _, tag_id in pairs], ARRAY(Uuid))).label(
+                        "tag_id"
+                    ),
+                ).subquery()
+                tagged = tagged.join(mapping, mapping.c.tag_id == tags.c.id)
+                class_name = mapping.c.name
+                is_chosen = tags.c.project_id == project_id
+            found = (
+                select(shared_image_tags.c.shared_image_id, class_name.label("class_name"))
+                .select_from(tagged)
+                .where(shared_image_tags.c.project_id == project_id, is_chosen)
+            )
+        found = found.subquery()
+        return select(
+            found.c.shared_image_id,
+            func.min(found.c.class_name).label("class_name"),
+            func.count(found.c.class_name.distinct()).label("candidates"),
+        ).group_by(found.c.shared_image_id)
+
+    @staticmethod
+    def split_of_images(project_id: int) -> Select:
+        """The one split of every image in a task of the project, "none" without any, and how many it could have had.
+
+        Test goes before val and val before train: an image in both must not be learned from and then judge the model.
+        """
+        order = {"test": 0, "val": 1, "train": 2}
+        first = func.min(case(order, value=tasks.c.split, else_=len(order)))
+        return (
+            select(
+                images.c.shared_image_id,
+                case(
+                    {place: split for split, place in order.items()}, value=first, else_="none"
+                ).label("split"),
+                func.count(tasks.c.split.distinct()).label("candidates"),
+            )
+            .select_from(
+                images.join(jobs, images.c.job_id == jobs.c.id).join(
+                    tasks, jobs.c.task_id == tasks.c.id
+                )
+            )
+            .where(images.c.shared_image_id.isnot(None), tasks.c.project_id == project_id)
+            .group_by(images.c.shared_image_id)
+        )
 
     @staticmethod
     async def classification_options(
@@ -231,7 +326,11 @@ class ExportRepository:
     ) -> tuple[list[dict], int]:
         """List exports for a project with pagination, filters, sorting, and user info."""
         # Base filter conditions
-        conditions = [exports.c.project_id == project_id]
+        conditions = [
+            exports.c.project_id == project_id,
+            # Downloads of a frozen version belong to that version
+            exports.c.dataset_version_id.is_(None),
+        ]
         if status:
             conditions.append(exports.c.status == status)
         if export_mode:
@@ -298,6 +397,7 @@ class ExportRepository:
         artifact_size_bytes: int | None = None,
         error_message: str | None = None,
         summary: dict | None = None,
+        storage_key: str | None = None,
     ) -> dict | None:
         """Update export status and results."""
         data = {"status": status}
@@ -310,6 +410,8 @@ class ExportRepository:
             data["error_message"] = error_message
         if summary is not None:
             data["summary"] = summary
+        if storage_key is not None:
+            data["storage_key"] = storage_key
 
         # Set completed_at for terminal states
         if status in ("completed", "failed"):

@@ -1,7 +1,6 @@
 """Authentication service with business logic."""
 
 import asyncio
-import hashlib
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -13,6 +12,7 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     hash_password,
+    hash_token,
     verify_password,
     verify_token_type,
 )
@@ -49,7 +49,7 @@ class AuthService:
         str
             SHA256 hash of token
         """
-        return hashlib.sha256(token.encode()).hexdigest()
+        return hash_token(token)
 
     def _user_to_response(self, user_data) -> UserResponse:
         """Convert user dict or UserBase to UserResponse.
@@ -179,7 +179,7 @@ class AuthService:
             If credentials are invalid
         """
         # Get user by email
-        user_data = await self.user_repo.get_by_email(connection, payload.email)
+        user_data = await self.user_repo.get_by_email(connection, payload.email, for_sign_in=True)
         if not user_data:
             raise ValueError("Invalid email or password")
 
@@ -346,7 +346,7 @@ class AuthService:
         user_id: UUID,
         payload: UserUpdate,
     ) -> UserResponse:
-        """Update user profile.
+        """Update user profile. A new password ends every session but the one of `payload.refresh_token`.
 
         Parameters
         ----------
@@ -376,10 +376,15 @@ class AuthService:
         if payload.new_password is not None:
             from app.core.password import PasswordValidator
 
+            user = await self.user_repo.get_by_id(connection, user_id)
+            if not user:
+                raise ValueError("User not found")
+
             # Validate new password
             is_valid, errors = PasswordValidator.validate(
                 password=payload.new_password,
                 confirm_password=payload.confirm_new_password,
+                username=user.username,
             )
             if not is_valid:
                 raise ValueError(errors[0] if len(errors) == 1 else "; ".join(errors))
@@ -388,12 +393,9 @@ class AuthService:
             if not payload.current_password:
                 raise ValueError("Current password is required to change password")
 
-            user = await self.user_repo.get_by_id(connection, user_id)
-            if not user:
-                raise ValueError("User not found")
-
-            if not await asyncio.to_thread(
-                verify_password, payload.current_password, user.hashed_password
+            current_hash = await self.user_repo.get_password_hash(connection, user_id)
+            if not current_hash or not await asyncio.to_thread(
+                verify_password, payload.current_password, current_hash
             ):
                 raise ValueError("Current password is incorrect")
 
@@ -419,6 +421,10 @@ class AuthService:
         user = await self.user_repo.update(connection, user_id, update_data)
         if not user:
             raise ValueError("User not found")
+
+        if payload.new_password is not None:
+            keep_hash = self._hash_token(payload.refresh_token) if payload.refresh_token else None
+            await self.token_repo.revoke_all_for_user(connection, user_id, keep_hash)
 
         return UserResponse(
             id=user.id,

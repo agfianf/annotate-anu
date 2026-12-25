@@ -19,6 +19,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Annotation page:** the labels are buttons above the image, each with its number key. When there are too many, the rest are in a list with a search. The size of the image is shown when you point at its name.
 - **AI suggestions:** in a job, what a model finds with a text prompt, boxes or Auto-Detect is a suggestion, drawn in dashes, until somebody accepts it. Accept with A, reject with X, or accept with another label with 1 to 9. The new Suggested tab accepts everything from a confidence of your choice, on one image or in the whole job, with examples from just above and below it, and you can undo it. What you rejected does not come back when a model runs again.
 - **Auto-label:** a new tab in every project sends a model over many images. It works on the server, so you can close the browser. Try it on five images first and move the line for how sure it has to be, then start. What it finds waits as suggestions. Every run shows how far it is, can be stopped and continued, and tells how often the model was right for each label once people accept and reject. SAM3 and your own detection and segmentation models can do it, and owners and maintainers of a project can start it. Explore has a button for the images you selected or filtered.
+- **Versions:** a new tab in every project freezes the images and labels of a moment, so it stays clear what a model was trained on. Before you create a version you see what is new, changed and gone since the last one, and what is left out and why. Two versions can be compared image by image, and a version downloads with the same labels every time, as YOLO, COCO or CSV, to your computer or to a bucket. If an image file was replaced or lost since then, the download with images says which one instead of handing out something else. Owners and maintainers create versions, everybody who can see the whole project can look at them and download them.
+- **Access tokens:** under Profile you can create a token with which a script or an AI agent works as you, without your password and without signing in again every 30 minutes. It is shown once, lasts up to a year, can be made read-only, and stops at once when you withdraw it. It cannot change your password or create more tokens, and an admin's token cannot activate accounts or change roles. Run `uv run alembic upgrade head` when you update.
 - **Explore** shows suggestions as dashed shapes with their own count on each image, and a new filter finds the images with open suggestions.
 - **Dark theme** for every page, the landing page included. Choose light, dark or like your device in the menu behind your initials, or in the main menu on a phone. It starts light, and each browser keeps its own choice.
 - **Sign in:** a click on a field, and signing in, draw detection boxes on the form. They appear at once, without movement, for people who asked their system for less motion.
@@ -29,6 +31,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 - **New frame:** a narrow menu with icons on the left and one bar on top of every page. A project's sections are in that bar, which leaves more room for the images in Explore. Your profile, signing out and the version number are in the menu behind your initials at the bottom left.
 - **Exports, counts and reviews** hold labels only. What models suggest is in them once it is accepted, where it used to go in right away. Shapes that models made before this version stay labels. Magic Select still makes a label at once.
+- **History** became **Versions**. The exports you make in Explore are there under Quick exports, and are now called Export 1, Export 2 and so on. Old links still work.
 - **Mark as done** says how many suggestions in the job are still open, and on which images.
 - **Deleting a label** now tells you how many annotations in how many images go with it.
 - **Quality:** a verdict shows the next image at once and is saved behind it. If saving fails, the page says so and tries again when you ask, and it warns before you leave or sign out with verdicts that are not saved.
@@ -42,10 +45,17 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Files:** selecting every image in a folder no longer selects the folder itself, so deleting them leaves the folder.
 - **Crystal logo:** it now runs smoothly on computers without a graphics card, and also turns in browsers without 3D support, where it used to be a still picture.
 - **SAM3 needs a signed-in user.** Its server answered everybody who could reach the port. Without an account the AI tools on the annotation page no longer work, and scripts that call the server have to send an access token.
+- **Profile:** a new password signs you out on every other device, within 30 minutes unless whoever runs the server set another time. The one you change it on stays signed in.
 
 ### Fixed
 
+- **Profile:** changing your password works. It always ended in a server error, whatever you typed.
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.
+- **Export, tags as classes:** the file holds the classes you chose, from a tag category or your own. It used to ignore the choice and take the labels of whole images. The API refuses a request that says how to choose but not which category or classes. An image with several classes gets the first by name, and the preview says how many there are.
+- **Export, one folder per class** has a folder for every class in each split that has images, and always holds the images. `manifest.csv` says where each image is. It had no classes in it before.
+- **Export:** an image in tasks with different splits always goes to the same one: test before val, val before train. It could change from one export to the next. The preview says how many there are and counts each image once.
+- **Export:** outlines exported as YOLO detection get the box around them. The label files were empty before.
+- **Image quality:** a near-duplicate is found among all measured images of the project, where only images measured together were compared. This holds for images measured from now on.
 - **Export:** COCO files hold the attributes of every annotation, under `attributes`. They were left out without a word. YOLO files have no place for them.
 - **Annotation page:** what you type in Edit Attributes goes into the field right away. It used to go to the page, where it could change labels, draw a box or show another image.
 - **Annotation page:** Delete in the menu of an annotation deletes that annotation. It deleted the selected one, which could be another.
@@ -58,6 +68,13 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Quality:** the reason of a reviewer who was outvoted is no longer shown as the reason for the result.
 - **Your own segmentation models:** an object too small for an outline no longer gives its label and confidence to the next object.
 - **Your own models for turned boxes (OBB)** return what they find, as outlines with the angle. They always returned nothing.
+- **Returned jobs** can be handed in again. When the person who has the job opens it, it is in progress and "Mark as done" is back. The reviewer's reason stays until the job is accepted. A maintainer had to reopen the job first.
+- **Tags without a category** add up on an image, also in projects made since January 2026. There, a new one replaced the one before. Tags that were replaced do not come back. Run the database migration, which corrects these projects.
+- **Tagging many images** with two tags of the same category leaves the last one on them. It left both. Images that already have two keep them until you tag them again.
+- **API, removing tags from many images:** the answer has the number under `tags_removed`. It was under `tags_added`, which is now 0 there.
+- **Quality:** when reviewers name different labels for a shape, it gets the one named most often, and only votes for the verdict that won count. When they disagree evenly, the shape keeps its label. Before, any one of them could decide it, even one who was outvoted.
+- **AI suggestions:** Undo for a whole job leaves out suggestions that somebody else decided about in the meantime. It used to delete the labels they had accepted.
+- **Files:** uploads that are not pictures are refused, each with the reason. Only the ending of the name was checked before.
 
 ## [0.1.0] - 2026-12-24
 

@@ -240,9 +240,26 @@ exports = Table(
         nullable=True,
         comment="When export completed (success or failure)",
     ),
+    # A download of a frozen version. Its files are built from the version and not from the live labels
+    Column(
+        "dataset_version_id",
+        UUID(as_uuid=True),
+        ForeignKey("dataset_versions.id", ondelete="CASCADE"),
+        nullable=True,
+        comment="Set for a download of a frozen version",
+    ),
+    Column(
+        "storage_connection_id",
+        UUID(as_uuid=True),
+        ForeignKey("storage_connections.id", ondelete="SET NULL"),
+        nullable=True,
+        comment="The bucket it was sent to",
+    ),
+    Column("storage_key", String(1024), nullable=True, comment="Where in the bucket it lies"),
     # Indexes
     Index("ix_exports_project_id", "project_id"),
     Index("ix_exports_status", "status"),
     Index("ix_exports_created_at", "created_at"),
+    Index("ix_exports_dataset_version_id", "dataset_version_id"),
     Index("ix_exports_project_mode_version", "project_id", "export_mode", "version_number"),
 )

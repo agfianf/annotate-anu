@@ -1,5 +1,6 @@
 """SQLAlchemy Core models for AnnotateANU."""
 
+from app.models.access_token import personal_access_tokens
 from app.models.activity import project_activity
 from app.models.annotation import (
     detections,
@@ -18,6 +19,7 @@ from app.models.data_management import (
     tag_categories,
     tags,
 )
+from app.models.dataset_version import dataset_version_images, dataset_versions
 from app.models.export import exports, saved_filters
 from app.models.history import annotation_events, version_snapshots
 from app.models.image import images
@@ -34,6 +36,7 @@ __all__ = [
     # Users
     "users",
     "refresh_tokens",
+    "personal_access_tokens",
     # Projects
     "projects",
     "project_members",
@@ -77,6 +80,8 @@ __all__ = [
     "image_attributes",
     # Exports
     "saved_filters",
+    "dataset_version_images",
+    "dataset_versions",
     "exports",
     # BYOM
     "registered_models",

@@ -17,12 +17,14 @@ from app.helpers.garbage import keep_collector_off_startup_objects
 from app.helpers.logger import logger
 from app.integrations.redis import RedisClient
 from app.middleware.body_limit import LimitBody
+from app.routers import access_tokens as access_tokens_router
 from app.routers import admin as admin_router
 from app.routers import analytics as analytics_router
 from app.routers import annotations as annotations_router
 from app.routers import attributes as attributes_router
 from app.routers import auth as auth_router
 from app.routers import auto_label as auto_label_router
+from app.routers import dataset_versions as dataset_versions_router
 from app.routers import exports as exports_router
 from app.routers import images as images_router
 from app.routers import inference as inference_router
@@ -242,6 +244,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # Include routers
 app.include_router(auth_router.router)
+app.include_router(access_tokens_router.router)
 app.include_router(admin_router.router)
 app.include_router(projects_router.router)
 app.include_router(tasks_router.router)
@@ -261,6 +264,7 @@ app.include_router(tags_router.router)
 app.include_router(project_images_router.router)
 app.include_router(attributes_router.router)
 app.include_router(exports_router.router)
+app.include_router(dataset_versions_router.router)
 app.include_router(analytics_router.router)
 app.include_router(qc_router.router)
 app.include_router(storage_router.router)

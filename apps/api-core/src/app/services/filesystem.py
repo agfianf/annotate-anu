@@ -10,6 +10,7 @@ import aiofiles
 from fastapi import HTTPException
 
 from app.config import settings
+from app.helpers.images import is_picture
 from app.helpers.logger import logger
 from app.schemas.share import FileItem
 
@@ -352,6 +353,10 @@ class FileSystemService:
 
         if not target_dir.exists():
             raise HTTPException(status_code=404, detail="Target directory not found")
+
+        # A picture with the ending of another kind is fine: every program goes by the content
+        if not is_picture(content, Path(filename).suffix, self.allowed_extensions):
+            raise HTTPException(status_code=400, detail=f"Not a picture: {filename}")
 
         # Keep the last part only, also of a Windows path
         safe_filename = Path(filename.replace("\\", "/")).name

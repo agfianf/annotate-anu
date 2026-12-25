@@ -977,3 +977,33 @@ async def test_project_wide_session_stays_inside_its_project(api, world):
         (str(mine["label"]["id"]), 3)
     ]
     assert theirs["project"]["id"] != mine["project"]["id"]
+
+
+@pytest.mark.parametrize(
+    "votes, expected",
+    [
+        # Who was outvoted does not choose the label
+        ([("good", None), ("good", None), ("bad", "x")], None),
+        ([("bad", "x"), ("bad", "x"), ("bad", "y")], "x"),
+        ([("bad", "y"), ("bad", "x"), ("bad", "x")], "x"),
+        # Nobody has a majority: the label stays
+        ([("bad", "x"), ("bad", "y")], None),
+        ([("bad", "x"), ("good", None)], None),
+        ([("bad", "x"), ("bad", None)], "x"),
+    ],
+)
+async def test_a_label_is_corrected_as_most_reviewers_say(api, world, votes, expected):
+    data = world.reviewable(images_count=1)
+    session = session_for(world, data, mode="roi", config={"replicas": 3, "max_votes": 3})
+    names = {name: world.label(data["project"])["id"] for name in "xy"}
+    (polygon,) = data["polygons"]
+    for verdict, name in votes:
+        extra = {"corrected_label_id": str(names[name])} if name else {}
+        reviewer = annotator_of(world, data)
+        await vote(api, session, reviewer, str(polygon["id"]), verdict, **extra)
+
+    answer = await api.post(url(session, "/sync"), json={}, headers=data["owner"]["headers"])
+
+    assert answer.json()["data"]["applied"]["relabelled"] == (1 if expected else 0)
+    after = world.row(segmentations, polygon["id"])
+    assert after["label_id"] == names.get(expected, data["label"]["id"])

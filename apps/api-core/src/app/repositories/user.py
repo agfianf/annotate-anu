@@ -136,13 +136,12 @@ class RefreshTokenStatements:
         )
 
     @staticmethod
-    def revoke_all_user_tokens(user_id: UUID):
-        """Build UPDATE statement to revoke all user tokens."""
-        return (
-            update(refresh_tokens)
-            .where(refresh_tokens.c.user_id == user_id)
-            .values(is_revoked=True)
-        )
+    def revoke_all_user_tokens(user_id: UUID, keep_hash: str | None = None):
+        """Build UPDATE statement to revoke all user tokens, except the one with `keep_hash`."""
+        stmt = update(refresh_tokens).where(refresh_tokens.c.user_id == user_id)
+        if keep_hash is not None:
+            stmt = stmt.where(refresh_tokens.c.token_hash != keep_hash)
+        return stmt.values(is_revoked=True)
 
 
 class UserAsyncRepository:
@@ -174,7 +173,18 @@ class UserAsyncRepository:
         return UserBase(**dict(row._mapping))
 
     @staticmethod
-    async def get_by_email(connection: AsyncConnection, email: str) -> dict | None:
+    async def get_password_hash(connection: AsyncConnection, user_id: UUID) -> str | None:
+        """The stored password hash of a user, which :class:`UserBase` leaves out on purpose.
+
+        Read it to change it: the row stays locked until the transaction ends, so a second change and a sign-in wait and then see the new hash.
+        """
+        stmt = UserStatements.select_by_id(user_id).with_only_columns(users.c.hashed_password)
+        return await connection.scalar(stmt.with_for_update(key_share=True))
+
+    @staticmethod
+    async def get_by_email(
+        connection: AsyncConnection, email: str, *, for_sign_in: bool = False
+    ) -> dict | None:
         """Retrieve user by email (includes hashed_password for auth).
 
         Parameters
@@ -183,6 +193,8 @@ class UserAsyncRepository:
             Database connection
         email : str
             User email
+        for_sign_in : bool
+            Keep the password from changing until the transaction ends, so that a change finds the session of this sign-in and can end it. Sign-ins do not wait for each other
 
         Returns
         -------
@@ -190,6 +202,8 @@ class UserAsyncRepository:
             User data including hashed_password, or None if not found
         """
         stmt = UserStatements.select_by_email(email)
+        if for_sign_in:
+            stmt = stmt.with_for_update(read=True)
         result = await connection.execute(stmt)
         row = result.fetchone()
 
@@ -432,7 +446,9 @@ class RefreshTokenRepository:
         await connection.execute(stmt)
 
     @staticmethod
-    async def revoke_all_for_user(connection: AsyncConnection, user_id: UUID) -> None:
-        """Revoke all tokens for a user (logout everywhere)."""
-        stmt = RefreshTokenStatements.revoke_all_user_tokens(user_id)
+    async def revoke_all_for_user(
+        connection: AsyncConnection, user_id: UUID, keep_hash: str | None = None
+    ) -> None:
+        """Revoke all tokens for a user (logout everywhere), except the one with `keep_hash`."""
+        stmt = RefreshTokenStatements.revoke_all_user_tokens(user_id, keep_hash)
         await connection.execute(stmt)

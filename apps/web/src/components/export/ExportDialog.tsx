@@ -222,15 +222,19 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
               ))}
             </select>
           </div>
-          <Check
-            checked={config.include_images}
-            onChange={(include_images) => change({ include_images })}
-            detail={
-              config.output_format.startsWith('yolo') ? 'Needed to train on it directly' : 'Makes the file much larger'
-            }
-          >
-            Put the image files in as well
-          </Check>
+          {config.output_format === 'image_folder' ? (
+            <p className="text-sm text-gray-700">The image files are always in it. Images without a class are left out.</p>
+          ) : (
+            <Check
+              checked={config.include_images}
+              onChange={(include_images) => change({ include_images })}
+              detail={
+                config.output_format.startsWith('yolo') ? 'Needed to train on it directly' : 'Makes the file much larger'
+              }
+            >
+              Put the image files in as well
+            </Check>
+          )}
         </div>
 
         <ExportOptions projectId={projectId} config={config} onChange={change} />
@@ -503,7 +507,7 @@ function ExportProgress({ projectId, exportId, onClose, onRestart }: ExportProgr
           <>
             <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
             <p className="text-lg font-semibold text-gray-900">Building the file</p>
-            <p className="text-sm text-gray-700">You can close this. The export goes on and appears under History.</p>
+            <p className="text-sm text-gray-700">You can close this. The export goes on and appears in Versions, under Quick exports.</p>
           </>
         )}
         <button
@@ -511,7 +515,7 @@ function ExportProgress({ projectId, exportId, onClose, onRestart }: ExportProgr
           className="rounded text-sm font-medium text-brand-700 hover:underline"
           onClick={() => {
             onClose();
-            void navigate({ to: '/dashboard/projects/$projectId', params: { projectId: String(projectId) }, search: { tab: 'history' } });
+            void navigate({ to: '/dashboard/projects/$projectId', params: { projectId: String(projectId) }, search: { tab: 'versions', list: 'exports' } });
           }}
         >
           See all exports

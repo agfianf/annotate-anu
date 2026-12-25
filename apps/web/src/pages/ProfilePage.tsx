@@ -1,7 +1,8 @@
-/** The signed-in person's account: name and password. */
+/** The signed-in person's account: name, password and access tokens. */
 
 import { useState, type FormEvent, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
+import { AccessTokens } from '@/components/AccessTokens';
 import { Button } from '@/components/ui/button';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { PasswordField, TextField } from '@/components/ui/TextField';
@@ -82,12 +83,16 @@ function PasswordForm() {
     setIsSaving(true);
     try {
       await authApi.updateProfile({ current_password: current, new_password: next, confirm_new_password: again });
-      toast.success('Password changed');
+      toast.success('Password changed. Your other devices will be signed out soon.');
       setCurrent('');
       setNext('');
       setAgain('');
     } catch (err) {
-      setErrors({ current: describeError(err) });
+      const reason = describeError(err);
+      const status = (err as { response?: { status?: number } }).response?.status;
+      // The server also refuses what the rules here let through, such as a password like the username
+      const isAboutNew = (status === 400 || status === 422) && !reason.startsWith('Current password');
+      setErrors(isAboutNew ? { next: reason } : { current: reason });
     } finally {
       setIsSaving(false);
     }
@@ -155,6 +160,9 @@ export default function ProfilePage() {
       </Section>
       <Section title="Change password">
         <PasswordForm />
+      </Section>
+      <Section title="Access tokens">
+        <AccessTokens />
       </Section>
       </PageBody>
     </div>

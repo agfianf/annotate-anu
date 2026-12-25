@@ -124,6 +124,7 @@ class TestMigrations:
             # Auth
             "users",
             "refresh_tokens",
+            "personal_access_tokens",
             # Projects
             "projects",
             "project_members",
@@ -153,6 +154,8 @@ class TestMigrations:
             # Exports
             "saved_filters",
             "exports",
+            "dataset_versions",
+            "dataset_version_images",
             # BYOM
             "registered_models",
             # History
@@ -223,3 +226,34 @@ class TestMigrations:
             conn.execute(text("DELETE FROM segmentations"))
         assert boxes.pop("triangle") == (0.1, 0.2, 0.7, 0.9)
         assert set(boxes.values()) == {(None,) * 4} and len(boxes) == 4
+
+    def test_tag_categories_made_without_the_flag_get_it(self, alembic_config, db_engine):
+        command.downgrade(alembic_config, "v7c8d9e0f1a2")
+        with db_engine.begin() as conn:
+            # Without the project they belong to
+            conn.execute(text("SET LOCAL session_replication_role = replica"))
+            for name in ("uncategorized", "weather"):
+                conn.execute(
+                    text(
+                        "INSERT INTO tag_categories (id, project_id, name) VALUES (gen_random_uuid(), 0, :name)"
+                    ),
+                    {"name": name},
+                )
+        command.upgrade(alembic_config, "head")
+        with db_engine.begin() as conn:
+            rows = conn.execute(text("SELECT name, is_uncategorized FROM tag_categories"))
+            flags = {row.name: row.is_uncategorized for row in rows}
+            conn.execute(text("DELETE FROM tag_categories"))
+        assert flags == {"uncategorized": True, "weather": False}
+
+    @pytest.mark.parametrize("already", ["w8d9e0f1a2b3", "c5d1f8a2e6b4"])
+    def test_a_database_with_one_side_of_the_join_gets_the_other(
+        self, alembic_config, db_engine, already
+    ):
+        """Versions and access tokens were made side by side, and a server may have run either first."""
+        command.downgrade(alembic_config, "v7c8d9e0f1a2")
+        command.upgrade(alembic_config, already)
+        command.upgrade(alembic_config, "head")
+        assert {"dataset_versions", "personal_access_tokens"} <= set(
+            inspect(db_engine).get_table_names()
+        )

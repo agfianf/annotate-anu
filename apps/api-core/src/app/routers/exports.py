@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import FileResponse
 
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import get_current_active_user, only_reads
 from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import ProjectPermission
 from app.helpers.response_api import JsonResponse
@@ -24,6 +24,7 @@ from app.schemas.export import (
     SavedFilterUpdate,
     SortOrder,
 )
+from app.services.dataset_version import DatasetVersionService
 from app.services.export import ExportService
 from app.services.saved_filter import SavedFilterService
 
@@ -136,6 +137,7 @@ async def delete_saved_filter(
     "/{project_id}/exports/preview",
     response_model=JsonResponse[ExportPreview, None],
 )
+@only_reads
 async def preview_export(
     project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
     payload: ExportCreate,
@@ -257,6 +259,7 @@ async def download_export(
 ):
     """Download export artifact."""
     full_path = await ExportService().artifact_file(connection, project["id"], export_id)
+    await DatasetVersionService.count_download(connection, export_id)
 
     return FileResponse(
         path=full_path,
