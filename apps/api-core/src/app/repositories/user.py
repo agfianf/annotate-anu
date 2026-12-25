@@ -174,6 +174,12 @@ class UserAsyncRepository:
         return UserBase(**dict(row._mapping))
 
     @staticmethod
+    async def get_password_hash(connection: AsyncConnection, user_id: UUID) -> str | None:
+        """The stored password hash of a user, which :class:`UserBase` leaves out on purpose."""
+        stmt = UserStatements.select_by_id(user_id).with_only_columns(users.c.hashed_password)
+        return await connection.scalar(stmt)
+
+    @staticmethod
     async def get_by_email(connection: AsyncConnection, email: str) -> dict | None:
         """Retrieve user by email (includes hashed_password for auth).
 

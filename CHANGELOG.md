@@ -44,6 +44,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Fixed
 
+- **Profile:** changing your password works. It always ended in a server error, whatever you typed.
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.
 - **Export:** COCO files hold the attributes of every annotation, under `attributes`. They were left out without a word. YOLO files have no place for them.
 - **Annotation page:** what you type in Edit Attributes goes into the field right away. It used to go to the page, where it could change labels, draw a box or show another image.
