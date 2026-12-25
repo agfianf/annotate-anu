@@ -25,6 +25,10 @@ export function statusTone(status: string): string {
 /** Nothing left to annotate. Images without annotations had nothing to mark. */
 export const isFinished = (status: string): boolean => ['completed', 'review', 'approved'].includes(status);
 
+/** Whether opening a job begins the work on it. Returned work is taken up only by who has to do it: a reviewer opens it too, to look. */
+export const startsWhenOpened = (job: Pick<Job, 'status' | 'assignee_id'>, userId: string | undefined): boolean =>
+  ['pending', 'assigned'].includes(job.status) || (job.status === 'rejected' && !!userId && job.assignee_id === userId);
+
 /** Work that a reviewer sent back carries the reason until it is finished again. */
 export const isReturned = (job: Pick<Job, 'status' | 'rejection_reason'>): boolean =>
   !!job.rejection_reason && ['pending', 'assigned', 'in_progress', 'rejected'].includes(job.status);

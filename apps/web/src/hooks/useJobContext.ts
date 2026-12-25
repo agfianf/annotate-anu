@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAuth } from '../contexts/AuthContext'
 import { imagesApi, jobsApi, type ImageResponse, type JobDetail } from '../lib/api-client'
 import { describeServiceError } from '../lib/api-error'
 import { retried } from '../lib/retry'
+import { startsWhenOpened } from '../lib/status'
 
 const NO_IMAGES: ImageResponse[] = []
 
-/** A job with its images. Opening a job nobody has started yet starts it. */
+/** A job with its images. Opening a job nobody has started yet starts it, and so does opening your own that a reviewer returned. */
 export function useJobContext(jobId: string | null) {
+  const userId = useAuth().user?.id
   const [loaded, setLoaded] = useState<{ jobId: string; job: JobDetail; images: ImageResponse[] } | null>(null)
   const [failed, setFailed] = useState<{ jobId: string; message: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -20,7 +23,7 @@ export function useJobContext(jobId: string | null) {
         const [job, { images }] = await Promise.all([retried(() => jobsApi.get(jobId)), retried(() => imagesApi.listAllForJob(jobId))])
         if (left) return
         setLoaded({ jobId, job, images })
-        if (job.status !== 'pending' && job.status !== 'assigned') return
+        if (!startsWhenOpened(job, userId)) return
         // Not part of loading: the images can be worked on even if this fails
         await jobsApi.start(job.id)
         const started = await jobsApi.get(jobId)
@@ -32,7 +35,7 @@ export function useJobContext(jobId: string | null) {
     }
     void load()
     return () => { left = true }
-  }, [jobId, attempt])
+  }, [jobId, attempt, userId])
 
   /** Ask the server for the project's labels again, as others can add some while this page is open. Returns their IDs. */
   const refreshLabels = useCallback(async (): Promise<string[]> => {
