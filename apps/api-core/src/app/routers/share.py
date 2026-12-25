@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from starlette.staticfiles import NotModifiedResponse
 
 from app.config import settings
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import get_current_active_user, only_reads
 from app.dependencies.database import get_async_conn
 from app.helpers.errors import unexpected_message
 from app.helpers.logger import logger
@@ -267,6 +267,7 @@ async def get_original(
 # Batch Image Info
 # ============================================================================
 @router.post("/batch-info", response_model=JsonResponse[dict, None])
+@only_reads
 async def get_batch_image_info(
     paths: list[str],
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
@@ -297,6 +298,7 @@ async def get_batch_image_info(
 # Selection Resolution
 # ============================================================================
 @router.post("/resolve-selection", response_model=JsonResponse[FileSelectionResponse, None])
+@only_reads
 async def resolve_selection(
     request: FileSelectionRequest,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],

@@ -5,16 +5,17 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers
 
 from app.config import settings
-from app.core.security import decode_token, verify_token_type
+from app.core.security import decode_token, is_personal_token, verify_token_type
+from app.services.access_token import AccessTokenService
 
 # Enough for every request that needs no sign-in, and what the form parser still keeps in memory
 SIGNED_OUT_LIMIT = 1024 * 1024
 
 
 class LimitBody:
-    """Refuse a request that sends too much, and accept large ones only with a valid access token.
+    """Refuse a request that sends too much, and accept large ones only with a valid access token or personal access token.
 
-    FastAPI stores a whole form, files included, before it runs a route's dependencies. Without this, somebody without an account could fill the disk with uploads that are refused afterwards. The token's signature and expiry are checked here; whether the account may use the route is still up to the route.
+    FastAPI stores a whole form, files included, before it runs a route's dependencies. Without this, somebody without an account could fill the disk with uploads that are refused afterwards. An access token's signature and expiry are checked here, and a personal access token is looked up; whether the account may use the route is still up to the route.
 
     FastAPI's own `max_body_size` answers from outside the CORS layer, where a browser cannot read why it was refused.
     """
@@ -32,7 +33,7 @@ class LimitBody:
         if length <= SIGNED_OUT_LIMIT and "transfer-encoding" not in headers:
             return await self.app(scope, receive, send)
 
-        signed_in = _has_access_token(headers)
+        signed_in = await _has_access_token(headers, scope)
         limit = settings.MAX_REQUEST_SIZE_MB * 1024 * 1024 if signed_in else SIGNED_OUT_LIMIT
         if length > limit:
             refusal = _too_large() if signed_in else _sign_in_first()
@@ -62,9 +63,16 @@ class LimitBody:
         await self.app(scope, counted_receive, send)
 
 
-def _has_access_token(headers: Headers) -> bool:
+async def _has_access_token(headers: Headers, scope) -> bool:
     scheme, _, token = headers.get("authorization", "").partition(" ")
-    payload = decode_token(token.strip()) if scheme.lower() == "bearer" else None
+    token = token.strip()
+    if scheme.lower() != "bearer":
+        return False
+    if is_personal_token(token):
+        async with scope["state"]["engine"].connect() as connection:
+            found = await AccessTokenService.authenticate(connection, token)
+        return found is not None and found[0].is_active
+    payload = decode_token(token)
     return bool(payload) and verify_token_type(payload, "access")
 
 

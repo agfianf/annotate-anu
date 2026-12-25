@@ -470,6 +470,34 @@ export const authApi = {
   },
 };
 
+/** A personal access token as the server lists it, without the token itself. */
+export interface AccessToken {
+  id: string;
+  name: string;
+  is_read_only: boolean;
+  created_at: string;
+  expires_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+export const accessTokensApi = {
+  async list(): Promise<AccessToken[]> {
+    const response = await apiClient.get<ApiResponse<AccessToken[]>>('/api/v1/auth/tokens');
+    return response.data.data;
+  },
+
+  /** The only answer that holds the token. */
+  async create(data: { name: string; expires_in_days: number; is_read_only: boolean }): Promise<AccessToken & { token: string }> {
+    const response = await apiClient.post<ApiResponse<AccessToken & { token: string }>>('/api/v1/auth/tokens', data);
+    return response.data.data;
+  },
+
+  async withdraw(id: string): Promise<void> {
+    await apiClient.delete(`/api/v1/auth/tokens/${id}`);
+  },
+};
+
 // ============================================================================
 // Admin API
 // ============================================================================

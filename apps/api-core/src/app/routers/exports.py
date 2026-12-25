@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import FileResponse
 
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import get_current_active_user, only_reads
 from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import ProjectPermission
 from app.helpers.response_api import JsonResponse
@@ -136,6 +136,7 @@ async def delete_saved_filter(
     "/{project_id}/exports/preview",
     response_model=JsonResponse[ExportPreview, None],
 )
+@only_reads
 async def preview_export(
     project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
     payload: ExportCreate,

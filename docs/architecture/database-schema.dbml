@@ -47,6 +47,22 @@ Table refresh_tokens {
   }
 }
 
+Table personal_access_tokens {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > users.id, note: 'Whose rights the token has']
+  name varchar(100) [not null]
+  token_hash varchar(64) [unique, not null, note: 'SHA256 hash of the token']
+  is_read_only boolean [not null, default: false]
+  expires_at timestamptz [not null]
+  last_used_at timestamptz [note: 'Accurate to about a minute']
+  revoked_at timestamptz [note: 'When the owner withdrew it']
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    user_id [name: 'ix_personal_access_tokens_user_id']
+  }
+}
+
 // =============================================================================
 // PROJECTS & PERMISSIONS
 // =============================================================================
@@ -701,6 +717,7 @@ Enum quality_job_status {
 TableGroup auth {
   users
   refresh_tokens
+  personal_access_tokens
 }
 
 TableGroup projects {
