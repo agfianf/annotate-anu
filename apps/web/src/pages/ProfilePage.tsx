@@ -1,7 +1,8 @@
-/** The signed-in person's account: name and password. */
+/** The signed-in person's account: name, password and access tokens. */
 
 import { useState, type FormEvent, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
+import { AccessTokens } from '@/components/AccessTokens';
 import { Button } from '@/components/ui/button';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { PasswordField, TextField } from '@/components/ui/TextField';
@@ -155,6 +156,9 @@ export default function ProfilePage() {
       </Section>
       <Section title="Change password">
         <PasswordForm />
+      </Section>
+      <Section title="Access tokens">
+        <AccessTokens />
       </Section>
       </PageBody>
     </div>

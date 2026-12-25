@@ -16,10 +16,12 @@ OPEN = "/api/v1/sam3/health"
 #: Seconds an accepted token is not asked about again. A click should not wait for api-core each time, and somebody who is locked out may go on for this long.
 REMEMBERED = 60
 MOST_REMEMBERED = 1000
+#: How a personal access token starts. api-core is asked about it every time: it can be withdrawn, and has to stop working then.
+PERSONAL_TOKEN_PREFIX = "anu_pat_"
 
 
 class RequireSignIn:
-    """Refuse a request without a valid access token of api-core, before its images are read.
+    """Refuse a request without a valid access token or personal access token of api-core, before its images are read.
 
     api-core itself is asked about the token, so that this service needs neither its signing key nor its database.
     """
@@ -75,6 +77,8 @@ class RequireSignIn:
             logger.error(f"api-core answered {answer.status_code} about a sign-in")
             return status.HTTP_503_SERVICE_UNAVAILABLE, "The sign-in could not be checked. Try again in a moment."
 
+        if token.strip().startswith(PERSONAL_TOKEN_PREFIX):
+            return None
         if len(self.accepted) >= MOST_REMEMBERED:
             self.accepted = {k: until for k, until in self.accepted.items() if until > now}
         if len(self.accepted) < MOST_REMEMBERED:

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
 
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import get_current_active_user, only_reads
 from app.dependencies.database import TransactionConn
 from app.dependencies.previews import PreviewLimit, SessionPreviewIds
 from app.dependencies.rbac import ProjectPermission
@@ -35,6 +35,7 @@ Maintainer = Annotated[dict, Depends(ProjectPermission("maintainer", whole_proje
 
 
 @router.post("/selection", response_model=JsonResponse[SelectionResponse, None])
+@only_reads
 async def select_images(
     payload: SelectionRequest, project: Maintainer, connection: TransactionConn
 ):

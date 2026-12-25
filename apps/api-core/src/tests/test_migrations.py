@@ -124,6 +124,7 @@ class TestMigrations:
             # Auth
             "users",
             "refresh_tokens",
+            "personal_access_tokens",
             # Projects
             "projects",
             "project_members",

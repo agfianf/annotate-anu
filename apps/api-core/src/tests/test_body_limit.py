@@ -1,10 +1,18 @@
 """Large requests are refused before they are stored, and only somebody who is signed in may send one."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from app.config import settings
-from app.core.security import create_access_token, create_refresh_token
+from app.core.security import (
+    create_access_token,
+    create_personal_token,
+    create_refresh_token,
+    hash_token,
+)
 from app.middleware.body_limit import SIGNED_OUT_LIMIT
+from app.models.access_token import personal_access_tokens
 from app.routers.model_server import model_server_service
 from tests.router_support import World, error, http_client
 
@@ -63,6 +71,7 @@ NOT_SIGNED_IN = {
     "no token": {},
     "forged": bearer("a.b.c"),
     "refresh token": bearer(create_refresh_token({"sub": "x"})),
+    "made-up personal token": bearer(create_personal_token()),
     "other scheme": {"Authorization": f"Basic {create_access_token({'sub': 'x'})}"},
 }
 
@@ -115,6 +124,33 @@ async def test_a_signed_in_user_sends_up_to_the_limit(client, db_engine, monkeyp
     response = await client.post(UPLOAD, **request)
     assert response.is_success, response.text
     assert sizes == [size]
+
+
+@pytest.mark.parametrize("state", ["valid", "expired", "withdrawn", "owner deactivated"])
+async def test_a_personal_access_token_sends_large_requests_while_it_is_valid(
+    client, db_engine, taken, monkeypatch, state
+):
+    async def upload_model(file):
+        return {"name": "a", "size_bytes": 1, "task": "detect", "classes": [], "endpoint_url": ""}
+
+    monkeypatch.setattr(model_server_service, "upload_model", upload_model)
+    world, now = World(db_engine), datetime.now(timezone.utc)
+    token = create_personal_token()
+    world.insert(
+        personal_access_tokens,
+        user_id=world.user("admin", is_active=state != "owner deactivated")["id"],
+        name="Agent",
+        token_hash=hash_token(token),
+        expires_at=now + timedelta(days=-1 if state == "expired" else 1),
+        revoked_at=now if state == "withdrawn" else None,
+    )
+    request = form(SIGNED_OUT_LIMIT)
+    request["headers"] |= bearer(token)
+    response = await client.post(UPLOAD, **request)
+    if state == "valid":
+        assert response.is_success, response.text
+    else:
+        assert response.json() == SIGN_IN and taken == [0]
 
 
 async def test_small_requests_need_no_sign_in(client):

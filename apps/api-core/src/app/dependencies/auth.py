@@ -1,31 +1,51 @@
 """Authentication dependencies for route protection."""
 
-from typing import Annotated
+from collections.abc import Callable
+from typing import Annotated, TypeVar
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.core.security import decode_token, verify_token_type
+from app.core.security import decode_token, is_personal_token, verify_token_type
 from app.dependencies.database import get_async_conn
 from app.repositories.user import UserAsyncRepository
 from app.schemas.auth import UserBase
+from app.services.access_token import AccessTokenService
 
 # OAuth2 scheme for bearer token
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
+Endpoint = TypeVar("Endpoint", bound=Callable)
+
+
+def only_reads(endpoint: Endpoint) -> Endpoint:
+    """Mark a POST route that changes nothing, so that a read-only token may use it. Goes below the route decorator."""
+    endpoint.only_reads = True
+    return endpoint
+
+
+def _may_change_something(request: Request) -> bool:
+    """Whether a request may change data. Every method but GET and HEAD counts, unless its route is marked with `only_reads`."""
+    return request.method not in ("GET", "HEAD") and not getattr(
+        request.scope.get("endpoint"), "only_reads", False
+    )
+
 
 async def get_current_user(
+    request: Request,
     token: Annotated[str, Depends(oauth2_scheme)],
     connection: Annotated[AsyncConnection, Depends(get_async_conn)],
 ) -> UserBase:
-    """Validate JWT and return current user.
+    """Validate a JWT or a personal access token and return its user.
 
     Parameters
     ----------
+    request : Request
+        The request, which a read-only token may not use to change something
     token : str
-        JWT access token from Authorization header
+        JWT access token or personal access token from Authorization header
     connection : AsyncConnection
         Database connection
 
@@ -37,13 +57,25 @@ async def get_current_user(
     Raises
     ------
     HTTPException
-        401 if token is invalid or user not found
+        401 if token is invalid or user not found, 403 if a read-only token is used to change something
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+    if is_personal_token(token):
+        found = await AccessTokenService.authenticate(connection, token)
+        if not found:
+            raise credentials_exception
+        owner, row = found
+        if row["is_read_only"] and _may_change_something(request):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This access token can only read",
+            )
+        return owner
 
     # Decode token
     payload = decode_token(token)
@@ -97,6 +129,24 @@ async def get_current_active_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated",
         )
+    return current_user
+
+
+def refuse_personal_token(token: str) -> None:
+    """Raise 403 for what needs the person and not a program that acts for them."""
+    if is_personal_token(token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="An access token cannot do this. Sign in with your password",
+        )
+
+
+async def get_signed_in_user(
+    token: Annotated[str, Depends(oauth2_scheme)],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+) -> UserBase:
+    """Ensure the current user signed in with their password, and is not a program with a personal access token."""
+    refuse_personal_token(token)
     return current_user
 
 
