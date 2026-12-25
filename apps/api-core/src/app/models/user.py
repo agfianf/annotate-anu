@@ -44,6 +44,12 @@ users = Table(
         comment="Bcrypt hashed password",
     ),
     Column(
+        "password_changed_at",
+        DateTime(timezone=True),
+        nullable=True,
+        comment="Access tokens from before this are refused. Empty when the password never changed",
+    ),
+    Column(
         "full_name",
         String(255),
         nullable=False,

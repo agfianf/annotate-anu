@@ -16,7 +16,6 @@ from app.helpers.errors import RefusalError, public_message
 from app.helpers.logger import logger
 from app.repositories.auto_label import AutoLabelRepository
 from app.repositories.user import UserAsyncRepository
-from app.schemas.models.base import ModelBase
 from app.services.auto_label import (
     label_of_names,
     labels_there,
@@ -52,11 +51,19 @@ def _is_whole(content: bytes) -> bool:
         return False
 
 
-async def _ask(proxy, model: ModelBase, content: bytes, names, percent, authorization):
+async def _ask(work: "_Work", content: bytes):
     """Ask again for a while when the model is out. Raises ModelIsOutError after that."""
+    model = work.model
     for wait in (*PATIENCE, None):
         try:
-            return await find_objects(proxy, model, content, names, percent, authorization)
+            return await find_objects(
+                work.proxy,
+                model,
+                content,
+                work.names,
+                work.settings["percent"],
+                work.authorization,
+            )
         except httpx.HTTPError as error:
             is_about_image = (
                 isinstance(error, httpx.HTTPStatusError)
@@ -67,6 +74,7 @@ async def _ask(proxy, model: ModelBase, content: bytes, names, percent, authoriz
             if wait is None:
                 raise ModelIsOutError(model_trouble(model, error)) from error
             await asyncio.sleep(wait)
+            work.sign_in()
 
 
 class _Work:
@@ -99,8 +107,11 @@ class _Work:
             self.names = list(label_of_names(self.settings, there))
             if not self.names:
                 raise RefusalError("None of its labels exists any more")
-        # SAM3 answers people who are signed in. This one speaks for whoever started the run, and only for as long as a slice can take
-        token = create_access_token({"sub": str(user.id)}, timedelta(minutes=30))
+        self.sign_in()
+
+    def sign_in(self) -> None:
+        """SAM3 answers people who are signed in. This speaks for whoever started the run, and only for as long as a slice can take. A password they change in the meantime ends it, so it is done again before SAM3 is asked again."""
+        token = create_access_token({"sub": str(self.run["acts_for"])}, timedelta(minutes=30))
         self.authorization = f"Bearer {token}" if self.model.id == "sam3" else None
 
     async def look_at(self, image: dict) -> None:
@@ -113,14 +124,7 @@ class _Work:
             message = public_message(error, f"reading image {image['id']}")
             return await self._fail(image, message)
         try:
-            shapes, _ = await _ask(
-                self.proxy,
-                self.model,
-                content,
-                self.names,
-                self.settings["percent"],
-                self.authorization,
-            )
+            shapes, _ = await _ask(self, content)
         except UnreadableImageError as error:
             return await self._fail(image, str(error))
         except (ModelIsOutError, UnsupportedByModelError):

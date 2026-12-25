@@ -3,11 +3,20 @@
 import asyncio
 import threading
 import uuid
+from datetime import datetime, timedelta, timezone
 
+import jwt
 import pytest
 
-from app.core.security import hash_password, verify_password
-from tests.router_support import World, error, http_client
+from app.config import settings
+from app.core.security import (
+    create_access_token,
+    decode_token,
+    hash_password,
+    is_from_before,
+    verify_password,
+)
+from tests.router_support import World, error, http_client, recorded_statements
 
 ME = "/api/v1/auth/me"
 OLD = "Old-secret-1!"
@@ -159,3 +168,151 @@ async def test_of_two_changes_at_once_only_the_first_counts(client, user, monkey
     assert first.status_code == 200, first.text
     assert second.json() == error(400, "Current password is incorrect")
     assert await sign_in_status(client, user, NEW) == 200
+
+
+def bearer(access_token: str) -> dict:
+    return {"Authorization": f"Bearer {access_token}"}
+
+
+async def both_tokens(client, user, password=OLD) -> dict:
+    """Sign in, and return the access token and the refresh token."""
+    form = {"username": user["email"], "password": password}
+    response = await client.post("/api/v1/auth/login", data=form)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def renewed(client, refresh_token) -> str:
+    response = await client.post("/api/v1/auth/refresh", data={"refresh_token": refresh_token})
+    assert response.status_code == 200, response.text
+    return response.json()["data"]["access_token"]
+
+
+async def assert_is_let_in(client, access_token):
+    for path in (ME, "/api/v1/projects"):
+        response = await client.get(path, headers=bearer(access_token))
+        assert response.status_code == 200, response.text
+
+
+async def assert_is_refused(client, access_token):
+    headers = bearer(access_token)
+    answers = [
+        await client.get(ME, headers=headers),
+        await client.get("/api/v1/projects", headers=headers),
+        await client.post("/api/v1/auth/tokens", headers=headers, json={"name": "Stays"}),
+    ]
+    for response in answers:
+        assert response.status_code == 401
+        assert response.json() == error(401, "Could not validate credentials")
+
+
+def token_without_issue_time(user) -> str:
+    """An access token as they were before they had an issue time."""
+    expires = datetime.now(timezone.utc) + timedelta(minutes=5)
+    claims = {"sub": str(user["id"]), "exp": expires, "type": "access"}
+    return jwt.encode(claims, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
+async def test_a_new_password_ends_the_access_of_other_devices_at_once(client, user):
+    here, elsewhere = await both_tokens(client, user), await both_tokens(client, user)
+    await assert_is_let_in(client, elsewhere["access_token"])
+
+    response = await change(client, user, current_password=OLD, refresh_token=here["refresh_token"])
+
+    assert response.status_code == 200, response.text
+    await assert_is_refused(client, elsewhere["access_token"])
+    # The device that made the change goes on with a new token, which it gets for its refresh token
+    await assert_is_refused(client, here["access_token"])
+    await assert_is_let_in(client, await renewed(client, here["refresh_token"]))
+
+
+async def test_a_sign_in_right_after_the_change_works(client, user):
+    # Nothing waits here, so the change and what comes before and after it are within a second or two
+    for old, new in ((OLD, NEW), (NEW, OLD), (OLD, NEW)):
+        before = (await both_tokens(client, user, old))["access_token"]
+        response = await client.patch(
+            ME,
+            data={"current_password": old, "new_password": new, "confirm_new_password": new},
+            headers=bearer(before),
+        )
+        assert response.status_code == 200, response.text
+        await assert_is_let_in(client, (await both_tokens(client, user, new))["access_token"])
+        assert (await client.get(ME, headers=bearer(before))).status_code == 401
+
+
+def test_tokens_of_the_same_second_are_told_apart():
+    changed_at = datetime(2026, 12, 25, 12, 0, 0, 500_000, tzinfo=timezone.utc)
+    second = int(changed_at.timestamp())
+    assert is_from_before({"iat": second + 0.4}, changed_at)
+    assert not is_from_before({"iat": second + 0.6}, changed_at)
+    issued_at = decode_token(create_access_token({"sub": "x"}))["iat"]
+    assert abs(issued_at - datetime.now(timezone.utc).timestamp()) < 5
+    assert isinstance(issued_at, float)
+
+
+async def test_a_token_from_a_clock_that_is_ahead_works(client, user):
+    now = datetime.now(timezone.utc)
+    claims = {"sub": str(user["id"]), "exp": now + timedelta(minutes=5), "type": "access"}
+    claims["iat"] = now.timestamp() + 30
+    token = jwt.encode(claims, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    await assert_is_let_in(client, token)
+
+
+async def test_other_users_are_not_affected(client, user, db_engine):
+    somebody = World(db_engine).user()
+    assert (await change(client, user, current_password=OLD)).status_code == 200
+    assert (await client.get(ME, headers=somebody["headers"])).status_code == 200
+
+
+async def test_a_token_without_an_issue_time_works_until_the_password_changes(client, user):
+    token = token_without_issue_time(user)
+    await assert_is_let_in(client, token)
+    assert (await change(client, user, current_password=OLD)).status_code == 200
+    await assert_is_refused(client, token)
+
+
+async def test_a_refused_password_or_a_new_name_ends_no_access(client, user):
+    refused = await change(client, user, current_password="Wrong-secret-3!")
+    assert refused.status_code == 400
+    renamed = await client.patch(ME, data={"full_name": "New Name"}, headers=user["headers"])
+    assert renamed.status_code == 200
+    assert (await client.get(ME, headers=user["headers"])).status_code == 200
+
+
+async def test_a_personal_access_token_outlives_the_password(client, user):
+    created = await client.post(
+        "/api/v1/auth/tokens", headers=user["headers"], json={"name": "Script"}
+    )
+    assert created.is_success, created.text
+    assert (await change(client, user, current_password=OLD)).status_code == 200
+    await assert_is_let_in(client, created.json()["data"]["token"])
+
+
+async def test_a_renewal_during_the_change_gets_no_access(client, user, monkeypatch):
+    device = await sign_in(client, user)
+    response, renewal = await overtake(
+        monkeypatch,
+        change(client, user, current_password=OLD),
+        client.post("/api/v1/auth/refresh", data={"refresh_token": device}),
+    )
+    assert response.status_code == 200, response.text
+    assert renewal.status_code == 401
+
+
+async def test_the_time_of_the_change_is_in_no_answer(client, user, db_engine):
+    changed = await change(client, user, current_password=OLD)
+    session = await client.post(
+        "/api/v1/auth/login", data={"username": user["email"], "password": NEW}
+    )
+    me = await client.get(ME, headers=bearer(session.json()["data"]["access_token"]))
+    admin = World(db_engine).user("admin")
+    everybody = await client.get("/api/v1/admin/users", headers=admin["headers"])
+    for response in (changed, session, me, everybody):
+        assert response.status_code == 200, response.text
+        assert "password_changed_at" not in response.text
+
+
+async def test_checking_a_sign_in_reads_the_user_once(client, user):
+    with recorded_statements() as statements:
+        assert (await client.get("/api/v1/auth/tokens", headers=user["headers"])).is_success
+    assert len([s for s in statements if "FROM users" in s]) == 1

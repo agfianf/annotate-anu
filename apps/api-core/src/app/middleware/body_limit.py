@@ -5,8 +5,9 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers
 
 from app.config import settings
-from app.core.security import decode_token, is_personal_token, verify_token_type
+from app.core.security import is_personal_token
 from app.services.access_token import AccessTokenService
+from app.services.auth import AuthService
 
 # Enough for every request that needs no sign-in, and what the form parser still keeps in memory
 SIGNED_OUT_LIMIT = 1024 * 1024
@@ -15,7 +16,7 @@ SIGNED_OUT_LIMIT = 1024 * 1024
 class LimitBody:
     """Refuse a request that sends too much, and accept large ones only with a valid access token or personal access token.
 
-    FastAPI stores a whole form, files included, before it runs a route's dependencies. Without this, somebody without an account could fill the disk with uploads that are refused afterwards. An access token's signature and expiry are checked here, and a personal access token is looked up; whether the account may use the route is still up to the route.
+    FastAPI stores a whole form, files included, before it runs a route's dependencies. Without this, somebody without an account could fill the disk with uploads that are refused afterwards. The token is checked here as it is for a route, so one that a new password ended does not count; whether the account may use the route is still up to the route.
 
     FastAPI's own `max_body_size` answers from outside the CORS layer, where a browser cannot read why it was refused.
     """
@@ -68,12 +69,13 @@ async def _has_access_token(headers: Headers, scope) -> bool:
     token = token.strip()
     if scheme.lower() != "bearer":
         return False
-    if is_personal_token(token):
-        async with scope["state"]["engine"].connect() as connection:
+    async with scope["state"]["engine"].connect() as connection:
+        if is_personal_token(token):
             found = await AccessTokenService.authenticate(connection, token)
-        return found is not None and found[0].is_active
-    payload = decode_token(token)
-    return bool(payload) and verify_token_type(payload, "access")
+            user = found and found[0]
+        else:
+            user = await AuthService.authenticate(connection, token)
+    return bool(user) and user.is_active
 
 
 def _too_large() -> HTTPException:
