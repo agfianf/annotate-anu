@@ -2,10 +2,10 @@
 
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
-import { BookOpen, History, Image, ListTodo, Settings } from '@/components/ui/icons';
+import { BookOpen, History, Image, ListTodo, Settings, Sparkles } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
-export type ProjectTabId = 'readme' | 'tasks' | 'configuration' | 'history' | 'explore';
+export type ProjectTabId = 'readme' | 'tasks' | 'configuration' | 'history' | 'explore' | 'auto-label';
 
 const tabs: { id: ProjectTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'readme', label: 'README', icon: BookOpen },
@@ -13,6 +13,7 @@ const tabs: { id: ProjectTabId; label: string; icon: React.ComponentType<{ class
   { id: 'configuration', label: 'Configuration', icon: Settings },
   { id: 'history', label: 'History', icon: History },
   { id: 'explore', label: 'Explore', icon: Image },
+  { id: 'auto-label', label: 'Auto-label', icon: Sparkles },
 ];
 
 interface ProjectTabsProps {
@@ -45,7 +46,7 @@ export default function ProjectTabs({ projectId, activeTab, onIntent }: ProjectT
             onMouseEnter={() => onIntent?.(id)}
             onFocus={() => onIntent?.(id)}
             className={cn(
-              'flex h-8 shrink-0 items-center gap-[7px] rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:-outline-offset-2 max-sm:flex-1 max-sm:justify-center max-sm:px-2',
+              'flex h-8 shrink-0 items-center gap-[7px] whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:-outline-offset-2 max-sm:flex-1 max-sm:justify-center max-sm:px-2',
               isActive ? 'bg-white text-brand-700 dark:bg-gray-200 shadow-sm' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900'
             )}
           >

@@ -1,6 +1,7 @@
 /** The image gallery of a project: find, inspect, tag and export images. Scrolls through 10,000 and more. */
 
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { X } from '@/components/ui/icons';
@@ -12,6 +13,7 @@ import { useSidebarAggregations } from '@/hooks/useExploreFilters';
 import { useExploreVisibility } from '@/hooks/useExploreVisibility';
 import { useInfiniteExploreImages } from '@/hooks/useInfiniteExploreImages';
 import { useModelRegistry } from '@/hooks/useModelRegistry';
+import type { NewRunStart } from '@/lib/auto-label';
 import { tagCategoriesApi, tagsApi } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
 import { projectQuery, tasksQuery } from '@/lib/queries';
@@ -108,6 +110,15 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const { selectionMode, selectedImages, excludedImageIds, gridSelectedImages, selectedCount, hasSelection } = selection;
   const selectedImageIds = useMemo(() => Array.from(selectedImages), [selectedImages]);
 
+  const navigate = useNavigate();
+  const canAutoLabel = project?.user_role === 'owner' || project?.user_role === 'maintainer';
+  const autoLabel = () => {
+    const chosen = selectionMode === 'loaded' && selectedCount > 0 ? { filters: { image_uids: selectedImageIds } } : { filters, excluded_image_ids: [...excludedImageIds] };
+    const newRun: NewRunStart = { images: { which: 'chosen', scope: chosen } };
+    // Too much for the address, and nobody shares it
+    void navigate({ to: '/dashboard/projects/$projectId', params: { projectId }, search: { tab: 'auto-label', run: 'new' }, state: { newRun } as never });
+  };
+
   const tagActions = useTagActions({ projectId, images, allTags, selection, onTagged: closeDialog });
   const { getTagsFromSelectedImages } = tagActions;
   const selectedTags = useMemo(
@@ -166,6 +177,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onSelectLoaded={selection.handleSelectLoaded}
           onSelectAllMatching={selection.handleSelectAllMatching}
           onClearSelection={selection.handleClearSelection}
+          onAutoLabel={canAutoLabel ? autoLabel : undefined}
           onCopyViewLink={handleCopyViewLink}
           onRefresh={handleRefresh}
           resume={
