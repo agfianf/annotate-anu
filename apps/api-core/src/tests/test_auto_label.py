@@ -59,8 +59,8 @@ class Proxy:
             raise reply
         return reply
 
-    async def text_prompt(self, _model, _content, _name, _type, prompt, *rest):
-        self.authorization = rest[-1]
+    async def text_prompt(self, _model, _content, name, media_type, prompt, *rest):
+        self.authorization, self.file = rest[-1], (name, media_type)
         return await self._reply(prompt)
 
     async def auto_detect(self, _model, _content, _name, _type, _threshold, classes, _shown):
@@ -668,3 +668,41 @@ async def test_the_list_is_searched_and_paged(street):
     assert (await names(f"person={other['id']}"))[1] == 0
     people = (await street.call("GET", "/runs"))["people"]
     assert people == [{"id": str(starter["id"]), "name": starter["full_name"]}]
+
+
+async def test_a_picture_too_large_to_open_does_not_hold_up_the_rest(street, monkeypatch):
+    Image.new("RGB", (400, 300)).save(street.share / street.images[0]["s3_key"])
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10_000)
+    run = await street.start()
+    await street.work(Proxy(car=answer(CAR)))
+    run = await street.run(run)
+    assert (run["status"], run["error"]) == ("done", None)
+    assert run["images"] == {"total": 3, "done": 2, "failed": 1}
+    response = await street.ask(
+        "POST",
+        "/try",
+        {"model_id": "sam3", "names": ["car"], "image_id": str(street.images[0]["id"])},
+    )
+    assert response.status_code == 422, response.text
+
+
+async def test_an_image_deleted_while_the_model_looks_does_not_end_the_run(street):
+    run = await street.start()
+    proxy = Proxy(car=answer(CAR))
+
+    def delete(asked):
+        if asked == 1:
+            street.world.execute(images.delete().where(images.c.id == street.images[0]["id"]))
+
+    proxy.before = delete
+    await street.work(proxy)
+    run = await street.run(run)
+    assert (run["status"], run["error"]) == ("done", None)
+    assert run["images"] == {"total": 2, "done": 2, "failed": 0}
+
+
+async def test_a_model_is_told_what_kind_of_picture_it_gets(street):
+    proxy = Proxy(car=answer(CAR))
+    await street.start()
+    await street.work(proxy)
+    assert proxy.file == ("image.png", "image/png")

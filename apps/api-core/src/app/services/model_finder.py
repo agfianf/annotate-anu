@@ -36,10 +36,13 @@ def can_auto_label(model: ModelBase) -> bool:
     return finds_classes(model) or bool(model.capabilities.supports_text_prompt)
 
 
-def picture_size(content: bytes) -> tuple[int, int]:
+def look_at_picture(content: bytes) -> tuple[int, int, str]:
+    """Width, height and media type."""
     try:
         with Image.open(BytesIO(content)) as img:
-            return img.size
+            # An MPO is a JPEG with a second photo inside
+            media_type = None if img.format == "MPO" else Image.MIME.get(img.format)
+            return *img.size, media_type or "image/jpeg"
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise UnreadableImageError("The file is not a picture that can be read") from None
 
@@ -105,8 +108,9 @@ async def find_objects(
     authorization: str | None,
 ) -> tuple[list[dict], int]:
     """What the model finds of these names on an upright picture, and how many milliseconds it took."""
-    width, height = picture_size(content)
-    file = (content, "image.jpg", "application/octet-stream")
+    width, height, media_type = look_at_picture(content)
+    # Many model servers refuse a file that does not say it is a picture
+    file = (content, f"image.{media_type.rpartition('/')[2]}", media_type)
     threshold = percent / 100
     begun = time.monotonic()
     shapes: list[dict] = []

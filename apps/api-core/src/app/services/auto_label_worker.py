@@ -26,7 +26,7 @@ from app.services.auto_label import (
 )
 from app.services.inference_proxy import InferenceProxyService, UnsupportedByModelError
 from app.services.model_finder import UnreadableImageError, find_objects, without_doubles
-from app.services.prediction import PredictionService
+from app.services.prediction import ImageGoneError, PredictionService
 
 #: How long one task works before it hands over to the next. Celery gives a task that takes more than an hour to a second worker, and exports and other jobs want their turn.
 SLICE_SECONDS = 120
@@ -109,6 +109,10 @@ class _Work:
             return await self._fail(image, "Its job is approved")
         try:
             content = await read_picture(image["s3_key"])
+        except Exception as error:
+            message = public_message(error, f"reading image {image['id']}")
+            return await self._fail(image, message)
+        try:
             shapes, _ = await _ask(
                 self.proxy,
                 self.model,
@@ -185,7 +189,10 @@ async def _work_on(engine: AsyncEngine, proxy: InferenceProxyService, run_id, un
                 image = await AutoLabelRepository.next_image(connection, run_id)
             if image is None:
                 break
-            await work.look_at(image)
+            try:
+                await work.look_at(image)
+            except ImageGoneError:
+                pass  # and with it its place in the run
         else:
             return  # the next task goes on
     except (RefusalError, UnsupportedByModelError) as error:

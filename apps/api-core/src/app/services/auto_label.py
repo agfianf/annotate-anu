@@ -6,6 +6,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import HTTPException
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.helpers.errors import RefusalError
@@ -79,6 +80,8 @@ async def read_picture(key: str) -> bytes:
         return await asyncio.to_thread(lambda: upright_file(resolve_image_path(key)))
     except OSError:
         raise UnreadableImageError("The file is missing") from None
+    except Image.DecompressionBombError:
+        raise UnreadableImageError("The picture has too many pixels") from None
 
 
 def _thin(points: list) -> list[list[float]]:

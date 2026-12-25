@@ -101,6 +101,13 @@ def _is_unchanged(kind: str, label: dict, prediction: dict) -> bool:
     return all(abs(a - b) <= ROUNDING_ERROR for a, b in pairs)
 
 
+class ImageGoneError(HTTPException):
+    """Somebody deleted the image while a model looked at it."""
+
+    def __init__(self) -> None:
+        super().__init__(404, "Image not found")
+
+
 class PredictionService:
     @staticmethod
     async def suggest(
@@ -125,8 +132,8 @@ class PredictionService:
     ) -> dict:
         """Keep what is new of the finds of a run on an image. Their labels have to be the project's."""
         # Two answers for one image follow each other, so that the second sees the first
-        await ImageRepository.lock_many(connection, [image_id])
-
+        if not await ImageRepository.lock_many(connection, [image_id]):
+            raise ImageGoneError
         there: dict[UUID, list[dict]] = {}
         labels = {item["label_id"] for item in items}
         for shape in await PredictionRepository.shapes_of_image(connection, image_id, labels):
