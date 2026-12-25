@@ -13,6 +13,9 @@ const GROUPS: Array<{ title: string; keys: Array<[keys: string, action: string]>
     ['Click', 'Add a polygon point, or set the corners of a box'], ['Drag', 'Draw a box in one go'], ['Double-click / Enter', 'Finish the polygon'],
     ['Backspace', 'Remove the last polygon point'], ['Escape', 'Give up the shape'], ['Enter', 'With the rectangle tool: add a box in the middle'],
   ] },
+  { title: 'Magic Select', keys: [
+    ['Click', 'Outline the object there'], ['Alt + Click', 'Leave this part out of the last object'], ['Shift + Click', 'Add this part to the last object'],
+  ] },
   { title: 'Selected annotations', keys: [
     ['Shift + Click', 'Add to the selection, or take out'], ['Escape', 'Clear the selection'], ['Arrow keys', 'Move by 1 pixel, with Shift by 10'], ['Alt + Arrow keys', 'Resize boxes'],
     ['Command + C', 'Copy'], ['Command + V', 'Paste at the pointer'], ['Delete / Backspace', 'Delete'], ['Right-click', 'Change the label or attributes'],

@@ -54,8 +54,11 @@ export interface CanvasModel {
   onAdd: (shape: NewShape) => void
   onUpdate: (annotations: Annotation[]) => void
   onTooSmall: () => void
-  onMagicClick?: (p: Point) => void
+  onMagicClick?: (p: Point, part: MagicPart) => void
 }
+
+/** What a click with Magic Select points at: a new object, or something that belongs to the last one or does not. */
+export type MagicPart = 'new' | 'include' | 'exclude'
 
 export interface Gesture {
   /** Called once the pointer has left the spot where it was pressed. */

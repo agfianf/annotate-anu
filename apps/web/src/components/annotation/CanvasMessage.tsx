@@ -27,3 +27,13 @@ export function CanvasNotice({ children, action }: { children: ReactNode; action
     </div>
   )
 }
+
+const Key = ({ children }: { children: ReactNode }) => <kbd className="rounded border border-gray-300 bg-gray-50 px-1.5 py-0.5 font-sans text-xs font-semibold text-gray-800">{children}</kbd>
+
+/** What else can be done with the object that Magic Select has just outlined. */
+export const MagicHint = () => (
+  <p className="absolute z-10 bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-4 whitespace-nowrap rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 shadow-md pointer-events-none">
+    <span className="flex items-center gap-1.5"><Key>Alt</Key> + click leaves a part out</span>
+    <span className="flex items-center gap-1.5"><Key>Shift</Key> + click adds a part</span>
+  </p>
+)

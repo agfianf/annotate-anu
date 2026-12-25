@@ -12,7 +12,7 @@ const DRAWING: Array<{ tool: Tool; icon: Icon; name: string; description: string
   { tool: 'select', icon: MousePointer, name: 'Select', description: 'Select annotations or drag to move them around the canvas', shortcut: 'V' },
   { tool: 'rectangle', icon: Square, name: 'Rectangle', description: 'Click and drag to draw rectangular bounding boxes for object annotation', shortcut: 'R' },
   { tool: 'polygon', icon: Pentagon, name: 'Polygon', description: 'Click multiple points to draw custom polygon shapes around objects', shortcut: 'P' },
-  { tool: 'magic', icon: Wand2, name: 'Magic Select', description: 'Click an object and SAM3 segments that whole instance with the selected label', shortcut: 'G', color: 'purple' },
+  { tool: 'magic', icon: Wand2, name: 'Magic Select', description: 'Click an object and SAM3 segments that whole instance with the selected label. Then Alt + click leaves a part out, and Shift + click adds one', shortcut: 'G', color: 'purple' },
 ]
 
 const AI: Array<{ panel: AiPanel; icon: Icon; name: string; description: string; color: ToolButtonProps['color']; missing: string }> = [
