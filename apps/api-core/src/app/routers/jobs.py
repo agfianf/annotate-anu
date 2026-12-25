@@ -410,17 +410,19 @@ async def unassign_job(
 async def sync_annotations(
     payload: JobSyncRequest,
     job: Annotated[dict, Depends(JobPermission("annotator"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """
     Sync annotations for a job across multiple images.
 
     Handlers creation, update, and deletion of tags, detections, segmentations, and keypoints.
+    A label created with a `prediction_id` accepts that suggestion; `predictions` rejects suggestions and opens them again.
     Updates image annotation status automatically.
     """
     from app.services.annotation import AnnotationService
 
-    result = await AnnotationService.sync(connection, require_open(job), payload)
+    result = await AnnotationService.sync(connection, require_open(job), payload, current_user.id)
     return JsonResponse(
         data=result,
         message=f"Synced {result['total_operations']} changes across {len(result['synced_images'])} image(s)",

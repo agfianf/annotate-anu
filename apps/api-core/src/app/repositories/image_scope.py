@@ -31,7 +31,11 @@ from app.models.annotation import detections, segmentations
 from app.models.data_management import project_images, shared_image_tags, shared_images
 from app.models.image import images
 from app.models.project import labels
-from app.repositories.project_image import ProjectImageRepository, in_job_or_tasks
+from app.repositories.project_image import (
+    ProjectImageRepository,
+    in_job_or_tasks,
+    with_open_suggestions,
+)
 from app.schemas.image_filters import ImageFilterParams
 
 #: The table `keep_scope` fills. It has metadata of its own, so that migrations do not see it.
@@ -162,6 +166,32 @@ class ImageScopeRepository:
             .order_by(labels.c.name)
         )
         return [dict(row) for row in (await connection.execute(stmt)).mappings()]
+
+    @staticmethod
+    async def suggestion_count(
+        connection: AsyncConnection,
+        project_id: int,
+        filters: ImageFilterParams,
+        ids_query: Select | None = None,
+    ) -> int:
+        """How many images of the scope have an open suggestion. ``filters`` and ``ids_query`` as in `label_counts`."""
+        in_scope = (
+            select(project_images.c.shared_image_id).where(
+                project_images.c.project_id == project_id
+            )
+            if ids_query is None
+            else scope_ids(ids_query)
+        )
+        found = with_open_suggestions(project_id, filters).where(
+            images.c.shared_image_id.in_(in_scope)
+        )
+        return await ImageScopeRepository.count_scope(connection, found.distinct())
+
+    @staticmethod
+    async def any_suggestion(connection: AsyncConnection, project_id: int) -> bool:
+        """Whether the project has an open suggestion at all."""
+        found = with_open_suggestions(project_id, ImageFilterParams()).limit(1)
+        return (await connection.execute(found)).first() is not None
 
     @staticmethod
     async def size_distribution(

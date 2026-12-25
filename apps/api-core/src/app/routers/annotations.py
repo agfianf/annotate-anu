@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, status
 from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import annotation_image_permission
 from app.helpers.response_api import JsonResponse
+from app.repositories.prediction import PredictionRepository
 from app.schemas.annotation import (
     BulkAnnotationDelete,
     BulkDetectionCreate,
@@ -49,6 +50,7 @@ async def get_all_annotations(
         detections=[DetectionResponse(**d) for d in annotations["detections"]],
         segmentations=[SegmentationResponse(**s) for s in annotations["segmentations"]],
         keypoints=[KeypointResponse(**k) for k in annotations["keypoints"]],
+        predictions=await PredictionRepository.open_of_image(connection, image["id"]),
     )
 
     return JsonResponse(

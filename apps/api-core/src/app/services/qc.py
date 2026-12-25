@@ -23,6 +23,7 @@ from app.dependencies.rbac import (
     resolve_project_access,
 )
 from app.helpers.logger import logger
+from app.repositories.prediction import PredictionRepository
 from app.repositories.qc import QCItemRepository, QCSessionRepository, QCVerdictRepository
 from app.schemas.auth import UserBase
 from app.schemas.preview import PreviewPicture
@@ -814,6 +815,10 @@ class QCService:
             groups.setdefault(tuple(sorted(values.items())), []).append(segmentation_id)
         for values, segmentation_ids in groups.items():
             await QCItemRepository.update_segmentations(connection, segmentation_ids, dict(values))
+            if "label_id" in dict(values):
+                await PredictionRepository.compare_labels(
+                    connection, segmentation_ids, current_user.id
+                )
 
         return {"mode": "roi", "tagged": tagged, "relabelled": relabelled}
 

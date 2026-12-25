@@ -61,7 +61,11 @@ class ROICropService:
         return self.cache_dir / f"{digest}.jpg"
 
     async def get_or_create(
-        self, annotation_id: str, s3_key: str, bbox: tuple[float, float, float, float]
+        self,
+        annotation_id: str,
+        s3_key: str,
+        bbox: tuple[float, float, float, float],
+        pad_frac: float = PAD_FRAC,
     ) -> Path:
         """Crop one normalized bbox out of an image, reusing the cached file.
 
@@ -75,6 +79,8 @@ class ROICropService:
             Image path relative to SHARE_ROOT
         bbox : tuple
             Normalized (x_min, y_min, x_max, y_max)
+        pad_frac : float
+            How much of its surroundings to show, as a share of its longer side
 
         Returns
         -------
@@ -91,13 +97,17 @@ class ROICropService:
         if not source.exists():
             raise FileNotFoundError(f"Source image not found: {s3_key}")
 
-        await asyncio.to_thread(self._render_crop, annotation_id, source, target, bbox)
+        await asyncio.to_thread(self._render_crop, annotation_id, source, target, bbox, pad_frac)
         logger.debug(f"Cached ROI crop for {annotation_id}")
         return target
 
     @staticmethod
     def _render_crop(
-        annotation_id: str, source: Path, target: Path, bbox: tuple[float, float, float, float]
+        annotation_id: str,
+        source: Path,
+        target: Path,
+        bbox: tuple[float, float, float, float],
+        pad_frac: float = PAD_FRAC,
     ) -> None:
         """Blocking PIL work; run via ``asyncio.to_thread``."""
         with Image.open(source) as img:
@@ -109,7 +119,7 @@ class ROICropService:
             px1, py1 = x1 * width, y1 * height
 
             # A little context makes small objects judgeable
-            pad = PAD_FRAC * max(px1 - px0, py1 - py0)
+            pad = pad_frac * max(px1 - px0, py1 - py0)
             box = (
                 max(0, int(px0 - pad)),
                 max(0, int(py0 - pad)),

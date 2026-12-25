@@ -8,6 +8,7 @@ from sqlalchemy import (
     Select,
     Uuid,
     and_,
+    case,
     delete,
     func,
     insert,
@@ -23,6 +24,8 @@ from app.models.annotation import detections, segmentations
 from app.models.data_management import project_images, shared_image_tags, shared_images
 from app.models.image import images
 from app.models.image_quality import image_quality_metrics
+from app.models.prediction import prediction_runs, predictions
+from app.models.project import labels
 from app.repositories.annotation_write import TABLES as ANNOTATION_TABLES
 from app.repositories.project_scope import in_project, in_project_tasks
 from app.schemas.image_filters import ImageFilterParams, MatchMode, parse_label_condition
@@ -87,6 +90,24 @@ def _with_any_label(project_id: int, filters: ImageFilterParams) -> Select:
             )
         )
     return select(union(*parts).subquery().c.shared_image_id)
+
+
+def with_open_suggestions(project_id: int, filters: ImageFilterParams) -> Select:
+    """The images with a suggestion that nobody has decided on yet, in the job or the tasks the filters name."""
+    is_open = select(predictions.c.id).where(
+        predictions.c.image_id == images.c.id, predictions.c.state == "open"
+    )
+    any_run = select(prediction_runs.c.id).where(prediction_runs.c.project_id == project_id)
+    return in_job_or_tasks(
+        select(images.c.shared_image_id).where(
+            images.c.shared_image_id.isnot(None),
+            is_open.exists(),
+            # Answered once and first, so that a project in which no model ran is not searched
+            any_run.exists(),
+        ),
+        project_id,
+        filters,
+    )
 
 
 class ProjectImageRepository:
@@ -622,6 +643,10 @@ class ProjectImageRepository:
                 shared_images.c.id.in_(_with_any_label(project_id, filters))
             )
 
+        if filters.has_suggestions is not None:
+            suggested = shared_images.c.id.in_(with_open_suggestions(project_id, filters))
+            base_query = base_query.where(suggested if filters.has_suggestions else ~suggested)
+
         # Filter by task/job hierarchy
         if filters.job_id is not None:
             # Filter to images in specific job
@@ -702,6 +727,7 @@ class ProjectImageRepository:
         task_ids: list[int] | None = None,
         job_id: int | None = None,
         is_annotated: bool | None = None,
+        has_suggestions: bool | None = None,
         search: str | None = None,
         # Dimension filters
         width_min: int | None = None,
@@ -755,6 +781,7 @@ class ProjectImageRepository:
                 task_ids=task_ids,
                 job_id=job_id,
                 is_annotated=is_annotated,
+                has_suggestions=has_suggestions,
                 search=search,
                 width_min=width_min,
                 width_max=width_max,
@@ -804,3 +831,101 @@ class ProjectImageRepository:
         items = [dict(row._mapping) for row in result.fetchall()]
 
         return items, total
+
+    @staticmethod
+    async def open_suggestions(
+        connection: AsyncConnection,
+        project_id: int,
+        shared_image_ids: list[UUID],
+        *,
+        max_bboxes: int | None,
+        max_polygons: int | None,
+        max_points: int = 100,
+    ) -> dict[UUID, dict]:
+        """The open suggestions on these images: how many, and the shapes to draw. An image without any is left out.
+
+        The limits are per image, and `None` leaves that kind of shape out. An outline is sent as its box when only boxes are wanted. Where there are more than the limit, the most confident ones are kept.
+        """
+        of_images = (
+            predictions.c.state == "open",
+            images.c.shared_image_id.in_(shared_image_ids),
+            in_project(project_id),
+        )
+        counts = (
+            select(images.c.shared_image_id, func.count())
+            .select_from(predictions.join(images, predictions.c.image_id == images.c.id))
+            .where(*of_images)
+            .group_by(images.c.shared_image_id)
+        )
+        found = {
+            image_id: {"count": count, "bboxes": [], "polygons": [], "truncated": False}
+            for image_id, count in (await connection.execute(counts)).all()
+        }
+        if not found or (max_bboxes is None and max_polygons is None):
+            return found
+
+        is_outline = (
+            literal(False) if max_polygons is None else predictions.c.polygon.isnot(None)
+        ).label("is_outline")
+        # Ranked by id alone, so that only the outlines that are sent are read
+        ranked = (
+            select(
+                images.c.shared_image_id,
+                predictions.c.id,
+                is_outline,
+                func.row_number()
+                .over(
+                    partition_by=(images.c.shared_image_id, is_outline.element),
+                    order_by=(predictions.c.confidence.desc().nulls_last(), predictions.c.id),
+                )
+                .label("place"),
+            )
+            .select_from(predictions.join(images, predictions.c.image_id == images.c.id))
+            .where(*of_images)
+            .subquery()
+        )
+        shapes = (
+            select(
+                ranked.c.shared_image_id,
+                ranked.c.is_outline,
+                ranked.c.place,
+                predictions,
+                labels.c.name.label("label_name"),
+                labels.c.color.label("label_color"),
+            )
+            .select_from(
+                ranked.join(predictions, predictions.c.id == ranked.c.id).join(
+                    labels, labels.c.id == predictions.c.label_id
+                )
+            )
+            # One more than is sent tells whether some are left out
+            .where(
+                ranked.c.place
+                <= case((ranked.c.is_outline, max_polygons or 0), else_=max_bboxes or 0) + 1
+            )
+            .order_by(ranked.c.shared_image_id, ranked.c.place)
+        )
+        for row in (await connection.execute(shapes)).all():
+            limit = max_polygons if row.is_outline else max_bboxes
+            if limit is None:
+                continue
+            image = found[row.shared_image_id]
+            if row.place > limit:
+                image["truncated"] = True
+                continue
+            shape = {
+                "label_id": str(row.label_id),
+                "label_name": row.label_name,
+                "label_color": row.label_color,
+                "confidence": row.confidence,
+            }
+            if row.is_outline:
+                step = max(1, len(row.polygon) // max_points)
+                shape["points"] = [
+                    [round(value, 5) for value in point] for point in row.polygon[::step]
+                ]
+            else:
+                for corner in ("x_min", "y_min", "x_max", "y_max"):
+                    shape[corner] = round(getattr(row, corner), 5)
+            image["polygons" if row.is_outline else "bboxes"].append(shape)
+        return found
