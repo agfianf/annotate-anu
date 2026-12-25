@@ -2,17 +2,17 @@
 
 A program can act as a user without their password. Only a hash of each token is stored.
 
-Revision ID: w8d9e0f1a2b3
-Revises: v7c8d9e0f1a2
-Create Date: 2026-12-25 20:00:00.000000
+Revision ID: c5d1f8a2e6b4
+Revises: a7c3e9f1b5d2
+Create Date: 2026-12-25 23:00:00.000000
 """
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "w8d9e0f1a2b3"
-down_revision = "v7c8d9e0f1a2"
+revision = "c5d1f8a2e6b4"
+down_revision = "a7c3e9f1b5d2"
 branch_labels = None
 depends_on = None
 
