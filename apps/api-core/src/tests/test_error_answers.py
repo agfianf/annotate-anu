@@ -1,16 +1,25 @@
 """What a client is told when a request is rejected or fails."""
 
+import io
 import logging
 
 import pytest
+from PIL import Image
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import settings
+from app.helpers.images import is_picture
 from app.helpers.logger import logger
 from app.repositories.export import SavedFilterRepository
 from app.routers import share
 from app.services.filesystem import FileSystemService
 from tests.api_support import asgi_client, make_world
+
+
+def picture(kind: str) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (4, 4)).save(out, kind)
+    return out.getvalue()
 
 
 @pytest.fixture
@@ -34,7 +43,8 @@ async def _upload(engine, tmp_path, files):
 
 
 async def test_more_than_a_thousand_files_fit_in_one_upload(engine, tmp_path):
-    files = [("files", (f"{i:04}.jpg", b"x", "image/jpeg")) for i in range(1001)]
+    png = picture("PNG")
+    files = [("files", (f"{i:04}.png", png, "image/png")) for i in range(1001)]
     response = await _upload(engine, tmp_path, files)
     assert response.status_code == 200, response.text
     assert response.json()["data"]["total_uploaded"] == 1001
@@ -102,3 +112,31 @@ async def test_a_browser_on_another_origin_can_read_the_answer_to_a_crash(engine
     assert response.status_code == 500
     assert response.headers["access-control-allow-origin"] in ("*", origin)
     assert response.json()["meta"]["error_id"]
+
+
+async def test_only_pictures_can_be_uploaded(engine, tmp_path):
+    png = picture("PNG")
+    good = {f"a.{end}": picture(k) for end, k in (("jpg", "JPEG"), ("gif", "GIF"), ("bmp", "BMP"))}
+    # Many tools give a picture the wrong ending, and every browser shows it all the same
+    good |= {"a.webp": picture("WEBP"), "b.JPEG": png}
+    bad = {
+        "page.jpg": b"<html><script>alert(1)</script></html>",
+        "empty.png": b"",
+        "start.png": png[:12],
+        # Pillow reads these, but no browser shows them as a picture
+        "print.jpg": b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 9 9\n%%EndComments\n",
+        "scan.png": picture("TIFF"),
+    }
+    files = [("files", (name, body, "image/jpeg")) for name, body in (good | bad).items()]
+    data = (await _upload(engine, tmp_path, files)).json()["data"]
+    assert sorted(data["uploaded"]) == sorted(good) == sorted(p.name for p in tmp_path.iterdir())
+    assert {f["filename"]: f["reason"] for f in data["failed"]} == {
+        name: f"Not a picture: {name}" for name in bad
+    }
+
+
+def test_a_kind_of_picture_that_pillow_does_not_know_is_not_refused():
+    """Somebody who allows it in the settings can store it, though it cannot be checked."""
+    assert is_picture(b"x", ".raw3", {".jpg", ".raw3"}) and not is_picture(
+        b"x", ".JPG", {".jpg", ".raw3"}
+    )
