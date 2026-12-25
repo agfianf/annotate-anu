@@ -1,4 +1,4 @@
-/** Which projects the page shows, in what order, and which of them need their pictures. */
+/** Which projects the page shows, in what order, and how many labels fit on a card. */
 
 import type { Project } from '@/lib/api-client'
 import type { ProjectOverview } from '@/lib/previews'
@@ -38,34 +38,7 @@ export function sortProjects(projects: Project[], order: ProjectOrder, overviews
   })
 }
 
-export interface SeenCards {
-  /** Cards in the window or close to it. */
-  near: ReadonlySet<number>
-  /** The projects whose pictures were asked for, in the groups they were asked in. */
-  groups: readonly number[][]
-}
-
-export const NOTHING_SEEN: SeenCards = { near: new Set(), groups: [] }
-
-/**
- * Cards came near the window or left it. Projects that are near for the first time form new groups of at most `size`.
- * The old groups stay as they are, so a search or another order never asks for the same pictures again.
- */
-export function seeCards(seen: SeenCards, changes: { id: number; isNear: boolean }[], size: number): SeenCards {
-  const near = new Set(seen.near)
-  for (const { id, isNear } of changes) {
-    if (isNear) near.add(id)
-    else near.delete(id)
-  }
-  const asked = new Set(seen.groups.flat())
-  const added = [...near].filter((id) => !asked.has(id)).sort((a, b) => a - b)
-  if (added.length === 0) return { near, groups: seen.groups }
-  const groups = [...seen.groups]
-  for (let at = 0; at < added.length; at += size) groups.push(added.slice(at, at + size))
-  return { near, groups }
-}
-
-/** Between two labels on a cover, and the room that "12 more" takes, in pixels. */
+/** Between two labels on a card, and the room that "12 more" takes, in pixels. */
 export const LABEL_GAP = 5
 export const MORE_WIDTH = 60
 

@@ -47,7 +47,7 @@ export const projectOverviewQuery = (includeArchived = false) =>
   })
 
 /** A few pictures for each of these, annotated ones first. An id without pictures is left out. */
-export const previewsQuery = (of: 'projects' | 'tasks' | 'jobs', ids: number[], limit: number) =>
+export const previewsQuery = (of: 'tasks' | 'jobs', ids: number[], limit: number) =>
   queryOptions({
     queryKey: ['previews', of, ids, limit],
     queryFn: async () => {

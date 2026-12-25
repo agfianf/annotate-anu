@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./components/crystal/crystal.css" layer(components);
+@import "./components/projects/shape.css" layer(components);
 
 /* `dark:` is for the few places that differ by more than their colour. The rest follows from the colours below. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));

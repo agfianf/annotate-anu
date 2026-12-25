@@ -4,13 +4,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { JobRow, ProjectRow, ReviewRow, RowSkeletons, SectionTitle } from '@/components/home/HomeRows';
-import { JobTile, ProjectTile } from '@/components/home/HomeTile';
-import { myWorkQuery, usePictures } from '@/components/home/queries';
+import { myWorkQuery } from '@/components/home/queries';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
+import { PROJECT_GRID, ProjectCard } from '@/components/projects/ProjectCard';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Boxes, CheckCircle2, Play, Plus } from '@/components/ui/icons';
-import { ListGroup } from '@/components/ui/ListGroup';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,20 +20,12 @@ import { projectsQuery } from '@/lib/queries';
 import { isReturned } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
-const TILES = 4;
-/** Tiles and rows together, before the others are asked for. */
+/** Before the others are asked for. */
 const JOBS = 12;
 const REVIEWS = 4;
 const PROJECT_ROWS = 5;
-const PROJECT_TILES = 6;
+const PROJECT_CARDS = 12;
 
-const WIDE = '@lg:col-span-2 @3xl:col-span-12';
-const LONG = '@3xl:col-span-7';
-const SHORT = '@3xl:col-span-5';
-/** How wide each tile is, by how many there are. The rows are always full. */
-const SPANS = [[], [WIDE], [LONG, SHORT], [WIDE, SHORT, LONG], [LONG, SHORT, SHORT, LONG]];
-
-const jobId = ({ job }: WorkItem) => Number(job.id);
 const countOf = (items: WorkItem[], mayHaveMore: boolean) => `${items.length.toLocaleString()}${mayHaveMore ? '+' : ''}`;
 
 function ShowMore({ hidden, showsAll, onToggle }: { hidden: number; showsAll: boolean; onToggle: () => void }) {
@@ -51,47 +42,17 @@ function ShowMore({ hidden, showsAll, onToggle }: { hidden: number; showsAll: bo
 function NextJobs({ work: { next, mayHaveMore } }: { work: MyWork }) {
   const [showsAll, setShowsAll] = useState(false);
   const shown = showsAll ? next : next.slice(0, JOBS);
-  const pictures = usePictures('jobs', shown.map(jobId), JOBS);
-  // Large tiles are for pictures: without any, all jobs are rows.
-  const tiles = pictures.isBare ? [] : shown.slice(0, TILES);
-  const rows = (
-    <>
-      <ul>
-        {shown.slice(tiles.length).map((item) => (
-          <JobRow key={item.job.id} item={item} pictures={pictures} isLead={item === next[0]} />
-        ))}
-      </ul>
-      <ShowMore hidden={next.length - shown.length} showsAll={showsAll} onToggle={() => setShowsAll(!showsAll)} />
-    </>
-  );
-
   return (
     <section aria-labelledby="work-heading">
       <SectionTitle id="work-heading" title="Your next jobs" count={countOf(next, mayHaveMore.next)}>
         {next.length > 1 && isReturned(next[0].job) && 'Returned work first'}
       </SectionTitle>
-      {tiles.length > 0 && (
-        <ul className="grid grid-cols-1 gap-2 p-2.5 @lg:grid-cols-2 @3xl:grid-cols-12 @3xl:px-3">
-          {tiles.map((item, index) => (
-            <li
-              key={item.job.id}
-              className={cn(
-                index === 0 ? 'h-64' : 'h-48',
-                tiles.length < 3 ? '@lg:h-[clamp(220px,calc(100dvh-176px),560px)]' : '@lg:h-[clamp(220px,calc((100dvh-176px)/2),440px)]',
-                SPANS[tiles.length][index]
-              )}
-            >
-              <JobTile item={item} picture={pictures.of(item.job.id)} isLead={index === 0} isWide={tiles.length === 1} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {tiles.length === 0 && rows}
-      {tiles.length > 0 && tiles.length < next.length && (
-        <ListGroup title="More jobs" count={next.length - tiles.length}>
-          {rows}
-        </ListGroup>
-      )}
+      <ul>
+        {shown.map((item) => (
+          <JobRow key={item.job.id} item={item} isLead={item === next[0]} />
+        ))}
+      </ul>
+      <ShowMore hidden={next.length - shown.length} showsAll={showsAll} onToggle={() => setShowsAll(!showsAll)} />
     </section>
   );
 }
@@ -99,27 +60,16 @@ function NextJobs({ work: { next, mayHaveMore } }: { work: MyWork }) {
 function Reviews({ work }: { work: MyWork }) {
   const [showsAll, setShowsAll] = useState(false);
   const rows = showsAll ? work.toReview : work.toReview.slice(0, REVIEWS);
-  const pictures = usePictures('jobs', rows.map(jobId), REVIEWS);
   return (
     <section aria-labelledby="review-heading">
       <SectionTitle id="review-heading" title="Waiting for your review" count={countOf(work.toReview, work.mayHaveMore.toReview)} />
       <ul>
         {rows.map((item) => (
-          <ReviewRow key={item.job.id} item={item} pictures={pictures} />
+          <ReviewRow key={item.job.id} item={item} />
         ))}
       </ul>
       <ShowMore hidden={work.toReview.length - rows.length} showsAll={showsAll} onToggle={() => setShowsAll(!showsAll)} />
     </section>
-  );
-}
-
-function TileSkeletons() {
-  return (
-    <div role="status" aria-label="Loading your jobs" className="grid gap-2 p-2.5 @3xl:grid-cols-12 @3xl:px-3">
-      {[LONG, SHORT].map((span) => (
-        <div key={span} className={cn('skeleton h-64 rounded @lg:h-[clamp(220px,calc((100dvh-176px)/2),440px)]', span)} />
-      ))}
-    </div>
   );
 }
 
@@ -138,9 +88,8 @@ export default function DashboardPage() {
   /** With nothing to annotate, the projects take the room of the jobs. */
   const isIdle = !!work.data && !lead;
 
-  const newest = projects.data?.slice(0, PROJECT_TILES) ?? [];
+  const newest = projects.data?.slice(0, PROJECT_CARDS) ?? [];
   const recent = isIdle ? newest : newest.slice(0, PROJECT_ROWS);
-  const covers = usePictures('projects', newest.map((project) => project.id), PROJECT_TILES);
 
   const scanned = work.data?.scannedProjects;
   const scope = scanned && projects.data && scanned < projects.data.length ? ` in your ${scanned} newest projects` : '';
@@ -166,7 +115,7 @@ export default function DashboardPage() {
   const projectRows = (
     <ul>
       {recent.map((project) => (
-        <ProjectRow key={project.id} project={project} overview={overviews.data?.get(project.id)} pictures={covers} />
+        <ProjectRow key={project.id} project={project} overview={overviews.data?.get(project.id)} />
       ))}
     </ul>
   );
@@ -217,17 +166,11 @@ export default function DashboardPage() {
                 </p>
                 <section aria-labelledby="projects-heading">
                   {projectsTitle}
-                  {covers.isBare ? (
-                    projectRows
-                  ) : (
-                    <ul className="grid grid-cols-1 gap-2 p-2.5 @lg:grid-cols-2 @3xl:grid-cols-3 @3xl:px-3">
-                      {recent.map((project) => (
-                        <li key={project.id} className="h-52 @3xl:h-64">
-                          <ProjectTile project={project} overview={overviews.data?.get(project.id)} picture={covers.of(project.id)} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <ul className={cn(PROJECT_GRID, 'p-2')}>
+                    {recent.map((project) => (
+                      <ProjectCard key={project.id} project={project} overview={overviews.data?.get(project.id) ?? (overviews.isLoading ? undefined : null)} />
+                    ))}
+                  </ul>
                 </section>
               </>
             ) : work.data ? (
@@ -236,7 +179,7 @@ export default function DashboardPage() {
               <section aria-labelledby="work-heading">
                 <SectionTitle id="work-heading" title="Your next jobs" />
                 {isWorkLoading ? (
-                  <TileSkeletons />
+                  <RowSkeletons count={6} />
                 ) : (
                   <ErrorState title="Could not load your jobs" error={work.error} onRetry={() => void work.refetch()} isRetrying={work.isFetching} />
                 )}

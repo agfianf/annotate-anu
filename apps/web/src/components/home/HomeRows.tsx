@@ -1,20 +1,18 @@
-/** The compact lists of the home page: jobs that got no large picture, jobs to review, and projects. Each row is one link. */
+/** The compact lists of the home page: jobs to go on with, jobs to review, and projects. No pictures: the shape of the project stands in their place. Each row is one link. */
 
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import { ProjectShape } from '@/components/projects/ProjectShape';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { CountBadge } from '@/components/ui/ListGroup';
-import { Image } from '@/components/ui/icons';
-import { Preview } from '@/components/ui/Preview';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { Project } from '@/lib/api-client';
 import { nextStep, type WorkItem } from '@/lib/my-work';
-import type { PreviewPicture, ProjectOverview } from '@/lib/previews';
+import type { ProjectOverview } from '@/lib/previews';
 import { isReturned } from '@/lib/status';
 import { cn } from '@/lib/utils';
 import { jobName } from './names';
-import type { Pictures } from './queries';
 
 const rowClass =
   'group flex items-center gap-3 border-b border-gray-100 bg-white px-4 py-2 transition-colors hover:bg-brand-50/70 focus-visible:-outline-offset-2';
@@ -23,20 +21,6 @@ const actionClass = cn(
   buttonVariants({ variant: 'outline', size: 'sm' }),
   'h-8 shrink-0 border-gray-200 group-hover:border-brand-300 group-hover:bg-white group-hover:text-accent-foreground'
 );
-
-function Thumb({ picture }: { picture: PreviewPicture | null | undefined }) {
-  return (
-    <span aria-hidden="true" className="relative h-11 w-[60px] shrink-0 overflow-hidden rounded ring-1 ring-gray-200">
-      {picture === null ? (
-        <span className="grid size-full place-items-center bg-gray-100 text-gray-400">
-          <Image className="size-4" />
-        </span>
-      ) : (
-        <Preview picture={picture} size="1x" isPlain className="size-full" />
-      )}
-    </span>
-  );
-}
 
 export function SectionTitle({ id, title, count, children }: { id: string; title: string; count?: string | number; children?: ReactNode }) {
   return (
@@ -51,13 +35,13 @@ export function SectionTitle({ id, title, count, children }: { id: string; title
 }
 
 /** `isLead` keeps the button on a phone, where the bar on top has none for the job to go on with. */
-export function JobRow({ item: { job, task, project }, pictures, isLead }: { item: WorkItem; pictures: Pictures; isLead?: boolean }) {
+export function JobRow({ item: { job, task, project }, isLead }: { item: WorkItem; isLead?: boolean }) {
   const returned = isReturned(job);
   const name = `${project.name}, ${task.name}`;
   return (
     <li>
       <Link to="/annotation" search={{ jobId: String(job.id) }} className={rowClass}>
-        {!pictures.isBare && <Thumb picture={pictures.of(job.id)} />}
+        <ProjectShape id={project.id} className="size-11" />
         <span className="min-w-0 flex-1">
           <span title={name} className="block truncate text-sm font-medium text-gray-900">
             {name}
@@ -84,7 +68,7 @@ export function JobRow({ item: { job, task, project }, pictures, isLead }: { ite
   );
 }
 
-export function ReviewRow({ item: { job, task, project }, pictures }: { item: WorkItem; pictures: Pictures }) {
+export function ReviewRow({ item: { job, task, project } }: { item: WorkItem }) {
   const name = `${project.name}, ${task.name}`;
   const person = job.assignee?.full_name || job.assignee?.username;
   return (
@@ -95,7 +79,7 @@ export function ReviewRow({ item: { job, task, project }, pictures }: { item: Wo
         search={{ status: job.status }}
         className={rowClass}
       >
-        {!pictures.isBare && <Thumb picture={pictures.of(job.id)} />}
+        <ProjectShape id={project.id} className="size-11" />
         <span className="min-w-0 flex-1">
           <span title={name} className="block truncate text-sm font-medium text-gray-900">
             {name}
@@ -114,11 +98,11 @@ export function ReviewRow({ item: { job, task, project }, pictures }: { item: Wo
   );
 }
 
-export function ProjectRow({ project, overview, pictures }: { project: Project; overview: ProjectOverview | undefined; pictures: Pictures }) {
+export function ProjectRow({ project, overview }: { project: Project; overview: ProjectOverview | undefined }) {
   return (
     <li>
       <Link to="/dashboard/projects/$projectId" params={{ projectId: String(project.id) }} className={rowClass}>
-        {!pictures.isBare && <Thumb picture={pictures.of(project.id)} />}
+        <ProjectShape id={project.id} className="size-11" />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-3">
             <span title={project.name} className="truncate text-sm font-medium text-gray-900">
@@ -147,7 +131,7 @@ export function RowSkeletons({ count }: { count: number }) {
     <div role="status" aria-label="Loading">
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="flex h-16 items-center gap-3 border-b border-gray-100 bg-white px-4">
-          <div className="skeleton h-11 w-[60px] shrink-0" />
+          <div className="skeleton size-11 shrink-0 rounded-md" />
           <div className="flex-1 space-y-2">
             <div className="skeleton h-4 w-40 max-w-full" />
             <div className="skeleton h-3 w-28 max-w-full" />
