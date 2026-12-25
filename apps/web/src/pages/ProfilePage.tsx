@@ -83,12 +83,16 @@ function PasswordForm() {
     setIsSaving(true);
     try {
       await authApi.updateProfile({ current_password: current, new_password: next, confirm_new_password: again });
-      toast.success('Password changed');
+      toast.success('Password changed. Your other devices will be signed out soon.');
       setCurrent('');
       setNext('');
       setAgain('');
     } catch (err) {
-      setErrors({ current: describeError(err) });
+      const reason = describeError(err);
+      const status = (err as { response?: { status?: number } }).response?.status;
+      // The server also refuses what the rules here let through, such as a password like the username
+      const isAboutNew = (status === 400 || status === 422) && !reason.startsWith('Current password');
+      setErrors(isAboutNew ? { next: reason } : { current: reason });
     } finally {
       setIsSaving(false);
     }

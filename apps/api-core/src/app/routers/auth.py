@@ -304,6 +304,10 @@ async def update_me(
     current_password: Annotated[
         str | None, Form(description="Current password (required to change password)")
     ] = None,
+    refresh_token: Annotated[
+        str | None,
+        Form(description="Session that stays signed in when the password changes"),
+    ] = None,
     new_password: Annotated[
         str | None, Form(min_length=8, max_length=100, description="New password")
     ] = None,
@@ -317,6 +321,8 @@ async def update_me(
         New full name
     current_password : str, optional
         Current password (required if changing password)
+    refresh_token : str, optional
+        Refresh token of the session that stays signed in when the password changes. All others end, and without it every one does
     new_password : str, optional
         New password (min 8 chars, complexity required)
     confirm_new_password : str, optional
@@ -354,6 +360,7 @@ async def update_me(
             current_password=current_password,
             new_password=new_password,
             confirm_new_password=confirm_new_password,
+            refresh_token=refresh_token,
         )
         result = await auth_service.update_profile(connection, current_user.id, payload)
         return JsonResponse(

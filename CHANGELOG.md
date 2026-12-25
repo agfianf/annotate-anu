@@ -44,9 +44,11 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Files:** selecting every image in a folder no longer selects the folder itself, so deleting them leaves the folder.
 - **Crystal logo:** it now runs smoothly on computers without a graphics card, and also turns in browsers without 3D support, where it used to be a still picture.
 - **SAM3 needs a signed-in user.** Its server answered everybody who could reach the port. Without an account the AI tools on the annotation page no longer work, and scripts that call the server have to send an access token.
+- **Profile:** a new password signs you out on every other device, within 30 minutes unless whoever runs the server set another time. The one you change it on stays signed in.
 
 ### Fixed
 
+- **Profile:** changing your password works. It always ended in a server error, whatever you typed.
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.
 - **Export, tags as classes:** the file holds the classes you chose, from a tag category or your own. It used to ignore the choice and take the labels of whole images. The API refuses a request that says how to choose but not which category or classes. An image with several classes gets the first by name, and the preview says how many there are.
 - **Export, one folder per class** has a folder for every class in each split that has images, and always holds the images. `manifest.csv` says where each image is. It had no classes in it before.
