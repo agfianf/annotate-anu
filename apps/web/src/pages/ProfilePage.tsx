@@ -82,7 +82,7 @@ function PasswordForm() {
     setIsSaving(true);
     try {
       await authApi.updateProfile({ current_password: current, new_password: next, confirm_new_password: again });
-      toast.success('Password changed');
+      toast.success('Password changed. Your other devices will be signed out soon.');
       setCurrent('');
       setNext('');
       setAgain('');

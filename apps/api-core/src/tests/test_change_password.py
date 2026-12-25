@@ -71,3 +71,48 @@ async def test_a_new_password_like_the_username_is_refused(client, user):
     assert response.status_code == 400
     assert "too similar to username" in response.json()["message"]
     assert await sign_in_status(client, user, OLD) == 200
+
+
+async def sign_in(client, user, password=OLD) -> str:
+    """Sign in on one more device, and return the refresh token it keeps."""
+    form = {"username": user["email"], "password": password}
+    response = await client.post("/api/v1/auth/login", data=form)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]["refresh_token"]
+
+
+async def is_signed_in(client, refresh_token) -> bool:
+    response = await client.post("/api/v1/auth/refresh", data={"refresh_token": refresh_token})
+    assert response.status_code in (200, 401), response.text
+    return response.status_code == 200
+
+
+async def test_a_new_password_signs_out_the_other_devices_only(client, user, db_engine):
+    here, elsewhere = await sign_in(client, user), await sign_in(client, user)
+    somebody = World(db_engine).user(
+        email=f"{uuid.uuid4().hex}@example.com", hashed_password=hash_password(OLD)
+    )
+    theirs = await sign_in(client, somebody)
+
+    response = await change(client, user, current_password=OLD, refresh_token=here)
+
+    assert response.status_code == 200, response.text
+    assert await is_signed_in(client, here)
+    assert not await is_signed_in(client, elsewhere)
+    assert await is_signed_in(client, theirs)
+
+
+async def test_a_new_password_signs_out_everywhere_when_no_device_is_named(client, user):
+    device = await sign_in(client, user)
+    assert (await change(client, user, current_password=OLD)).status_code == 200
+    assert not await is_signed_in(client, device)
+
+
+async def test_a_refused_password_or_a_new_name_signs_nobody_out(client, user):
+    here, elsewhere = await sign_in(client, user), await sign_in(client, user)
+    refused = await change(client, user, current_password="Wrong-secret-3!", refresh_token=here)
+    assert refused.status_code == 400
+    renamed = await client.patch(ME, data={"full_name": "New Name"}, headers=user["headers"])
+    assert renamed.status_code == 200
+    assert await is_signed_in(client, here)
+    assert await is_signed_in(client, elsewhere)

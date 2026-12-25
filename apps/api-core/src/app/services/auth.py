@@ -346,7 +346,7 @@ class AuthService:
         user_id: UUID,
         payload: UserUpdate,
     ) -> UserResponse:
-        """Update user profile.
+        """Update user profile. A new password ends every session but the one of `payload.refresh_token`.
 
         Parameters
         ----------
@@ -421,6 +421,10 @@ class AuthService:
         user = await self.user_repo.update(connection, user_id, update_data)
         if not user:
             raise ValueError("User not found")
+
+        if payload.new_password is not None:
+            keep_hash = self._hash_token(payload.refresh_token) if payload.refresh_token else None
+            await self.token_repo.revoke_all_for_user(connection, user_id, keep_hash)
 
         return UserResponse(
             id=user.id,

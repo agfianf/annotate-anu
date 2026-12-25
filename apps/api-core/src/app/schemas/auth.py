@@ -63,6 +63,9 @@ class UserUpdate(BaseModel):
     )
     new_password: str | None = Field(None, min_length=8, max_length=100, description="New password")
     confirm_new_password: str | None = Field(None, description="Confirm new password")
+    refresh_token: str | None = Field(
+        None, description="Session that stays signed in when the password changes"
+    )
 
 
 # ============================================================================

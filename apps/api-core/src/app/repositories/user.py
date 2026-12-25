@@ -136,13 +136,12 @@ class RefreshTokenStatements:
         )
 
     @staticmethod
-    def revoke_all_user_tokens(user_id: UUID):
-        """Build UPDATE statement to revoke all user tokens."""
-        return (
-            update(refresh_tokens)
-            .where(refresh_tokens.c.user_id == user_id)
-            .values(is_revoked=True)
-        )
+    def revoke_all_user_tokens(user_id: UUID, keep_hash: str | None = None):
+        """Build UPDATE statement to revoke all user tokens, except the one with `keep_hash`."""
+        stmt = update(refresh_tokens).where(refresh_tokens.c.user_id == user_id)
+        if keep_hash is not None:
+            stmt = stmt.where(refresh_tokens.c.token_hash != keep_hash)
+        return stmt.values(is_revoked=True)
 
 
 class UserAsyncRepository:
@@ -438,7 +437,9 @@ class RefreshTokenRepository:
         await connection.execute(stmt)
 
     @staticmethod
-    async def revoke_all_for_user(connection: AsyncConnection, user_id: UUID) -> None:
-        """Revoke all tokens for a user (logout everywhere)."""
-        stmt = RefreshTokenStatements.revoke_all_user_tokens(user_id)
+    async def revoke_all_for_user(
+        connection: AsyncConnection, user_id: UUID, keep_hash: str | None = None
+    ) -> None:
+        """Revoke all tokens for a user (logout everywhere), except the one with `keep_hash`."""
+        stmt = RefreshTokenStatements.revoke_all_user_tokens(user_id, keep_hash)
         await connection.execute(stmt)

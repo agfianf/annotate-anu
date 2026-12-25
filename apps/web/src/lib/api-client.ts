@@ -460,7 +460,12 @@ export const authApi = {
     const formData = new FormData();
     if (data.full_name) formData.append('full_name', data.full_name);
     if (data.current_password) formData.append('current_password', data.current_password);
-    if (data.new_password) formData.append('new_password', data.new_password);
+    if (data.new_password) {
+      formData.append('new_password', data.new_password);
+      // A new password signs out every device but the one that is named here
+      const refreshToken = getRefreshToken();
+      if (refreshToken) formData.append('refresh_token', refreshToken);
+    }
     if (data.confirm_new_password) formData.append('confirm_new_password', data.confirm_new_password);
 
     const response = await apiClient.patch<ApiResponse<User>>('/api/v1/auth/me', formData, {
