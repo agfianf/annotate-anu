@@ -4,10 +4,12 @@ import csv
 import io
 import json
 import re
+import unicodedata
 import zipfile
 from collections import Counter
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -27,7 +29,7 @@ from app.models.project import labels
 from app.models.task import tasks
 from app.repositories.annotation_write import AnnotationWriteRepository
 from app.schemas.export import ExportCreate
-from app.services.export import ExportService
+from app.services.export import ExportService, names_in_class_folders
 from app.tasks.export import _generate_export_with_engine
 from tests.api_support import add_pool_images, make_world
 
@@ -317,6 +319,10 @@ async def _preview(engine, world, **config):
         )
 
 
+def _pictures(archive) -> list[str]:
+    return [n for n in archive.namelist() if n.startswith("images/") and not n.endswith("/")]
+
+
 def _manifest(archive) -> dict[str, tuple[str, str]]:
     """Path without the project's folder -> class and split."""
     rows = csv.DictReader(io.StringIO(archive.read("manifest.csv").decode()))
@@ -338,8 +344,7 @@ async def test_an_image_folder_export_has_a_folder_for_every_class(engine, world
         "classification_config": {"mode": "categorized", "category_id": ids[""]},
     }
     archive = await _export(engine, world, "image_folder", **config)
-    pictures = [name for name in archive.namelist() if name.startswith("images/")]
-    found = {archive.read(name).decode().split("/", 1)[1]: name for name in pictures}
+    found = {archive.read(name).decode().split("/", 1)[1]: name for name in _pictures(archive)}
     prefix = f"p{world.project_id}"
     assert found == {
         "cam1/0001.jpg": f"images/train/cat/{prefix}_cam1_0001.jpg",
@@ -349,9 +354,54 @@ async def test_an_image_folder_export_has_a_folder_for_every_class(engine, world
         "cam1/twin.jpg": "images/train/_dog/twin.jpg",
         "cam1/twin.png": "images/train/_dog_2/twin.png",
     }
+    # The splits agree on the classes, or a tool that numbers the folders mixes them up
+    folders = {
+        name for name in archive.namelist() if name.startswith("images/") and name[-1] == "/"
+    }
+    classes = ("_dog", "_dog_2", "cat")
+    assert folders == {f"images/{split}/{name}/" for split in ("train", "val") for name in classes}
     # An image without a class is in no folder, and the list says so
     assert _manifest(archive)["cam1/only.jpg"] == ("", "test")
     assert _manifest(archive)["cam1/twin.jpg"] == ("../dog", "train")
+    # The list leads to every file in the archive
+    rows = csv.DictReader(io.StringIO(archive.read("manifest.csv").decode()))
+    places = {row["file_path"].split("/", 1)[1]: row["archive_path"] for row in rows}
+    assert places == dict.fromkeys(PATHS, "") | found
+
+
+def test_images_and_classes_stay_apart_on_disks_that_ignore_case_and_accents_encoding():
+    paths = {
+        "cam1/IMG_1.jpg": "cat",
+        "cam2/img_1.jpg": "cat",
+        "cam1/2.jpg": "caf\u00e9",
+        "cam2/2.jpg": "cafe\u0301",
+    }
+    names = names_in_class_folders(paths, {}).values()
+    assert len({unicodedata.normalize("NFC", name).casefold() for name in names}) == len(paths)
+
+
+def test_every_class_name_gives_a_folder_that_can_be_unpacked(tmp_path):
+    classes = ["\u732b" * 100, "\u732b" * 99, "x" * 5000, "aux", "Con", "com1.v2", "auxiliary"]
+    names = names_in_class_folders({f"{n}.jpg": name for n, name in enumerate(classes)}, {})
+    folders = [names[f"{n}.jpg"].split("/")[1] for n in range(len(classes))]
+    assert len(set(folders)) == len(classes)
+    assert folders[3:] == ["_aux", "_Con", "_com1.v2", "auxiliary"]
+    for folder in folders:
+        (tmp_path / folder).mkdir()
+
+
+@pytest.mark.parametrize(
+    "config",
+    [{"mode": "categorized"}, {"mode": "free_form"}, {"mode": "free_form", "class_mapping": {}}],
+)
+def test_an_export_of_tags_must_say_which_ones(config):
+    with pytest.raises(ValidationError, match="needs"):
+        ExportCreate(
+            export_mode="classification",
+            output_format="manifest_csv",
+            filter_snapshot={},
+            classification_config=config,
+        )
 
 
 async def test_boxes_cannot_be_exported_as_one_folder_per_class(engine, world):

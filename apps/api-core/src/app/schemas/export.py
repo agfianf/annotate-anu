@@ -83,6 +83,15 @@ class ClassificationMappingConfig(BaseModel):
         description="Manual class mapping for free_form mode: class_name -> [tag_ids]",
     )
 
+    @model_validator(mode="after")
+    def _says_which_tags(self) -> "ClassificationMappingConfig":
+        """Without them the export would hold no class at all."""
+        if self.mode == ClassificationMappingMode.CATEGORIZED and self.category_id is None:
+            raise ValueError("categorized needs a category_id")
+        if self.mode == ClassificationMappingMode.FREE_FORM and not self.class_mapping:
+            raise ValueError("free_form needs a class_mapping with at least one class")
+        return self
+
 
 class ModeOptions(BaseModel):
     """Mode-specific options."""

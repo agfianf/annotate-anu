@@ -26,10 +26,10 @@ Project exports support:
 
 Every image has one class and one split at most, and the preview counts them by the same rules as the file:
 
-- The classes are the tags of the chosen category, or the user's own classes made of tags. Without a `classification_config` they are the labels given to whole images. An image with several classes gets the first by name.
+- The classes are the tags of the chosen category, or the user's own classes made of tags. The API refuses a `classification_config` that names neither. Without one, the classes are the labels given to whole images. An image with several classes gets the first by name.
 - An image in tasks with different splits goes to test before val, and to val before train.
 
-`image_folder` puts the image files in `images/<split>/<class>/`, with images without a split in `train`. Images without a class are in no folder. `manifest.csv` lists all of them.
+`image_folder` puts the image files in `images/<split>/<class>/`, with images without a split in `train`. Every split in the archive has a folder for every class, also an empty one, so that tools which number the classes by their folders give the same numbers in each split. torchvision's `ImageFolder` reads empty ones only with `allow_empty=True`. Images without a class are in no folder. `manifest.csv` lists all images, and its `archive_path` says where each one is, empty for those in no folder.
 
 ## Wizard Flow
 

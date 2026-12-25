@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import re
+import unicodedata
 import zipfile
 from collections import Counter
 from datetime import datetime, timezone
@@ -814,17 +815,23 @@ def build_classification_manifest(
     images_data: list[dict],
     class_assignments: dict[str, str],  # image_id -> class_name
     split_assignments: dict[str, str],  # image_id -> split
+    image_names: dict[str, str] | None = None,  # file_path -> name below images/
 ) -> str:
-    """Build classification manifest as CSV."""
+    """Build classification manifest as CSV. With `image_names`, `archive_path` says where the archive has each image, and is empty for one that is not in it."""
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["file_path", "class_name", "split"])
+    has_places = image_names is not None
+    writer.writerow(["file_path", "class_name", "split"] + ["archive_path"] * has_places)
 
     for img in images_data:
         img_id = str(img["id"])
         class_name = class_assignments.get(img_id, "")
         split = split_assignments.get(img_id, "none")
-        writer.writerow([img["file_path"], class_name, split])
+        row = [img["file_path"], class_name, split]
+        if has_places:
+            name = image_names.get(img["file_path"])
+            row.append(f"images/{name}" if name else "")
+        writer.writerow(row)
 
     return output.getvalue()
 
@@ -920,41 +927,56 @@ def _box_around(ann: dict) -> list[float] | None:
     return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
 
 
+def _on_disk(name: str) -> str:
+    """What a name comes down to on a disk that ignores case and how accents are encoded, as on Windows and macOS."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
+
+
 def _unique_stems(folder_by_path: dict[str, str]) -> dict[str, str]:
     """A file name without extension for every image, unique within the folder it goes to.
 
     YOLO puts all images of a split in one folder and pairs each with the label file of the same stem, so two images named `0001` from different folders would share one label file and overwrite each other. An image whose name is taken more than once gets its folders in front of it; every other image keeps its own name.
     """
-    wanted = Counter((folder, Path(path).stem) for path, folder in folder_by_path.items())
+    wanted = Counter((folder, _on_disk(Path(path).stem)) for path, folder in folder_by_path.items())
     taken = {key for key, count in wanted.items() if count == 1}
     stems = {}
     for path, folder in folder_by_path.items():
         stem = Path(path).stem
-        if wanted[folder, stem] > 1:
+        if wanted[folder, _on_disk(stem)] > 1:
             full = Path(path).with_suffix("").as_posix().strip("/").replace("/", "_")
             stem, number = full, 2
-            while (folder, stem) in taken or wanted[folder, stem] > 1:
+            while (folder, _on_disk(stem)) in taken or wanted[folder, _on_disk(stem)] > 1:
                 stem, number = f"{full}_{number}", number + 1
-            taken.add((folder, stem))
+            taken.add((folder, _on_disk(stem)))
         stems[path] = stem
     return stems
 
 
+#: Names of devices, which Windows takes for no file or folder, with an ending neither
+WINDOWS_DEVICE = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE)
+
+#: Disks allow 255. The rest is for a number behind the name
+FOLDER_NAME_BYTES = 200
+
+
 def _class_folders(classes: set[str]) -> dict[str, str]:
-    """A folder name for every class: what people call a class may hold a slash, lead out of the archive or be no file name at all. No two classes share one, not even where Cat and cat are the same folder."""
+    """A folder name for every class: what people call a class may hold a slash, lead out of the archive, be too long or be no file name at all. No two classes share one, not even where Cat and cat are the same folder."""
     folders: dict[str, str] = {}
     taken: set[str] = set()
     for name in sorted(classes):
-        wanted = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", name).strip(" .") or "_"
+        wanted = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", name).strip(" .")
+        wanted = wanted.encode()[:FOLDER_NAME_BYTES].decode(errors="ignore").strip(" .") or "_"
+        if WINDOWS_DEVICE.fullmatch(wanted):
+            wanted = f"_{wanted}"
         folder, number = wanted, 2
-        while folder.casefold() in taken:
+        while _on_disk(folder) in taken:
             folder, number = f"{wanted}_{number}", number + 1
-        taken.add(folder.casefold())
+        taken.add(_on_disk(folder))
         folders[name] = folder
     return folders
 
 
-def _names_in_class_folders(
+def names_in_class_folders(
     class_assignments: dict[str, str], split_assignments: dict[str, str | None]
 ) -> dict[str, str]:
     """File path -> "<split>/<class>/<name>", the layout that training tools read classes from. As for YOLO, anything without a split goes to train."""
@@ -1001,17 +1023,17 @@ def create_export_zip(
     include_images: bool = False,
     images_data: list[dict] | None = None,
     split_assignments: dict | None = None,
-    class_assignments: dict[str, str] | None = None,
+    image_names: dict[str, str] | None = None,
 ) -> tuple[Path, int]:
     """Create export ZIP file and return path and size.
 
-    `split_assignments` and `class_assignments` are by file path. The second one says which folder an image goes to in an `image_folder` export; an image without a class is in none and is listed without one in `manifest.csv`.
+    `split_assignments` and `image_names` are by file path. The second one is for an `image_folder` export and comes from `names_in_class_folders`; images it does not name stay out of the archive.
     """
     # Ensure export directory exists
     export_dir.mkdir(parents=True, exist_ok=True)
 
     zip_path = export_dir / f"export_{export_id}.zip"
-    image_names: dict[str, str] = {}
+    image_names = image_names or {}
 
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as zf:
         if output_format == "coco_json":
@@ -1020,9 +1042,11 @@ def create_export_zip(
         elif output_format in ("manifest_csv", "image_folder"):
             zf.writestr("manifest.csv", content)
             if output_format == "image_folder":
-                image_names = _names_in_class_folders(
-                    class_assignments or {}, split_assignments or {}
-                )
+                # Every split gets every class, also without images: tools number the classes by the folders they find in a split
+                parts = [name.split("/") for name in image_names.values()]
+                for split in sorted({part[0] for part in parts}):
+                    for folder in sorted({part[1] for part in parts}):
+                        zf.mkdir(f"images/{split}/{folder}")
                 images_data = [img for img in images_data or [] if img["file_path"] in image_names]
         elif output_format in ("yolo_detect", "yolo_seg"):
             task = "segment" if output_format == "yolo_seg" else "detect"

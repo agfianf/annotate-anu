@@ -22,6 +22,7 @@ from app.services.export import (
     build_classification_manifest,
     build_coco_json,
     create_export_zip,
+    names_in_class_folders,
     query_export_images,
 )
 from app.tasks.main import celery_app
@@ -96,7 +97,11 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
             image_ids = [img["id"] for img in images_data]
 
             split_assignments = await _get_split_assignments(connection, project_id, image_ids)
-            class_assignments: dict[str, str] = {}
+            image_names: dict[str, str] | None = None
+
+            split_by_path = {
+                img["file_path"]: split_assignments.get(str(img["id"])) for img in images_data
+            }
 
             # By name: classes are numbered in this order, and exports from the annotation page do the same
             labels_data = await LabelRepository.list_for_project(connection, project_id)
@@ -107,8 +112,17 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
                 class_assignments = await _get_classification_assignments(
                     connection, project_id, image_ids, classification_config
                 )
+                if output_format == "image_folder":
+                    image_names = names_in_class_folders(
+                        {
+                            img["file_path"]: class_assignments[str(img["id"])]
+                            for img in images_data
+                            if str(img["id"]) in class_assignments
+                        },
+                        split_by_path,
+                    )
                 content = build_classification_manifest(
-                    images_data, class_assignments, split_assignments
+                    images_data, class_assignments, split_assignments, image_names
                 )
                 class_counts = dict(Counter(class_assignments.values()))
 
@@ -184,14 +198,8 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
                 output_format,
                 include_images=include_images,
                 images_data=images_data if include_images else None,
-                split_assignments={
-                    img["file_path"]: split_assignments.get(str(img["id"])) for img in images_data
-                },
-                class_assignments={
-                    img["file_path"]: class_assignments[str(img["id"])]
-                    for img in images_data
-                    if str(img["id"]) in class_assignments
-                },
+                split_assignments=split_by_path,
+                image_names=image_names,
             )
 
             # Get split counts
