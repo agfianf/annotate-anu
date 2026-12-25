@@ -24,8 +24,7 @@ interface ProjectCardProps {
   onAction?: (action: ProjectAction, project: Project) => void
 }
 
-/** Cards far from the window are not drawn, and their shapes rest. */
-const CARD = 'relative flex flex-col overflow-hidden rounded-lg border border-gray-200 bg-white px-3 pb-2.5 pt-3 [contain-intrinsic-size:auto_142px] [content-visibility:auto]'
+const CARD = 'relative flex flex-col overflow-hidden rounded-lg border border-gray-200 bg-white px-3 pb-2.5 pt-3'
 
 export const ProjectCard = memo(function ProjectCard({ project, overview, onAction }: ProjectCardProps) {
   const { id, name, description, is_archived: isArchived } = project
@@ -42,18 +41,18 @@ export const ProjectCard = memo(function ProjectCard({ project, overview, onActi
         <ProjectShape id={id} isArchived={isArchived} />
         <div className="min-w-0 flex-1 self-center">
           <h2 className="text-sm font-semibold leading-5 text-gray-900">
-            {/* The link covers the card, so the whole card opens the project. Only the menu lies above it. Reached with the keyboard, it scrolls clear of the bars on top. */}
+            {/* The link covers the card, so the whole card opens the project, and its title is the only one that shows. Only the menu lies above it. Reached with the keyboard, it scrolls clear of the bars on top. */}
             <Link
               to="/dashboard/projects/$projectId"
               params={{ projectId: String(id) }}
-              title={`${name}, ${created}`}
+              title={[`${name}, ${created}`, description].filter(Boolean).join('\n')}
               aria-label={name}
               className="line-clamp-2 scroll-mt-20 [overflow-wrap:anywhere] after:absolute after:inset-0 after:z-[1] focus-visible:outline-none lg:scroll-mt-40"
             >
               {name}
             </Link>
           </h2>
-          <p title={description || undefined} className="truncate text-xs leading-[18px] text-gray-600">
+          <p className="truncate text-xs leading-[18px] text-gray-600">
             {description || 'No description'}
           </p>
         </div>

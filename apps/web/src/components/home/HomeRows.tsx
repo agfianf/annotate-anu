@@ -51,7 +51,7 @@ export function JobRow({ item: { job, task, project }, isLead }: { item: WorkIte
             <StatusBadge status={returned ? 'rejected' : job.status} className="px-2 py-px" />
           </span>
           {returned && (
-            <span title={job.rejection_reason ?? undefined} className="mt-1 line-clamp-2 text-xs text-red-700 [overflow-wrap:anywhere]">
+            <span title={job.rejection_reason ?? undefined} className="mt-1 line-clamp-6 text-xs text-red-700 [overflow-wrap:anywhere] sm:line-clamp-3">
               Reviewer: “{job.rejection_reason}”
             </span>
           )}

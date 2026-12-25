@@ -5,6 +5,8 @@
   flex: none;
   overflow: hidden;
   background: var(--color-brand-50);
+  /* Far from the window it is not drawn, and rests. */
+  content-visibility: auto;
 }
 .project-shape > span {
   position: absolute;

@@ -6,6 +6,8 @@ import { howManyFit } from './projectList'
 
 /** More never fit on a card. */
 const MOST_LABELS = 16
+/** Even the first of several labels leaves room for "12 more" in a narrow row. */
+const LEAVES_ROOM = 'max-w-[min(8rem,calc(100%-3.75rem))]'
 
 /** As many labels as fit in one row. The others are laid out unseen behind them, so that their widths are known when the row grows. */
 export function ProjectLabels({ labels, className }: { labels: ProjectOverview['labels']; className?: string }) {
@@ -24,7 +26,7 @@ export function ProjectLabels({ labels, className }: { labels: ProjectOverview['
 
   // One list with keys: an element that comes into view must stay the one that is being measured.
   const items = candidates.map(({ id, name, color }, index) => (
-    <li key={id} data-label={id} className={cn('flex max-w-32 shrink-0', index >= fitting && 'invisible')}>
+    <li key={id} data-label={id} className={cn('flex shrink-0', labels.length > 1 ? LEAVES_ROOM : 'max-w-32', index >= fitting && 'invisible')}>
       <SoftTag name={name} color={color} />
     </li>
   ))
