@@ -49,7 +49,7 @@ The wizard supports two image sources:
 File share:
 
 - `GET /api/v1/share` (list directory)
-- `POST /api/v1/share/upload` (upload files)
+- `POST /api/v1/share/upload` (upload pictures; anything else comes back under `failed`)
 - `POST /api/v1/share/resolve-selection` (expand folders into file list)
 
 Shared images and project pool:
@@ -75,7 +75,7 @@ Tags and attributes:
 - `POST /api/v1/projects/{project_id}/images/{image_id}/tags`
 - `DELETE /api/v1/projects/{project_id}/images/{image_id}/tags/{tag_id}`
 - `POST /api/v1/projects/{project_id}/images/bulk-tag`
-- `DELETE /api/v1/projects/{project_id}/images/bulk-tag`
+- `DELETE /api/v1/projects/{project_id}/images/bulk-tag` (answers with `tags_removed`)
 - `POST /api/v1/projects/{project_id}/attributes/schemas`
 
 ## Tagging Constraints

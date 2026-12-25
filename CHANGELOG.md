@@ -57,6 +57,13 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Quality:** the reason of a reviewer who was outvoted is no longer shown as the reason for the result.
 - **Your own segmentation models:** an object too small for an outline no longer gives its label and confidence to the next object.
 - **Your own models for turned boxes (OBB)** return what they find, as outlines with the angle. They always returned nothing.
+- **Returned jobs** can be handed in again. When the person who has the job opens it, it is in progress and "Mark as done" is back. The reviewer's reason stays until the job is accepted. A maintainer had to reopen the job first.
+- **Tags without a category** add up on an image, also in projects made since January 2026. There, a new one replaced the one before. Tags that were replaced do not come back. Run the database migration, which corrects these projects.
+- **Tagging many images** with two tags of the same category leaves the last one on them. It left both. Images that already have two keep them until you tag them again.
+- **API, removing tags from many images:** the answer has the number under `tags_removed`. It was under `tags_added`, which is now 0 there.
+- **Quality:** when reviewers name different labels for a shape, it gets the one named most often, and only votes for the verdict that won count. When they disagree evenly, the shape keeps its label. Before, any one of them could decide it, even one who was outvoted.
+- **AI suggestions:** Undo for a whole job leaves out suggestions that somebody else decided about in the meantime. It used to delete the labels they had accepted.
+- **Files:** uploads that are not pictures are refused, each with the reason. Only the ending of the name was checked before.
 
 ## [0.1.0] - 2026-12-24
 
