@@ -80,7 +80,13 @@ async def test_a_token_is_shown_once_and_only_its_hash_is_kept(client, world):
 
 @pytest.mark.parametrize(
     "wrong",
-    [{"name": "  "}, {"name": "x" * 101}, {"expires_in_days": 0}, {"expires_in_days": 366}],
+    [
+        {"name": "  "},
+        {"name": "x" * 101},
+        {"name": "a\x00b"},
+        {"expires_in_days": 0},
+        {"expires_in_days": 366},
+    ],
 )
 async def test_a_token_needs_a_name_and_an_end(client, world, wrong):
     response = await client.post(
@@ -171,6 +177,23 @@ async def test_a_token_manages_no_tokens(client, world):
     assert [answer.json() for answer in answers] == [NEEDS_THE_PERSON] * 3
     rows = world.rows(tokens, tokens.c.user_id == user["id"])
     assert [row["revoked_at"] for row in rows] == [None]
+
+
+async def test_a_token_of_an_admin_lets_nobody_in(client, world):
+    admin, waiting = world.user("admin"), world.user(is_active=False)
+    headers = bearer((await make_token(client, admin))["token"])
+    url = f"/api/v1/admin/users/{waiting['id']}"
+    changes = {"active": {"is_active": True}, "role": {"role": "admin"}}
+    for part, body in changes.items():
+        response = await client.patch(f"{url}/{part}", headers=headers, json=body)
+        assert response.json() == NEEDS_THE_PERSON
+    row = world.row(users, waiting["id"])
+    assert (row["is_active"], row["role"]) == (False, "annotator")
+    # The rest of the admin's rights stay, and so do both with a sign-in
+    assert (await client.get(f"{url}/activity", headers=headers)).status_code == 200
+    for part, body in changes.items():
+        response = await client.patch(f"{url}/{part}", headers=admin["headers"], json=body)
+        assert response.status_code == 200
 
 
 async def test_a_token_changes_the_name_but_not_the_password(client, world):

@@ -177,7 +177,7 @@ export function AccessTokens() {
   return (
     <>
       <p className="mb-4 text-sm text-gray-600">
-        With a token a script or an AI agent can work as you, without your password. It cannot change your password or create more tokens.
+        With a token a script or an AI agent can work as you, without your password. It cannot change your password or create more tokens. Changing your password does not stop your tokens: withdraw those you no longer trust.
       </p>
       {tokens ? (
         active.length > 0 && (

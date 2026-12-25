@@ -24,9 +24,9 @@ Base URL: `http://localhost:18711/api/v1`
 
 #### Personal access tokens
 
-A program sends such a token as `Authorization: Bearer anu_pat_...`, in place of the access token from `/auth/login`, to API Core and to the SAM3 service. It has the rights its owner has at that moment. It is refused with 401 once it has expired or was withdrawn, and with 403 while its owner is deactivated; it works again if the owner is activated again. Changing the password does not withdraw tokens.
+A program sends such a token as `Authorization: Bearer anu_pat_...`, in place of the access token from `/auth/login`, to API Core and to the SAM3 service. It has the rights its owner has at that moment, apart from the exceptions below. It is refused with 401 once it has expired or was withdrawn, and with 403 while its owner is deactivated; it works again if the owner is activated again. Changing the password does not withdraw tokens.
 
-- A token cannot create, list or withdraw tokens, and cannot change the password. Those answer 403 and need a sign-in.
+- A token cannot create, list or withdraw tokens, and cannot change the password. An admin's token cannot activate or deactivate accounts or change roles either, because an account made with a leaked token would stay when the token is withdrawn. All of those answer 403 and need a sign-in.
 - A read-only token may use every `GET` route, and the few `POST` routes that change nothing: `/projects/{project_id}/exports/preview`, `/projects/{project_id}/images/bulk-tag/preview`, `/projects/{project_id}/tasks/preview`, `/projects/{project_id}/auto-label/selection`, `/share/batch-info` and `/share/resolve-selection`. Everything else answers 403, running a registered model included. The SAM3 service accepts it, because it stores nothing.
 - A new `POST` route is closed to read-only tokens until it is marked with `@only_reads` from `app.dependencies.auth`.
 - Only a SHA256 hash of a token is stored. `last_used_at` is accurate to about a minute.

@@ -176,3 +176,15 @@ async def get_admin_user(
             detail="Admin access required",
         )
     return current_user
+
+
+async def get_signed_in_admin(
+    token: Annotated[str, Depends(oauth2_scheme)],
+    current_user: Annotated[UserBase, Depends(get_admin_user)],
+) -> UserBase:
+    """Ensure the current user is an admin who signed in with their password.
+
+    For deciding who gets in and with which role: with a token that leaked, somebody could otherwise make an admin account of their own, which stays when the token is withdrawn.
+    """
+    refuse_personal_token(token)
+    return current_user

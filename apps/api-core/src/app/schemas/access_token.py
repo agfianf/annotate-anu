@@ -6,13 +6,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
+#: Postgres stores no NUL character in a text
+TokenName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\x00]+$"),
+]
+
 
 class AccessTokenCreate(BaseModel):
     """What the owner decides about a new token."""
 
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] = (
-        Field(..., description="What it is for, to recognise it by later")
-    )
+    name: TokenName = Field(..., description="What it is for, to recognise it by later")
     expires_in_days: int = Field(90, ge=1, le=365, description="Days until it stops working")
     is_read_only: bool = Field(False, description="Refuse it on every route that can change data")
 
