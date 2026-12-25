@@ -6,7 +6,7 @@ import type { ProjectTabId } from '@/components/ProjectTabs';
 export const ProjectReadmeTab = lazyRouteComponent(() => import('@/components/ProjectReadmeTab'));
 export const ProjectTasksTab = lazyRouteComponent(() => import('@/components/ProjectTasksTab'));
 export const ProjectConfigurationTab = lazyRouteComponent(() => import('@/components/ProjectConfigurationTab'));
-export const ProjectHistoryTab = lazyRouteComponent(() => import('@/components/ProjectHistoryTab'));
+export const ProjectVersionsTab = lazyRouteComponent(() => import('@/components/ProjectVersionsTab'));
 export const ProjectExploreTab = lazyRouteComponent(() => import('@/components/ProjectExploreTab'));
 export const ProjectAutoLabelTab = lazyRouteComponent(() => import('@/components/ProjectAutoLabelTab'));
 
@@ -14,7 +14,7 @@ const TABS = {
   readme: ProjectReadmeTab,
   tasks: ProjectTasksTab,
   configuration: ProjectConfigurationTab,
-  history: ProjectHistoryTab,
+  versions: ProjectVersionsTab,
   explore: ProjectExploreTab,
   'auto-label': ProjectAutoLabelTab,
 };

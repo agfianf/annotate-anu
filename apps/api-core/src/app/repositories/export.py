@@ -326,7 +326,11 @@ class ExportRepository:
     ) -> tuple[list[dict], int]:
         """List exports for a project with pagination, filters, sorting, and user info."""
         # Base filter conditions
-        conditions = [exports.c.project_id == project_id]
+        conditions = [
+            exports.c.project_id == project_id,
+            # Downloads of a frozen version belong to that version
+            exports.c.dataset_version_id.is_(None),
+        ]
         if status:
             conditions.append(exports.c.status == status)
         if export_mode:
@@ -393,6 +397,7 @@ class ExportRepository:
         artifact_size_bytes: int | None = None,
         error_message: str | None = None,
         summary: dict | None = None,
+        storage_key: str | None = None,
     ) -> dict | None:
         """Update export status and results."""
         data = {"status": status}
@@ -405,6 +410,8 @@ class ExportRepository:
             data["error_message"] = error_message
         if summary is not None:
             data["summary"] = summary
+        if storage_key is not None:
+            data["storage_key"] = storage_key
 
         # Set completed_at for terminal states
         if status in ("completed", "failed"):

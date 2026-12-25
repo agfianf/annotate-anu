@@ -1,6 +1,6 @@
 # Export Workflow
 
-This document describes exports created from Project > Explore.
+This document describes exports created from Project > Explore. They hold the labels of the moment they are built. For data that a model is trained on, create a version in Project > Versions: its images and labels never change afterwards, two versions can be compared, and every download of it is the same. The endpoints are in [API specs](../development/api-specs.md#dataset-versions).
 
 ## Export Types
 
@@ -8,7 +8,7 @@ This document describes exports created from Project > Explore.
 
 - Created from the Explore view with the Export Wizard.
 - Processed by the API Core worker.
-- Versioned and shown in Export History.
+- Numbered and shown in Project > Versions, under Quick exports.
 - Supports diffing across versions.
 
 ### Quick Export (annotation app)

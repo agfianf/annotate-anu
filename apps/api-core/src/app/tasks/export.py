@@ -18,6 +18,7 @@ from app.repositories.export import ExportRepository
 from app.repositories.project import LabelRepository
 from app.repositories.project_scope import in_project
 from app.schemas.export import ClassificationMappingConfig
+from app.services.dataset_version_files import make_download
 from app.services.export import (
     build_classification_manifest,
     build_coco_json,
@@ -70,6 +71,8 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
         export_data = await ExportRepository.get_by_id(connection, UUID(export_id))
         if not export_data:
             raise RefusalError(f"Export {export_id} not found")
+        if export_data["dataset_version_id"]:
+            return await make_download(connection, export_data)
 
         # Update status to processing
         await ExportRepository.update_status(connection, UUID(export_id), "processing")

@@ -24,6 +24,7 @@ from app.schemas.export import (
     SavedFilterUpdate,
     SortOrder,
 )
+from app.services.dataset_version import DatasetVersionService
 from app.services.export import ExportService
 from app.services.saved_filter import SavedFilterService
 
@@ -258,6 +259,7 @@ async def download_export(
 ):
     """Download export artifact."""
     full_path = await ExportService().artifact_file(connection, project["id"], export_id)
+    await DatasetVersionService.count_download(connection, export_id)
 
     return FileResponse(
         path=full_path,

@@ -507,7 +507,7 @@ function ExportProgress({ projectId, exportId, onClose, onRestart }: ExportProgr
           <>
             <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
             <p className="text-lg font-semibold text-gray-900">Building the file</p>
-            <p className="text-sm text-gray-700">You can close this. The export goes on and appears under History.</p>
+            <p className="text-sm text-gray-700">You can close this. The export goes on and appears in Versions, under Quick exports.</p>
           </>
         )}
         <button
@@ -515,7 +515,7 @@ function ExportProgress({ projectId, exportId, onClose, onRestart }: ExportProgr
           className="rounded text-sm font-medium text-brand-700 hover:underline"
           onClick={() => {
             onClose();
-            void navigate({ to: '/dashboard/projects/$projectId', params: { projectId: String(projectId) }, search: { tab: 'history' } });
+            void navigate({ to: '/dashboard/projects/$projectId', params: { projectId: String(projectId) }, search: { tab: 'versions', list: 'exports' } });
           }}
         >
           See all exports
