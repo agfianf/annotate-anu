@@ -1,5 +1,6 @@
 """SQLAlchemy Core models for AnnotateANU."""
 
+from app.models.access_token import personal_access_tokens
 from app.models.activity import project_activity
 from app.models.annotation import (
     detections,
@@ -35,6 +36,7 @@ __all__ = [
     # Users
     "users",
     "refresh_tokens",
+    "personal_access_tokens",
     # Projects
     "projects",
     "project_members",

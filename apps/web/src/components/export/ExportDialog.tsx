@@ -222,15 +222,19 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
               ))}
             </select>
           </div>
-          <Check
-            checked={config.include_images}
-            onChange={(include_images) => change({ include_images })}
-            detail={
-              config.output_format.startsWith('yolo') ? 'Needed to train on it directly' : 'Makes the file much larger'
-            }
-          >
-            Put the image files in as well
-          </Check>
+          {config.output_format === 'image_folder' ? (
+            <p className="text-sm text-gray-700">The image files are always in it. Images without a class are left out.</p>
+          ) : (
+            <Check
+              checked={config.include_images}
+              onChange={(include_images) => change({ include_images })}
+              detail={
+                config.output_format.startsWith('yolo') ? 'Needed to train on it directly' : 'Makes the file much larger'
+              }
+            >
+              Put the image files in as well
+            </Check>
+          )}
         </div>
 
         <ExportOptions projectId={projectId} config={config} onChange={change} />

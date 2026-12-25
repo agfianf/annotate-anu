@@ -1,6 +1,7 @@
 """Security utilities for JWT authentication and password hashing."""
 
 import hashlib
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -179,6 +180,25 @@ def verify_token_type(payload: dict, expected_type: str) -> bool:
         True if token type matches, False otherwise
     """
     return payload.get("type") == expected_type
+
+
+#: Tells a personal access token from a JWT, and lets secret scanners find one that leaked. api-inference knows it too.
+PERSONAL_TOKEN_PREFIX = "anu_pat_"
+
+
+def create_personal_token() -> str:
+    """A new personal access token with 256 random bits."""
+    return PERSONAL_TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+def is_personal_token(token: str) -> bool:
+    """Whether this has the form of a personal access token. Says nothing about whether it is valid."""
+    return token.startswith(PERSONAL_TOKEN_PREFIX)
+
+
+def hash_token(token: str) -> str:
+    """SHA256 of a token, to store in its place. Tokens are random and long, so they need no slow hash as passwords do."""
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 # A crop URL travels as a plain <img src>, so it leaks wherever URLs leak: browser history, referrer headers, proxy and access logs. Fifteen minutes is long enough for a reviewer to work through a tile grid whose URLs were all minted in one request, including tiles lazily loaded further down, and short enough that a leaked URL is dead well before anyone finds it in a log.

@@ -207,13 +207,15 @@ class PredictionService:
         return {"ids": list(decided), "image_ids": image_ids}
 
     @staticmethod
-    async def take_back(connection: AsyncConnection, job: dict, ids: list[UUID]) -> dict:
-        """Undo a decision about many suggestions."""
+    async def take_back(
+        connection: AsyncConnection, job: dict, ids: list[UUID], user_id: UUID
+    ) -> dict:
+        """Undo this user's decision about many suggestions."""
         from app.services.annotation import AnnotationService
 
         found = await PredictionRepository.by_ids(connection, ids)
         await ImageRepository.lock_many(connection, {row["image_id"] for row in found})
-        opened = await PredictionRepository.take_back(connection, job["id"], ids)
+        opened = await PredictionRepository.take_back(connection, job["id"], ids, user_id)
         image_ids = list(set(opened.values()))
         if opened:
             await AnnotationService.refresh_status(connection, job["id"], image_ids)

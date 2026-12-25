@@ -18,6 +18,18 @@ Base URL: `http://localhost:18711/api/v1`
 - `GET /auth/me`
 - `PATCH /auth/me`
 - `GET /auth/first-user-check`
+- `POST /auth/tokens` - Create a personal access token: `name`, `expires_in_days` (1 to 365, 90 if left out), `is_read_only`. The answer is the only one that holds the token
+- `GET /auth/tokens` - Your tokens, the expired and withdrawn ones included
+- `DELETE /auth/tokens/{token_id}` - Withdraw one of your tokens
+
+#### Personal access tokens
+
+A program sends such a token as `Authorization: Bearer anu_pat_...`, in place of the access token from `/auth/login`, to API Core and to the SAM3 service. It has the rights its owner has at that moment, apart from the exceptions below. It is refused with 401 once it has expired or was withdrawn, and with 403 while its owner is deactivated; it works again if the owner is activated again. Changing the password does not withdraw tokens.
+
+- A token cannot create, list or withdraw tokens, and cannot change the password. An admin's token cannot activate or deactivate accounts or change roles either, because an account made with a leaked token would stay when the token is withdrawn. All of those answer 403 and need a sign-in.
+- A read-only token may use every `GET` route, and the few `POST` routes that change nothing: `/projects/{project_id}/exports/preview`, `/projects/{project_id}/images/bulk-tag/preview`, `/projects/{project_id}/tasks/preview`, `/projects/{project_id}/auto-label/selection`, `/projects/{project_id}/versions/preview`, `/projects/{project_id}/versions/preview/changes`, `/share/batch-info` and `/share/resolve-selection`. Everything else answers 403, running a registered model included. The SAM3 service accepts it, because it stores nothing.
+- A new `POST` route is closed to read-only tokens until it is marked with `@only_reads` from `app.dependencies.auth`.
+- Only a SHA256 hash of a token is stored. `last_used_at` is accurate to about a minute.
 
 ### Admin
 
@@ -85,7 +97,7 @@ Base URL: `http://localhost:18711/api/v1`
 - `PATCH /jobs/{job_id}`
 - `POST /jobs/{job_id}/assign`
 - `POST /jobs/{job_id}/unassign`
-- `POST /jobs/{job_id}/start`
+- `POST /jobs/{job_id}/start` - Begin a new job, or take up a returned one
 - `POST /jobs/{job_id}/complete`
 - `POST /jobs/{job_id}/approve`
 - `POST /jobs/{job_id}/archive`
@@ -262,7 +274,7 @@ Base URL: `http://localhost:18710/api/v1/sam3`
 
 Requests are `multipart/form-data` with images and prompt fields.
 
-Every request except `GET /health` needs the access token of a signed-in user, the one that `POST /api/v1/auth/login` of api-core returns. The server asks api-core at `CORE_API_URL` whether the token is valid and remembers the answer for a minute. An empty `CORE_API_URL` turns the check off, for a setup without api-core.
+Every request except `GET /health` needs the access token of a signed-in user, the one that `POST /api/v1/auth/login` of api-core returns, or a personal access token. The server asks api-core at `CORE_API_URL` whether the token is valid and remembers the answer for a minute, except for a personal access token, which it asks about every time so that a withdrawn one stops at once. An empty `CORE_API_URL` turns the check off, for a setup without api-core.
 
 ### Polygon Simplification Parameters
 

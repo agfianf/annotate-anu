@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from app.dependencies.auth import get_current_active_user
+from app.dependencies.auth import get_current_active_user, only_reads
 from app.dependencies.database import TransactionConn
 from app.dependencies.previews import PreviewLimit, SessionPreviewIds
 from app.dependencies.rbac import ProjectPermission, has_role
@@ -47,6 +47,7 @@ def _ok(data, message: str, code: int = status.HTTP_200_OK) -> JsonResponse:
 
 
 @router.post("/preview", response_model=JsonResponse[VersionPreview, None])
+@only_reads
 async def preview_version(payload: VersionRules, project: Maintainer, connection: TransactionConn):
     """What a version would hold if it was made now, and what it leaves out. Nothing is kept."""
     preview = await DatasetVersionService.preview(connection, project["id"], payload)
@@ -54,6 +55,7 @@ async def preview_version(payload: VersionRules, project: Maintainer, connection
 
 
 @router.post("/preview/changes", response_model=JsonResponse[ChangePreview, None])
+@only_reads
 async def preview_changes(payload: ChangeRequest, project: Maintainer, connection: TransactionConn):
     """How a choice differs from the newest version, with some of the images."""
     changes = await DatasetVersionService.preview_changes(connection, project["id"], payload)

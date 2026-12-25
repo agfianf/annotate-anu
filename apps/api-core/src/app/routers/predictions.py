@@ -116,10 +116,13 @@ async def decide(
 async def reopen(
     payload: PredictionReopen,
     job: Annotated[dict, Depends(JobPermission("annotator"))],
+    current_user: CurrentUser,
     connection: TransactionConn,
 ):
-    """Take back a decision. Labels made from these suggestions are deleted, except those that somebody has changed since."""
-    result = await PredictionService.take_back(connection, require_open(job), payload.ids)
+    """Take back your own decision. Labels made from these suggestions are deleted, except those that somebody has changed since. Suggestions that somebody else decided about in the meantime stay as they are."""
+    result = await PredictionService.take_back(
+        connection, require_open(job), payload.ids, current_user.id
+    )
     return JsonResponse(
         data=result,
         message=f"Opened {len(result['ids'])} suggestion(s) again",

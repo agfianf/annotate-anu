@@ -17,6 +17,7 @@ from app.helpers.garbage import keep_collector_off_startup_objects
 from app.helpers.logger import logger
 from app.integrations.redis import RedisClient
 from app.middleware.body_limit import LimitBody
+from app.routers import access_tokens as access_tokens_router
 from app.routers import admin as admin_router
 from app.routers import analytics as analytics_router
 from app.routers import annotations as annotations_router
@@ -243,6 +244,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # Include routers
 app.include_router(auth_router.router)
+app.include_router(access_tokens_router.router)
 app.include_router(admin_router.router)
 app.include_router(projects_router.router)
 app.include_router(tasks_router.router)

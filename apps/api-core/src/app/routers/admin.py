@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 
-from app.dependencies.auth import get_admin_user
+from app.dependencies.auth import get_admin_user, get_signed_in_admin
 from app.dependencies.database import TransactionConn
 from app.helpers.response_api import JsonResponse
 from app.schemas.auth import UserBase, UserResponse
@@ -77,10 +77,10 @@ async def list_users(
 async def update_user_role(
     user_id: UUID,
     payload: RoleUpdate,
-    current_user: Annotated[UserBase, Depends(get_admin_user)],
+    current_user: Annotated[UserBase, Depends(get_signed_in_admin)],
     connection: TransactionConn,
 ):
-    """Update user role. Admin only.
+    """Update user role. Admin only. Needs a sign-in, not a personal access token.
 
     Parameters
     ----------
@@ -106,10 +106,10 @@ async def update_user_role(
 async def toggle_user_active(
     user_id: UUID,
     payload: ActiveUpdate,
-    current_user: Annotated[UserBase, Depends(get_admin_user)],
+    current_user: Annotated[UserBase, Depends(get_signed_in_admin)],
     connection: TransactionConn,
 ):
-    """Toggle user active status. Admin only.
+    """Toggle user active status. Admin only. Needs a sign-in, not a personal access token.
 
     Parameters
     ----------
