@@ -6,7 +6,7 @@ import { plural } from '@/lib/format';
 
 const FILTER_NAMES: Record<string, string> = {
   search: 'file name', tag_ids: 'tags', excluded_tag_ids: 'excluded tags', labels: 'labels', task_ids: 'tasks', job_id: 'job',
-  is_annotated: 'annotated', width: 'width', height: 'height', aspect_ratio: 'aspect ratio', file_size: 'file size',
+  is_annotated: 'annotated', has_suggestions: 'open suggestions', width: 'width', height: 'height', aspect_ratio: 'aspect ratio', file_size: 'file size',
   filepath_pattern: 'path', filepath_paths: 'path', image_uids: 'chosen images', quality: 'quality',
   sharpness: 'sharpness', brightness: 'brightness', contrast: 'contrast', uniqueness: 'uniqueness', red: 'red',
   green: 'green', blue: 'blue', issues: 'quality issues', object_count: 'object count', bbox_count: 'box count',

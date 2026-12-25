@@ -2,12 +2,13 @@
  * Type definitions for the Annotations Sidebar
  */
 
+import type { Suggestions } from '@/hooks/useSuggestions';
 import type { LoadStatus } from '@/lib/annotation-loader';
 import type { AppearanceSettings, TinyThresholdSettings } from '@/lib/appearance';
 import type { Annotation, Label, AnnotationType } from '@/types/annotations';
 
 // Filter mode for annotations
-export type FilterMode = 'all' | 'manual' | 'auto';
+export type FilterMode = 'all' | 'manual' | 'auto' | 'suggested';
 
 // Table row data structure
 export interface AnnotationTableRow {
@@ -36,6 +37,12 @@ export interface AnnotationsSidebarProps {
 
   /** Nothing can be changed or deleted, only selected and hidden. */
   isReadOnly: boolean;
+
+  /** What models suggest, in a job. */
+  suggestions?: Suggestions;
+  filterMode: FilterMode;
+  onFilterChange: (mode: FilterMode) => void;
+  onDecideOnJob: () => void;
 
   // Selection state
   selectedAnnotations: string[];
@@ -76,6 +83,8 @@ export interface FilterTabsProps {
     all: number;
     manual: number;
     auto: number;
+    /** Missing when no model has suggested anything. */
+    suggested?: number;
   };
 }
 
@@ -112,6 +121,8 @@ export interface AnnotationsTableProps {
   onBulkToggleVisibility: (ids: string[]) => void;
   onDelete: (id: string) => void;
   onEditAttributes: (id: string, anchor: HTMLElement) => void;
+  /** The rows are suggestions, to be accepted or rejected. */
+  suggested?: { percent: number; onAccept: (ids: string[]) => void; onReject: (ids: string[]) => void };
 }
 
 // Sidebar width constants

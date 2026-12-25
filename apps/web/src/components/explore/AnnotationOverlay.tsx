@@ -6,10 +6,11 @@
  */
 
 import { memo, useId, useMemo } from 'react';
-import type { BboxPreview, PolygonPreview } from '../../lib/data-management-client';
+import type { BboxPreview, OpenSuggestions, PolygonPreview } from '../../lib/data-management-client';
 import type { AnnotationDisplayState, DimLevel, StrokeOpacityLevel } from '../../hooks/useExploreVisibility';
 import type { AnnotationVisibilityPredicate } from '../../hooks/useDrawnAnnotations';
 import { getTextColorForBackground } from '../../lib/colors';
+import { drawnSuggestions } from '../../lib/explore-suggestions';
 
 // Stroke width mapping (relative to viewBox 0-1)
 const STROKE_WIDTH_MAP: Record<AnnotationDisplayState['strokeWidth'], number> = {
@@ -51,6 +52,8 @@ interface AnnotationOverlayProps {
   bboxes?: BboxPreview[];
   /** Array of polygons to render */
   polygons?: PolygonPreview[];
+  /** What models suggest, drawn dashed so that it does not pass for a label */
+  suggestions?: OpenSuggestions | null;
   /** Display options for annotations */
   displayOptions?: AnnotationDisplayState;
   /** Whether to show only on hover */
@@ -114,6 +117,31 @@ const LABEL_PADDING_X = 0.006;  // Horizontal padding
 const LABEL_PADDING_Y = 0.004;  // Vertical padding
 const LABEL_CHAR_WIDTH = 0.008; // Approximate width per character
 
+/** In shares of the image, like every length here */
+const SUGGESTION_DASHES = '0.022 0.016';
+
+/** A name at the top left of a shape */
+function NameTag({ x, y, text, color }: { x: number; y: number; text: string; color: string }) {
+  const height = LABEL_FONT_SIZE + LABEL_PADDING_Y * 2;
+  return (
+    <g>
+      <rect x={x} y={y} width={text.length * LABEL_CHAR_WIDTH + LABEL_PADDING_X * 2} height={height} fill={color} fillOpacity={0.95} />
+      <text
+        x={x + LABEL_PADDING_X}
+        y={y + height / 2}
+        fill={getTextColorForBackground(color)}
+        fontFamily={LABEL_FONT_FAMILY}
+        fontSize={LABEL_FONT_SIZE}
+        fontWeight={LABEL_FONT_WEIGHT}
+        textAnchor="start"
+        dominantBaseline="middle"
+      >
+        {text}
+      </text>
+    </g>
+  );
+}
+
 interface PolygonGeometry {
   path: string;
   centroid: [number, number];
@@ -122,6 +150,7 @@ interface PolygonGeometry {
 export const AnnotationOverlay = memo(function AnnotationOverlay({
   bboxes,
   polygons,
+  suggestions,
   displayOptions = defaultDisplayOptions,
   showOnHover = true,
   shouldShowAnnotation,
@@ -161,10 +190,15 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
   const showBboxes = displayOptions.showBboxes && filteredBboxes && filteredBboxes.length > 0;
   const showPolygons = displayOptions.showPolygons && filteredPolygons && filteredPolygons.length > 0;
   const highlightMode = displayOptions.highlightMode ?? false;
+  const { showBboxes: boxes, showPolygons: outlines } = displayOptions;
+  const suggested = useMemo(
+    () => drawnSuggestions(suggestions, { boxes, outlines, isShown: shouldShowAnnotation }),
+    [suggestions, boxes, outlines, shouldShowAnnotation]
+  );
 
   // Return null only if no annotations AND highlight mode is off
   // (highlight mode should dim all images even without annotations)
-  if (!showBboxes && !showPolygons && !highlightMode) return null;
+  if (!showBboxes && !showPolygons && !suggested && !highlightMode) return null;
 
   const strokeWidth = STROKE_WIDTH_MAP[displayOptions.strokeWidth];
   const strokeOpacity = STROKE_OPACITY_MAP[displayOptions.strokeOpacity ?? 'solid'];
@@ -212,6 +246,7 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
                   />
                 );
               })}
+              {suggested && <path d={suggested.outline} fill="black" />}
             </mask>
           </defs>
 
@@ -236,7 +271,6 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
           ? ` ${Math.round(bbox.confidence * 100)}`
           : '';
         const labelText = `${bbox.label_name}${confidenceText}`;
-        const textColor = getTextColorForBackground(bbox.label_color);
 
         const shape = (
           <rect
@@ -258,37 +292,7 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
         return (
           <g key={`bbox-${idx}`}>
             {shape}
-            {(() => {
-              // Calculate dynamic width based on text length
-              const textWidth = labelText.length * LABEL_CHAR_WIDTH + LABEL_PADDING_X * 2;
-              const textHeight = LABEL_FONT_SIZE + LABEL_PADDING_Y * 2;
-              return (
-                <g>
-                  {/* Background rect for label - positioned at top-left corner */}
-                  <rect
-                    x={labelPos[0]}
-                    y={labelPos[1]}
-                    width={textWidth}
-                    height={textHeight}
-                    fill={bbox.label_color}
-                    fillOpacity={0.95}
-                  />
-                  {/* Label text - left aligned */}
-                  <text
-                    x={labelPos[0] + LABEL_PADDING_X}
-                    y={labelPos[1] + textHeight / 2}
-                    fill={textColor}
-                    fontFamily={LABEL_FONT_FAMILY}
-                    fontSize={LABEL_FONT_SIZE}
-                    fontWeight={LABEL_FONT_WEIGHT}
-                    textAnchor="start"
-                    dominantBaseline="middle"
-                  >
-                    {labelText}
-                  </text>
-                </g>
-              );
-            })()}
+            <NameTag x={labelPos[0]} y={labelPos[1]} text={labelText} color={bbox.label_color} />
           </g>
         );
       })}
@@ -357,6 +361,19 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
           </g>
         );
       })}
+
+      {/* Suggestions: the colour of the label in dashes on a white line, so that they show on any image */}
+      {suggested && (
+        <g fill="none" strokeWidth={strokeWidth} strokeLinejoin="round">
+          <path d={suggested.outline} stroke="white" strokeOpacity={0.8 * strokeOpacity} />
+          {suggested.byColor.map(([color, path]) => (
+            <path key={color} d={path} stroke={color} strokeOpacity={strokeOpacity} strokeDasharray={SUGGESTION_DASHES} />
+          ))}
+        </g>
+      )}
+      {suggested && showLabels && suggested.tags.map(({ x, y, name, confidence, color }, index) => (
+        <NameTag key={index} x={x} y={y} text={confidence == null ? name : `${name} ${Math.round(confidence * 100)}`} color={color} />
+      ))}
     </svg>
   );
 });

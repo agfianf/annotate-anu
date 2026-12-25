@@ -5,6 +5,7 @@ import { useThumbnail } from '@/hooks/useThumbnail'
 import type { AnnotationStore } from '@/lib/annotation-store'
 import type { ImageData } from '@/types/annotations'
 import { plural } from '@/lib/plural'
+import { SuggestionCount } from './SuggestionCount'
 
 function UnsavedBadge({ count, hasError }: ImageSaveState) {
   const text = `${count} unsaved change${count === 1 ? '' : 's'}`
@@ -18,13 +19,15 @@ interface ImageThumbnailProps {
   position: number
   isCurrent: boolean
   store: AnnotationStore
+  /** Open suggestions of models. */
+  suggested?: number
   unsaved?: ImageSaveState
   onSelect: () => void
   /** Only images of this browser can be removed. */
   onRemove?: () => void
 }
 
-export function ImageThumbnail({ image, position, isCurrent, store, unsaved, onSelect, onRemove }: ImageThumbnailProps) {
+export function ImageThumbnail({ image, position, isCurrent, store, suggested = 0, unsaved, onSelect, onRemove }: ImageThumbnailProps) {
   const count = useSyncExternalStore(store.subscribe, () => store.get(image.id).length)
   const url = useThumbnail(image)
   return (
@@ -34,7 +37,7 @@ export function ImageThumbnail({ image, position, isCurrent, store, unsaved, onS
         data-image={image.id}
         onClick={onSelect}
         title={image.displayName}
-        aria-label={`Image ${position}: ${image.displayName}${count > 0 ? `, ${plural(count, 'annotation')}` : ''}`}
+        aria-label={`Image ${position}: ${image.displayName}${count > 0 ? `, ${plural(count, 'annotation')}` : ''}${suggested > 0 ? `, ${plural(suggested, 'suggestion')}` : ''}`}
         aria-current={isCurrent}
         tabIndex={isCurrent ? 0 : -1}
         className={`block w-full h-full rounded overflow-hidden border-3 transition-[transform,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
@@ -43,6 +46,7 @@ export function ImageThumbnail({ image, position, isCurrent, store, unsaved, onS
       >
         {url ? <img src={url} alt="" draggable={false} className="w-full h-full object-cover bg-gray-900" /> : <span className="block w-full h-full bg-gray-300 animate-pulse" />}
         {count > 0 && <span className="absolute top-1 right-1 bg-chip text-white text-xs px-1.5 py-0.5 rounded">{count}</span>}
+        {suggested > 0 && <SuggestionCount count={suggested} />}
         {unsaved && <UnsavedBadge {...unsaved} />}
       </button>
       {onRemove && (

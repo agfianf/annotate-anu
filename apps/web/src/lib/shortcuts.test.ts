@@ -14,6 +14,10 @@ test('plain keys choose tools, images and actions, also with caps lock on', () =
   assert.deepEqual(['Delete', 'Backspace'].map(press), ['delete', 'delete'])
 })
 
+test('suggestions are accepted and rejected with one key', () => {
+  assert.deepEqual(['a', 'X', 'Shift A'].map(press), ['accept', 'reject', null])
+})
+
 test('digits choose a label, 0 fits the image', () => {
   assert.deepEqual(['1', '9', '0', 'Ctrl 0'].map(press), [0, 8, 'fit', 'fit'])
 })
@@ -27,5 +31,5 @@ test('keys that need Shift on some keyboards work with and without it', () => {
 })
 
 test('combinations of the browser are left alone', () => {
-  assert.deepEqual(['Ctrl r', 'Ctrl f', 'Ctrl d', 'Ctrl p', 'Alt d', 'Shift R', 'Ctrl 1', 'Ctrl Shift r', 'x'].map(press), Array(9).fill(null))
+  assert.deepEqual(['Ctrl r', 'Ctrl f', 'Ctrl d', 'Ctrl p', 'Alt d', 'Shift R', 'Ctrl 1', 'Ctrl Shift r', 'q', 'Ctrl a', 'Ctrl x'].map(press), Array(11).fill(null))
 })

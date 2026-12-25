@@ -3,14 +3,18 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { convertBackendAnnotations } from '../lib/annotation-converter'
 import { AnnotationLoader, type LoadStatus } from '../lib/annotation-loader'
-import { AnnotationStore, groupByImage, type AnnotationChange } from '../lib/annotation-store'
-import { annotationsApi, type ImageResponse, type Label as BackendLabel } from '../lib/api-client'
+import type { Detections, Outcome } from '../lib/detections'
+import { AnnotationStore, changedAnnotation, groupByImage, type AnnotationChange } from '../lib/annotation-store'
+import { annotationsApi, suggestionsApi, type ImageResponse, type Label as BackendLabel } from '../lib/api-client'
 import { inOrderMade } from '../lib/label-order'
 import { retried } from '../lib/retry'
 import { annotationStorage } from '../lib/storage'
+import { toPredictionItem, toSuggestion } from '../lib/suggestions'
+import { generateUUID } from '../lib/utils'
 import type { Annotation, ImageData, Label } from '../types/annotations'
 import { useAutoSave } from './useAutoSave'
 import { useJobContext } from './useJobContext'
@@ -43,9 +47,9 @@ function apiImageToImageData(image: ImageResponse): ImageData {
 }
 
 /** Annotations of one image as the page uses them. An ID that occurs twice is replaced, so that both can be edited. `since` is when the server was asked. */
-async function fetchAnnotations(image: ImageData): Promise<{ since: number; loaded: Annotation[] }> {
+async function fetchAnnotations(image: ImageData): Promise<{ since: number; loaded: Annotation[]; suggested: Annotation[] }> {
   const since = Date.now()
-  const { detections, segmentations } = await retried(() => annotationsApi.getForImage(image.jobImageId!))
+  const { detections, segmentations, predictions } = await retried(() => annotationsApi.getForImage(image.jobImageId!))
   const seen = new Set<string>()
   const loaded = convertBackendAnnotations(detections, segmentations, image.width, image.height).map(annotation => {
     const own = { ...annotation, imageId: image.id }
@@ -56,7 +60,7 @@ async function fetchAnnotations(image: ImageData): Promise<{ since: number; load
     seen.add(own.id)
     return own
   })
-  return { since, loaded }
+  return { since, loaded, suggested: predictions.map(row => toSuggestion(row, image.id, image.width, image.height)) }
 }
 
 export interface CommitOptions {
@@ -73,8 +77,12 @@ export function useJobStorage(jobId: string | null, projectId?: string, openImag
   // A new job starts with nothing loaded, hence the otherwise unused dependency.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const store = useMemo(() => new AnnotationStore(), [jobId])
+  // What models suggest for the images of a job, apart from the annotations because it is none yet
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const suggestions = useMemo(() => new AnnotationStore(), [jobId])
   const local = useStorage(store, projectId, !isJobMode)
   const job = useJobContext(jobId)
+  const queryClient = useQueryClient()
   const { saver, state: saveState, isOnline, config: autoSaveConfig, setConfig: setAutoSaveConfig, connect } = useAutoSave(jobId)
 
   const jobImages = useMemo(() => job.images.map(apiImageToImageData), [job.images])
@@ -98,10 +106,11 @@ export function useJobStorage(jobId: string | null, projectId?: string, openImag
   const loader = useMemo(() => new AnnotationLoader(async imageId => {
     const image = isJobMode ? imagesById.get(imageId) : undefined
     if (!image) return
-    const { since, loaded } = await fetchAnnotations(image)
+    const { since, loaded, suggested } = await fetchAnnotations(image)
     // The answer may be older than what was drawn or saved while waiting for it, which the saver lays over it.
     store.set(imageId, saver ? saver.merge(imageId, loaded, since) : loaded)
-  }), [isJobMode, imagesById, store, saver])
+    suggestions.set(imageId, saver ? saver.mergeSuggestions(imageId, suggested, since) : suggested)
+  }), [isJobMode, imagesById, store, suggestions, saver])
 
   useEffect(() => connect((imageId, id, backendId) => {
     const annotation = store.get(imageId).find(a => a.id === id)
@@ -130,7 +139,9 @@ export function useJobStorage(jobId: string | null, projectId?: string, openImag
 
   /** Apply edits to the page at once and store them. Returns them as applied, ready for the undo history. */
   const commit = useCallback((changes: readonly AnnotationChange[], { save = true }: CommitOptions = {}): AnnotationChange[] => {
-    const applied = store.commit(changes)
+    const isSuggestion = (change: AnnotationChange) => !!changedAnnotation(change).isSuggestion
+    // In one list, so that undoing a decision about a suggestion takes back both what it removed and what it added
+    const applied = [...suggestions.commit(changes.filter(isSuggestion)), ...store.commit(changes.filter(change => !isSuggestion(change)))]
     if (!isJobMode) {
       const put = applied.flatMap(({ after }) => after ? [{ ...after, projectId }] : [])
       const remove = applied.flatMap(({ before, after }) => before && !after ? [before.id] : [])
@@ -145,10 +156,27 @@ export function useJobStorage(jobId: string | null, projectId?: string, openImag
       }
     }
     return applied
-  }, [store, isJobMode, projectId, saver, imagesById])
+  }, [store, suggestions, isJobMode, projectId, saver, imagesById])
+
+  /** Keep what a model found on one image as suggestions. The server leaves out what is on the image already and what was rejected there before. */
+  const addSuggestions = useCallback(async (found: readonly Annotation[], { modelId = 'unknown', modelName = modelId, runId = generateUUID(), settings }: Detections): Promise<Outcome> => {
+    const image = found.length > 0 ? imagesById.get(found[0].imageId) : undefined
+    if (!image?.jobImageId) return { found: 0, added: 0 }
+    // What was drawn or rejected here a moment ago counts as well
+    await saver?.flush().catch(() => {})
+    const { predictions, known, rejected_before } = await suggestionsApi.add(image.jobImageId, {
+      run: { id: runId, model_id: modelId, model_name: modelName.slice(0, 255), settings },
+      items: found.flatMap(annotation => toPredictionItem(annotation, image.width, image.height) ?? []),
+    })
+    const there = new Set(suggestions.get(image.id).map(suggestion => suggestion.id))
+    suggestions.commit(predictions.filter(row => !there.has(row.id)).map(row => ({ before: null, after: toSuggestion(row, image.id, image.width, image.height) })))
+    void queryClient.invalidateQueries({ queryKey: ['suggestions', jobId] })
+    return { found: predictions.length + known + rejected_before, added: predictions.length, isSuggested: true, rejectedBefore: rejected_before }
+  }, [imagesById, saver, suggestions, queryClient, jobId])
 
   return {
     isJobMode,
+    jobId,
     job: job.job,
     // undefined = no job, all models; null = job without configured models; string[] = the models allowed
     allowedModelIds: isJobMode ? job.job?.allowed_model_ids ?? null : undefined,
@@ -165,12 +193,14 @@ export function useJobStorage(jobId: string | null, projectId?: string, openImag
     retry: isJobMode ? job.retry : local.reload,
 
     store,
+    suggestions,
     loader,
     currentAnnotations,
     annotationStatus,
     retryAnnotations,
     loadAllAnnotations,
     commit,
+    addSuggestions,
 
     saveState,
     isOnline,

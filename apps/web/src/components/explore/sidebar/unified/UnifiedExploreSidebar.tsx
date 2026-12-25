@@ -1,7 +1,7 @@
 import { SidebarConfirmDialog } from './SidebarConfirmDialog';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { ChevronLeft, Database, Layers, Paintbrush, RefreshCw, Shapes, Tag, Trash2 } from '@/components/ui/icons';
+import { ChevronLeft, Database, Layers, Paintbrush, RefreshCw, Shapes, Sparkle, Tag, Trash2 } from '@/components/ui/icons';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
@@ -19,6 +19,7 @@ import { CategoryConfigPanel } from './CategoryConfigPanel';
 import { DisplaySection } from './DisplaySection';
 import { FilterModeSelector } from './FilterModeSelector';
 import { AnnotationLabelRow } from './AnnotationLabelRow';
+import { FilterCheckRow } from './FilterCheckRow';
 import { ImageUidSelector } from '../ImageUidSelector';
 import { NumericRangeFilter } from '../NumericRangeFilter';
 import { FilepathFilter } from '../FilepathFilter';
@@ -55,6 +56,11 @@ interface UnifiedExploreSidebarProps {
   onToggleLabel: (labelId: string) => void;
   /** In percent. */
   onLabelRangeChange: (labelId: string, min: number, max: number) => void;
+  /** Whether any image of the project has an open suggestion of a model. */
+  hasSuggestions: boolean;
+  /** How many of the images found have one. */
+  suggestionCount?: number;
+  onToggleSuggestions: () => void;
   drawnAnnotations: UseDrawnAnnotationsReturn;
   // Collapse state
   isCollapsed?: boolean;
@@ -94,6 +100,9 @@ export function UnifiedExploreSidebar({
   labelCounts,
   onToggleLabel,
   onLabelRangeChange,
+  hasSuggestions,
+  suggestionCount,
+  onToggleSuggestions,
   drawnAnnotations,
   isCollapsed: controlledCollapsed,
   onCollapseChange,
@@ -446,8 +455,11 @@ export function UnifiedExploreSidebar({
   const filteringTags = Object.keys(filters.tagFilters);
   const filteringGroupTags = filteringTags.filter((id) => tagsInGroups.has(id)).length;
   const metadataFilters = [filters.imageId?.length, filters.widthRange, filters.heightRange, filters.sizeRange, filters.filepathPaths?.length];
+  // Stays while it filters, so that it can be switched off here too
+  const showSuggestions = hasSuggestions || filters.hasSuggestions !== undefined;
   const sections: FoldedSection[] = [
     ...(projectLabels.length > 0 ? [{ title: 'Labels', icon: Shapes, count: projectLabels.length, active: Object.keys(filters.labelRanges).length }] : []),
+    ...(showSuggestions ? [{ title: 'Suggestions', icon: Sparkle, active: filters.hasSuggestions === undefined ? 0 : 1 }] : []),
     { title: 'Tags', icon: Tag, count: uncategorizedTags?.length, active: filteringTags.length - filteringGroupTags },
     { title: 'Tag groups', icon: Layers, count: groups?.length, active: filteringGroupTags },
     { title: 'Metadata', icon: Database, active: metadataFilters.filter(Boolean).length },
@@ -530,6 +542,21 @@ export function UnifiedExploreSidebar({
                           onRangeChange={(min, max) => onLabelRangeChange(label.id, min, max)}
                         />
                       ))}
+                    </div>
+                  </UnifiedSidebarSection>
+                )}
+
+                {/* SUGGESTIONS Section: what models suggest and nobody has decided on yet */}
+                {showSuggestions && (
+                  <UnifiedSidebarSection title="Suggestions" icon={Sparkle} isStart={startAt === 'Suggestions'}>
+                    <div className={`mx-1 ${filters.hasSuggestions ? 'rounded-md bg-brand-50' : ''}`}>
+                      <FilterCheckRow
+                        name="Has open suggestions"
+                        label="Only images with open suggestions"
+                        count={suggestionCount}
+                        isOn={!!filters.hasSuggestions}
+                        onToggle={onToggleSuggestions}
+                      />
                     </div>
                   </UnifiedSidebarSection>
                 )}

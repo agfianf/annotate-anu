@@ -4,7 +4,7 @@ import { Group, Layer, Rect, Shape, Transformer } from 'react-konva'
 import type { Annotation, Label } from '@/types/annotations'
 import { annotationBounds, clipBox, type Bounds, type Size } from './geometry'
 import { selectedPolygons, withDrag, type CanvasState } from './gestures'
-import { FALLBACK_COLOR, onScreen, paintShapes, type ShapeStyle } from './paint'
+import { FALLBACK_COLOR, onScreen, paintChosen, paintShapes, type ShapeStyle } from './paint'
 import type { CanvasView } from './view'
 
 const LABELS_FROM = 0.3
@@ -18,6 +18,8 @@ interface SelectionLayerProps {
   image: Size
   /** Visible selected shapes in drawing order. */
   selected: readonly Annotation[]
+  /** Visible suggestions that are being decided on. */
+  chosen: readonly Annotation[]
   labels: ReadonlyMap<string, Label>
   style: ShapeStyle
   /** Shows the handles. */
@@ -25,8 +27,8 @@ interface SelectionLayerProps {
   onUpdate: (annotations: Annotation[]) => void
 }
 
-/** The selected shapes with their handles, in front of all others. */
-export function SelectionLayer({ view, state, image, selected, labels, style, canEdit, onUpdate }: SelectionLayerProps) {
+/** The selected shapes with their handles and the chosen suggestions, in front of all others. */
+export function SelectionLayer({ view, state, image, selected, chosen, labels, style, canEdit, onUpdate }: SelectionLayerProps) {
   const layer = useRef<Konva.Layer>(null)
   const frames = useRef<Konva.Group>(null)
   const transformer = useRef<Konva.Transformer>(null)
@@ -61,6 +63,13 @@ export function SelectionLayer({ view, state, image, selected, labels, style, ca
 
   return (
     <Layer ref={layer}>
+      {chosen.length > 0 && (
+        <Shape
+          listening={false}
+          perfectDrawEnabled={false}
+          sceneFunc={(context, shape) => paintChosen(context._context as CanvasRenderingContext2D, chosen, view.get(), shape.getLayer()!.getCanvas().getPixelRatio(), style.strokeWidth)}
+        />
+      )}
       <Shape
         listening={false}
         perfectDrawEnabled={false}

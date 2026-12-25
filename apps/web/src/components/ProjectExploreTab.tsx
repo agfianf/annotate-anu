@@ -62,7 +62,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const { allModels } = useModelRegistry();
 
   // Facet counts describe the same images as the gallery (G11), so the toolbar's filters count too.
-  const { labelCounts, widthAggregation, heightAggregation, sizeAggregation } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
+  const { labelCounts, hasSuggestions, suggestionCount, widthAggregation, heightAggregation, sizeAggregation } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
 
   // Shapes are asked for only when they are drawn (G10). Counts come back either way.
   const visibilityState = useExploreVisibility(projectId);
@@ -213,6 +213,9 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
               projectLabels={projectLabels}
               labelCounts={labelCounts}
               onToggleLabel={filterState.toggleLabel}
+              hasSuggestions={hasSuggestions}
+              suggestionCount={suggestionCount}
+              onToggleSuggestions={filterState.toggleSuggestions}
               onLabelRangeChange={filterState.setLabelRange}
               drawnAnnotations={drawnAnnotations}
             />

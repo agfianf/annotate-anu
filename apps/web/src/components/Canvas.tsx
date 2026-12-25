@@ -1,5 +1,5 @@
 import type Konva from 'konva'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import toast from 'react-hot-toast'
 import { Image as KonvaImage, Layer, Rect, Shape, Stage } from 'react-konva'
@@ -8,7 +8,7 @@ import type { CanvasImage } from '@/hooks/useCanvasImage'
 import type { ImageStatus } from '@/lib/image-cache'
 import type { Annotation, AttributeValue, Label, Tool } from '@/types/annotations'
 import { AnnotationContextMenu } from './canvas/AnnotationContextMenu'
-import { CornerCoordinates, CursorCoordinates, DrawingHint, HoverTooltip } from './canvas/CanvasOverlays'
+import { CornerCoordinates, CursorCoordinates, DrawingHint, HoverTooltip, SuggestionButtons } from './canvas/CanvasOverlays'
 import { DraftLayer, type PromptBox } from './canvas/DraftLayer'
 import type { Point, Size } from './canvas/geometry'
 import { CanvasState, type NewShape } from './canvas/gestures'
@@ -38,6 +38,15 @@ interface CanvasProps {
   labels: Label[]
   selectedLabelId: string | null
   selectedIds: string[]
+  /** What models found on the image and nobody decided on yet. */
+  suggestions: readonly Annotation[]
+  chosenIds: readonly string[]
+  /** Suggestions that a model is less sure of than this are pale. */
+  percent: number
+  isDeciding: boolean
+  onChoose: (ids: string[]) => void
+  onAccept: () => void
+  onReject: () => void
   promptBoxes: readonly PromptBox[]
   appearance: AppearanceSettings
   saveError: boolean
@@ -56,6 +65,7 @@ const tooSmall = () => { toast.error('Rectangle too small (minimum 5x5 pixels)')
 
 const Canvas = memo(function Canvas({
   view, imageId, image, imageStatus, onRetryImage, imageSize, tool, annotations, labels, selectedLabelId, selectedIds, promptBoxes, appearance, saveError, isReadOnly,
+  suggestions, chosenIds, percent, isDeciding, onChoose, onAccept, onReject,
   onSelect, onAdd, onUpdate, onMagicClick, onDelete, onLabelChange, onAttributesChange,
 }: CanvasProps) {
   const container = useRef<HTMLDivElement>(null)
@@ -73,11 +83,24 @@ const Canvas = memo(function Canvas({
     showLabels,
   }), [appearance.strokeWidth, appearance.fillOpacity, appearance.selectedOpacity, showLabels])
 
+  const suggestedStyle = useMemo<ShapeStyle>(() => ({ ...style, suggestedFrom: percent }), [style, percent])
+
   // Shapes the user has not hidden, by themselves or as a kind
-  const shown = useMemo(
-    () => annotations.filter(a => a.isVisible !== false && (a.type === 'rectangle' ? showRectangles : a.type === 'polygon' && showPolygons)),
-    [annotations, showRectangles, showPolygons],
+  const isShown = useCallback(
+    (a: Annotation) => a.isVisible !== false && (a.type === 'rectangle' ? showRectangles : a.type === 'polygon' && showPolygons),
+    [showRectangles, showPolygons],
   )
+  const shown = useMemo(() => annotations.filter(isShown), [annotations, isShown])
+  // The surest on top
+  const shownSuggestions = useMemo(
+    () => suggestions.filter(a => isShown(a) && labelsById.has(a.labelId)).sort((a, b) => (a.confidence ?? 0) - (b.confidence ?? 0)),
+    [suggestions, isShown, labelsById],
+  )
+  const { chosen, suggested } = useMemo(() => {
+    const ids = new Set(chosenIds)
+    return { chosen: shownSuggestions.filter(a => ids.has(a.id)), suggested: new AnnotationIndex(shownSuggestions.filter(a => !ids.has(a.id))) }
+  }, [shownSuggestions, chosenIds])
+  const inLight = useMemo(() => shownSuggestions.length > 0 ? [...shown, ...shownSuggestions] : shown, [shown, shownSuggestions])
   const { selected, resting } = useMemo(() => {
     const ids = new Set(selectedIds)
     const visible = shown.filter(a => labelsById.has(a.labelId))
@@ -90,7 +113,7 @@ const Canvas = memo(function Canvas({
     [view, state, hover],
   )
   useLayoutEffect(() => {
-    pointer.update({ tool, image: imageSize, resting, selected, selectedIds, isReadOnly, onSelect, onAdd, onUpdate, onMagicClick, onTooSmall: tooSmall })
+    pointer.update({ tool, image: imageSize, resting, selected, selectedIds, suggested, chosen, isDeciding, isReadOnly, onSelect, onChoose, onAdd, onUpdate, onMagicClick, onTooSmall: tooSmall })
   })
   useEffect(() => pointer.attach(container.current!, stage.current!), [pointer])
   useEffect(() => pointer.updateCursor(), [pointer, tool])
@@ -131,6 +154,8 @@ const Canvas = memo(function Canvas({
   }, [imageId, pointer, state])
 
   const onlySelected = selected.length === 1 && selectedIds.length === 1 ? selected[0] : undefined
+  // The buttons of a chosen suggestion say what it is
+  const describable = useMemo(() => [...annotations, ...suggested.annotations], [annotations, suggested])
   const menuFor = menu && annotations.find(a => a.id === menu.id)
 
   return (
@@ -140,13 +165,13 @@ const Canvas = memo(function Canvas({
         ref={container}
         tabIndex={0}
         role="application"
-        aria-label={`Image with ${plural(annotations.length, 'annotation')}, ${selectedIds.length} selected.${isReadOnly ? '' : ' Arrow keys move the selection, with Alt they resize it, with Shift by 10 pixels.'}`}
+        aria-label={`Image with ${plural(annotations.length, 'annotation')}, ${selectedIds.length} selected${suggestions.length > 0 ? `, and ${plural(suggestions.length, 'suggestion')}` : ''}.${isReadOnly ? '' : ' Arrow keys move the selection, with Alt they resize it, with Shift by 10 pixels.'}`}
         className="absolute inset-0 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
       >
         <Stage ref={stage} width={size.width} height={size.height} className="absolute inset-0">
-          <ImageLayer view={view} image={image} size={imageSize} highlight={highlightMode ? DIM_LEVEL_MAP[dimLevel] : 0} shown={shown} />
-          <ShapesLayer view={view} index={resting} labels={labelsById} style={style} hovered={hover.shown} />
-          <SelectionLayer view={view} state={state} image={imageSize} selected={selected} labels={labelsById} style={style} canEdit={tool === 'select' && !isReadOnly} onUpdate={onUpdate} />
+          <ImageLayer view={view} image={image} size={imageSize} highlight={highlightMode ? DIM_LEVEL_MAP[dimLevel] : 0} shown={inLight} />
+          <ShapesLayer view={view} index={resting} labels={labelsById} style={style} hovered={hover.shown} suggested={suggested} suggestedStyle={suggestedStyle} />
+          <SelectionLayer view={view} state={state} image={imageSize} selected={selected} chosen={chosen} labels={labelsById} style={style} canEdit={tool === 'select' && !isReadOnly} onUpdate={onUpdate} />
           <DraftLayer
             view={view} state={state} tool={tool} image={imageSize} labels={labelsById} promptBoxes={promptBoxes}
             color={(selectedLabelId && labelsById.get(selectedLabelId)?.color) || FALLBACK_COLOR}
@@ -158,7 +183,8 @@ const Canvas = memo(function Canvas({
       <CursorCoordinates view={view} state={state} />
       {onlySelected && <CornerCoordinates annotation={onlySelected} label={labelsById.get(onlySelected.labelId)} view={view} state={state} />}
       <DrawingHint tool={tool} view={view} state={state} />
-      <HoverTooltip hover={hover} annotations={annotations} labels={labelsById} image={imageSize} view={view} />
+      {chosen.length > 0 && <SuggestionButtons chosen={chosen} labels={labelsById} view={view} onAccept={isReadOnly ? undefined : onAccept} onReject={isReadOnly ? undefined : onReject} />}
+      <HoverTooltip hover={hover} annotations={describable} labels={labelsById} image={imageSize} view={view} />
 
       {!image && imageStatus === 'loading' && (
         <div role="status" className="absolute bottom-4 right-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-800/90 text-white text-sm pointer-events-none">

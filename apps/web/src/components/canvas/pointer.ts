@@ -208,6 +208,8 @@ export class CanvasPointer {
     if (!hit) return
     event.preventDefault()
     hover.clear()
+    // Nothing in it is for something that is no annotation yet
+    if (hit.isSuggestion) return
     onContextMenu(hit.id, { x: event.clientX, y: event.clientY })
   }
 

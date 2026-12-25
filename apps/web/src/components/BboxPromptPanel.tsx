@@ -2,7 +2,9 @@ import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { Square, Trash2 } from '@/components/ui/icons'
 import { promptImage } from '@/hooks/usePreparedImage'
+import { together, type Outcome } from '@/lib/detections'
 import { inferenceClient } from '@/lib/inference-client'
+import { generateUUID } from '@/lib/utils'
 import { Choices, MaskSettings, Panel, RunButton } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
 import { SHAPE_KINDS, announce, failure, useMaskSettings, type ShapeKind } from './annotation/panel-state'
@@ -23,7 +25,8 @@ export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, on
     setIsRunning(true)
     try {
       const image = await promptImage(currentImage, 'boxes')
-      const total = { found: 0, added: 0 }
+      const runId = generateUUID()
+      const outcomes: Outcome[] = []
       // One request for each label, so that it is known which label belongs to what was found
       for (const labelId of new Set(promptBoxes.map(box => box.labelId))) {
         const { num_objects, ...found } = await inferenceClient.bboxPrompt(selectedModel, {
@@ -31,10 +34,9 @@ export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, on
           bounding_boxes: promptBoxes.filter(box => box.labelId === labelId).map(({ x, y, width, height }) => [x, y, x + width, y + height, 1]),
         })
         if (num_objects === 0) continue
-        const { found: count, added } = await onAnnotationsCreated({ boxes: found.boxes, masks: found.masks, scores: found.scores, annotationType: kind, labelId, imageId: currentImage.id, modelId: selectedModel.id })
-        total.found += count
-        total.added += added
+        outcomes.push(await onAnnotationsCreated({ boxes: found.boxes, masks: found.masks, scores: found.scores, annotationType: kind, labelId, imageId: currentImage.id, modelId: selectedModel.id, modelName: selectedModel.name, runId, settings: { prompt: 'boxes', ...mask.parameters } }))
       }
+      const total = together(outcomes)
       if (total.found === 0) {
         toast.error('Nothing found. Try a lower detection threshold.')
         return

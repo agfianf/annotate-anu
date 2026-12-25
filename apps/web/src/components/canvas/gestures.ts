@@ -1,7 +1,7 @@
 import { newAnnotationId } from '../../lib/annotation-store.ts'
 import type { Annotation, PolygonAnnotation, RectangleAnnotation, Tool } from '../../types/annotations'
 import {
-  annotationBounds, boxBetween, clampPoint, clipBox, distance, insertionIndex, moveAnnotation, overlaps, withoutRepeats,
+  annotationArea, annotationBounds, boxBetween, clampPoint, clipBox, distance, insertionIndex, moveAnnotation, overlaps, withoutRepeats,
   type Bounds, type Point, type Size,
 } from './geometry.ts'
 import { hitsAnnotation, type AnnotationIndex } from './hit-test.ts'
@@ -41,6 +41,13 @@ export interface CanvasModel {
   /** Visible shapes that are selected, in drawing order. */
   selected: readonly Annotation[]
   selectedIds: readonly string[]
+  /** Visible suggestions that are not chosen. */
+  suggested: AnnotationIndex
+  /** Visible suggestions that are chosen. */
+  chosen: readonly Annotation[]
+  /** The list beside the image shows the suggestions, so a frame drawn around shapes is meant for them. */
+  isDeciding: boolean
+  onChoose: (ids: string[]) => void
   /** Shapes can be selected but not changed. */
   isReadOnly?: boolean
   onSelect: (ids: string[]) => void
@@ -92,12 +99,18 @@ export function handleAt(selected: readonly Annotation[], p: Point, scale: numbe
   return found
 }
 
-/** The shape the pointer is on. Selected shapes lie in front of all others, but react only inside. */
-export function shapeAt(model: Pick<CanvasModel, 'selected' | 'resting'>, p: Point, scale: number): Annotation | undefined {
-  for (let i = model.selected.length - 1; i >= 0; i--) {
-    if (hitsAnnotation(model.selected[i], p, 0)) return model.selected[i]
+/** The shape the pointer is on. Selected and chosen shapes lie in front of all others, but react only inside. */
+export function shapeAt({ selected, chosen, resting, suggested }: Pick<CanvasModel, 'selected' | 'resting' | 'suggested' | 'chosen'>, p: Point, scale: number): Annotation | undefined {
+  for (const shapes of [selected, chosen]) {
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      if (hitsAnnotation(shapes[i], p, 0)) return shapes[i]
+    }
   }
-  return model.resting.at(p, OUTLINE_TOLERANCE / scale)
+  const annotation = resting.at(p, OUTLINE_TOLERANCE / scale)
+  const suggestion = suggested.at(p, OUTLINE_TOLERANCE / scale)
+  if (!annotation || !suggestion) return annotation ?? suggestion
+  // The smaller one, or a suggestion in a large annotation could not be reached, nor the other way round
+  return annotationArea(suggestion) < annotationArea(annotation) ? suggestion : annotation
 }
 
 export function closesPolygon(points: readonly Point[], p: Point, scale: number): boolean {
@@ -116,7 +129,7 @@ function movePoint(polygon: PolygonAnnotation, index: number, point: Point): Pol
 }
 
 export function pressSelect(model: () => CanvasModel, state: CanvasState, view: CanvasView, start: Point, { shift, ctrl }: Modifiers): Gesture {
-  const { selected, selectedIds, isReadOnly, onSelect } = model()
+  const { selected, selectedIds, chosen, isReadOnly, onSelect, onChoose } = model()
   const { scale } = view.get()
 
   const handle = isReadOnly ? undefined : handleAt(selected, start, scale)
@@ -130,22 +143,30 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
     }
   }
 
-  const hit = shapeAt({ selected, resting: model().resting }, start, scale)
+  const hit = shapeAt(model(), start, scale)
   if (!hit) {
-    if (!shift && selectedIds.length > 0) onSelect([])
+    if (!shift && (selectedIds.length > 0 || chosen.length > 0)) onSelect([])
     return {
       move: end => state.draft.set({ kind: 'band', start, end }),
       end: (end, moved) => {
         const band = boxBetween(start, end)
         if (!moved || (band.width <= MIN_BAND && band.height <= MIN_BAND)) return
-        const { resting, selected, selectedIds, onSelect } = model()
+        const { resting, selected, selectedIds, suggested, chosen, isDeciding, onSelect, onChoose } = model()
         const ids = [
           ...resting.touching(band).map(position => resting.annotations[position].id),
           ...selected.filter(a => overlaps(annotationBounds(a), band)).map(a => a.id),
         ]
-        if (ids.length > 0) onSelect(shift ? [...new Set([...selectedIds, ...ids])] : ids)
+        const suggestions = suggested.touching(band).map(position => suggested.annotations[position].id)
+        if (suggestions.length > 0 && (isDeciding || ids.length === 0)) onChoose(shift ? [...chosen.map(a => a.id), ...suggestions] : suggestions)
+        else if (ids.length > 0) onSelect(shift ? [...new Set([...selectedIds, ...ids])] : ids)
       },
     }
+  }
+
+  const isStill = (p: Point, moved: boolean) => !moved || shapeAt(model(), p, view.get().scale)?.id === hit.id
+  if (hit.isSuggestion) {
+    const ids = chosen.map(a => a.id)
+    return { end: (p, moved) => { if (isStill(p, moved)) onChoose(!shift ? [hit.id] : ids.includes(hit.id) ? ids.filter(id => id !== hit.id) : [...ids, hit.id]) } }
   }
 
   const isSelected = selectedIds.includes(hit.id)
@@ -162,7 +183,7 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
   }
   if (!isSelected || isReadOnly) {
     // Pressing here and releasing elsewhere is not a click.
-    return { end: (p, moved) => { if (!moved || shapeAt(model(), p, view.get().scale)?.id === hit.id) click() } }
+    return { end: (p, moved) => { if (isStill(p, moved)) click() } }
   }
   return {
     move: p => state.drag.set({ kind: 'move', dx: p.x - start.x, dy: p.y - start.y }),

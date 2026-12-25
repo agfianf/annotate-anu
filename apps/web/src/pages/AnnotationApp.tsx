@@ -15,6 +15,7 @@ import { DeleteAllDialog } from '../components/annotation/DeleteAllDialog'
 import { ImageBar } from '../components/annotation/ImageBar'
 import { ImageGallery } from '../components/annotation/ImageGallery'
 import { ApprovedNote, FinishDialog, ReturnedNote } from '../components/annotation/JobNotices'
+import { JobSuggestionsDialog } from '../components/annotation/JobSuggestionsDialog'
 import { LabelManager } from '../components/annotation/LabelManager'
 import { OrphansDialog } from '../components/annotation/OrphansDialog'
 import { PageHeader } from '../components/annotation/PageHeader'
@@ -26,6 +27,7 @@ import { dialogButton } from '../components/annotation/dialog-styles'
 import type { NewShape } from '../components/canvas/gestures'
 import { CanvasView } from '../components/canvas/view'
 import { AnnotationsSidebar } from '../components/sidebar'
+import type { FilterMode } from '../components/sidebar/types'
 import { AIModeIndicator } from '../components/ui/AIModeIndicator'
 import { Modal } from '../components/ui/Modal'
 import { UnsavedChangesDialog } from '../components/ui/UnsavedChangesDialog'
@@ -41,9 +43,11 @@ import { useMagicSelect } from '../hooks/useMagicSelect'
 import { useModelRegistry } from '../hooks/useModelRegistry'
 import { useNewShapeLabel } from '../hooks/useNewShapeLabel'
 import { usePreparedImage } from '../hooks/usePreparedImage'
+import { useSuggestions } from '../hooks/useSuggestions'
 import { canUse, useTools } from '../hooks/useTools'
 import { DEFAULT_APPEARANCE } from '../lib/appearance'
 import { copyText } from '../lib/clipboard'
+import type { Detections, Outcome } from '../lib/detections'
 import { isBuiltinSam3 } from '../lib/inference-client'
 import { DEFAULT_PROJECT_ID } from '../lib/storage'
 import type { Annotation, ImageData, Label, PromptMode } from '../types/annotations'
@@ -58,7 +62,7 @@ const NO_LABELS: Label[] = []
 const ROOM_FOR_SIDEBAR = 900
 
 type Dialog =
-  | { name: 'labels' | 'import' | 'reset' | 'shortcuts' }
+  | { name: 'labels' | 'import' | 'reset' | 'shortcuts' | 'suggestions' }
   | { name: 'export' | 'deleteAll'; annotations: Annotation[] }
   | { name: 'removeImage'; image: ImageData }
 
@@ -109,7 +113,24 @@ function AnnotationApp() {
     const existing = new Set(currentAnnotations.map(a => a.id))
     return selection.ids.every(id => existing.has(id)) ? selection.ids : selection.ids.filter(id => existing.has(id))
   }, [selection, currentImageId, currentAnnotations])
-  const select = useCallback((ids: string[]) => setSelection({ imageId: currentImageId, ids }), [currentImageId])
+  const deselect = useCallback(() => setSelection({ imageId: null, ids: [] }), [])
+  const suggestions = useSuggestions(storage, actions, isReadOnly, deselect)
+  const { choose } = suggestions
+  const select = useCallback((ids: string[]) => {
+    setSelection({ imageId: currentImageId, ids })
+    choose([])
+  }, [currentImageId, choose])
+  // What is selected is an annotation, so the list shows these until it is let go
+  const listMode: FilterMode = selectedIds.length > 0 && suggestions.tab === 'suggested' ? 'all' : suggestions.tab
+  const isDeciding = listMode === 'suggested'
+
+  /** Keeps what a model found, and shows it. */
+  const suggest = async (found: Detections): Promise<Outcome> => {
+    const outcome = await actions.suggest(found)
+    if (outcome.isSuggested && outcome.added > 0) suggestions.setTab('suggested')
+    return outcome
+  }
+  const drawnByModels = useMemo(() => [...currentAnnotations, ...suggestions.onImage], [currentAnnotations, suggestions.onImage])
 
   // Have the annotations of the neighbours ready before the user goes there, then those of the thumbnails on screen, which show how many there are
   const [visibleImageIds, setVisibleImageIds] = useState<string[]>([])
@@ -230,12 +251,18 @@ function AnnotationApp() {
       polygon: () => setTool('polygon'),
       magic: () => setTool('magic'),
       newShape: () => { if (tool === 'select') setTool('rectangle') },
-      delete: () => { if (selectedIds.length > 0) actions.removeMany(selectedIds) },
+      delete: () => {
+        if (suggestions.chosen.length > 0) suggestions.rejectThese(suggestions.chosen)
+        else if (selectedIds.length > 0) actions.removeMany(selectedIds)
+      },
+      accept: suggestions.acceptChosen,
+      reject: suggestions.rejectChosen,
       undo: actions.undo,
       redo: actions.redo,
       label: position => {
         if (!labels[position]) return
-        if (selectedIds.length > 0) actions.changeLabels(selectedIds, labels[position].id)
+        if (suggestions.chosen.length > 0) suggestions.acceptAs(labels[position].id)
+        else if (selectedIds.length > 0) actions.changeLabels(selectedIds, labels[position].id)
         else setSelectedLabelId(labels[position].id)
       },
     }),
@@ -292,11 +319,13 @@ function AnnotationApp() {
           {panel && selectedModel && (
             <AiPanels
               panel={panel} selectedModel={selectedModel} labels={labels} selectedLabelId={selectedLabelId}
-              currentImage={currentImage ?? null} images={images} loadAllAnnotations={loadAllAnnotations}
-              currentAnnotations={currentAnnotations} annotationsReady={annotationStatus === 'ready'}
+              currentImage={currentImage ?? null} images={images}
+              // With the suggestions, because they too say which images a model has been over
+              loadAllAnnotations={async () => [...await loadAllAnnotations(), ...storage.suggestions.all()]}
+              currentAnnotations={drawnByModels} annotationsReady={annotationStatus === 'ready'}
               promptMode={promptMode} setPromptMode={setPromptMode} onTextPromptChange={setTextPrompt} onLoadingChange={setIsAutoApplying}
               promptBoxes={tools.promptBoxes} onPromptBoxesChange={setPromptBoxes}
-              onAnnotationsCreated={actions.addDetections} onClose={tools.closePanel}
+              onAnnotationsCreated={suggest} onClose={tools.closePanel}
             />
           )}
         </LeftSidebar>
@@ -317,6 +346,8 @@ function AnnotationApp() {
                 view={view} imageId={currentImageId} image={canvasImage} imageStatus={imageStatus} onRetryImage={retryImage} imageSize={size}
                 tool={tool} annotations={currentAnnotations} labels={labels} selectedLabelId={selectedLabelId} selectedIds={selectedIds}
                 promptBoxes={tools.promptBoxes} appearance={appearance} saveError={!!saveState.images.get(currentImageId)?.hasError} isReadOnly={isReadOnly}
+                suggestions={suggestions.onImage} chosenIds={suggestions.chosen} percent={suggestions.paleBelow} isDeciding={isDeciding}
+                onChoose={choose} onAccept={suggestions.acceptChosen} onReject={suggestions.rejectChosen}
                 onSelect={select} onAdd={addShape} onUpdate={actions.updateMany} onMagicClick={magic.select}
                 onDelete={actions.remove} onLabelChange={actions.changeLabel} onAttributesChange={actions.changeAttributes}
               />
@@ -335,7 +366,7 @@ function AnnotationApp() {
           </div>
 
           <ImageGallery
-            images={images} currentImageId={currentImageId} store={store} unsaved={saveState.images}
+            images={images} currentImageId={currentImageId} store={store} suggested={suggestions.counts} unsaved={saveState.images}
             isCollapsed={isGalleryCollapsed} onToggle={() => setIsGalleryCollapsed(collapsed => !collapsed)}
             onSelect={setCurrentImageId} onVisibleChange={setVisibleImageIds}
             local={isJobMode ? undefined : { onUpload: files => void upload(files), onRemove: image => setDialog({ name: 'removeImage', image }) }}
@@ -344,6 +375,17 @@ function AnnotationApp() {
 
         <AnnotationsSidebar
           isReadOnly={isReadOnly}
+          suggestions={isJobMode ? suggestions : undefined} filterMode={listMode}
+          onFilterChange={mode => {
+            if (mode === 'suggested') deselect()
+            else choose([])
+            suggestions.setTab(mode)
+          }}
+          onDecideOnJob={() => {
+            // The server counts what it has, so it gets what was decided here first
+            void saveNow().catch(() => {})
+            setDialog({ name: 'suggestions' })
+          }}
           annotations={currentAnnotations} status={currentImage ? annotationStatus : loading ? 'loading' : 'ready'} loadAllAnnotations={loadAllAnnotations} labels={labels}
           selectedAnnotations={selectedIds} onSelectAnnotations={select}
           onDeleteAnnotation={actions.remove} onBulkDeleteAnnotations={actions.removeMany} onDeleteAnnotationsAnywhere={actions.removeAnnotations}
@@ -392,7 +434,10 @@ function AnnotationApp() {
           }}
         />
       )}
-      {work.question && jobId && <FinishDialog jobId={jobId} question={work.question} onClose={work.closeQuestion} onFinish={work.finish} />}
+      {work.question && jobId && <FinishDialog jobId={jobId} question={work.question} images={images} onOpenImage={setCurrentImageId} onClose={work.closeQuestion} onFinish={work.finish} />}
+      {dialog?.name === 'suggestions' && jobId && (
+        <JobSuggestionsDialog jobId={jobId} labels={labels} percent={suggestions.percent} onPercentChange={suggestions.setPercent} onClose={closeDialog} onDecide={suggestions.decideOnJob} />
+      )}
       <ReturnJobDialog job={work.returning} onClose={work.stopReturning} onReturn={work.returnJob} />
       <ShortcutsHelp isOpen={dialog?.name === 'shortcuts'} onClose={closeDialog} />
       {dialog?.name === 'export' && (

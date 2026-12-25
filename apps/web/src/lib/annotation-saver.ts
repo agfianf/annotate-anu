@@ -1,7 +1,8 @@
 import type { Annotation } from '../types/annotations'
-import { buildSavePayload, frontendIdOf, type SaveOperation, type SavePayload, type SaveTarget } from './annotation-payload.ts'
+import { buildSavePayload, frontendIdOf, type DecisionOperation, type SaveOperation, type SavePayload, type SaveTarget } from './annotation-payload.ts'
 import { describeServiceError } from './api-error.ts'
 import { changedAnnotation, type AnnotationChange } from './annotation-store.ts'
+import { decisionsOf, type Decision } from './suggestions.ts'
 import { generateUUID } from './utils.ts'
 
 /** An annotation as the server stores it; only what is needed to recognise one of ours. */
@@ -43,11 +44,27 @@ export interface SaveState {
   images: ReadonlyMap<string, ImageSaveState>
 }
 
-interface Entry {
+/** Something that the user wants stored in some way. */
+interface Tracked {
   imageId: string
+  target: SaveTarget
+  /** Edits up to this number were made here; up to `savedRevision` they are on the server. */
+  revision: number
+  savedRevision: number
+  /** The server refused exactly this revision; sending it again would be refused again. */
+  refusedRevision?: number
+  acknowledgedAt?: number
+}
+
+/** A suggestion that was rejected, or opened again. */
+interface Decided extends Tracked {
+  suggestion: Annotation
+  decision: Decision
+}
+
+interface Entry extends Tracked {
   id: string
   type: Annotation['type']
-  target: SaveTarget
   /** What the user wants stored; null when they deleted it. */
   desired: Annotation | null
   backendId?: string
@@ -55,21 +72,22 @@ interface Entry {
   removedId?: string
   /** Names the row being created in every attempt to create it, until the server has acknowledged it. */
   createKey?: string
-  /** Edits up to this number were made here; up to `savedRevision` they are on the server. */
-  revision: number
-  savedRevision: number
-  /** The server refused exactly this revision; sending it again would be refused again. */
-  refusedRevision?: number
   /** A create was sent and no answer came back, so the server may or may not have the annotation. */
   unanswered?: boolean
   lostAt?: number
-  acknowledgedAt?: number
 }
 
-interface Sent extends SaveOperation {
+interface SentLabel extends SaveOperation {
   entry: Entry
   revision: number
 }
+
+interface SentDecision extends DecisionOperation {
+  entry: Decided
+  revision: number
+}
+
+type Sent = SentLabel | SentDecision
 
 /** The server answers slightly before its transaction is committed; within this time a missing row proves nothing. */
 const COMMIT_LAG_MS = 2000
@@ -122,6 +140,8 @@ function lost(entry: Entry): void {
  */
 export class AnnotationSaver {
   private entries = new Map<string, Entry>()
+  /** By the ID of the suggestion. */
+  private decided = new Map<string, Decided>()
   private listeners = new Set<() => void>()
   private state: SaveState = { phase: 'idle', pending: 0, lastSavedAt: null, error: null, images: new Map() }
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -164,19 +184,38 @@ export class AnnotationSaver {
   edit(changes: readonly AnnotationChange[], target: SaveTarget): void {
     for (const change of changes) {
       const annotation = changedAnnotation(change)
+      if (annotation.isSuggestion) continue
       const entry = this.entryFor(annotation, target)
       entry.desired = change.after
       entry.revision++
       // Added and removed again before the server heard of it.
       if (!entry.desired && !entry.backendId && !this.mayExist(entry)) this.entries.delete(this.key(entry))
     }
+    this.decide(changes, target)
     this.publish()
     this.schedule()
+  }
+
+  private decide(changes: readonly AnnotationChange[], target: SaveTarget): void {
+    const subjects = new Map(changes.map(change => changedAnnotation(change)).map(a => [a.predictionId, a]))
+    // As it was suggested, where the edit has it, to show it again should it open again
+    for (const change of changes) if (changedAnnotation(change).isSuggestion) subjects.set(changedAnnotation(change).predictionId, changedAnnotation(change))
+    for (const [id, decision] of decisionsOf(changes)) {
+      const before = this.decided.get(id)
+      if (decision === 'accepted') {
+        // The label says so, whatever was decided before
+        this.decided.delete(id)
+        continue
+      }
+      const suggestion = subjects.get(id)!
+      this.decided.set(id, { savedRevision: 0, ...before, imageId: suggestion.imageId, target, suggestion, decision, revision: (before?.revision ?? 0) + 1 })
+    }
   }
 
   /** Forget every edit that is not on the server yet. */
   discard(): void {
     for (const [key, entry] of this.entries) if (this.isPending(entry)) this.entries.delete(key)
+    for (const [key, entry] of this.decided) if (this.isPending(entry)) this.decided.delete(key)
     this.failures = 0
     this.stopTimer()
     this.publish(this.running ? 'saving' : 'idle', null)
@@ -186,6 +225,7 @@ export class AnnotationSaver {
   close(): void {
     this.closing.abort()
     this.entries.clear()
+    this.decided.clear()
     this.stopTimer()
     this.publish('idle', null)
   }
@@ -222,9 +262,23 @@ export class AnnotationSaver {
     return result
   }
 
+  /** The suggestions of an image as the server returned them, without those decided here since, and with those opened again. */
+  mergeSuggestions(imageId: string, loaded: readonly Annotation[], since = Date.now()): Annotation[] {
+    const isNewer = (entry: Tracked) => entry.imageId === imageId && (this.isPending(entry) || (entry.acknowledgedAt ?? 0) > since)
+    const gone = new Set<string | undefined>()
+    for (const entry of this.entries.values()) if (entry.desired?.predictionId && isNewer(entry)) gone.add(entry.desired.predictionId)
+    const back: Annotation[] = []
+    for (const [id, entry] of this.decided) {
+      if (!isNewer(entry)) continue
+      if (entry.decision === 'rejected') gone.add(id)
+      else if (!gone.has(id) && !loaded.some(a => a.id === id)) back.push(entry.suggestion)
+    }
+    return [...loaded.filter(a => !gone.has(a.id)), ...back]
+  }
+
   /** Save now and wait. Rejects when something could not be saved. */
   async flush(): Promise<void> {
-    for (const entry of this.entries.values()) entry.refusedRevision = undefined
+    for (const entry of this.tracked()) entry.refusedRevision = undefined
     while (this.sendable().length > 0) await this.save()
     if (this.state.pending > 0) throw new Error(this.state.error ?? 'Some annotations could not be saved')
   }
@@ -246,7 +300,11 @@ export class AnnotationSaver {
     return entry
   }
 
-  private isPending(entry: Entry): boolean {
+  private tracked(): Tracked[] {
+    return [...this.entries.values(), ...this.decided.values()]
+  }
+
+  private isPending(entry: Tracked): boolean {
     return entry.revision > entry.savedRevision
   }
 
@@ -254,16 +312,18 @@ export class AnnotationSaver {
     return !!entry.unanswered || this.inFlight.has(entry)
   }
 
-  private inFlight = new Set<Entry>()
+  private inFlight = new Set<Tracked>()
 
-  private sendable(): Entry[] {
-    return [...this.entries.values()].filter(e => this.isPending(e) && e.refusedRevision !== e.revision)
+  private isSendable = (e: Tracked): boolean => this.isPending(e) && e.refusedRevision !== e.revision
+
+  private sendable(): Tracked[] {
+    return this.tracked().filter(this.isSendable)
   }
 
   private publish(phase: SaveState['phase'] = this.state.phase, error: string | null = this.state.error): void {
     const images = new Map<string, ImageSaveState>()
     let pending = 0
-    for (const entry of this.entries.values()) {
+    for (const entry of this.tracked()) {
       if (!this.isPending(entry)) continue
       pending++
       const image = images.get(entry.imageId) ?? { count: 0, hasError: false }
@@ -320,7 +380,7 @@ export class AnnotationSaver {
         this.publish('error', refusals[0])
         this.events.onFailed?.(refusals[0])
       } else {
-        const refused = [...this.entries.values()].some(e => this.isPending(e) && e.refusedRevision === e.revision)
+        const refused = this.tracked().some(e => this.isPending(e) && e.refusedRevision === e.revision)
         this.publish(refused ? 'error' : 'idle', null)
       }
     } catch (error) {
@@ -352,7 +412,7 @@ export class AnnotationSaver {
 
   private operations(): Sent[] {
     const operations: Sent[] = []
-    for (const entry of this.sendable()) {
+    for (const entry of [...this.entries.values()].filter(this.isSendable)) {
       const { desired, backendId, type, target, revision } = entry
       if (!desired && !backendId) {
         this.entries.delete(this.key(entry))
@@ -361,6 +421,11 @@ export class AnnotationSaver {
       const kind = !desired ? 'delete' : backendId ? 'update' : 'create'
       if (kind === 'create') entry.createKey ??= generateUUID()
       operations.push({ kind, type, annotation: desired, backendId, createKey: entry.createKey, target, entry, revision })
+    }
+    // After the labels: undoing an acceptance deletes the label and opens the suggestion again
+    for (const [predictionId, entry] of this.decided) {
+      const { target, revision, decision } = entry
+      if (this.isSendable(entry)) operations.push({ kind: 'decide', predictionId, decision, target, entry, revision })
     }
     // Keep an image's edits together, so that splitting a refused request separates images first.
     return operations.sort((a, b) => a.target.serverImageId.localeCompare(b.target.serverImageId))
@@ -374,7 +439,7 @@ export class AnnotationSaver {
       answer = await this.api.send(buildSavePayload(operations), this.closing.signal)
     } catch (error) {
       if (!isRefusal(error)) {
-        for (const { kind, entry } of operations) if (kind === 'create') lost(entry)
+        for (const operation of operations) if (operation.kind === 'create') lost(operation.entry)
         throw error
       }
       // One transaction carries everything, so one bad edit fails them all. Split until it stands alone.
@@ -391,8 +456,9 @@ export class AnnotationSaver {
     this.acknowledge(operations, answer.synced_images, answer.created_ids ?? {})
   }
 
-  private async refused({ kind, entry, revision }: Sent, error: unknown, refusals: string[]): Promise<void> {
-    if (kind === 'update' && statusOf(error) === 404) {
+  private async refused(operation: Sent, error: unknown, refusals: string[]): Promise<void> {
+    if (operation.kind === 'update' && statusOf(error) === 404) {
+      const { entry } = operation
       const rows = await this.api.rows(entry.target.serverImageId)
       if (!rows.some(row => row.id === entry.backendId)) {
         // Somebody else deleted it while it was edited here. The edit is newer, so store it again; a row this page created a moment ago may merely not be visible yet, so then only try again.
@@ -401,13 +467,22 @@ export class AnnotationSaver {
         return
       }
     }
-    entry.refusedRevision = revision
+    operation.entry.refusedRevision = operation.revision
     refusals.push(describeServiceError(error))
   }
 
   private acknowledge(operations: Sent[], images: string[], createdIds: Record<string, string>): void {
     let missing = 0
-    for (const { kind, entry, annotation, revision, target } of operations) {
+    for (const operation of operations) {
+      const { target, revision } = operation
+      if (operation.kind === 'decide') {
+        if (images.includes(target.serverImageId)) {
+          operation.entry.acknowledgedAt = Date.now()
+          operation.entry.savedRevision = Math.max(operation.entry.savedRevision, revision)
+        } else missing++
+        continue
+      }
+      const { kind, entry, annotation } = operation
       const backendId = kind === 'create' ? createdIds[frontendIdOf(annotation!)] : entry.backendId
       if (!images.includes(target.serverImageId) || !backendId) {
         if (kind === 'create') lost(entry)
