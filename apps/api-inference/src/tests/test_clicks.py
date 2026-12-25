@@ -1,10 +1,14 @@
 """Clicks are followed one after the other, each correcting the mask the ones before it led to."""
 
+import json
 from types import SimpleNamespace
 
+import pytest
 import torch
+from fastapi.testclient import TestClient
 
 from app.integrations.sam3.inference import SAM3Inference
+from app.main import app
 
 
 def tracker(calls):
@@ -49,3 +53,29 @@ def test_each_further_click_corrects_the_mask_before_it():
         (3, [1, 0, 1], ((1, 1, 4, 4), 2.0)),
     ]
     assert round(mask.mean().item(), 1) == 3.0
+
+
+def test_the_first_point_on_the_object_goes_ahead_of_excluded_ones():
+    calls, _, _ = follow([[1, 1], [2, 2], [3, 3]], [0, 1, 0])
+    assert [(call["points"], call["labels"]) for call in calls] == [
+        ([[2, 2]], [1]),
+        ([[2, 2], [1, 1]], [1, 0]),
+        ([[2, 2], [1, 1], [3, 3]], [1, 0, 0]),
+    ]
+
+
+@pytest.mark.parametrize(("count", "status"), [(100, 409), (101, 400)])
+def test_the_number_of_points_is_limited(count, status):
+    """Up to the limit the request gets as far as the image, which is not prepared here."""
+
+    @app.middleware("http")
+    async def with_sam3(request, call_next):
+        request.state.sam3_inference = SAM3Inference()
+        return await call_next(request)
+
+    try:
+        data = {"points": json.dumps([[1, 1]] * count), "image_key": "ab"}
+        assert TestClient(app).post("/api/v1/sam3/inference/point", data=data).status_code == status
+    finally:
+        app.user_middleware.pop(0)
+        app.middleware_stack = None

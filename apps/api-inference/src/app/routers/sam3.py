@@ -318,6 +318,10 @@ async def inference_batch(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Batch inference failed")
 
 
+#: Each point is a run of its own on the only GPU thread. Nobody clicks this often on one object.
+MAX_POINTS = 100
+
+
 @router.post(
     "/inference/point",
     response_model=JsonResponse[InferenceResult, None],
@@ -357,6 +361,8 @@ async def inference_point(
         parsed_points = json.loads(points)
         if not parsed_points:
             raise ValueError("At least one point is required")
+        if len(parsed_points) > MAX_POINTS:
+            raise ValueError(f"At most {MAX_POINTS} points can be given")
 
         parsed_labels = json.loads(point_labels) if point_labels else [1] * len(parsed_points)
         if len(parsed_labels) != len(parsed_points):

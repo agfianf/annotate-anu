@@ -58,7 +58,8 @@ class RequireSignIn:
             return None
 
         try:
-            async with httpx2.AsyncClient(timeout=5) as client:
+            # Never through a proxy from the environment: api-core is on the same network, and the token is nobody else's business
+            async with httpx2.AsyncClient(timeout=5, trust_env=False) as client:
                 answer = await client.get(
                     f"{settings.CORE_API_URL.rstrip('/')}/api/v1/auth/me",
                     headers={"Authorization": f"Bearer {token.strip()}"},

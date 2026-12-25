@@ -415,7 +415,7 @@ class SAM3Inference:
     def _follow_clicks(self, embeddings: Any, inputs: Any) -> tuple[torch.Tensor, float]:
         """Take the clicks one after the other, each time showing the tracker the mask it had.
 
-        For the first it offers several masks, because one click can mean a wheel or the whole car, and the surest is kept. The next clicks correct that mask. Given all at once they often change nothing: the tracker is then surer of the whole object than of one without the part that was left out.
+        For the first it offers several masks, because one click can mean a wheel or the whole car, and the surest is kept. The next clicks correct that mask. The first one on the object goes ahead of excluded ones before it, because those alone say nothing about what to find. Given all at once they often change nothing: the tracker is then surer of the whole object than of one without the part that was left out.
 
         Returns
         -------
@@ -423,6 +423,9 @@ class SAM3Inference:
             The mask as low resolution logits [1, 1, h, w], and how sure the tracker is of it
         """
         points, labels = inputs["input_points"], inputs["input_labels"]
+        first = next((i for i, label in enumerate(labels[0, 0].tolist()) if label == 1), 0)
+        order = [first, *(i for i in range(points.shape[2]) if i != first)]
+        points, labels = points[:, :, order], labels[:, :, order]
         mask, score = None, 0.0
         for count in range(1, points.shape[2] + 1):
             outputs = self.tracker_model(

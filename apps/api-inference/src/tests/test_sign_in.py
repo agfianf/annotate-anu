@@ -3,6 +3,8 @@
 The client is deliberately not used as a context manager: that would run the lifespan and load SAM3.
 """
 
+import asyncio
+
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
@@ -82,6 +84,21 @@ def test_nobody_gets_in_while_api_core_cannot_be_asked(client, core, trouble):
     response = client.post("/api/v1/sam3/inference/text", headers=signed("good"))
     assert response.status_code == 503
     assert "could not be checked" in response.json()["detail"]
+
+
+def test_the_token_does_not_go_through_a_proxy(monkeypatch):
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.test:3128")
+    monkeypatch.setattr(settings, "CORE_API_URL", "http://core.test")
+    asked = []
+
+    async def handle(transport, request):
+        asked.append(transport)
+        return httpx2.Response(200)
+
+    direct = httpx2.AsyncClient(trust_env=False)._transport
+    monkeypatch.setattr(type(direct), "handle_async_request", handle)
+    assert asyncio.run(sign_in.RequireSignIn(None)._refusal("Bearer good")) is None
+    assert ["Proxy" in type(transport._pool).__name__ for transport in asked] == [False]
 
 
 def test_health_and_the_preflight_of_a_browser_stay_open(client, core):

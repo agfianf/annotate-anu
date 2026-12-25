@@ -64,6 +64,8 @@ make frontend-install
 make frontend-dev
 ```
 
+Without Docker the services are at other addresses. Set `CORE_API_URL=http://localhost:8001` in `apps/api-inference/.env`, which SAM3 asks whether somebody is signed in, and `VITE_SAM3_API_URL=http://localhost:8000` and `VITE_CORE_API_URL=http://localhost:8001` in `apps/web/.env`.
+
 ## Common Commands
 
 ```bash
