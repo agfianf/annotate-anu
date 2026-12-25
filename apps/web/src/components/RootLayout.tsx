@@ -9,7 +9,8 @@ export function RootLayout() {
     <ExploreViewProvider>
       <Outlet />
       <AppToaster />
-      {import.meta.env.DEV && <TanStackRouterDevtools position="bottom-right" />}
+      {/* Every corner has buttons of the app, which its badge would cover */}
+      {import.meta.env.DEV && import.meta.env.VITE_ROUTER_DEVTOOLS === 'true' && <TanStackRouterDevtools position="bottom-right" />}
     </ExploreViewProvider>
   )
 }
