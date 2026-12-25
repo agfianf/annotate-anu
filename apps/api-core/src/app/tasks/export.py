@@ -11,15 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.config import settings
 from app.helpers.database import get_async_engine
 from app.helpers.errors import RefusalError, public_message
-from app.models.annotation import detections, image_tags, segmentations
+from app.models.annotation import detections, segmentations
 from app.models.image import images
-from app.models.job import jobs
-from app.models.project import labels
-from app.models.task import tasks
 from app.repositories.activity import ProjectActivityRepository
 from app.repositories.export import ExportRepository
 from app.repositories.project import LabelRepository
 from app.repositories.project_scope import in_project
+from app.schemas.export import ClassificationMappingConfig
 from app.services.export import (
     build_classification_manifest,
     build_coco_json,
@@ -86,6 +84,9 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
         resolved_metadata = export_data.get("resolved_metadata") or {}
 
         try:
+            if output_format == "image_folder" and export_mode != "classification":
+                raise RefusalError("Only an export of classes can have one folder per class")
+
             # Query filtered images
             images_data = await _query_images_for_export(connection, project_id, filter_snapshot)
 
@@ -95,6 +96,7 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
             image_ids = [img["id"] for img in images_data]
 
             split_assignments = await _get_split_assignments(connection, project_id, image_ids)
+            class_assignments: dict[str, str] = {}
 
             # By name: classes are numbered in this order, and exports from the annotation page do the same
             labels_data = await LabelRepository.list_for_project(connection, project_id)
@@ -184,6 +186,11 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
                 images_data=images_data if include_images else None,
                 split_assignments={
                     img["file_path"]: split_assignments.get(str(img["id"])) for img in images_data
+                },
+                class_assignments={
+                    img["file_path"]: class_assignments[str(img["id"])]
+                    for img in images_data
+                    if str(img["id"]) in class_assignments
                 },
             )
 
@@ -319,30 +326,16 @@ async def _get_classification_assignments(
     classification_config: dict | None,
 ) -> dict[str, str]:
     """The class each image got in the project."""
-    # Query image_tags with labels
-    query = (
-        select(
-            images.c.shared_image_id,
-            labels.c.name,
-        )
-        .select_from(
-            image_tags.join(labels, image_tags.c.label_id == labels.c.id).join(
-                images, image_tags.c.image_id == images.c.id
-            )
-        )
-        .where(images.c.shared_image_id == _any_of(image_ids))
-        .where(in_project(project_id))
+    config = (
+        ClassificationMappingConfig.model_validate(classification_config)
+        if classification_config
+        else None
     )
-
-    result = await connection.execute(query)
-    assignments = {}
-    for row in result.fetchall():
-        # For single-label, take the first one
-        img_id = str(row.shared_image_id)
-        if img_id not in assignments:
-            assignments[img_id] = row.name
-
-    return assignments
+    found = ExportRepository.class_of_images(project_id, config).subquery()
+    query = select(found.c.shared_image_id, found.c.class_name).where(
+        found.c.shared_image_id == _any_of(image_ids)
+    )
+    return {str(row.shared_image_id): row.class_name for row in await connection.execute(query)}
 
 
 async def _get_split_assignments(
@@ -351,22 +344,11 @@ async def _get_split_assignments(
     image_ids: list[UUID],
 ) -> dict[str, str]:
     """The split of the project's task each image is in."""
-    query = (
-        select(
-            images.c.shared_image_id,
-            func.coalesce(tasks.c.split, "none").label("split"),
-        )
-        .select_from(
-            images.join(jobs, images.c.job_id == jobs.c.id).join(
-                tasks, jobs.c.task_id == tasks.c.id
-            )
-        )
-        .where(images.c.shared_image_id == _any_of(image_ids))
-        .where(in_project(project_id))
+    found = ExportRepository.split_of_images(project_id).subquery()
+    query = select(found.c.shared_image_id, found.c.split).where(
+        found.c.shared_image_id == _any_of(image_ids)
     )
-
-    result = await connection.execute(query)
-    return {str(row.shared_image_id): row.split or "none" for row in result.fetchall()}
+    return {str(row.shared_image_id): row.split for row in await connection.execute(query)}
 
 
 async def _get_detections_for_export(

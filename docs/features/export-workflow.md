@@ -22,9 +22,14 @@ This document describes exports created from Project > Explore.
 Project exports support:
 
 - Modes: `classification`, `detection`, `segmentation`
-- Formats: `coco_json`, `manifest_csv`, `image_folder`
+- Formats: `coco_json`, `yolo_detect` and `yolo_seg` for detection and segmentation, `manifest_csv` and `image_folder` for classification
 
-Classification exports build a CSV manifest. Detection and segmentation build COCO JSON.
+Every image has one class and one split at most, and the preview counts them by the same rules as the file:
+
+- The classes are the tags of the chosen category, or the user's own classes made of tags. Without a `classification_config` they are the labels given to whole images. An image with several classes gets the first by name.
+- An image in tasks with different splits goes to test before val, and to val before train.
+
+`image_folder` puts the image files in `images/<split>/<class>/`, with images without a split in `train`. Images without a class are in no folder. `manifest.csv` lists all of them.
 
 ## Wizard Flow
 
