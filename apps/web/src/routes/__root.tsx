@@ -74,7 +74,8 @@ const loginSearchSchema = z.object({
 const projectDetailSearchSchema = z
   .object({
     // Without a tab, the page opens the README when the project has one and the tasks otherwise.
-    tab: z.enum(['readme', 'tasks', 'configuration', 'history', 'explore', 'auto-label']).optional().catch(undefined),
+    // `history` is what the versions were called when there were only exports; old links still say it.
+    tab: z.enum(['readme', 'tasks', 'configuration', 'versions', 'history', 'explore', 'auto-label']).transform((tab) => (tab === 'history' ? 'versions' : tab)).optional().catch(undefined),
     fullview: z.coerce.boolean().optional(),
     /** The task whose details are open next to the list. */
     task: z.coerce.number().int().optional().catch(undefined),
@@ -83,6 +84,14 @@ const projectDetailSearchSchema = z
     item: z.coerce.string().optional().catch(undefined),
     /** The auto-label run whose details are open, or `new` for the form that starts one. */
     run: z.coerce.string().optional().catch(undefined),
+    /** The version whose details are open, or `new` for the form that makes one. */
+    version: z.coerce.string().optional().catch(undefined),
+    /** Compares that version with this one, or with the one before it (`previous`). */
+    from: z.coerce.string().optional().catch(undefined),
+    /** Shows the exports of Explore instead of the versions. */
+    list: z.literal('exports').optional().catch(undefined),
+    /** Explore is open to choose the images of a version. */
+    pick: z.literal('version').optional().catch(undefined),
   })
   .extend(exploreViewSearchSchema.shape)
 

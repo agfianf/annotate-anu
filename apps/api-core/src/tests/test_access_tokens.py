@@ -30,6 +30,8 @@ READING_POSTS = {
     "/api/v1/projects/{project_id}/exports/preview",
     "/api/v1/projects/{project_id}/images/bulk-tag/preview",
     "/api/v1/projects/{project_id}/tasks/preview",
+    "/api/v1/projects/{project_id}/versions/preview",
+    "/api/v1/projects/{project_id}/versions/preview/changes",
     "/api/v1/projects/{project_id}/auto-label/selection",
     "/api/v1/share/batch-info",
     "/api/v1/share/resolve-selection",

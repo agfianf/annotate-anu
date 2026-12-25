@@ -8,13 +8,14 @@ import { cn } from '@/lib/utils'
 import { onRowArrow, PANEL_TITLE_ID } from './rows'
 
 const subscribeToNothing = () => () => undefined
-const findActions = () => document.getElementById(PROJECT_ACTIONS_ID)
-
-/** Puts a button into the bar of the page. That bar can appear in the same moment, so it is looked up again once both are there. */
-export function HeaderAction({ children }: { children: ReactNode }) {
-  const place = useSyncExternalStore(subscribeToNothing, findActions)
+/** Puts something into the bar of the page. That bar can appear in the same moment, so the place is looked up again once both are there. */
+export function HeaderPlace({ id, children }: { id: string; children: ReactNode }) {
+  const place = useSyncExternalStore(subscribeToNothing, () => document.getElementById(id))
   return place && createPortal(children, place)
 }
+
+/** A button on the right of that bar. */
+export const HeaderAction = ({ children }: { children: ReactNode }) => <HeaderPlace id={PROJECT_ACTIONS_ID}>{children}</HeaderPlace>
 
 /** The box a list scrolls in; on a narrow window the page does. `chosen` follows the arrow keys once the key is up. */
 export function ListFrame({ chosen, onChoose, children }: { chosen: string | undefined; onChoose: (id: string) => void; children: ReactNode }) {

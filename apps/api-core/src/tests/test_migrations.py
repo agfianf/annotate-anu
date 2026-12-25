@@ -154,6 +154,8 @@ class TestMigrations:
             # Exports
             "saved_filters",
             "exports",
+            "dataset_versions",
+            "dataset_version_images",
             # BYOM
             "registered_models",
             # History
@@ -243,3 +245,15 @@ class TestMigrations:
             flags = {row.name: row.is_uncategorized for row in rows}
             conn.execute(text("DELETE FROM tag_categories"))
         assert flags == {"uncategorized": True, "weather": False}
+
+    @pytest.mark.parametrize("already", ["w8d9e0f1a2b3", "c5d1f8a2e6b4"])
+    def test_a_database_with_one_side_of_the_join_gets_the_other(
+        self, alembic_config, db_engine, already
+    ):
+        """Versions and access tokens were made side by side, and a server may have run either first."""
+        command.downgrade(alembic_config, "v7c8d9e0f1a2")
+        command.upgrade(alembic_config, already)
+        command.upgrade(alembic_config, "head")
+        assert {"dataset_versions", "personal_access_tokens"} <= set(
+            inspect(db_engine).get_table_names()
+        )
