@@ -104,6 +104,52 @@ def test_prediction_settings_do_not_follow_ultralytics_defaults():
     }
 
 
+class Values(list):
+    """Numbers that are read the way a tensor is."""
+
+    def cpu(self):
+        return self
+
+    def tolist(self):
+        return list(self)
+
+
+def found(boxes, **more):
+    """What a model says about objects of the classes 0, 1, 2, ..."""
+    n = len(boxes)
+    parts = {"xyxy": Values(boxes), "conf": Values([0.9] * n), "cls": Values(range(n)), **more}
+    return type("Found", (), {**parts, "__len__": lambda self: n})()
+
+
+def answer_of(result, names=("car", "truck", "bus")):
+    picture = io.BytesIO()
+    Image.new("RGB", (50, 50)).save(picture, format="PNG")
+    model = SimpleNamespace(predict=lambda **_: [result])
+    return inference.run(
+        registry.LoadedModel("fake", None, model, "any", list(names)), picture.getvalue(), 0.25, None, False
+    )
+
+
+def test_an_object_without_an_outline_does_not_shift_the_labels_of_the_others():
+    outlines = [Values([[0, 0], [9, 0], [9, 9]]), Values([[10, 10], [11, 10]]), Values([[20, 20], [40, 20], [40, 40]])]
+    boxes = found([[0, 0, 9, 9], [10, 10, 11, 10], [20, 20, 40, 40]])
+    answer = answer_of(SimpleNamespace(boxes=boxes, masks=SimpleNamespace(xy=outlines)))
+    assert answer["labels"] == ["car", "truck", "bus"]
+    assert [mask["polygons"][0][0] if mask["polygons"] else None for mask in answer["masks"]] == [
+        [0, 0],
+        None,
+        [20, 20],
+    ]
+
+
+def test_turned_boxes_are_returned_with_their_angle():
+    corners = [[10, 0], [20, 10], [10, 20], [0, 10]]
+    turned = found([[0, 0, 20, 20]], xyxyxyxy=Values([corners]))
+    answer = answer_of(SimpleNamespace(boxes=None, masks=None, obb=turned))
+    assert (answer["num_objects"], answer["boxes"], answer["labels"]) == (1, [[0, 0, 20, 20]], ["car"])
+    assert answer["masks"] == [{"polygons": [corners], "area": 200}]
+
+
 def test_a_photo_stored_on_its_side_is_read_upright():
     image = Image.new("RGB", (40, 30), "white")
     image.paste("black", (0, 0, 20, 30))  # the left half, which is the top once turned
