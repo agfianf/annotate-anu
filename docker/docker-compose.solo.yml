@@ -19,6 +19,8 @@ services:
     environment:
       - MODE=solo
       - ENABLE_AUTH=false
+      # There is no api-core here to sign in to
+      - CORE_API_URL=
     restart: unless-stopped
     networks:
       - anu-network

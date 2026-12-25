@@ -12,7 +12,7 @@ MEGABYTE = 1024 * 1024
 class LimitBody:
     """Refuse a request that sends more than its images may take up.
 
-    This service has no sign-in, and FastAPI stores a whole form, files included, before the route can look at the size of an image.
+    FastAPI stores a whole form, files included, before the route can look at the size of an image.
 
     FastAPI's own `max_body_size` answers from outside the CORS layer, where a browser cannot read why it was refused.
     """

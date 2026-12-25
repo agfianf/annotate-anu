@@ -222,6 +222,8 @@ Base URL: `http://localhost:18710/api/v1/sam3`
 
 Requests are `multipart/form-data` with images and prompt fields.
 
+Every request except `GET /health` needs the access token of a signed-in user, the one that `POST /api/v1/auth/login` of api-core returns. The server asks api-core at `CORE_API_URL` whether the token is valid and remembers the answer for a minute. An empty `CORE_API_URL` turns the check off, for a setup without api-core.
+
 ### Polygon Simplification Parameters
 
 All inference endpoints support polygon simplification:
@@ -231,8 +233,9 @@ All inference endpoints support polygon simplification:
 Example:
 ```bash
 curl -X POST http://localhost:18710/api/v1/sam3/inference/text \
+  -H "Authorization: Bearer $TOKEN" \
   -F "image=@image.jpg" \
-  -F "prompt=cat" \
+  -F "text_prompt=cat" \
   -F "point_reduction=0.5" \
   -F "simplify_polygons=true"
 ```

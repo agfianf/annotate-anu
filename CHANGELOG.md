@@ -20,6 +20,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Explore** shows suggestions as dashed shapes with their own count on each image, and a new filter finds the images with open suggestions.
 - **Dark theme** for every page, the landing page included. Choose light, dark or like your device in the menu behind your initials, or in the main menu on a phone. It starts light, and each browser keeps its own choice.
 - **Sign in:** a click on a field, and signing in, draw detection boxes on the form. They appear at once, without movement, for people who asked their system for less motion.
+- **Magic Select:** Alt and a click leave a part out of the object you just made, Shift and a click add one. Undo goes back one click at a time.
+- **Text prompt:** write several names with commas, such as "car, wheel". SAM3 looks for each of them, and a name that is also a label gets that label.
 
 ### Changed
 
@@ -37,6 +39,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Tasks:** the split of a task is changed in its menu or in the details, and the number of jobs is in the details and on the board. Its last change is now also the last annotation in it.
 - **Files:** selecting every image in a folder no longer selects the folder itself, so deleting them leaves the folder.
 - **Crystal logo:** it now runs smoothly on computers without a graphics card, and also turns in browsers without 3D support, where it used to be a still picture.
+- **SAM3 needs a signed-in user.** Its server answered everybody who could reach the port. Without an account the AI tools on the annotation page no longer work, and scripts that call the server have to send an access token.
 
 ### Fixed
 
@@ -51,6 +54,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Quality:** shapes you corrected on the annotation page are shown as they are now when you come back.
 - **Quality:** when reviewers disagree evenly, sending the same verdict again could change the combined result. It no longer does.
 - **Quality:** the reason of a reviewer who was outvoted is no longer shown as the reason for the result.
+- **Your own segmentation models:** an object too small for an outline no longer gives its label and confidence to the next object.
+- **Your own models for turned boxes (OBB)** return what they find, as outlines with the angle. They always returned nothing.
 
 ## [0.1.0] - 2026-12-24
 

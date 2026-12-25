@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # HuggingFace Authentication (required for gated models like SAM3)
     HF_TOKEN: str | None = None  # HuggingFace API token
 
+    # Where api-core answers, which is asked whether a request comes from somebody who is signed in. Empty turns the check off: then everybody who reaches this service can use the GPU.
+    CORE_API_URL: str = "http://api-core:8001"
+
     # API Limits
     MAX_IMAGE_SIZE_MB: int = 10
     MAX_BATCH_SIZE: int = 10
