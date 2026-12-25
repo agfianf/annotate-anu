@@ -8,7 +8,7 @@ An agent works as you, with your role in every project. What it or a model finds
 
 You need [uv](https://docs.astral.sh/uv/) and a running AnnotateANU (`make docker-up`).
 
-1. Sign in once. This keeps a refresh token in `~/.config/annotateanu-mcp/credentials.json`, readable by you only, so no password stands in a client's settings. It lasts seven days, then you sign in again.
+1. Sign in once. This keeps a refresh token in `~/.config/annotateanu-mcp/credentials.json`, readable by you only, so no password stands in a client's settings. It lasts seven days, or until you change your password, then you sign in again. To sign in less often, use an access token instead, as described below.
 
    ```bash
    make mcp-login
@@ -36,6 +36,16 @@ You need [uv](https://docs.astral.sh/uv/) and a running AnnotateANU (`make docke
    ```
 
 3. Ask for something: "Which of my AnnotateANU projects still need labels?", "Look through job 12 and suggest boxes for every car", "What would hurt a model trained on project 3?"
+
+### With an access token instead
+
+Create a token on your Profile page in the web app, under "Access tokens". It lasts up to a year, and you can withdraw it there at any time. Give it to the server as `ANNOTATEANU_ACCESS_TOKEN`, and leave out `make mcp-login`:
+
+```bash
+claude mcp add --env ANNOTATEANU_ACCESS_TOKEN=anu_pat_… --transport stdio --scope user annotateanu -- uv --directory /absolute/path/to/annotate-anu/apps/mcp-server run annotateanu-mcp
+```
+
+The client keeps the token in its settings in plain text, so make one for each client and withdraw it when you stop using that client. If an agent should only look, make the token read-only: AnnotateANU then refuses every change to its data, whatever the agent tries. Set `ANNOTATEANU_READ_ONLY=true` too, so that the agent does not see tools that would be refused.
 
 If AnnotateANU runs on another machine, set `ANNOTATEANU_CORE_URL`, `ANNOTATEANU_SAM3_URL` and `ANNOTATEANU_WEB_URL` for the login as well as in the client's settings.
 
@@ -172,7 +182,7 @@ All are environment variables.
 | `ANNOTATEANU_READ_ONLY` | `false` | Leave out every tool that can change something. That includes looking for objects with SAM3, because it can save what it finds |
 | `ANNOTATEANU_TOOLSETS` | all | Only these groups of tools, separated by commas |
 | `ANNOTATEANU_EMAIL`, `ANNOTATEANU_PASSWORD` | none | Sign in without `mcp-login`, for example in CI. They win over a saved sign-in. stdio only |
-| `ANNOTATEANU_ACCESS_TOKEN` | none | A token to use as it is. stdio only |
+| `ANNOTATEANU_ACCESS_TOKEN` | none | An access token from your Profile page. It wins over every other sign-in. stdio only |
 | `ANNOTATEANU_CREDENTIALS_FILE` | `~/.config/annotateanu-mcp/credentials.json` | Where the sign-in is kept |
 | `ANNOTATEANU_UPLOAD_ROOTS` | none | Folders on your machine that images may be uploaded from, separated by commas. Uploading is off without one. stdio only |
 | `ANNOTATEANU_DOWNLOAD_DIR` | none | Folder that exports are saved in. stdio only |
@@ -187,10 +197,17 @@ All are environment variables.
 
 `make docker-up-mcp` starts the server next to the other services, at `http://localhost:18714/mcp`. It has no account of its own: every request has to bring an AnnotateANU access token as `Authorization: Bearer <token>`, and api-core decides what that person may do. A request without one gets a 401.
 
-Two things to know before you use it:
+Create the token on your Profile page in the web app. In Claude Code:
 
-- **A session of an older client belongs to its token.** After renewing the token, such a client has to connect anew.
-- **Access tokens last 30 minutes.** AnnotateANU has no long-lived API keys yet, so HTTP suits a program that signs in and renews its own token. For a person with a chat client, stdio is the better way, also when AnnotateANU runs on another machine.
+```bash
+claude mcp add --transport http --scope user annotateanu http://localhost:18714/mcp --header "Authorization: Bearer anu_pat_…"
+```
+
+What to know before you use it:
+
+- **Everybody brings a token of their own.** Whoever has a token acts as its owner, so do not share one.
+- **A session of an older client belongs to its token.** With another token, such a client has to connect anew.
+- **The token of a normal sign-in works too, but only for 30 minutes.** That suits a program that signs in and renews it by itself.
 - **It listens on this machine only.** To open it to a network, put a proxy with TLS in front and name the host in `ANNOTATEANU_ALLOWED_HOSTS`.
 
 ## What keeps it safe

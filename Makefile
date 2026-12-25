@@ -231,7 +231,7 @@ docker-down-prod:
 
 docker-up-mcp:
 	$(COMPOSE) --profile mcp up -d --build --no-deps mcp-server
-	@echo "✓ MCP server: http://localhost:18714/mcp (needs an AnnotateANU access token)"
+	@echo "✓ MCP server: http://localhost:18714/mcp (needs an access token from your Profile page)"
 
 docker-down-mcp:
 	$(COMPOSE) --profile mcp rm --stop --force mcp-server

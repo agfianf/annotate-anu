@@ -4,7 +4,7 @@ Lets AI agents work in AnnotateANU over the Model Context Protocol: find images,
 
 ```bash
 uv sync
-uv run annotateanu-mcp login   # once a week
+uv run annotateanu-mcp login   # once a week, or set ANNOTATEANU_ACCESS_TOKEN
 uv run annotateanu-mcp         # stdio, started by your client
 uv run annotateanu-mcp http    # Streamable HTTP on 127.0.0.1:18714/mcp
 ```

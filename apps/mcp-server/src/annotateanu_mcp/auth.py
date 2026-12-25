@@ -19,7 +19,7 @@ from .config import Settings
 
 SIGN_IN_HELP = (
     "Not signed in to AnnotateANU. Ask the user to run `annotateanu-mcp login` in a terminal, "
-    "or to set ANNOTATEANU_EMAIL and ANNOTATEANU_PASSWORD for this server"
+    "or to create an access token on their Profile page and set it as ANNOTATEANU_ACCESS_TOKEN for this server"
 )
 REFUSED = "AnnotateANU refused the email or password in this server's settings. Ask the user to correct them and restart this server"
 #: Seconds before its end at which a token is no longer used.

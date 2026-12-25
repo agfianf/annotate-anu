@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     # Who signs in over stdio. Over HTTP every request brings its own token and none of these is used.
     email: str | None = None
     password: SecretStr | None = None
-    access_token: SecretStr | None = Field(None, description="A token that is not renewed")
+    access_token: SecretStr | None = Field(None, description="From the Profile page of the web app")
     credentials_file: Path = Field(
         default_factory=lambda: _config_home() / "credentials.json",
         description="What `annotateanu-mcp login` saves",

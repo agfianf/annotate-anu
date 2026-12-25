@@ -12,12 +12,16 @@ from .auth import TokenSource
 from .config import Settings
 
 HINTS = {
-    401: "The sign-in is missing or has ended",
+    401: "The sign-in is missing or has ended. An access token ends on its date, or when its owner withdraws it on the Profile page",
     403: "This account may not do that. get_project shows its role in a project",
     404: "It does not exist, or this account may not see it",
     413: "The request is too large. Send less at once",
     429: "Too many requests. Wait a little before trying again",
 }
+
+
+#: api-core says this about a token that its owner made read-only, whatever their role is.
+READ_ONLY_TOKEN = "This access token can only read"
 
 
 class ApiError(ToolError):
@@ -26,6 +30,8 @@ class ApiError(ToolError):
     def __init__(self, status: int, message: str) -> None:
         self.status = status
         hint = HINTS.get(status)
+        if message == READ_ONLY_TOKEN:
+            hint = "Its owner made it so. Tell the user that this needs a token that may also change things"
         super().__init__(
             f"{message} (status {status}). {hint}" if hint else f"{message} (status {status})"
         )

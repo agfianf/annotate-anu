@@ -219,3 +219,29 @@ async def test_a_login_made_while_the_server_runs_is_used(core, user, tmp_path):
         await signed_in.token()
     save_credentials(tmp_path / "credentials.json", HERE, "good")
     assert await signed_in.token() == core.given[0]
+
+
+async def test_an_access_token_that_ended_says_where_to_look(core, user):
+    core.on("GET", "/projects", "Could not validate credentials", status=401)
+    signed_in = user()
+    with pytest.raises(ApiError, match="Profile page"):
+        await Api(signed_in._http, signed_in._settings, BearerToken("anu_pat_x")).get("/projects")
+
+
+async def test_a_read_only_token_is_not_taken_for_a_missing_role(core, user):
+    core.on("POST", "/projects", "This access token can only read", status=403)
+    signed_in = user()
+    with pytest.raises(ApiError, match="Its owner made it so") as error:
+        await Api(signed_in._http, signed_in._settings, BearerToken("anu_pat_x")).post("/projects")
+    assert "role" not in str(error.value)
+
+
+async def test_an_access_token_in_the_settings_is_used_as_it_is(connect, fake):
+    async with connect(
+        access_token="anu_pat_x", email="a@example.com", password="secret"
+    ) as client:
+        await client.call_tool("get_status", {})
+    assert {one.headers["authorization"] for one in fake.sent("GET", "/auth/me")} == {
+        "Bearer anu_pat_x"
+    }
+    assert not fake.sent("POST", "/auth/.*")
