@@ -29,6 +29,13 @@ def _polygon_area(points: list[list[float]]) -> float:
     return abs(total) / 2
 
 
+def _mask(points: list[list[float]]) -> dict:
+    """One outline as a mask. An object too small for one keeps its place without any: masks, boxes and labels belong together by their position."""
+    if len(points) < 3:
+        return {"polygons": [], "area": 0.0}
+    return {"polygons": [points], "area": _polygon_area(points)}
+
+
 def run(
     loaded: LoadedModel,
     image_bytes: bytes,
@@ -55,9 +62,7 @@ def run(
 
     # Pass the PIL image, not an array: Ultralytics reads arrays as BGR, so an RGB array reaches the model with red and blue swapped.
     start = time.perf_counter()
-    results = loaded.model.predict(
-        source=image, conf=threshold, classes=classes, verbose=False, **PREDICT_OPTIONS
-    )
+    results = loaded.model.predict(source=image, conf=threshold, classes=classes, verbose=False, **PREDICT_OPTIONS)
     elapsed_ms = (time.perf_counter() - start) * 1000
 
     result = results[0]
@@ -71,12 +76,17 @@ def run(
         labels = [loaded.class_names[int(c)] for c in result.boxes.cls.cpu().tolist()]
 
     masks: list[dict] = []
-    if getattr(result, "masks", None) is not None and result.masks is not None:
-        for polygon in result.masks.xy:
-            # api-core expects [[x, y], ...] pairs, not a flat coordinate array
-            points = [[float(x), float(y)] for x, y in polygon.tolist()]
-            if len(points) >= 3:
-                masks.append({"polygons": [points], "area": _polygon_area(points)})
+    if getattr(result, "masks", None) is not None:
+        # api-core expects [[x, y], ...] pairs, not a flat coordinate array
+        masks = [_mask([[float(x), float(y)] for x, y in polygon.tolist()]) for polygon in result.masks.xy]
+
+    # Turned boxes come apart from the upright ones. Each is returned as the upright box around it, and as an outline that keeps the angle.
+    turned = getattr(result, "obb", None)
+    if turned is not None and len(turned) > 0:
+        boxes = [[float(v) for v in b] for b in turned.xyxy.cpu().tolist()]
+        scores = [float(c) for c in turned.conf.cpu().tolist()]
+        labels = [loaded.class_names[int(c)] for c in turned.cls.cpu().tolist()]
+        masks = [_mask([[float(x), float(y)] for x, y in corners]) for corners in turned.xyxyxyxy.cpu().tolist()]
 
     visualization = None
     if return_visualization:

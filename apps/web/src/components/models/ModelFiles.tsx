@@ -19,6 +19,8 @@ const TASKS: Record<string, string> = {
   detect: 'Finds objects as boxes',
   segment: 'Finds objects with their outline',
   classify: 'Sorts whole images into classes',
+  obb: 'Finds objects as turned boxes',
+  pose: 'Finds objects as boxes, without their keypoints',
 }
 
 function capabilitiesOf(task: string, classes: string[]) {
@@ -29,7 +31,7 @@ function capabilitiesOf(task: string, classes: string[]) {
     supports_auto_detect: !isClassifier,
     supports_class_filter: !isClassifier,
     supports_classification: isClassifier,
-    output_types: (task === 'segment' ? ['polygon', 'bbox'] : ['bbox']) as OutputType[],
+    output_types: (task === 'segment' || task === 'obb' ? ['polygon', 'bbox'] : ['bbox']) as OutputType[],
     classes,
   }
 }

@@ -174,7 +174,7 @@ export class CanvasPointer {
     } else if (tool === 'polygon') {
       pressPolygon(this.model, state, view, p)
     } else if (tool === 'magic' && p.x >= 0 && p.y >= 0 && p.x <= image.width && p.y <= image.height) {
-      onMagicClick?.(p)
+      onMagicClick?.(p, event.altKey ? 'exclude' : event.shiftKey ? 'include' : 'new')
     }
   }
 

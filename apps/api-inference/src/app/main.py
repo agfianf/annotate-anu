@@ -13,6 +13,7 @@ from app.helpers.logger import logger
 from app.helpers.response_api import ErrorDetail, ErrorResponse
 from app.integrations.sam3.inference import SAM3Inference
 from app.middleware.body_limit import LimitBody
+from app.middleware.sign_in import RequireSignIn
 from app.routers import sam3
 
 
@@ -75,6 +76,9 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Also inside CORS, so that a browser can read why an image is refused
 app.add_middleware(LimitBody)
+
+# Around the limit: who is not signed in learns nothing else
+app.add_middleware(RequireSignIn)
 
 # Add CORS middleware
 app.add_middleware(

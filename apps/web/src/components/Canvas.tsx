@@ -11,7 +11,7 @@ import { AnnotationContextMenu } from './canvas/AnnotationContextMenu'
 import { CornerCoordinates, CursorCoordinates, DrawingHint, HoverTooltip, SuggestionButtons } from './canvas/CanvasOverlays'
 import { DraftLayer, type PromptBox } from './canvas/DraftLayer'
 import type { Point, Size } from './canvas/geometry'
-import { CanvasState, type NewShape } from './canvas/gestures'
+import { CanvasState, type MagicPart, type NewShape } from './canvas/gestures'
 import { AnnotationIndex } from './canvas/hit-test'
 import { useObservable } from './canvas/observable'
 import { FALLBACK_COLOR, HighlightMask, onScreen, type ShapeStyle } from './canvas/paint'
@@ -55,7 +55,7 @@ interface CanvasProps {
   onSelect: (ids: string[]) => void
   onAdd: (shape: NewShape) => void
   onUpdate: (annotations: Annotation[]) => void
-  onMagicClick: (point: Point) => void
+  onMagicClick: (point: Point, part: MagicPart) => void
   onDelete: (id: string) => void
   onLabelChange: (id: string, labelId: string) => void
   onAttributesChange: (id: string, attributes: Record<string, AttributeValue>) => void

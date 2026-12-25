@@ -184,7 +184,7 @@ make frontend-install
 make frontend-dev
 ```
 
-These run on the application defaults — SAM3 on `8000`, API Core on `8001`, Vite on `5173` — not the remapped Docker host ports. `apps/web/.env.example` points at the Docker ports, so when running without Docker set `VITE_SAM3_API_URL=http://localhost:8000` and `VITE_CORE_API_URL=http://localhost:8001` in `apps/web/.env`.
+These run on the application defaults — SAM3 on `8000`, API Core on `8001`, Vite on `5173` — not the remapped Docker host ports. `apps/web/.env.example` points at the Docker ports, so when running without Docker set `VITE_SAM3_API_URL=http://localhost:8000` and `VITE_CORE_API_URL=http://localhost:8001` in `apps/web/.env`. SAM3 asks API Core who is signed in, so also set `CORE_API_URL=http://localhost:8001` in `apps/api-inference/.env`; with the Docker address there, every prompt fails.
 
 ## Configuration
 
@@ -192,6 +192,7 @@ These run on the application defaults — SAM3 on `8000`, API Core on `8001`, Vi
   - `HF_TOKEN` (required)
   - `SAM3_MODEL_NAME`, `SAM3_DEVICE` (`auto`, `cpu`, `cuda`)
   - `MAX_IMAGE_SIZE_MB`, `MAX_BATCH_SIZE`, `MAX_IMAGE_DIMENSION`
+  - `CORE_API_URL` (where to ask whether somebody is signed in; empty turns the check off)
 - `apps/api-core/.env`
   - `DATABASE_URL`, `DATABASE_URL_SYNC`
   - `REDIS_URL`

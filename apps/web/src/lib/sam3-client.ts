@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { APIResponse, InferenceResult } from '../types/byom'
+import apiClient from './api-client'
 import { sendPrompt, type PromptImage } from './sam3-prompt'
 
 export type SAM3Response = APIResponse<InferenceResult>
@@ -9,8 +10,9 @@ const API_BASE_URL = import.meta.env.VITE_SAM3_API_URL !== undefined
   : 'http://localhost:18710'
 const TIMEOUT = 120_000
 
+/** SAM3 takes the same sign-in as api-core, so the shared client sends it and renews it. */
 const post = <T>(path: string, form: FormData, signal?: AbortSignal) =>
-  axios.post<T>(`${API_BASE_URL}/api/v1/sam3/${path}`, form, { timeout: TIMEOUT, signal }).then(response => response.data)
+  apiClient.post<T>(`/api/v1/sam3/${path}`, form, { baseURL: API_BASE_URL, headers: { 'Content-Type': 'multipart/form-data' }, timeout: TIMEOUT, signal }).then(response => response.data)
 const prompt = (kind: 'text' | 'bbox' | 'point') => (form: FormData) => post<SAM3Response>(`inference/${kind}`, form)
 
 interface MaskOptions {

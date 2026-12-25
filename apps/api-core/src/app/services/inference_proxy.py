@@ -79,6 +79,7 @@ class InferenceProxyService:
         mask_threshold: float,
         simplify_tolerance: float,
         return_visualization: bool,
+        authorization: str | None = None,
     ) -> InferenceResponse:
         """Proxy text prompt inference.
 
@@ -100,6 +101,8 @@ class InferenceProxyService:
             Mask generation threshold
         return_visualization : bool
             Whether to return visualization image
+        authorization : str | None
+            Who is asking, for the built-in SAM3. No other model gets it
 
         Returns
         -------
@@ -116,6 +119,7 @@ class InferenceProxyService:
                 mask_threshold,
                 simplify_tolerance,
                 return_visualization,
+                authorization,
             )
 
         if speaks_chat(model):
@@ -159,6 +163,7 @@ class InferenceProxyService:
         mask_threshold: float,
         simplify_tolerance: float,
         return_visualization: bool,
+        authorization: str | None = None,
     ) -> InferenceResponse:
         """Proxy bounding box prompt inference.
 
@@ -180,6 +185,8 @@ class InferenceProxyService:
             Mask generation threshold
         return_visualization : bool
             Whether to return visualization image
+        authorization : str | None
+            Who is asking, for the built-in SAM3. No other model gets it
 
         Returns
         -------
@@ -196,6 +203,7 @@ class InferenceProxyService:
                 mask_threshold,
                 simplify_tolerance,
                 return_visualization,
+                authorization,
             )
 
         # Check if this is a mock segmenter
@@ -637,6 +645,7 @@ class InferenceProxyService:
         mask_threshold: float,
         simplify_tolerance: float,
         return_visualization: bool,
+        authorization: str | None,
     ) -> InferenceResponse:
         """Call SAM3 text prompt endpoint.
 
@@ -656,6 +665,8 @@ class InferenceProxyService:
             Mask threshold
         return_visualization : bool
             Return visualization
+        authorization : str | None
+            Authorization header of the user
 
         Returns
         -------
@@ -681,7 +692,12 @@ class InferenceProxyService:
         start_time = time.time()
 
         client = self._get_client()
-        response = await client.post(url, files=files, data=data)
+        response = await client.post(
+            url,
+            files=files,
+            data=data,
+            headers={"Authorization": authorization} if authorization else None,
+        )
         response.raise_for_status()
 
         elapsed_ms = (time.time() - start_time) * 1000
@@ -700,6 +716,7 @@ class InferenceProxyService:
         mask_threshold: float,
         simplify_tolerance: float,
         return_visualization: bool,
+        authorization: str | None,
     ) -> InferenceResponse:
         """Call SAM3 bbox prompt endpoint.
 
@@ -719,6 +736,8 @@ class InferenceProxyService:
             Mask threshold
         return_visualization : bool
             Return visualization
+        authorization : str | None
+            Authorization header of the user
 
         Returns
         -------
@@ -744,7 +763,12 @@ class InferenceProxyService:
         start_time = time.time()
 
         client = self._get_client()
-        response = await client.post(url, files=files, data=data)
+        response = await client.post(
+            url,
+            files=files,
+            data=data,
+            headers={"Authorization": authorization} if authorization else None,
+        )
         response.raise_for_status()
 
         elapsed_ms = (time.time() - start_time) * 1000

@@ -10,7 +10,7 @@ import { LeftSidebar } from '../components/LeftSidebar'
 import { ReturnJobDialog } from '../components/ReturnJobDialog'
 import { ModelSelector } from '../components/ModelSelector'
 import { AiPanels } from '../components/annotation/AiPanels'
-import { CanvasMessage, CanvasNotice } from '../components/annotation/CanvasMessage'
+import { CanvasMessage, CanvasNotice, MagicHint } from '../components/annotation/CanvasMessage'
 import { DeleteAllDialog } from '../components/annotation/DeleteAllDialog'
 import { ImageBar } from '../components/annotation/ImageBar'
 import { ImageGallery } from '../components/annotation/ImageGallery'
@@ -161,7 +161,9 @@ function AnnotationApp() {
     if (add(shape)) select([shape.id])
   }, [add, isPrompting, setPromptBoxes, select])
 
-  const magic = useMagicSelect({ image: currentImage, labelId: selectedLabelId, modelId: selectedModel?.id, onFound: actions.addDetections })
+  const magic = useMagicSelect({
+    image: currentImage, annotations: currentAnnotations, labelId: selectedLabelId, modelId: selectedModel?.id, onFound: actions.addDetections, onUpdate: actions.update,
+  })
   // Magic Select asks SAM3 whichever model is chosen, the prompts only when it is the chosen one
   const isPromptingSam3 = (panel === 'text-prompt' || panel === 'bbox-prompt') && isBuiltinSam3(selectedModel)
   usePreparedImage(currentImage, tool === 'magic' ? 'points' : isPromptingSam3 ? 'boxes' : null)
@@ -354,6 +356,7 @@ function AnnotationApp() {
             )}
             {!message && annotationStatus === 'error' && <CanvasNotice action={{ name: 'Try again', onClick: retryAnnotations }}>The annotations of this image could not be loaded.</CanvasNotice>}
             {!message && isJobMode && labels.length === 0 && <CanvasNotice>This project has no labels yet. Add them in the project before annotating its images.</CanvasNotice>}
+            {!message && !isReadOnly && tool === 'magic' && magic.canRefine && <MagicHint />}
             {(isAutoApplying || magic.isLoading) && (
               <div role="status" className="absolute inset-0 bg-black/30 flex items-center justify-center pointer-events-none">
                 <div className="glass-strong px-6 py-4 rounded-lg shadow-xl flex items-center gap-3 text-gray-900 font-medium">

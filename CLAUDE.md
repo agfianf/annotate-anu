@@ -62,7 +62,7 @@ Exact env var names, which are easy to get wrong:
 
 | File | Variables |
 | --- | --- |
-| `apps/api-inference/.env` | `HF_TOKEN`, `SAM3_MODEL_NAME`, `SAM3_DEVICE` (`auto`/`cuda`/`cpu`), `MAX_IMAGE_SIZE_MB` |
+| `apps/api-inference/.env` | `HF_TOKEN`, `SAM3_MODEL_NAME`, `SAM3_DEVICE` (`auto`/`cuda`/`cpu`), `MAX_IMAGE_SIZE_MB`, `CORE_API_URL` (who checks the sign-in; empty turns the check off) |
 | `apps/api-core/.env` | `DATABASE_URL`, `DATABASE_URL_SYNC`, `REDIS_URL`, `SAM3_API_URL`, `MODEL_SERVER_URL`, `JWT_SECRET_KEY`, `CORS_ORIGINS` |
 | `apps/web/.env` | `VITE_SAM3_API_URL`, `VITE_CORE_API_URL`, `VITE_ENV` |
 

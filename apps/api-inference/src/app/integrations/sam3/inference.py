@@ -412,6 +412,35 @@ class SAM3Inference:
             self._inference_point_sync, content, points, point_labels, simplify_tolerance, cache_key=cache_key
         )
 
+    def _follow_clicks(self, embeddings: Any, inputs: Any) -> tuple[torch.Tensor, float]:
+        """Take the clicks one after the other, each time showing the tracker the mask it had.
+
+        For the first it offers several masks, because one click can mean a wheel or the whole car, and the surest is kept. The next clicks correct that mask. The first one on the object goes ahead of excluded ones before it, because those alone say nothing about what to find. Given all at once they often change nothing: the tracker is then surer of the whole object than of one without the part that was left out.
+
+        Returns
+        -------
+        tuple[torch.Tensor, float]
+            The mask as low resolution logits [1, 1, h, w], and how sure the tracker is of it
+        """
+        points, labels = inputs["input_points"], inputs["input_labels"]
+        first = next((i for i, label in enumerate(labels[0, 0].tolist()) if label == 1), 0)
+        order = [first, *(i for i in range(points.shape[2]) if i != first)]
+        points, labels = points[:, :, order], labels[:, :, order]
+        mask, score = None, 0.0
+        for count in range(1, points.shape[2] + 1):
+            outputs = self.tracker_model(
+                image_embeddings=embeddings,
+                input_points=points[:, :, :count],
+                input_labels=labels[:, :, :count],
+                input_masks=mask,
+                multimask_output=mask is None,
+            )
+            scores = outputs.iou_scores.float().flatten()
+            best = int(scores.argmax())
+            mask = outputs.pred_masks.flatten(0, -3)[best][None, None].float()
+            score = float(scores[best])
+        return mask, score
+
     def _inference_point_sync(
         self,
         content: bytes | None,
@@ -429,22 +458,10 @@ class SAM3Inference:
         )
 
         with self._inference_ctx():
-            outputs = self.tracker_model(
-                image_embeddings=embeddings,
-                input_points=inputs["input_points"],
-                input_labels=inputs["input_labels"],
-            )
+            guess, score = self._follow_clicks(embeddings, inputs)
 
-        masks = self.tracker_processor.post_process_masks(outputs.pred_masks.float(), inputs["original_sizes"])[0]
-
-        # The decoder returns competing hypotheses; keep the highest-IoU one
-        scores = outputs.iou_scores.float().squeeze().tolist()
-        if isinstance(scores, float):
-            scores = [scores]
-        best = max(range(len(scores)), key=lambda i: scores[i])
-
-        best_mask = masks[best] if masks.ndim == 3 else masks[0][best]
-        binary = best_mask > 0
+        # One image, with one object, with one mask
+        binary = self.tracker_processor.post_process_masks(guess[None], inputs["original_sizes"])[0][0][0] > 0
 
         ys, xs = torch.nonzero(binary, as_tuple=True)
         if xs.numel() == 0:
@@ -462,13 +479,13 @@ class SAM3Inference:
 
         processing_time_ms = (time.perf_counter() - start_time) * 1000
         logger.info(
-            f"Point inference completed - Score: {scores[best]:.3f}, Cached: {cached}, Time: {processing_time_ms:.2f}ms"
+            f"Point inference completed - Clicks: {len(points)}, Score: {score:.3f}, Cached: {cached}, Time: {processing_time_ms:.2f}ms"
         )
 
         return {
             "num_objects": 1,
             "boxes": [box],
-            "scores": [float(scores[best])],
+            "scores": [score],
             "masks": mask_data,
             "processing_time_ms": round(processing_time_ms, 2),
             "visualization_base64": None,

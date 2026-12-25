@@ -11,6 +11,8 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "python-multipart>=0.0.34",
     "uvicorn>=0.58.0",
+    # Asks api-core whether somebody is signed in
+    "httpx2>=2.18.1",
 
     # SAM3 dependencies (minimal)
     # transformers provides Sam3Model / Sam3Processor (stable since transformers 5.0).
@@ -44,8 +46,6 @@ dev = [
     "ruff>=0.17.7",
     "ipython>=9.19.1",
     "pytest>=9.0.0",
-    # starlette's TestClient is built on httpx2
-    "httpx2>=2.18.1",
 ]
 
 [tool.pytest.ini_options]

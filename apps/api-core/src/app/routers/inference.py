@@ -345,6 +345,7 @@ async def inference_text(
             mask_threshold=mask_threshold,
             simplify_tolerance=simplify_tolerance,
             return_visualization=return_visualization,
+            authorization=request.headers.get("authorization"),
         )
 
         return JsonResponse(
@@ -438,6 +439,7 @@ async def inference_bbox(
             mask_threshold=mask_threshold,
             simplify_tolerance=simplify_tolerance,
             return_visualization=return_visualization,
+            authorization=request.headers.get("authorization"),
         )
 
         return JsonResponse(
