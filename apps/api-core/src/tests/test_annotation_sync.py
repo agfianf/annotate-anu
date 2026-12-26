@@ -189,7 +189,7 @@ async def test_sync_rejects_wrong_job_and_unknown_label(world):
     [
         ("GET", ""),
         ("POST", "/detections"),
-        ("PATCH", f"/detections/{uuid4()}"),
+        ("PATCH", "/detections/00000000-0000-4000-8000-000000000000"),
         ("DELETE", "/detections/bulk"),
     ],
 )

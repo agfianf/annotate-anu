@@ -1,0 +1,25 @@
+# A Postgres for the api-core tests that stays up between runs, so that a run does not wait for a container or for the migrations. Start it with `make test-db-up`.
+#
+# It is optional: without it the tests start a throwaway container of their own. It is a project of its own, so nothing here touches the development stack.
+name: annotateanu-test
+
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: anu-postgres-test
+    environment:
+      POSTGRES_USER: annotateanu_test
+      POSTGRES_PASSWORD: annotateanu_test
+      POSTGRES_DB: annotateanu_test
+    # Everything is in memory and gone when the container stops, so durability is switched off for speed
+    command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=400 -c shared_buffers=512MB
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      # Only this machine: the password above is public in this repository
+      - "127.0.0.1:18715:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U annotateanu_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

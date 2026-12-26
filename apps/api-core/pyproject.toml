@@ -46,6 +46,7 @@ packages = ["src/app"]
 dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-xdist>=3.6.0",
     "ruff>=0.17.7",
     "testcontainers[postgres]>=4.15.0",
 ]
@@ -56,6 +57,10 @@ python_files = ["test_*.py"]
 python_functions = ["test_*"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "db: needs Postgres. Added by itself to every test that uses a database",
+    "slow: takes more than ten seconds. Runs first",
+]
 
 [tool.ruff]
 line-length = 100

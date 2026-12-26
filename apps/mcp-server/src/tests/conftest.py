@@ -5,21 +5,46 @@ import json
 import re
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from copy import deepcopy
+from functools import lru_cache
+from types import SimpleNamespace
 from typing import Any
 
+import anyio
 import httpx
 import pytest
 from mcp import Client
+from mcp.server.mcpserver.tools import Tool
 from mcp.types import CallToolResult, TextContent
 from PIL import Image
 
 from annotateanu_mcp.config import Settings
 from annotateanu_mcp.server import create_server
+from annotateanu_mcp.tools import exports, versions
+
+_build_tool = Tool.from_function
+_built: dict[tuple[Any, str], Tool] = {}
 
 
+def _tool_from_function(fn: Callable[..., Any], **options: Any) -> Tool:
+    """What the SDK makes of a function, worked out once.
+
+    Nearly every test makes a server of its own, and deriving the schemas of about 60 tools is almost all the time that takes. They depend on nothing but the function and these options. The schema is copied, because the server changes it when it lists its tools.
+    """
+    key = (fn, repr(options))
+    if key not in _built:
+        _built[key] = _build_tool(fn, **options)
+    made = _built[key]
+    return made.model_copy(update={"parameters": deepcopy(made.parameters)})
+
+
+Tool.from_function = _tool_from_function
+
+
+@lru_cache(maxsize=64)
 def png(width: int = 400, height: int = 300, color: str = "#88AACC") -> bytes:
     buffer = io.BytesIO()
-    Image.new("RGB", (width, height), color).save(buffer, "PNG")
+    Image.new("RGB", (width, height), color).save(buffer, "PNG", compress_level=1)
     return buffer.getvalue()
 
 
@@ -110,3 +135,18 @@ def connect(fake: FakeApi, tmp_path) -> Connect:
             yield client
 
     return open_client
+
+
+@pytest.fixture
+def quick_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Waiting for the worker takes no time, though the tools see it pass."""
+    now = 0.0
+
+    async def sleep(seconds: float) -> None:
+        nonlocal now
+        # A sleep is never exactly as long as asked for
+        now += seconds + 0.001
+
+    clock = SimpleNamespace(**{**vars(anyio), "current_time": lambda: now, "sleep": sleep})
+    monkeypatch.setattr(exports, "anyio", clock)
+    monkeypatch.setattr(versions, "anyio", clock)

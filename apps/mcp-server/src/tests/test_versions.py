@@ -333,7 +333,7 @@ async def test_a_token_that_only_reads_is_named_as_the_reason(connect, project):
     assert result.is_error and "Its owner made it so" in text(result)
 
 
-async def test_a_version_that_is_soon_done_comes_back_frozen(connect, mode, project):
+async def test_a_version_that_is_soon_done_comes_back_frozen(connect, mode, project, quick_clock):
     answers = iter([version(6, "freezing"), version(6)])
     project.on("GET", f"{PATH}/{id_of(6)}", lambda _: next(answers))
     project.on("POST", f"{PATH}/preview", preview(suggestions=2))
@@ -511,7 +511,9 @@ async def test_a_version_is_saved_and_replaces_nothing(connect, mode, project, t
     ]
 
 
-async def test_a_large_file_is_fetched_with_the_next_call(connect, project, tmp_path, monkeypatch):
+async def test_a_large_file_is_fetched_with_the_next_call(
+    connect, project, tmp_path, monkeypatch, quick_clock
+):
     monkeypatch.setattr(versions, "WAIT", 0.2)
     project.built = {**project.built, "status": "processing", "size_bytes": None}
     call = ("download_dataset_version", {**ONE, "format": "coco_boxes"})

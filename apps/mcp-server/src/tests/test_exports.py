@@ -189,7 +189,7 @@ async def test_nothing_is_created_for_no_images(connect, project):
     assert not project.sent("POST", "/projects/1/exports")
 
 
-async def test_an_export_that_is_soon_done_comes_back_done(connect, mode, project):
+async def test_an_export_that_is_soon_done_comes_back_done(connect, mode, project, quick_clock):
     answers = iter([export("processing"), export()])
     project.on("GET", f"/projects/1/exports/{EXPORT}", lambda _: next(answers))
     steps = []
