@@ -15,7 +15,7 @@ from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
-from ..client import Api
+from ..client import Api, ApiError
 from ..filters import ImageFilter
 from ..lookups import project_labels
 from ..pictures import AT_ONCE
@@ -178,9 +178,10 @@ def _row(version: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+#: They name the version, because without a number the tools take the newest frozen one.
 NEXT = {
-    "freezing": "Still being made, and goes on by itself. Call get_dataset_version again in half a minute",
-    "frozen": "Save it with download_dataset_version if you have that tool, otherwise give the user the link",
+    "freezing": "Still being made, and goes on by itself. Call get_dataset_version with version={number} in half a minute",
+    "frozen": "Save it with download_dataset_version and version={number} if you have that tool, otherwise give the user the link",
     "failed": "Read the error, then try create_dataset_version again",
 }
 
@@ -217,7 +218,7 @@ def _describe(
         error=version["error"],
         warnings=warnings or [],
         link=_link(api, project_id, version),
-        next=NEXT[version["state"]],
+        next=NEXT[version["state"]].format(number=version["number"]),
     )
 
 
@@ -297,7 +298,9 @@ class JobsLeftOut(BaseModel):
 class LeftOut(BaseModel):
     not_approved: JobsLeftOut = Field(description="In jobs that are done, but not approved")
     not_finished: JobsLeftOut = Field(description="In jobs somebody still has to finish")
-    in_no_task: int = Field(description="Images. They get labels in a task")
+    in_no_task: int | None = Field(
+        description="Images. They get labels in a task. Null with a filter: those that match it are left out too, but not counted"
+    )
     files_missing: list[str] = Field(description="Some of the images whose file is gone")
     files_missing_count: int
 
@@ -311,7 +314,9 @@ class VersionPreview(BaseModel):
     in_several_jobs: int = Field(description="Images of this choice that are in more than one job")
     left_out: LeftOut
     images_per_choice: dict[Images, int] = Field(description="What `images` would come to")
-    since_newest: Changes | None = Field(description="Null when it would be the first one")
+    since_newest: Changes | None = Field(
+        description="Null when it would be the first one. Image files that were replaced are only noticed when a version is made, and not counted here"
+    )
     warnings: list[str]
 
 
@@ -385,6 +390,7 @@ def _warnings(found: dict[str, Any], rules: dict[str, Any]) -> list[str]:
         warnings.append(
             "A filter does not look at whether a job is approved, so labels that nobody checked can be among them"
         )
+        warnings.append("Images that match the filter but are in no task are left out")
     if rules.get("label_ids"):
         warnings.append("Images without the chosen labels go in too, with nothing on them")
     return warnings + _split_warnings(found["splits"])
@@ -416,7 +422,7 @@ async def preview_dataset_version(
     warnings = _warnings(found, rules)
     if changes and found["images"] and not (changes.new or changes.changed or changes.gone):
         warnings.append(
-            f"Nothing differs from version {changes.compared_with}, so a new one would hold the same"
+            f"Images, labels and splits are the same as in version {changes.compared_with}. A new one only makes sense if image files were replaced since, which a preview does not notice"
         )
     missing = found["missing"]
     return VersionPreview(
@@ -429,7 +435,8 @@ async def preview_dataset_version(
         left_out=LeftOut(
             not_approved=_jobs_left_out(found["unapproved"]),
             not_finished=_jobs_left_out(found["unfinished"]),
-            in_no_task=found["in_no_task"],
+            # api-core says 0 for a filter without having counted
+            in_no_task=None if filter is not None else found["in_no_task"],
             files_missing=missing["files"][:10],
             files_missing_count=missing["count"],
         ),
@@ -446,7 +453,10 @@ async def _wait(
     again: Callable[[], Any],
     said: Callable[[dict[str, Any]], str],
 ) -> dict[str, Any]:
-    """Look at a row until the worker is done with it, or until it takes too long to wait for."""
+    """Look at a row until the worker is done with it, or until it takes too long to wait for.
+
+    The work goes on without us, so when api-core does not answer for a moment, the row is given as it was last seen. An error would hide that there is one.
+    """
     began = anyio.current_time()
     pause = 0.5
     while is_working(row):
@@ -456,7 +466,14 @@ async def _wait(
         await ctx.report_progress(round(spent, 1), WAIT, said(row))
         await anyio.sleep(min(pause, WAIT - spent))
         pause = min(pause * 1.5, 4)
-        row = await again()
+        try:
+            row = await again()
+        except ApiError as error:
+            if error.status < 500:
+                raise
+            break
+        except ToolError:
+            break
     return row
 
 
@@ -474,7 +491,7 @@ async def create_dataset_version(
     labels: OnlyLabels = None,
     leave_out_doubles: LeaveOutDoubles = False,
 ) -> Version:
-    """Freeze the images and labels of a project as they are now, so that it stays clear what a model was trained on. The project goes on changing, the version does not. Use the arguments of the preview_dataset_version that the user agreed to. Needs the maintainer role. Waits up to 45 seconds; if it takes longer, call get_dataset_version."""
+    """Freeze the images and labels of a project as they are now, so that it stays clear what a model was trained on. The project goes on changing, the version does not. Use the arguments of the preview_dataset_version that the user agreed to. Needs the maintainer role. Waits up to 45 seconds; if it takes longer, call get_dataset_version with the number of this one."""
     rules = await _rules(api, project_id, images, filter, labels, leave_out_doubles)
     path = _path(project_id)
     found = await api.post(f"{path}/preview", rules)
@@ -691,7 +708,7 @@ async def download_dataset_version(
         Field(description="Put the pictures in the file. YOLO needs them, but it gets much larger"),
     ] = False,
 ) -> SavedVersion:
-    """Save a dataset version as a ZIP file in the user's download folder. The same version and format always give the same labels. Never replaces a file. A large one takes the server more than 45 seconds: then call this again with the same arguments, which goes on where it was."""
+    """Save a dataset version as a ZIP file in the user's download folder. The same version and format always give the same labels. Never replaces a file. A large one takes the server more than 45 seconds: then call this again with the same arguments and the number of the version, which goes on where it was."""
     found = await _find(api, project_id, version)
     _need_frozen(found)
     warnings = _download_warnings(found, format, include_images)
@@ -721,7 +738,7 @@ async def download_dataset_version(
         next=None,
     )
     if built["status"] != "completed":
-        answer.next = "The server is still putting the file together, and nothing is saved yet. Call this again with the same arguments in a minute"
+        answer.next = f"The server is still putting the file together, and nothing is saved yet. Call this again in a minute with the same arguments and version={found['number']}"
         return answer
     with_images = "-images" if include_images else ""
     target, written = await save_zip(

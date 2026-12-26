@@ -177,7 +177,7 @@ async def test_the_newest_version_is_the_newest_frozen_one(connect, mode, projec
     assert seen["version"] == 4 and seen["labels"] == {"Car": 20, "Bus": 0}
     assert seen["kinds"] == {"boxes": 15, "outlines": 4, "whole_images": 1}
     assert seen["files_missing"] == ["a/lost.jpg"] and seen["files_missing_count"] == 1
-    assert seen["progress"] is None and "download_dataset_version" in seen["next"]
+    assert seen["progress"] is None and "download_dataset_version and version=4" in seen["next"]
     assert seen["link"].endswith(f"?tab=versions&version={id_of(4)}")
 
 
@@ -189,7 +189,10 @@ async def test_a_version_that_is_being_made_says_how_far_it_is(connect, project)
         failed = (
             await client.call_tool("get_dataset_version", {**ONE, "version": 1})
         ).structured_content
-    assert made["progress"] == "4 of 10 image files read" and "half a minute" in made["next"]
+    assert (
+        made["progress"] == "4 of 10 image files read"
+        and "version=5 in half a minute" in made["next"]
+    )
     assert (failed["state"], failed["error"]) == ("failed", "The share is away")
 
 
@@ -295,7 +298,8 @@ async def test_the_preview_says_what_would_go_wrong(connect, project):
         "without the chosen labels",
         "split val",
         "without a split: 10",
-        "Nothing differs from version 5",
+        "are the same as in version 5",
+        "image files were replaced",
     ):
         assert part in said
 
@@ -352,7 +356,41 @@ async def test_a_version_that_takes_long_is_handed_over(connect, project, monkey
     async with connect() as client:
         result = await client.call_tool("create_dataset_version", ONE)
     seen = result.structured_content
-    assert seen["state"] == "freezing" and "get_dataset_version" in seen["next"]
+    assert seen["state"] == "freezing" and "get_dataset_version with version=6" in seen["next"]
+
+
+async def test_a_preview_with_a_filter_does_not_claim_to_have_counted(connect, mode, project):
+    """api-core answers 0 for images in no task when there is a filter, whatever their number is."""
+    project.on("POST", f"{PATH}/preview", preview(in_no_task=0, unapproved={}, unfinished={}))
+    async with connect(client_mode=mode) as client:
+        result = await client.call_tool("preview_dataset_version", {**ONE, "filter": {}})
+    seen = result.structured_content
+    assert seen["left_out"]["in_no_task"] is None
+    assert any("in no task are left out" in warning for warning in seen["warnings"])
+
+
+def _is_away(request: httpx.Request):
+    raise httpx.ConnectError("away", request=request)
+
+
+@pytest.mark.parametrize("trouble", ["no answer", 502])
+async def test_a_version_is_not_lost_when_the_server_is_away_for_a_moment(
+    connect, project, trouble
+):
+    answer = (_is_away,) if trouble == "no answer" else ("Bad gateway", trouble)
+    project.on("GET", f"{PATH}/{id_of(6)}", *answer)
+    async with connect() as client:
+        result = await client.call_tool("create_dataset_version", ONE)
+    assert not result.is_error, text(result)
+    seen = result.structured_content
+    assert (seen["version"], seen["state"]) == (6, "freezing") and "version=6" in seen["next"]
+
+
+async def test_a_version_that_somebody_stops_is_not_still_being_made(connect, project):
+    project.on("GET", f"{PATH}/{id_of(6)}", "Version not found", 404)
+    async with connect() as client:
+        result = await client.call_tool("create_dataset_version", ONE)
+    assert result.is_error and "Version not found" in text(result)
 
 
 @pytest.mark.parametrize(
@@ -479,7 +517,7 @@ async def test_a_large_file_is_fetched_with_the_next_call(connect, project, tmp_
     call = ("download_dataset_version", {**ONE, "format": "coco_boxes"})
     async with connect(download_dir=tmp_path / "versions") as client:
         first = (await client.call_tool(*call)).structured_content
-        assert first["path"] is None and "same arguments" in first["next"]
+        assert first["path"] is None and "same arguments and version=4" in first["next"]
         project.built = {**project.built, "status": "completed", "size_bytes": len(ZIP)}
         monkeypatch.setattr(versions, "WAIT", 10)
         second = (await client.call_tool(*call)).structured_content

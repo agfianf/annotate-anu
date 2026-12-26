@@ -43,9 +43,9 @@ Go through the findings with the user. Images without objects may be on purpose,
 
 Labels go on changing after a model is trained. A dataset version freezes the images and labels of a moment, so that later it is still clear what the model learned from, and every download of it has the same labels. If you have the tools for dataset versions, use one for everything a model is trained on, and an export only for a quick file. Without them, a maintainer can make a version in the web app, on the Versions tab of the project.
 
-1. Preview it. A version holds images of approved jobs unless you say otherwise, and each image once. Tell the user what is left out and why: jobs nobody approved, images in no task, missing files. Taking unapproved labels along is their decision.
+1. Preview it. A version holds images of approved jobs unless you say otherwise, and each image once. Tell the user what is left out and why: jobs nobody approved, images in no task (with a filter they are not counted), missing files. Taking unapproved labels along is their decision.
 2. Read its warnings to the user, above all a missing val split and suggestions that nobody accepted.
-3. See what is new, changed and gone since the newest version. If nothing differs, use that one.
+3. See what is new, changed and gone since the newest version. If nothing differs, use that one, unless image files were replaced since: a preview does not notice that, so ask the user.
 4. Create it with a note that says what it is for. It cannot be changed afterwards, and only one is made at a time.
 5. Download it in the format of the training: boxes or outlines, with the pictures for YOLO. If you cannot save files, give the user the link. If a picture was replaced or lost since, the download with pictures names it instead of handing out something else.
 
