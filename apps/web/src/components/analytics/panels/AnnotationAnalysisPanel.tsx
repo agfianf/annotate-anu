@@ -1,32 +1,21 @@
-/**
- * Annotation Analysis Panel (Consolidated)
- * Combines: Annotation Coverage + Spatial Heatmap
- */
+/** How far the annotation is, how many objects the images have and where on the images they are. */
 
-import { Tag } from '@/components/ui/icons';
+import { ErrorState } from '@/components/ui/PageState';
 import type { PanelProps } from '@/types/analytics';
 import { useAnnotationAnalysis } from '@/hooks/useAnnotationAnalysis';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { PanelContainer, PanelLoadingState, PanelErrorState, PanelEmptyState } from '../shared/PanelComponents';
+import { PanelSkeleton } from '../PanelSkeleton';
+import { PanelContainer } from '../shared/PanelComponents';
 import { CoverageSection } from './annotation-analysis/CoverageSection';
 import { SpatialHeatmap } from './annotation-analysis/SpatialHeatmap';
 
-/**
- * Annotation Analysis Panel Component (Consolidated)
- */
-export default function AnnotationAnalysisPanel({
-  projectId,
-  onFilterUpdate,
-}: PanelProps) {
+export default function AnnotationAnalysisPanel({ projectId, onFilterUpdate }: PanelProps) {
   const prefersReducedMotion = useReducedMotion();
-  const { data, isLoading, error } = useAnnotationAnalysis({
-    projectId,
-    enabled: !!projectId,
-  });
+  const { data, error, isFetching, refetch } = useAnnotationAnalysis({ projectId, enabled: !!projectId });
 
-  if (isLoading) return <PanelLoadingState message="Loading annotation analysis..." />;
-  if (error) return <PanelErrorState message={(error as Error).message} />;
-  if (!data) return <PanelEmptyState icon={Tag} message="No annotation data" />;
+  if (!data) {
+    return error ? <ErrorState title="Could not load the analysis" error={error} onRetry={() => void refetch()} isRetrying={isFetching} /> : <PanelSkeleton />;
+  }
 
   return (
     <PanelContainer>

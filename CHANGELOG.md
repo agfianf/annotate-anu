@@ -48,8 +48,16 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **SAM3 needs a signed-in user.** Its server answered everybody who could reach the port. Without an account the AI tools on the annotation page no longer work, and scripts that call the server have to send an access token.
 - **Profile:** a new password signs you out on every other device at once. The AI tools of SAM3 can answer there for up to a minute more. The device you change it on stays signed in, and your access tokens stay valid until you withdraw them. Run `uv run alembic upgrade head` when you update.
 
+- **Charts in Explore** are easier to read. Every bar has its number, tabs and axis labels are no longer cut off, and the filter button for the bars you choose is next to the chart's title. "Class Balance" is now "Tags", and the scores for balance and completeness that could contradict each other are gone.
+- **Image quality in Explore:** one button checks all images that were not checked yet. There were two, and the first only registered them.
+- **Exports, timeline and comparison:** each export says in words what changed since the one before, and the comparison lists the old and the new number next to each other. An export can be deleted from the timeline as well.
+- **Home** no longer shows totals over all your projects. Every project card has its own.
+- **Deleting a label that is in use** asks one question: which label gets its annotations, or whether they go too.
+- **Quieter pages:** counts are plain numbers, a task without images says so where it showed 0%, and an empty page has one button to start with instead of two.
+
 ### Fixed
 
+- **Exports, timeline:** what changed between two exports is no longer the wrong way round. Images and tags that were added were shown as removed.
 - **Profile:** changing your password works. It always ended in a server error, whatever you typed.
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.
 - **Export, tags as classes:** the file holds the classes you chose, from a tag category or your own. It used to ignore the choice and take the labels of whole images. The API refuses a request that says how to choose but not which category or classes. An image with several classes gets the first by name, and the preview says how many there are.

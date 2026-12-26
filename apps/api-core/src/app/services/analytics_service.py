@@ -226,11 +226,11 @@ def _generate_balance_recommendations(
 
     if imbalance_score > 0.6:
         recommendations.append(
-            "⚠️ Severe class imbalance detected. Consider collecting more data for underrepresented classes."
+            "Some tags are used far more than others. Add images for the rare ones."
         )
     elif imbalance_score > 0.3:
         recommendations.append(
-            "⚠️ Moderate class imbalance. Review underrepresented classes and consider augmentation."
+            "Some tags are used more than others. Consider adding images for the rare ones."
         )
 
     # Find severely underrepresented classes
@@ -242,16 +242,16 @@ def _generate_balance_recommendations(
         class_names = ", ".join(severely_under[:3])
         if len(severely_under) > 3:
             class_names += f", and {len(severely_under) - 3} more"
-        recommendations.append(f"📊 Classes with <5% representation: {class_names}")
+        recommendations.append(f"Each under 5% of all tags: {class_names}.")
 
     # Check for dominant class
     if class_distribution and class_distribution[0]["percentage"] > 50:
         recommendations.append(
-            f"⚠️ '{class_distribution[0]['tag_name']}' dominates with {class_distribution[0]['percentage']:.1f}% of annotations."
+            f"{class_distribution[0]['tag_name']} makes up {class_distribution[0]['percentage']:.0f}% of all tags."
         )
 
     if not recommendations:
-        recommendations.append("✅ Class balance looks healthy! No immediate action needed.")
+        recommendations.append("The tags are used about equally often.")
 
     return recommendations
 

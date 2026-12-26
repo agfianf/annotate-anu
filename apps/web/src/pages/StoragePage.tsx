@@ -80,8 +80,7 @@ export default function StoragePage() {
             title="No buckets connected"
             action={<Button onClick={() => setIsAdding(true)}>Connect a bucket</Button>}
           >
-            You need the name of the bucket and an access key. Images on this server do not need one: they are under File
-            Share.
+            You need the name of the bucket and an access key. Images on this server do not need one: they are under Files.
           </EmptyState>
         </div>
       ) : (

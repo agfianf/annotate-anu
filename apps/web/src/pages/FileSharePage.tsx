@@ -62,15 +62,18 @@ export default function FileSharePage() {
 
   return (
     <div className="flex h-[calc(100dvh-65px)] flex-col lg:h-dvh">
-      <PageHeader small="File Share" title={currentPath.split('/').pop() || 'All files'}>
+      <PageHeader small={currentPath && 'Files'} title={currentPath.split('/').pop() || 'Files'}>
         <Button type="button" variant="outline" size="sm" onClick={() => setDialog('folder')}>
           <FolderPlus />
           <span className="max-sm:sr-only">New folder</span>
         </Button>
-        <Button type="button" size="sm" onClick={() => setDialog('upload')}>
-          <UploadCloud />
-          Upload
-        </Button>
+        {/* An empty folder offers it in the middle of the page */}
+        {(!data || images.length > 0 || hasFolders) && (
+          <Button type="button" size="sm" onClick={() => setDialog('upload')}>
+            <UploadCloud />
+            Upload
+          </Button>
+        )}
       </PageHeader>
 
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 p-2">
@@ -115,11 +118,11 @@ export default function FileSharePage() {
                         Show the folders
                       </Button>
                     )}
-                    {uploadButton}
+                    {!hasFolders && uploadButton}
                   </>
                 }
               >
-                {hasFolders ? 'Open one of them, or add images next to them.' : 'Tasks are made from the images you put here.'}
+                {hasFolders ? 'Open one of them to see its images.' : 'Tasks are made from the images you put here.'}
               </EmptyState>
             ) : error ? (
               <ErrorState

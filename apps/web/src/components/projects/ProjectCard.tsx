@@ -85,7 +85,7 @@ export const ProjectCard = memo(function ProjectCard({ project, overview, onActi
           </p>
         ) : (
           <>
-            <ProgressBar done={overview.annotated_images} total={overview.total_images} className="h-1" />
+            <ProgressBar done={overview.annotated_images} total={overview.total_images} className={cn('h-1', overview.total_images === 0 && 'invisible')} />
             <p className="mt-1.5 flex justify-between gap-3">
               <span>{overview.total_images > 0 ? `${overview.annotated_images.toLocaleString()} of ${plural(overview.total_images, 'image')} done` : 'No images yet'}</span>
               <span className="shrink-0">

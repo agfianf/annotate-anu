@@ -5,7 +5,7 @@ import { statsOf } from '@/components/tasks/task-list';
 import type { TaskRowContext } from '@/components/tasks/types';
 import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
-import { CountBadge } from '@/components/ui/ListGroup';
+import { Count } from '@/components/ui/ListGroup';
 import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { KanbanTaskCard } from './KanbanTaskCard';
@@ -35,7 +35,7 @@ export function KanbanColumn({ config, tasks, draggedId, isOver, isFiltered, cho
         <h2 className="flex items-center gap-2 text-[13px] font-semibold leading-5 text-gray-900">
           <Icon className={cn('size-4 shrink-0', config.iconClassName)} />
           <span className="truncate">{config.title}</span>
-          <CountBadge>{stats.taskCount.toLocaleString()}</CountBadge>
+          <Count>{stats.taskCount.toLocaleString()}</Count>
         </h2>
         <p className="mt-0.5 flex min-h-4 justify-between gap-2 text-xs tabular-nums text-gray-600">
           {stats.taskCount > 0 && (

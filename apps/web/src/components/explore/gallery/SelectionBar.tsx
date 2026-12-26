@@ -1,7 +1,7 @@
 /** What can be done with the selected images. */
 
 import type { ReactNode } from 'react';
-import { Delete, Layers, Sparkles, Tag, X } from '@/components/ui/icons';
+import { Bot, Delete, Layers, Tag, X } from '@/components/ui/icons';
 import { plural } from '@/lib/format';
 import type { ImageSelection } from './useImageSelection';
 
@@ -58,7 +58,7 @@ export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddT
             Remove tags
           </Action>
           <Action onClick={onAutoTag} isDisabled={isMatching || isFilterChangePending} hint={modelHint ?? 'A model describes the images and suggests tags'}>
-            <Sparkles />
+            <Bot />
             Tag with AI
           </Action>
           <Action onClick={onClassify} isDisabled={isMatching || isFilterChangePending} hint={modelHint ?? 'A classification model picks a tag for each image'}>

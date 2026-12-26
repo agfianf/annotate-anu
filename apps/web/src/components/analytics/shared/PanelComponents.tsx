@@ -1,419 +1,86 @@
-/**
- * Shared compact panel components
- * Reusable UI components for analytics panels with consistent compact styling
- */
+/** The parts the analytics panels are made of. */
 
-import { useRef, useState, useEffect } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, AlertCircle, Info, type IconComponent } from '@/components/ui/icons';
-import { motion } from 'framer-motion';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { Info } from '@/components/ui/icons';
 
-/**
- * Compact loading state for panels
- */
-export function PanelLoadingState({ message = 'Loading...' }: { message?: string }) {
+/** Room around the content of a panel. Space keeps its groups apart, so they need no boxes. */
+export const PanelContainer = ({ children }: { children: ReactNode }) => <div className="space-y-7 p-4">{children}</div>;
+
+/** A titled group of a panel. */
+export function Section({ title, info, action, children }: { title: string; info?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-center h-full min-h-[200px]">
-      <div className="text-center">
-        <Loader2 className="w-6 h-6 text-brand-600 animate-spin mx-auto mb-2" />
-        <p className="text-xs text-gray-500">{message}</p>
+    <section>
+      {/* As high as the buttons that can appear in it, so nothing moves when they do. */}
+      <div className="mb-2 flex min-h-7 items-center gap-1.5">
+        <h3 className="truncate text-sm font-semibold text-gray-900">{title}</h3>
+        {info && <InfoTip label={`About ${title.toLowerCase()}`}>{info}</InfoTip>}
+        {action && <div className="ml-auto flex shrink-0 items-center gap-1">{action}</div>}
       </div>
-    </div>
-  );
-}
-
-/**
- * Compact error state for panels
- */
-export function PanelErrorState({
-  title = 'Failed to load',
-  message
-}: {
-  title?: string;
-  message: string;
-}) {
-  return (
-    <div className="flex items-center justify-center h-full min-h-[200px] p-4">
-      <div className="text-center">
-        <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-2">
-          <AlertCircle className="w-5 h-5 text-red-600" />
-        </div>
-        <h3 className="text-sm font-semibold text-gray-900 mb-1">{title}</h3>
-        <p className="text-xs text-gray-500">{message}</p>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Compact empty state for panels
- */
-export function PanelEmptyState({
-  icon: Icon,
-  title = 'No data',
-  message = 'No data available'
-}: {
-  icon: IconComponent;
-  title?: string;
-  message?: string;
-}) {
-  return (
-    <div className="flex items-center justify-center h-full min-h-[200px] p-4">
-      <div className="text-center">
-        <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-2">
-          <Icon className="w-5 h-5 text-gray-400" />
-        </div>
-        <h3 className="text-sm font-semibold text-gray-900 mb-1">{title}</h3>
-        <p className="text-xs text-gray-500">{message}</p>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Color variants for stat cards
- */
-type ColorVariant = 'brand' | 'blue' | 'purple' | 'orange' | 'red' | 'yellow' | 'cyan' | 'amber' | 'green';
-
-const colorStyles: Record<ColorVariant, { bg: string; border: string; iconBg: string; iconColor: string; textColor: string; labelColor: string }> = {
-  brand: {
-    bg: 'color-mix(in srgb, var(--color-brand-500) 6%, transparent)',
-    border: 'border-brand-200/50',
-    iconBg: 'bg-brand-100',
-    iconColor: 'text-brand-600',
-    textColor: 'text-gray-900',
-    labelColor: 'text-gray-500',
-  },
-  blue: {
-    bg: 'linear-gradient(135deg, rgba(59, 130, 246, 0.05) 0%, rgba(37, 99, 235, 0.08) 100%)',
-    border: 'border-blue-200/50',
-    iconBg: 'bg-blue-100',
-    iconColor: 'text-blue-600',
-    textColor: 'text-gray-900',
-    labelColor: 'text-gray-500',
-  },
-  purple: {
-    bg: 'linear-gradient(135deg, rgba(139, 92, 246, 0.05) 0%, rgba(124, 58, 237, 0.08) 100%)',
-    border: 'border-purple-200/50',
-    iconBg: 'bg-purple-100',
-    iconColor: 'text-purple-600',
-    textColor: 'text-gray-900',
-    labelColor: 'text-gray-500',
-  },
-  orange: {
-    bg: 'linear-gradient(135deg, rgba(249, 115, 22, 0.05) 0%, rgba(234, 88, 12, 0.08) 100%)',
-    border: 'border-orange-200/50',
-    iconBg: 'bg-orange-100',
-    iconColor: 'text-orange-600',
-    textColor: 'text-gray-900',
-    labelColor: 'text-gray-500',
-  },
-  red: {
-    bg: 'linear-gradient(135deg, rgba(239, 68, 68, 0.05) 0%, rgba(220, 38, 38, 0.08) 100%)',
-    border: 'border-red-200/50',
-    iconBg: 'bg-red-100',
-    iconColor: 'text-red-600',
-    textColor: 'text-gray-900',
-    labelColor: 'text-gray-500',
-  },
-  yellow: {
-    bg: 'linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(217, 119, 6, 0.08) 100%)',
-    border: 'border-yellow-200/50',
-    iconBg: 'bg-yellow-100',
-    iconColor: 'text-yellow-600',
-    textColor: 'text-gray-900',
-    labelColor: 'text-gray-500',
-  },
-  cyan: {
-    bg: 'linear-gradient(135deg, rgba(6, 182, 212, 0.05) 0%, rgba(8, 145, 178, 0.08) 100%)',
-    border: 'border-cyan-200/50',
-    iconBg: 'bg-cyan-100',
-    iconColor: 'text-cyan-600',
-    textColor: 'text-gray-900',
-    labelColor: 'text-gray-500',
-  },
-  amber: {
-    bg: 'linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(217, 119, 6, 0.08) 100%)',
-    border: 'border-amber-200/50',
-    iconBg: 'bg-amber-100',
-    iconColor: 'text-amber-600',
-    textColor: 'text-gray-900',
-    labelColor: 'text-gray-500',
-  },
-  green: {
-    bg: 'linear-gradient(135deg, rgba(34, 197, 94, 0.05) 0%, rgba(22, 163, 74, 0.08) 100%)',
-    border: 'border-green-200/50',
-    iconBg: 'bg-green-100',
-    iconColor: 'text-green-600',
-    textColor: 'text-gray-900',
-    labelColor: 'text-gray-500',
-  },
-};
-
-/**
- * Compact stat card
- */
-export function StatCard({
-  icon: Icon,
-  label,
-  value,
-  subtitle,
-  color = 'brand',
-  onClick,
-}: {
-  icon: IconComponent;
-  label: string;
-  value: string | number;
-  subtitle?: string;
-  color?: ColorVariant;
-  onClick?: () => void;
-}) {
-  const styles = colorStyles[color];
-
-  return (
-    <div
-      className={`p-2.5 rounded-lg border ${styles.border} ${onClick ? 'cursor-pointer hover:shadow-md transition-shadow' : ''}`}
-      style={{ background: styles.bg }}
-      onClick={onClick}
-    >
-      <div className="flex items-center gap-1.5 mb-1">
-        <Icon className={`w-3 h-3 ${styles.iconColor}`} />
-        <span className={`text-[10px] font-semibold ${styles.labelColor} uppercase tracking-wide truncate`}>
-          {label}
-        </span>
-      </div>
-      <div className={`text-base font-bold ${styles.textColor}`}>
-        {typeof value === 'number' ? value.toLocaleString() : value}
-      </div>
-      {subtitle && (
-        <div className="text-[10px] text-gray-500 leading-tight truncate">
-          {subtitle}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Compact chart section wrapper with dimension validation
- * Only renders children when container has valid dimensions to prevent Recharts warnings
- */
-export function ChartSection({
-  icon: Icon,
-  title,
-  hint,
-  tooltip,
-  xAxisHint,
-  color = 'brand',
-  height = 200,
-  skipDimensionCheck = false,
-  children,
-}: {
-  icon: IconComponent;
-  title: string;
-  hint?: string;
-  tooltip?: string;
-  xAxisHint?: string;
-  color?: ColorVariant;
-  height?: number;
-  skipDimensionCheck?: boolean;
-  children: ReactNode;
-}) {
-  const styles = colorStyles[color];
-  const containerRef = useRef<HTMLDivElement>(null);
-  const infoIconRef = useRef<SVGSVGElement>(null);
-  const [isMeasured, setIsMeasured] = useState(false);
-  const hasValidDimensions = skipDimensionCheck || isMeasured;
-  const [showTooltip, setShowTooltip] = useState(false);
-  const [tooltipPosition, setTooltipPosition] = useState({ top: 0, left: 0 });
-
-  // Track container dimensions using ResizeObserver
-  useEffect(() => {
-    if (skipDimensionCheck) return;
-    const element = containerRef.current;
-    if (!element) return;
-
-    const checkDimensions = () => {
-      const rect = element.getBoundingClientRect();
-      setIsMeasured(rect.width > 0 && rect.height > 0);
-    };
-
-    // Initial check
-    checkDimensions();
-
-    const resizeObserver = new ResizeObserver(checkDimensions);
-    resizeObserver.observe(element);
-
-    return () => resizeObserver.disconnect();
-  }, [skipDimensionCheck]);
-
-  // Update tooltip position when showing
-  useEffect(() => {
-    if (showTooltip && infoIconRef.current) {
-      const rect = infoIconRef.current.getBoundingClientRect();
-      setTooltipPosition({
-        top: rect.top - 8, // Position above the icon
-        left: rect.left + rect.width / 2, // Center horizontally
-      });
-    }
-  }, [showTooltip]);
-
-  return (
-    <div className={`p-3 rounded-lg border ${styles.border} bg-white/80`}>
-      <div className="flex items-center gap-2 mb-2">
-        <Icon className={`w-3.5 h-3.5 ${styles.iconColor}`} />
-        <h3 className="text-xs font-semibold text-gray-700">{title}</h3>
-        {tooltip && (
-          <div className="relative">
-            <Info
-              ref={infoIconRef}
-              className="w-3 h-3 text-gray-400 hover:text-gray-600 cursor-help transition-colors"
-              onMouseEnter={() => setShowTooltip(true)}
-              onMouseLeave={() => setShowTooltip(false)}
-            />
-            {showTooltip && createPortal(
-              <div
-                className="fixed px-3 py-2 text-xs text-gray-700 bg-white border border-gray-200 rounded-lg shadow-xl w-[280px] pointer-events-none"
-                style={{
-                  top: tooltipPosition.top,
-                  left: tooltipPosition.left,
-                  transform: 'translate(-50%, -100%)',
-                  zIndex: 99999,
-                }}
-              >
-                {tooltip}
-              </div>,
-              document.body
-            )}
-          </div>
-        )}
-        {hint && <span className="text-[10px] text-gray-400 ml-auto">{hint}</span>}
-      </div>
-      <div ref={containerRef} style={{ width: '100%', height, minWidth: 1, minHeight: 1 }}>
-        {hasValidDimensions ? children : (
-          <div className="flex items-center justify-center h-full">
-            <Loader2 className="w-4 h-4 text-gray-300 animate-spin" />
-          </div>
-        )}
-      </div>
-      {xAxisHint && (
-        <div className="mt-1.5 pt-1.5 border-t border-gray-100 text-[11px] text-gray-500 text-center">
-          <span className="font-medium">Scale:</span> {xAxisHint}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Bar chart value label (Recharts LabelList content)
- */
-export function BarValueLabel({
-  x = 0,
-  y = 0,
-  width = 0,
-  value,
-}: {
-  x?: number;
-  y?: number;
-  width?: number;
-  value?: number | string;
-}) {
-  if (value === undefined || value === null) return null;
-  const labelX = x + width / 2;
-  const labelY = Math.max(y - 6, 10);
-
-  return (
-    <text
-      x={labelX}
-      y={labelY}
-      textAnchor="middle"
-      style={{
-        fill: 'var(--text-3, #6B7280)',
-        fontSize: 9,
-        fontWeight: 500,
-        pointerEvents: 'none',
-      }}
-    >
-      {typeof value === 'number' ? value.toLocaleString() : value}
-    </text>
-  );
-}
-
-/**
- * Compact panel container
- */
-export function PanelContainer({ children }: { children: ReactNode }) {
-  return (
-    <div className="h-full overflow-y-auto p-3 space-y-3">
       {children}
-    </div>
+    </section>
   );
 }
 
-/**
- * Stats grid - 3 column layout
- */
-export function StatsGrid3({ children }: { children: ReactNode }) {
-  const prefersReducedMotion = useReducedMotion();
-
-  return (
-    <motion.div
-      initial={prefersReducedMotion ? {} : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
-      className="grid grid-cols-3 gap-2"
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-/**
- * Compact info/recommendation box
- */
-export function InfoBox({
-  type = 'info',
-  children,
-}: {
-  type?: 'success' | 'warning' | 'error' | 'info';
-  children: ReactNode;
-}) {
-  const styles = {
-    success: 'bg-success-50 border-success-200 text-success-700',
-    warning: 'bg-yellow-50 border-yellow-200 text-yellow-700',
-    error: 'bg-red-50 border-red-200 text-red-700',
-    info: 'bg-blue-50 border-blue-200 text-blue-700',
+/** An explanation behind an icon, for the pointer and for the keyboard. */
+function InfoTip({ label, children }: { label: string; children: string }) {
+  const id = useId();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const show = () => {
+    const box = anchor.current?.getBoundingClientRect();
+    // Half its width plus a margin, so that it stays inside the window
+    if (box) setPosition({ top: box.top - 8, left: Math.min(box.left + box.width / 2, window.innerWidth - 148) });
   };
-
+  const hide = () => setPosition(null);
   return (
-    <div className={`rounded-lg border p-2.5 text-xs ${styles[type]}`}>
-      {children}
-    </div>
+    <>
+      <button ref={anchor} type="button" aria-label={label} aria-describedby={position ? id : undefined} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} className="shrink-0 cursor-help rounded text-gray-500 hover:text-gray-900">
+        <Info className="h-3.5 w-3.5" />
+      </button>
+      {position &&
+        createPortal(
+          <div id={id} role="tooltip" style={position} className="pointer-events-none fixed z-[99999] w-[280px] -translate-x-1/2 -translate-y-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 shadow-lg">
+            {children}
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
+/** Names with their values, one a line. */
+export function Facts({ rows }: { rows: [name: string, value: string | number][] }) {
+  return (
+    <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm">
+      {rows.map(([name, value]) => (
+        <div key={name} className="contents">
+          <dt className="text-gray-600">{name}</dt>
+          <dd className="text-right font-medium tabular-nums text-gray-900">{typeof value === 'number' ? value.toLocaleString() : value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
 /**
- * Compact legend item
+ * The room of a chart. Recharts warns when it is drawn without a size, which a panel in a closed tab does not have.
  */
-export function LegendItem({ color, label }: { color: string; label: string }) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <div className="w-2.5 h-2.5 rounded" style={{ backgroundColor: color }} />
-      <span className="text-[10px] text-gray-600">{label}</span>
-    </div>
-  );
-}
+export function ChartArea({ height, children }: { height: number; children: ReactNode }) {
+  const area = useRef<HTMLDivElement>(null);
+  const [hasSize, setHasSize] = useState(false);
 
-/**
- * Legend container
- */
-export function Legend({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    if (!area.current) return;
+    const observer = new ResizeObserver(([entry]) => setHasSize(entry.contentRect.width > 0));
+    observer.observe(area.current);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="flex items-center justify-center gap-4 mt-2 flex-wrap">
-      {children}
+    <div ref={area} style={{ height }}>
+      {hasSize && children}
     </div>
   );
 }

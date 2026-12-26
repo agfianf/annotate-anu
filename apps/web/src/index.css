@@ -197,8 +197,6 @@
   --field: #1d1d21;
   --readme-raw: #1d1d21;
 
-  --chart-chosen: #f3f3f5;           /* the outline of a chosen bar */
-  --chart-rest: rgb(255 255 255 / 0.04);
   --tint: #ffffff;
   --knob: #f3f3f5;
   --track: #44444d;                  /* the empty part of a slider */

@@ -1,6 +1,6 @@
 /** What the gallery shows: how many images, which filters are on, and what to do with the result. */
 
-import { Link as LinkIcon, Maximize2, Minimize2, RefreshCw, Sparkles, X } from '@/components/ui/icons';
+import { Bot, Link as LinkIcon, Maximize2, Minimize2, RefreshCw, X } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { Tag } from '@/lib/data-management-client';
 import type { ExploreFilterChipKey, FilterChip } from './filterChips';
@@ -139,7 +139,7 @@ export function FilterBar({
           )}
           {onAutoLabel && (
             <button type="button" className={textButton} disabled={isPending} onClick={onAutoLabel} title={selectedCount > 0 ? 'Let a model label the selected images' : hasFilters ? 'Let a model label the images that match' : 'Let a model label all images'}>
-              <Sparkles className="h-3.5 w-3.5" />
+              <Bot className="h-3.5 w-3.5" />
               Auto-label {(selectedCount || matching).toLocaleString()} {(selectedCount || matching) === 1 ? 'image' : 'images'}
             </button>
           )}

@@ -71,28 +71,3 @@ export interface ExportVersionDiff {
   filter: FilterDiff;
   hasChanges: boolean;
 }
-
-// ============================================================================
-// Diff Colors
-// ============================================================================
-
-export const DIFF_COLORS = {
-  added: {
-    bg: 'bg-green-50',
-    border: 'border-green-200',
-    text: 'text-green-700',
-    badge: 'bg-green-100 text-green-800',
-  },
-  removed: {
-    bg: 'bg-red-50',
-    border: 'border-red-200',
-    text: 'text-red-700',
-    badge: 'bg-red-100 text-red-800',
-  },
-  unchanged: {
-    bg: 'bg-gray-50',
-    border: 'border-gray-200',
-    text: 'text-gray-600',
-    badge: 'bg-gray-100 text-gray-700',
-  },
-} as const;

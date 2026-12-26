@@ -1,6 +1,6 @@
 /** Which annotations the list shows. In a job with suggestions of a model these have a tab of their own, because they are no annotations yet. */
 
-import { Sparkles } from '@/components/ui/icons';
+import { Bot, Lightbulb } from '@/components/ui/icons';
 import type { FilterTabsProps, FilterMode } from './types';
 
 const NAMES: Record<FilterMode, string> = { all: 'All', manual: 'Manual', auto: 'Auto', suggested: 'Suggested' };
@@ -34,7 +34,7 @@ export function FilterTabs({ filterMode, onFilterChange, counts }: FilterTabsPro
             `}
             title={mode === 'suggested' ? `Show what models suggest (${count})` : `Show ${NAMES[mode].toLowerCase()} annotations (${count})`}
           >
-            {isMarked && <Sparkles className="w-3 h-3" />}
+            {isMarked && (hasSuggestions ? <Lightbulb className="w-3 h-3" /> : <Bot className="w-3 h-3" />)}
             <span>{NAMES[mode]}</span>
             <span className={`
               px-1.5 text-xs rounded-full tabular-nums ${hasSuggestions ? '' : 'ml-1'}

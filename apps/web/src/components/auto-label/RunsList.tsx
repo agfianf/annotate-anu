@@ -6,7 +6,7 @@ import { Choice, HeaderAction, ListBar, ListFrame } from '@/components/project-c
 import { focusRow } from '@/components/project-config/rows'
 import { SearchField } from '@/components/explore/toolbar/SearchField'
 import { Button } from '@/components/ui/button'
-import { Plus, Search, Sparkles } from '@/components/ui/icons'
+import { Bot, Plus, Search } from '@/components/ui/icons'
 import { ListGroup } from '@/components/ui/ListGroup'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { useAuth } from '@/contexts/AuthContext'
@@ -67,6 +67,8 @@ export function RunsList({ project, canManage, chosenId, onChoose, onNew }: Runs
   const toggle = (group: string) => setClosed((before) => new Set(before.has(group) ? [...before].filter((name) => name !== group) : [...before, group]))
   const isFiltered = Object.values(filter).some(Boolean)
   const isEmpty = !!first && active.length + earlier.length === 0
+  /** Then the page itself offers the first run. */
+  const hasNoRuns = isEmpty && !isFiltered && !runs.isPlaceholderData
 
   const group = (title: string, list: AutoLabelRun[], count: number) =>
     list.length > 0 && (
@@ -88,7 +90,7 @@ export function RunsList({ project, canManage, chosenId, onChoose, onNew }: Runs
 
   return (
     <div className="flex flex-col bg-white max-lg:min-h-[calc(100dvh-105px)] lg:h-[calc(100dvh-69px)] lg:flex-row">
-      {canManage && (
+      {canManage && !hasNoRuns && (
         <HeaderAction>
           <Button ref={newButton} className="h-9 px-[13px]" onClick={() => onNew()}>
             <Plus />
@@ -99,8 +101,8 @@ export function RunsList({ project, canManage, chosenId, onChoose, onNew }: Runs
       <ListFrame chosen={chosen?.id} onChoose={onChoose}>
         {!first && error ? (
           <ErrorState title="Could not load the runs" error={error} onRetry={() => void runs.refetch()} isRetrying={runs.isFetching} />
-        ) : isEmpty && !isFiltered && !runs.isPlaceholderData ? (
-          <EmptyState icon={Sparkles} title="No runs yet" action={canManage && <Button onClick={() => onNew()}>Start the first run</Button>}>
+        ) : hasNoRuns ? (
+          <EmptyState icon={Bot} title="No runs yet" action={canManage && <Button onClick={() => onNew()}>Start the first run</Button>}>
             {canManage
               ? 'Send a model over many images. It works on the server, also when your browser is closed, and what it finds waits as suggestions until somebody accepts it.'
               : 'Nobody has sent a model over the images of this project yet.'}

@@ -1,48 +1,12 @@
-import { useId } from 'react';
-import type { MouseEvent, ReactElement, RefObject } from 'react';
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-  LabelList,
-  type BarShapeProps,
-  type TooltipContentType,
-} from 'recharts';
-
-import { BarValueLabel } from './PanelComponents';
-import {
-  CHART_CONFIG,
-  getBarProps,
-  getGridProps,
-  getTooltipCursorProps,
-  getXAxisProps,
-  getYAxisProps,
-} from './chartConfig';
+import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, type TooltipContentType } from 'recharts';
+import type { MouseEvent, RefObject } from 'react';
+import { CHART_CONFIG } from './chartConfig';
 import type { UseChartMultiSelectResult } from './useChartMultiSelect';
-import type { HistogramTheme } from './histogramThemes';
 
 export interface HistogramChartClickHandlers {
   containerRef: RefObject<HTMLDivElement | null>;
   handleContainerClick: (event: MouseEvent<HTMLDivElement>) => void;
 }
-
-type ChartMargin = {
-  top: number;
-  right: number;
-  left: number;
-  bottom: number;
-};
-
-const DEFAULT_OPACITY = {
-  default: 0.85,
-  selected: 1,
-  unselected: 0.25,
-};
 
 export interface HistogramChartProps<T> {
   data: T[];
@@ -51,12 +15,19 @@ export interface HistogramChartProps<T> {
   tooltip: TooltipContentType;
   multiSelect: UseChartMultiSelectResult<T>;
   chartClick: HistogramChartClickHandlers;
-  theme: HistogramTheme<T>;
-  xAxisAngled?: boolean;
+  /** Another colour only where it means something, as for the red of a picture. */
+  color?: string;
   prefersReducedMotion?: boolean;
-  margin?: ChartMargin;
-  showLabels?: boolean;
-  labelContent?: ReactElement;
+}
+
+/** The number of a bar, above it. With these a chart needs no scale at its side. */
+function BarValue({ x = 0, y = 0, width = 0, value }: { x?: number; y?: number; width?: number; value?: number | string }) {
+  if (!value) return null;
+  return (
+    <text x={x + width / 2} y={y - 5} textAnchor="middle" className="pointer-events-none" style={{ ...CHART_CONFIG.axisStyle, fontWeight: 500 }}>
+      {value.toLocaleString()}
+    </text>
+  );
 }
 
 export function HistogramChart<T>({
@@ -66,101 +37,29 @@ export function HistogramChart<T>({
   tooltip,
   multiSelect,
   chartClick: { containerRef, handleContainerClick },
-  theme,
-  xAxisAngled = true,
+  color = 'var(--color-brand-500)',
   prefersReducedMotion = false,
-  margin = CHART_CONFIG.marginCompact,
-  showLabels = true,
-  labelContent,
 }: HistogramChartProps<T>) {
-  const rawId = useId();
-  const uniqueId = rawId.replace(/:/g, '');
-  const baseGradientId = `histogram-${uniqueId}`;
-  const selectedGradientId = `histogram-selected-${uniqueId}`;
-  const opacity = theme.opacity ?? DEFAULT_OPACITY;
-
-  const renderSelectionBackground = theme.selectionBackground
-    ? (props: BarShapeProps) => {
-        const index = props.index;
-        const isSelected = multiSelect.selectedIndices.has(index);
-        const hasSelection = multiSelect.hasSelection;
-
-        if (!hasSelection) return null;
-
-        return (
-          <rect
-            x={props.x}
-            y={0}
-            width={props.width}
-            height={props.height + props.y}
-            fill={
-              isSelected
-                ? theme.selectionBackground?.selected
-                : theme.selectionBackground?.unselected
-            }
-          />
-        );
-      }
-    : undefined;
-
-  const resolvedLabel = labelContent ?? <BarValueLabel />;
-
   return (
-    <div
-      ref={containerRef}
-      onClick={handleContainerClick}
-      className="h-full cursor-pointer chart-clickable"
-    >
+    <div ref={containerRef} onClick={handleContainerClick} className="chart-clickable h-full cursor-pointer">
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-        <BarChart data={data} margin={margin}>
-          {theme.gradient && (
-            <defs>
-              <linearGradient id={baseGradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={theme.gradient.from} stopOpacity={0.8} />
-                <stop offset="100%" stopColor={theme.gradient.to} stopOpacity={0.6} />
-              </linearGradient>
-              <linearGradient id={selectedGradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={theme.gradient.selectedFrom} stopOpacity={1} />
-                <stop offset="100%" stopColor={theme.gradient.selectedTo} stopOpacity={1} />
-              </linearGradient>
-            </defs>
-          )}
-          <CartesianGrid {...getGridProps()} />
-          <XAxis dataKey={String(xKey)} {...getXAxisProps(xAxisAngled)} />
-          <YAxis {...getYAxisProps()} />
-          <Tooltip content={tooltip} cursor={getTooltipCursorProps()} />
+        <BarChart data={data} margin={CHART_CONFIG.margin} barCategoryGap="12%">
+          <XAxis dataKey={String(xKey)} tick={CHART_CONFIG.axisStyle} axisLine={{ stroke: 'var(--edge, #e5e7eb)' }} tickLine={false} interval="preserveStartEnd" />
+          <Tooltip content={tooltip} cursor={{ fill: CHART_CONFIG.tooltipCursorFill, stroke: 'none' }} />
           <Bar
             dataKey={String(yKey)}
-            {...getBarProps(!prefersReducedMotion)}
-            background={renderSelectionBackground}
+            cursor="pointer"
+            activeBar={false}
+            // A bar for one image stays in sight beside one for a thousand
+            minPointSize={(value) => (value ? 2 : 0)}
+            isAnimationActive={!prefersReducedMotion}
+            animationDuration={prefersReducedMotion ? 0 : CHART_CONFIG.animationDuration}
+            style={{ outline: 'none' }}
           >
-            {data.map((entry, index) => {
-              const isSelected = multiSelect.selectedIndices.has(index);
-              const hasSelection = multiSelect.hasSelection;
-              const fill = theme.getFill
-                ? theme.getFill(entry, index)
-                : theme.gradient
-                ? `url(#${isSelected ? selectedGradientId : baseGradientId})`
-                : 'var(--color-brand-500)';
-
-              return (
-                <Cell
-                  key={`cell-${index}`}
-                  fill={fill}
-                  stroke={isSelected ? theme.selectedStroke : 'none'}
-                  strokeWidth={isSelected ? theme.selectedStrokeWidth ?? 3 : 0}
-                  opacity={
-                    hasSelection
-                      ? isSelected
-                        ? opacity.selected
-                        : opacity.unselected
-                      : opacity.default
-                  }
-                  className={theme.cellClassName}
-                />
-              );
-            })}
-            {showLabels && <LabelList dataKey={String(yKey)} content={resolvedLabel} />}
+            {data.map((_, index) => (
+              <Cell key={index} fill={color} opacity={!multiSelect.hasSelection || multiSelect.selectedIndices.has(index) ? 1 : 0.3} />
+            ))}
+            <LabelList dataKey={String(yKey)} content={<BarValue />} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>

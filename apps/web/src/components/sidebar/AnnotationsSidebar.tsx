@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, Shapes, Sparkles, Trash2 } from '@/components/ui/icons'
+import { ArrowDown, ChevronDown, ChevronLeft, ChevronRight, Copy, Lightbulb, Shapes, Trash2 } from '@/components/ui/icons'
 import type { Annotation } from '@/types/annotations'
 import { AnnotationsTable } from './AnnotationsTable'
 import { AppearanceSection } from './AppearanceSection'
@@ -85,7 +85,7 @@ export function AnnotationsSidebar({
         </div>
         {!!suggested?.length && (
           <div className="flex flex-col items-center gap-0.5 text-brand-700" title={plural(suggested.length, 'suggestion')}>
-            <Sparkles className="w-4 h-4" />
+            <Lightbulb className="w-4 h-4" />
             <span className="text-xs font-medium tabular-nums">{suggested.length}</span>
           </div>
         )}
@@ -110,7 +110,7 @@ export function AnnotationsSidebar({
         <div className="px-4 py-3 border-b border-gray-200 shrink-0 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2"><Shapes className="w-5 h-5" />Annotations</h2>
           <div className="flex items-center gap-2">
-            <span className="text-sm text-gray-600">{annotations.length} total{auto > 0 && ` • ${auto} auto`}</span>
+            <span className="text-sm tabular-nums text-gray-600">{annotations.length}</span>
             <button onClick={onToggleCollapse} className="p-1 hover:bg-gray-100 rounded transition-colors text-gray-600 hover:text-gray-900" title="Collapse Sidebar (Ctrl+B)" aria-label="Collapse sidebar" aria-expanded>
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -140,7 +140,7 @@ export function AnnotationsSidebar({
                   {suggestions && (isDeciding || suggestions.lastDecision) && <JobSuggestionsLine suggestions={suggestions} isReadOnly={isReadOnly} onDecide={onDecideOnJob} />}
                   {!isReadOnly && !isDeciding && annotations.length > 0 && <div className="flex gap-1.5">
                     {lowConfidence > 0 && (
-                      <QuickAction title="Remove low confidence annotations" onClick={() => setDialog('low-confidence')}><Sparkles className="w-3 h-3" />Low ({lowConfidence})</QuickAction>
+                      <QuickAction title="Remove low confidence annotations" onClick={() => setDialog('low-confidence')}><ArrowDown className="w-3 h-3" />Low ({lowConfidence})</QuickAction>
                     )}
                     <QuickAction danger title="Delete all annotations of this image" onClick={() => setDialog('delete-all')}><Trash2 className="w-3 h-3" />Clear All</QuickAction>
                     <QuickAction title="Find and remove overlapping or duplicate annotations" onClick={() => setDialog('duplicates')}><Copy className="w-3 h-3" />Duplicates</QuickAction>

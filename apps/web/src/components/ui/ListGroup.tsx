@@ -2,8 +2,8 @@ import type { ComponentType, ReactNode } from 'react'
 import { ChevronDown } from '@/components/ui/icons'
 import { cn } from '@/lib/utils'
 
-export const CountBadge = ({ children }: { children: ReactNode }) => (
-  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-100 px-1.5 text-xs font-medium tabular-nums text-brand-800">{children}</span>
+export const Count = ({ children }: { children: ReactNode }) => (
+  <span className="text-xs font-medium tabular-nums text-gray-600">{children}</span>
 )
 
 interface ListGroupProps {
@@ -27,7 +27,7 @@ export function ListGroup({ title, count, icon: Icon, iconClassName, note, onTog
       {onToggle && <ChevronDown className={cn('size-3.5 shrink-0 text-gray-600 transition-transform duration-150 motion-reduce:transition-none', !isOpen && '-rotate-90')} />}
       {Icon && <Icon className={cn('size-4 shrink-0 text-gray-600', iconClassName)} />}
       <span className="truncate text-[13px] font-semibold text-gray-900">{title}</span>
-      {count !== undefined && <CountBadge>{count.toLocaleString()}</CountBadge>}
+      {count !== undefined && <Count>{count.toLocaleString()}</Count>}
     </>
   )
   return (

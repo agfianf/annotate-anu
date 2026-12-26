@@ -80,7 +80,7 @@ export default function ProjectsPage() {
   return (
     <div>
       <PageHeader title="Projects" small={count ?? '\u00a0'}>
-        {canCreate && (
+        {canCreate && projects?.length !== 0 && (
           <Button onClick={() => setIsCreating(true)}>
             <Plus />
             New project

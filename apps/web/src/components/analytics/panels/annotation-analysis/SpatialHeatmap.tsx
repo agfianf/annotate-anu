@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTheme } from '@/hooks/useTheme';
-import { Grid3X3, MapPin, Target } from '@/components/ui/icons';
 import type { AnnotationAnalysisResponse } from '@/types/analytics';
-import { StatsGrid3, StatCard } from '../../shared/PanelComponents';
+import { cn } from '@/lib/utils';
+import { plural } from '@/lib/plural';
+import { CHART_TOOLTIP_CLASSNAME } from '../../shared/chartConfig';
+import { Section } from '../../shared/PanelComponents';
 
 /**
  * Color interpolation for heatmap cells
@@ -29,13 +31,13 @@ function getHeatmapColor(value: number, maxValue: number): string {
   }
 }
 
-/** Where the annotations sit on the images: centre, spread and a grid heatmap. */
+/** Where the annotations sit on the images. */
 export function SpatialHeatmap({ data }: { data: AnnotationAnalysisResponse }) {
   // Canvas refs for heatmap
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
-  const [hoveredCell, setHoveredCell] = useState<{ x: number; y: number; count: number } | null>(null);
+  const [hoveredCount, setHoveredCount] = useState<number | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
 
   // Render heatmap on canvas
@@ -122,14 +124,14 @@ export function SpatialHeatmap({ data }: { data: AnnotationAnalysisResponse }) {
     const row = Math.floor(y / cellSize);
 
     if (row >= 0 && row < gridSize && col >= 0 && col < gridSize) {
-      const count = data.grid_density[row]?.[col] ?? 0;
-      setHoveredCell({ x: col, y: row, count });
-      setTooltipPos({ x: e.clientX - rect.left + 10, y: e.clientY - rect.top - 30 });
+      setHoveredCount(data.grid_density[row]?.[col] ?? 0);
+      // On the side of the pointer that has room
+      setTooltipPos({ x: x > rect.width / 2 ? x - 120 : x + 10, y: Math.max(0, y - 36) });
     }
   }, [data]);
 
   const handleMouseLeave = useCallback(() => {
-    setHoveredCell(null);
+    setHoveredCount(null);
     setTooltipPos(null);
   }, []);
 
@@ -142,89 +144,24 @@ export function SpatialHeatmap({ data }: { data: AnnotationAnalysisResponse }) {
     return () => window.removeEventListener('resize', handleResize);
   }, [renderHeatmap]);
 
-  const hasHeatmapData = data.total_annotations > 0;
+  if (data.total_annotations === 0) return null;
 
   return (
-    <div className="mt-4 pt-4 border-t border-gray-200/50">
-      {/* Heatmap Stats */}
-      <StatsGrid3>
-        <StatCard
-          icon={MapPin}
-          label="Annotations"
-          value={data.total_annotations}
-          color="blue"
-        />
-        <StatCard
-          icon={Target}
-          label="Center"
-          value={hasHeatmapData ? `${data.center_of_mass.x.toFixed(2)}, ${data.center_of_mass.y.toFixed(2)}` : '-'}
-          color="brand"
-        />
-        <StatCard
-          icon={Grid3X3}
-          label="Clustering"
-          value={hasHeatmapData ? `${(data.clustering_score * 100).toFixed(0)}%` : '-'}
-          color="purple"
-        />
-      </StatsGrid3>
-
-      {/* Heatmap Canvas */}
-      {hasHeatmapData ? (
-        <div className="mt-3 p-3 rounded-lg border border-purple-200/50 bg-white/80">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-3.5 h-3.5 text-purple-600" />
-              <h3 className="text-xs font-semibold text-gray-700">Spatial Distribution</h3>
-            </div>
-            <span className="text-[10px] text-gray-500">
-              {data.grid_size}×{data.grid_size} grid
-            </span>
+    <Section title="Where the annotations are" info="All images laid on top of each other. The dot is the middle of all annotations.">
+      <div ref={containerRef} className="relative aspect-square overflow-hidden bg-gray-50">
+        <canvas ref={canvasRef} className="h-full w-full cursor-crosshair" onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave} />
+        {hoveredCount !== null && tooltipPos && (
+          <div className={cn(CHART_TOOLTIP_CLASSNAME, 'pointer-events-none absolute z-10 whitespace-nowrap')} style={{ left: tooltipPos.x, top: tooltipPos.y }}>
+            {plural(hoveredCount, 'annotation')}
           </div>
-
-          <div
-            ref={containerRef}
-            className="relative aspect-square bg-gray-50 rounded-lg overflow-hidden"
-          >
-            <canvas
-              ref={canvasRef}
-              className="w-full h-full cursor-crosshair"
-              onMouseMove={handleMouseMove}
-              onMouseLeave={handleMouseLeave}
-            />
-
-            {/* Tooltip */}
-            {hoveredCell && tooltipPos && (
-              <div
-                className="absolute pointer-events-none bg-gray-900/90 text-white text-xs px-2 py-1 rounded shadow-lg z-10"
-                style={{
-                  left: tooltipPos.x,
-                  top: tooltipPos.y,
-                }}
-              >
-                Cell ({hoveredCell.x}, {hoveredCell.y}): {hoveredCell.count} annotation{hoveredCell.count !== 1 ? 's' : ''}
-              </div>
-            )}
-          </div>
-
-          {/* Color Legend */}
-          <div className="mt-2 flex items-center justify-between text-[10px] text-gray-500">
-            <span>Low</span>
-            <div className="flex-1 mx-2 h-2 rounded bg-gradient-to-r from-blue-400 via-yellow-400 to-red-500" />
-            <span>High</span>
-          </div>
-
-          {/* Spread Info */}
-          <div className="mt-2 text-xs text-gray-500 text-center">
-            Spread: σx={data.spread.x_std.toFixed(3)}, σy={data.spread.y_std.toFixed(3)}
-          </div>
-        </div>
-      ) : (
-        <div className="mt-3 p-6 rounded-lg border border-gray-200/50 bg-gray-50/50 text-center">
-          <MapPin className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-          <p className="text-sm text-gray-500">No spatial data available</p>
-          <p className="text-xs text-gray-400 mt-1">Add annotations to see the heatmap</p>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+      <div className="mt-2 flex items-center gap-2 text-xs text-gray-600">
+        <span>Few</span>
+        {/* The scale of the colours above */}
+        <div className="h-2 flex-1 bg-gradient-to-r from-blue-400 via-yellow-400 to-red-500" />
+        <span>Many</span>
+      </div>
+    </Section>
   );
 }

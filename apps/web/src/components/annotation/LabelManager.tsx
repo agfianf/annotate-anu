@@ -159,27 +159,21 @@ function DeleteLabelDialog({ label, count, others, onClose, onConfirm }: {
   const [target, setTarget] = useState<string | null>(others[0]?.id ?? null)
   const selectId = useId()
   return (
-    <Modal isOpen onClose={onClose} title="Delete Label with Annotations" maxWidth="lg">
-      <div className="even-borders space-y-4">
-        <p className="bg-amber-50/80 border border-amber-200 rounded-lg p-4 text-amber-900 font-medium">Label "{label.name}" has {plural(count, 'annotation')}</p>
-        <p className="text-gray-800">Choose what to do with the annotations before deleting this label:</p>
+    <Modal isOpen onClose={onClose} title={`Delete label "${label.name}"`} maxWidth="lg">
+      <div className="space-y-4 text-sm">
+        <p className="text-gray-800">This label has {plural(count, 'annotation')}. A deleted label cannot be brought back.</p>
         {target && (
-          <div className="bg-success-50/50 border border-success-200 rounded-lg p-4 space-y-3">
-            <span className="text-success-700 font-medium text-sm">✓ Recommended</span>
-            <label htmlFor={selectId} className="text-sm font-medium text-gray-700 mb-2 block">Reassign annotations to:</label>
+          <div>
+            <label htmlFor={selectId} className="mb-1.5 block font-medium text-gray-900">Move the annotations to</label>
             <select id={selectId} value={target} onChange={event => setTarget(event.target.value)} className={dialogSelect}>
               {others.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           </div>
         )}
-        <div className="bg-red-50/50 border border-red-200 rounded-lg p-4 text-red-700">
-          <p className="text-sm font-medium">Or delete the label with its {plural(count, 'annotation')}</p>
-          <p className="text-xs mt-1">The label itself cannot be brought back</p>
-        </div>
-        <div className="flex justify-end gap-3 pt-4 border-t border-gray-200/50">
+        <div className="flex flex-wrap justify-end gap-3 pt-2">
           <button onClick={onClose} className={dialogButton.cancel}>Cancel</button>
-          <button onClick={() => void onConfirm(null)} className={dialogButton.danger}>Delete All</button>
-          {target && <button onClick={() => void onConfirm(target)} className={dialogButton.confirm}>Reassign & Delete</button>}
+          <button onClick={() => void onConfirm(null)} className={dialogButton.danger}>Delete annotations too</button>
+          {target && <button onClick={() => void onConfirm(target)} className={dialogButton.confirm}>Move and delete</button>}
         </div>
       </div>
     </Modal>

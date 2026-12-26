@@ -108,8 +108,8 @@ export function useAutoSave(jobId: string | null) {
     if (!saver) return
     const update = () => {
       saver.setOnline(navigator.onLine)
-      if (navigator.onLine) toast.success('Back online - syncing pending changes')
-      else toast('You are offline - changes will sync when back online', { icon: '📴' })
+      if (navigator.onLine) toast.success('You are back online. Your changes are being saved.')
+      else toast('You are offline. Your changes will be saved when you are back online.')
     }
     return subscribeOnline(update)
   }, [saver])

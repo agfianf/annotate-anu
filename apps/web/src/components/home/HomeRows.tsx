@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { ProjectShape } from '@/components/projects/ProjectShape';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { CountBadge } from '@/components/ui/ListGroup';
+import { Count } from '@/components/ui/ListGroup';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { Project } from '@/lib/api-client';
@@ -28,7 +28,7 @@ export function SectionTitle({ id, title, count, children }: { id: string; title
       <h2 id={id} className="truncate text-base font-semibold text-gray-900">
         {title}
       </h2>
-      {count !== undefined && <CountBadge>{count}</CountBadge>}
+      {count !== undefined && <Count>{count}</Count>}
       {children && <span className="ml-auto shrink-0 text-xs text-gray-600">{children}</span>}
     </div>
   );

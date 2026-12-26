@@ -143,7 +143,7 @@ export default function ProfilePage() {
 
   return (
     <div>
-      <PageHeader title="Profile" small="Your account" />
+      <PageHeader title="Profile" />
       <PageBody className="max-w-2xl space-y-5">
       <Section title={user.full_name || user.username}>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">

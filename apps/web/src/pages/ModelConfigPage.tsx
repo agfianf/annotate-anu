@@ -57,7 +57,7 @@ export default function ModelConfigPage() {
         title="Models"
         description="Models that help with annotating, next to the built-in SAM3."
       >
-        {isAdmin && (
+        {isAdmin && registeredModels.length > 0 && (
           <Button onClick={() => setIsRegistering(true)}>
             <Plus />
             Register model

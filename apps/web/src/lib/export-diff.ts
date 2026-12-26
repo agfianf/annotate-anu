@@ -208,14 +208,9 @@ export function computeExportDiff(
   };
 }
 
-// ============================================================================
-// Formatting Utilities
-// ============================================================================
+const SPLITS = ['train', 'val', 'test', 'none'];
 
-/**
- * Format a delta value with sign.
- */
-export function formatDelta(delta: number): string {
-  const sign = delta >= 0 ? '+' : '';
-  return `${sign}${delta.toLocaleString()}`;
+/** The splits in the order they are used in, whatever order the server kept them in. */
+export function inSplitOrder<T>(counts: Record<string, T>): [string, T][] {
+  return Object.entries(counts).sort(([a], [b]) => SPLITS.indexOf(a) - SPLITS.indexOf(b));
 }

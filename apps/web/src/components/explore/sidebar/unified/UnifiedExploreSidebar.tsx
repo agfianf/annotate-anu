@@ -1,7 +1,7 @@
 import { SidebarConfirmDialog } from './SidebarConfirmDialog';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { ChevronLeft, Database, Layers, Paintbrush, RefreshCw, Shapes, Sparkle, Tag, Trash2 } from '@/components/ui/icons';
+import { ChevronLeft, Database, Layers, Lightbulb, Paintbrush, RefreshCw, Shapes, Tag, Trash2 } from '@/components/ui/icons';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
@@ -459,7 +459,7 @@ export function UnifiedExploreSidebar({
   const showSuggestions = hasSuggestions || filters.hasSuggestions !== undefined;
   const sections: FoldedSection[] = [
     ...(projectLabels.length > 0 ? [{ title: 'Labels', icon: Shapes, count: projectLabels.length, active: Object.keys(filters.labelRanges).length }] : []),
-    ...(showSuggestions ? [{ title: 'Suggestions', icon: Sparkle, active: filters.hasSuggestions === undefined ? 0 : 1 }] : []),
+    ...(showSuggestions ? [{ title: 'Suggestions', icon: Lightbulb, active: filters.hasSuggestions === undefined ? 0 : 1 }] : []),
     { title: 'Tags', icon: Tag, count: uncategorizedTags?.length, active: filteringTags.length - filteringGroupTags },
     { title: 'Tag groups', icon: Layers, count: groups?.length, active: filteringGroupTags },
     { title: 'Metadata', icon: Database, active: metadataFilters.filter(Boolean).length },
@@ -548,7 +548,7 @@ export function UnifiedExploreSidebar({
 
                 {/* SUGGESTIONS Section: what models suggest and nobody has decided on yet */}
                 {showSuggestions && (
-                  <UnifiedSidebarSection title="Suggestions" icon={Sparkle} isStart={startAt === 'Suggestions'}>
+                  <UnifiedSidebarSection title="Suggestions" icon={Lightbulb} isStart={startAt === 'Suggestions'}>
                     <div className={`mx-1 ${filters.hasSuggestions ? 'rounded-md bg-brand-50' : ''}`}>
                       <FilterCheckRow
                         name="Has open suggestions"

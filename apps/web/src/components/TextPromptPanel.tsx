@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Sparkles } from '@/components/ui/icons'
+import { Bot } from '@/components/ui/icons'
 import { promptImage } from '@/hooks/usePreparedImage'
 import { takesNoMoreRequests } from '@/lib/api-error'
 import { describeOutcome, type Outcome } from '@/lib/detections'
@@ -192,9 +192,9 @@ export function TextPromptPanel({
   return (
     <>
       <Panel
-        color="purple" icon={Sparkles} title="Text-Prompt" onClose={onClose}
+        color="purple" icon={Bot} title="Text-Prompt" onClose={onClose}
         intro={`Describe what objects you want to detect in natural language. The AI will automatically ${onlyBoxes ? 'find them and draw a box around each' : 'find and segment them'}.`}
-        footer={<RunButton color="purple" icon={Sparkles} busy={isRunning && 'Processing...'} blocked={blocked} onClick={start}>{isBatch ? 'Select Images & Process' : 'Run Auto-Annotate'}</RunButton>}
+        footer={<RunButton color="purple" icon={Bot} busy={isRunning && 'Processing...'} blocked={blocked} onClick={start}>{isBatch ? 'Select Images & Process' : 'Run Auto-Annotate'}</RunButton>}
       >
         <TextField {...common} field={field} name="Text Prompt" placeholder="e.g., person, car, truck plate" value={text} onChange={changeText} onEnter={start} />
         <LabelField {...common} name="Assign Label" hint={labelHint} labels={labels} value={labelId} onChange={setLabelId} />

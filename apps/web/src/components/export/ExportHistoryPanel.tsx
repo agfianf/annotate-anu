@@ -183,14 +183,14 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
           }
         />
       ) : view === 'timeline' ? (
-        <div className="p-5">
-          <ExportTimelineView
-            exports={data}
-            filterMode={mode}
-            onDiffClick={(a, b) => setCompared([a, b])}
-            onDownload={(item) => void download(item)}
-          />
-        </div>
+        <ExportTimelineView
+          exports={data}
+          projectId={projectId}
+          downloadingId={downloadingId}
+          onCompare={(older, newer) => setCompared([older, newer])}
+          onDownload={(item) => void download(item)}
+          onDelete={setToDelete}
+        />
       ) : (
         <ul className={cn('divide-y divide-gray-100 transition-opacity', isPlaceholderData && 'opacity-60')}>
           {data.map((item) => (
@@ -216,12 +216,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
         </ul>
       )}
 
-      <ExportDiffModal
-        isOpen={compared !== null}
-        onClose={() => setCompared(null)}
-        exportA={compared?.[0] ?? null}
-        exportB={compared?.[1] ?? null}
-      />
+      <ExportDiffModal exports={compared} onClose={() => setCompared(null)} />
       <ConfirmationModal
         isOpen={toDelete !== null}
         onClose={() => setToDelete(null)}
