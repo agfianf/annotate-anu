@@ -471,6 +471,8 @@ export const authApi = {
     const response = await apiClient.patch<ApiResponse<User>>('/api/v1/auth/me', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    // The server refuses every access token from before a new password, the one of this device too. Images are loaded without a second try, so it is renewed now. If that fails, the next request tries again.
+    if (data.new_password) await refreshAccessToken().catch(() => undefined);
     return response.data.data;
   },
 };

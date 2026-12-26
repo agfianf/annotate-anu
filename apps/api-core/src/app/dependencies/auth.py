@@ -2,17 +2,16 @@
 
 from collections.abc import Callable
 from typing import Annotated, TypeVar
-from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.core.security import decode_token, is_personal_token, verify_token_type
+from app.core.security import is_personal_token
 from app.dependencies.database import get_async_conn
-from app.repositories.user import UserAsyncRepository
 from app.schemas.auth import UserBase
 from app.services.access_token import AccessTokenService
+from app.services.auth import AuthService
 
 # OAuth2 scheme for bearer token
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -57,7 +56,7 @@ async def get_current_user(
     Raises
     ------
     HTTPException
-        401 if token is invalid or user not found, 403 if a read-only token is used to change something
+        401 if token is invalid, older than the user's password, or user not found, 403 if a read-only token is used to change something
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -77,27 +76,7 @@ async def get_current_user(
             )
         return owner
 
-    # Decode token
-    payload = decode_token(token)
-    if not payload:
-        raise credentials_exception
-
-    # Verify it's an access token
-    if not verify_token_type(payload, "access"):
-        raise credentials_exception
-
-    # Get user ID from token
-    user_id_str = payload.get("sub")
-    if not user_id_str:
-        raise credentials_exception
-
-    try:
-        user_id = UUID(user_id_str)
-    except ValueError:
-        raise credentials_exception
-
-    # Get user from database
-    user = await UserAsyncRepository.get_by_id(connection, user_id)
+    user = await AuthService.authenticate(connection, token)
     if not user:
         raise credentials_exception
 

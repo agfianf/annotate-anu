@@ -13,6 +13,7 @@ from app.core.security import (
     decode_token,
     hash_password,
     hash_token,
+    is_from_before,
     verify_password,
     verify_token_type,
 )
@@ -21,6 +22,7 @@ from app.repositories.user import RefreshTokenRepository, UserAsyncRepository
 from app.schemas.auth import (
     TokenOnlyResponse,
     TokenResponse,
+    UserBase,
     UserLogin,
     UserRegister,
     UserResponse,
@@ -35,6 +37,27 @@ class AuthService:
         """Initialize auth service."""
         self.user_repo = UserAsyncRepository
         self.token_repo = RefreshTokenRepository
+
+    @staticmethod
+    async def authenticate(connection: AsyncConnection, token: str) -> UserBase | None:
+        """The user of an access token, or None when it is invalid, has expired or is from before their password last changed.
+
+        Whether the user is still active is up to the caller.
+        """
+        payload = decode_token(token)
+        if not payload or not verify_token_type(payload, "access"):
+            return None
+        try:
+            user_id = UUID(payload.get("sub") or "")
+        except ValueError:
+            return None
+
+        found = await UserAsyncRepository.get_with_password_change(connection, user_id)
+        if not found:
+            return None
+        user, password_changed_at = found
+        # A new password ends what was signed in with the old one
+        return None if is_from_before(payload, password_changed_at) else user
 
     def _hash_token(self, token: str) -> str:
         """Create SHA256 hash of token for storage.
@@ -230,6 +253,12 @@ class AuthService:
         if not verify_token_type(payload, "refresh"):
             raise ValueError("Invalid token type")
 
+        # Get user, before the stored token is looked at: during a password change this waits, and then finds the token revoked. The other way round, a device that is being signed out could still get an access token
+        user_id = UUID(payload.get("sub"))
+        user = await self.user_repo.get_by_id(connection, user_id, for_sign_in=True)
+        if not user:
+            raise ValueError("User not found")
+
         # Check if token is in database and not revoked
         token_hash = self._hash_token(refresh_token)
         stored_token = await self.token_repo.get_by_hash(connection, token_hash)
@@ -239,12 +268,6 @@ class AuthService:
         # Check expiration
         if stored_token["expires_at"] < datetime.now(timezone.utc):
             raise ValueError("Refresh token expired")
-
-        # Get user
-        user_id = UUID(payload.get("sub"))
-        user = await self.user_repo.get_by_id(connection, user_id)
-        if not user:
-            raise ValueError("User not found")
 
         if not user.is_active:
             raise ValueError("Account is deactivated")
@@ -346,7 +369,7 @@ class AuthService:
         user_id: UUID,
         payload: UserUpdate,
     ) -> UserResponse:
-        """Update user profile. A new password ends every session but the one of `payload.refresh_token`.
+        """Update user profile. A new password ends every session but the one of `payload.refresh_token`, and refuses every access token issued so far. The session that stays gets a new one with its refresh token.
 
         Parameters
         ----------
@@ -402,6 +425,8 @@ class AuthService:
             update_data["hashed_password"] = await asyncio.to_thread(
                 hash_password, payload.new_password
             )
+            # Read while the row is locked, so every sign-in and renewal is clearly before or after it
+            update_data["password_changed_at"] = datetime.now(timezone.utc)
 
         if not update_data:
             # Nothing to update, return current user

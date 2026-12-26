@@ -148,7 +148,9 @@ class UserAsyncRepository:
     """Async repository for user operations."""
 
     @staticmethod
-    async def get_by_id(connection: AsyncConnection, user_id: UUID) -> UserBase | None:
+    async def get_by_id(
+        connection: AsyncConnection, user_id: UUID, *, for_sign_in: bool = False
+    ) -> UserBase | None:
         """Retrieve user by ID.
 
         Parameters
@@ -157,6 +159,8 @@ class UserAsyncRepository:
             Database connection
         user_id : UUID
             User identifier
+        for_sign_in : bool
+            Keep the password from changing until the transaction ends, as in :meth:`get_by_email`
 
         Returns
         -------
@@ -164,6 +168,8 @@ class UserAsyncRepository:
             User data or None if not found
         """
         stmt = UserStatements.select_by_id(user_id)
+        if for_sign_in:
+            stmt = stmt.with_for_update(read=True)
         result = await connection.execute(stmt)
         row = result.fetchone()
 
@@ -171,6 +177,15 @@ class UserAsyncRepository:
             return None
 
         return UserBase(**dict(row._mapping))
+
+    @staticmethod
+    async def get_with_password_change(
+        connection: AsyncConnection, user_id: UUID
+    ) -> tuple[UserBase, datetime | None] | None:
+        """A user, and when their password last changed. Apart from :class:`UserBase`, which goes on to routes that have no use for the time."""
+        result = await connection.execute(UserStatements.select_by_id(user_id))
+        row = result.mappings().first()
+        return (UserBase(**row), row["password_changed_at"]) if row else None
 
     @staticmethod
     async def get_password_hash(connection: AsyncConnection, user_id: UUID) -> str | None:

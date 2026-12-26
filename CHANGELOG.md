@@ -9,8 +9,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **MCP server for AI agents:** connect Claude or another MCP client, and it can find and look at images, have SAM3 look for objects, send a model over many images, suggest labels, check quality, review and export, with your rights and no more. What it finds waits as a suggestion until somebody accepts it, and it asks before it deletes or approves anything. Sign in with `make mcp-login` or an access token from your Profile page; the setup is in `docs/development/mcp-server.md`.
 - **Landing page:** the crystal logo turns above the headline, lights up when the search finds something, and can be spun and dragged. The pause button stops it together with the photos.
 - **App and mobile menu:** the logo in the app turns too, and looks at the pointer when it comes near.
-- **Home** opens with your next jobs as pictures, returned work first with the reviewer's words, next to the jobs that wait for your review and your projects.
-- **Projects** show a cover made of their own annotated pictures, with labels, people and progress. They can be put in order by last change, name or progress.
+- **Home** opens with a list of your next jobs, returned work first with the reviewer's words, next to the jobs that wait for your review and your projects.
+- **Projects** are small cards with labels, people and progress, about 20 on a screen. Each has its own abstract shape that turns slowly, and stands still for people who asked their system for less motion. No pictures of a project are shown in the list or on Home. The list can be put in order by last change, name or progress.
 - **Tasks:** search and filters, pictures on every task, and a panel with the details and jobs of the task you click. A double click opens its jobs page.
 - **Files** shows the images of a folder as a gallery. Drag across images to select them, or click the lower half of one to open it at full size with its details.
 - **Configuration** shows one part at a time: Labels, Members or Settings. Every label comes with its number key, examples cut out of your images, and the number of images it is on, with a search and a filter for labels nobody has used yet. The details open in a panel on the right.
@@ -45,7 +45,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Files:** selecting every image in a folder no longer selects the folder itself, so deleting them leaves the folder.
 - **Crystal logo:** it now runs smoothly on computers without a graphics card, and also turns in browsers without 3D support, where it used to be a still picture.
 - **SAM3 needs a signed-in user.** Its server answered everybody who could reach the port. Without an account the AI tools on the annotation page no longer work, and scripts that call the server have to send an access token.
-- **Profile:** a new password signs you out on every other device, within 30 minutes unless whoever runs the server set another time. The one you change it on stays signed in.
+- **Profile:** a new password signs you out on every other device at once. The AI tools of SAM3 can answer there for up to a minute more. The device you change it on stays signed in, and your access tokens stay valid until you withdraw them. Run `uv run alembic upgrade head` when you update.
 
 ### Fixed
 

@@ -1,0 +1,41 @@
+/* The abstract shape of a project, see ProjectShape.tsx. Only the plane in front turns, and only by its transform: with three moving planes a page of cards kept the browser busy. */
+.project-shape {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  background: var(--color-brand-50);
+  /* Far from the window it is not drawn, and rests. */
+  content-visibility: auto;
+}
+.project-shape > span {
+  position: absolute;
+  inset: 0;
+  transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.project-shape i {
+  position: absolute;
+  inset: 8%;
+}
+.project-shape i:last-child {
+  animation: project-shape-turn var(--turn) linear infinite var(--way);
+}
+@keyframes project-shape-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .project-shape > span {
+    transform: scale(1.12) rotate(24deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .project-shape i:last-child {
+    animation: none;
+  }
+  .project-shape > span {
+    transition: none;
+    transform: none !important;
+  }
+}

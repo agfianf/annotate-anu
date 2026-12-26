@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import update
 
 from app.config import settings
 from app.core.security import (
@@ -13,6 +14,7 @@ from app.core.security import (
 )
 from app.middleware.body_limit import SIGNED_OUT_LIMIT
 from app.models.access_token import personal_access_tokens
+from app.models.user import users
 from app.routers.model_server import model_server_service
 from tests.router_support import World, error, http_client
 
@@ -151,6 +153,22 @@ async def test_a_personal_access_token_sends_large_requests_while_it_is_valid(
         assert response.is_success, response.text
     else:
         assert response.json() == SIGN_IN and taken == [0]
+
+
+@pytest.mark.parametrize("state", ["password changed", "deactivated"])
+async def test_a_sign_in_that_has_ended_sends_no_large_requests(client, db_engine, taken, state):
+    world = World(db_engine)
+    user = world.user("admin")
+    # After the user got their token
+    ended = {
+        "password changed": {"password_changed_at": datetime.now(timezone.utc)},
+        "deactivated": {"is_active": False},
+    }
+    world.execute(update(users).where(users.c.id == user["id"]).values(**ended[state]))
+    request = form(SIGNED_OUT_LIMIT)
+    request["headers"] |= user["headers"]
+    response = await client.post(UPLOAD, **request)
+    assert response.json() == SIGN_IN and taken == [0]
 
 
 async def test_small_requests_need_no_sign_in(client):
