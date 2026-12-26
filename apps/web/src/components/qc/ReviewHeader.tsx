@@ -17,7 +17,7 @@ const BackLink = () => (
 )
 
 /** The bar while the review itself is not there yet, or could not be opened. */
-export const PlainHeader = ({ title }: { title: ReactNode }) => <PageHeader back={<BackLink />} small="Quality" title={title} />
+export const PlainHeader = ({ title }: { title: ReactNode }) => <PageHeader isWide back={<BackLink />} small="Quality" title={title} />
 
 interface ReviewHeaderProps {
   session: QCSession
@@ -39,6 +39,7 @@ export function ReviewHeader({ session, stats, total, mayPublish, isResults, onR
   return (
     <>
       <PageHeader
+        isWide
         back={<BackLink />}
         small={whereOf(session, projects?.find(({ id }) => id === session.project_id)?.name)}
         title={session.name}

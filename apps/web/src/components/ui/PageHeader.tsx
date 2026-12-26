@@ -13,29 +13,37 @@ interface PageHeaderProps {
   tabs?: ReactNode;
   /** Actions on the right, the main one last. */
   children?: ReactNode;
+  /** For a page that fills the window: the bar does too, instead of ending where lists and forms do. */
+  isWide?: boolean;
 }
 
 /** The bar on top of a page: 69 px, like the one of the annotation page. It stays in sight on a wide window. */
-export function PageHeader({ title, small, description, back, tabs, children }: PageHeaderProps) {
+export function PageHeader({ title, small, description, back, tabs, children, isWide }: PageHeaderProps) {
   return (
     <>
-      <header className="page-bar flex min-h-[69px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 bg-white px-4 py-2.5 lg:sticky lg:top-0 lg:z-30 lg:h-[69px] lg:flex-nowrap lg:px-5 lg:py-0">
-        {back}
-        <div className="min-w-0 max-lg:flex-1 max-lg:basis-32">
-          {small && <p className="truncate text-xs leading-4 text-gray-600">{small}</p>}
-          <h1 title={typeof title === 'string' ? title : undefined} className="truncate text-base font-semibold leading-[21px] text-gray-900">
-            {title}
-          </h1>
+      <header className="page-bar border-b border-gray-200 bg-white lg:sticky lg:top-0 lg:z-30 lg:h-[69px]">
+        <div className={cn('flex min-h-[68px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 lg:h-full lg:flex-nowrap lg:px-5 lg:py-0', !isWide && 'page-frame')}>
+          {back}
+          <div className="min-w-0 max-lg:flex-1 max-lg:basis-32">
+            {small && <p className="truncate text-xs leading-4 text-gray-600">{small}</p>}
+            <h1 title={typeof title === 'string' ? title : undefined} className="truncate text-base font-semibold leading-[21px] text-gray-900">
+              {title}
+            </h1>
+          </div>
+          {tabs && <div className="min-w-0 max-lg:order-last max-lg:w-full lg:ml-2 lg:shrink-0">{tabs}</div>}
+          {children && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
         </div>
-        {tabs && <div className="min-w-0 max-lg:order-last max-lg:w-full lg:ml-2 lg:shrink-0">{tabs}</div>}
-        {children && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
       </header>
-      {description && <p className="px-4 pt-4 text-sm text-gray-600 sm:px-6">{description}</p>}
+      {description && <p className={cn('px-4 pt-4 text-sm text-gray-600 sm:px-6', !isWide && 'page-frame')}>{description}</p>}
     </>
   );
 }
 
 /** What stands below the bar, for pages that do not fill the window with a list or a gallery. */
 export function PageBody({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('p-4 sm:p-6', className)}>{children}</div>;
+  return (
+    <div className="page-frame">
+      <div className={cn('p-4 sm:p-6', className)}>{children}</div>
+    </div>
+  );
 }

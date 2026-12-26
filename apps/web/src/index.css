@@ -336,6 +336,21 @@ body {
   stroke: none !important;
 }
 
+/* How wide a page of lists and forms gets. What is wider than this makes the eye travel from the name of a row to its buttons. Pages that show images fill the window instead. */
+@utility page-frame {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+
+/* The same for a page without room around it: thin lines close it at the sides, and are out of sight while it fills the window. */
+@utility page-sheet {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  box-shadow: -1px 0 var(--color-gray-200), 1px 0 var(--color-gray-200);
+}
+
 /* Frosted glass. In a layer and without a border, so that `border-*` utilities next to it apply:
    as unlayered rules they silently replaced every border colour with near-invisible white. */
 @layer components {

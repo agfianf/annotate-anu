@@ -30,7 +30,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Changed
 
-- **New frame:** a narrow menu with icons on the left and one bar on top of every page. A project's sections are in that bar, which leaves more room for the images in Explore. Your profile, signing out and the version number are in the menu behind your initials at the bottom left.
+- **New frame:** a menu on the left and one bar on top of every page. The menu shows names on a wide window and is a narrow strip of icons on a smaller one; the button next to the logo switches between the two, and the browser remembers it. A project's sections are in that bar, which leaves more room for the images in Explore. Your profile, signing out and the version number are in the menu behind your initials at the bottom left.
+- **Large screens:** lists, tables and forms stop at 1440 px and stay in the middle, so the name of a task is no longer far from its progress and buttons. Explore, Files, reviews, new auto-label runs and comparing versions still use the whole window for images.
 - **Exports, counts and reviews** hold labels only. What models suggest is in them once it is accepted, where it used to go in right away. Shapes that models made before this version stay labels. Magic Select still makes a label at once.
 - **History** became **Versions**. The exports you make in Explore are there under Quick exports, and are now called Export 1, Export 2 and so on. Old links still work.
 - **Mark as done** says how many suggestions in the job are still open, and on which images.

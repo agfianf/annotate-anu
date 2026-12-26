@@ -62,7 +62,7 @@ export default function FileSharePage() {
 
   return (
     <div className="flex h-[calc(100dvh-65px)] flex-col lg:h-dvh">
-      <PageHeader small={currentPath && 'Files'} title={currentPath.split('/').pop() || 'Files'}>
+      <PageHeader isWide small={currentPath && 'Files'} title={currentPath.split('/').pop() || 'Files'}>
         <Button type="button" variant="outline" size="sm" onClick={() => setDialog('folder')}>
           <FolderPlus />
           <span className="max-sm:sr-only">New folder</span>

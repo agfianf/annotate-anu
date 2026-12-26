@@ -66,13 +66,13 @@ export default function ProjectDetailPage() {
   // Others who open the address of a form get the list
   const canManage = !project || project.user_role === 'owner' || project.user_role === 'maintainer';
   /** A page below a section, with a way back to it instead of the sections. */
-  const below: { tab: ProjectTabId; section: string; all: string; title: ReactNode } | null =
+  const below: { tab: ProjectTabId; section: string; all: string; title: ReactNode; isWide?: boolean } | null =
     activeTab === 'auto-label' && search.run === 'new' && canManage
-      ? { tab: 'auto-label', section: 'Auto-label', all: 'All runs', title: 'New run' }
+      ? { tab: 'auto-label', section: 'Auto-label', all: 'All runs', title: 'New run', isWide: true }
       : activeTab === 'versions' && search.version === 'new' && canManage
         ? { tab: 'versions', section: 'Versions', all: 'All versions', title: <>Create version <span id={PROJECT_TITLE_ID} /></> }
         : activeTab === 'versions' && search.version && search.from
-          ? { tab: 'versions', section: 'Versions', all: 'All versions', title: 'Compare' }
+          ? { tab: 'versions', section: 'Versions', all: 'All versions', title: 'Compare', isWide: true }
           : null;
   const showHeader = !(isExplore && isFullView);
 
@@ -112,11 +112,14 @@ export default function ProjectDetailPage() {
   // Explore, the tasks, the configuration, the versions and the auto-label runs fill the window up to its edges, the other sections are pages with room around them.
   const hasOwnActions = activeTab === 'tasks' || activeTab === 'configuration' || activeTab === 'versions' || activeTab === 'auto-label';
   const isFlush = isExplore || hasOwnActions;
+  // What shows images gets the whole width of the window. The bar of Explore does not, so that the sections stay in their place from one to the next.
+  const isWide = isExplore || below?.isWide;
 
   return (
     <div className={cn(isExplore && 'flex h-[calc(100dvh-4rem)] min-h-[34rem] flex-col lg:h-dvh')}>
       {showHeader && below && (
         <PageHeader
+          isWide={below.isWide}
           back={
             <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: below.tab }} aria-label={below.all} title={below.all} className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
               <ArrowLeft className="size-[18px]" />
@@ -145,7 +148,7 @@ export default function ProjectDetailPage() {
           {project && !hasOwnActions && <Facts project={project} />}
         </PageHeader>
       )}
-      <div className={cn(isExplore ? 'min-h-0 flex-1 p-2' : !isFlush && 'p-4 sm:p-6')}>
+      <div className={cn(isExplore ? 'min-h-0 flex-1 p-2' : !isFlush && 'p-4 sm:p-6', !isWide && (isFlush ? 'page-sheet' : 'page-frame'))}>
         {project?.description && activeTab === 'readme' && <p className="mb-4 max-w-3xl text-sm text-gray-700">{project.description}</p>}
         <Suspense fallback={isExplore ? null : <TabFallback tab={activeTab} />}>
           {isExplore ? (
