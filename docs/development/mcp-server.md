@@ -1,6 +1,6 @@
 # MCP server: AI agents in AnnotateANU
 
-`apps/mcp-server` lets an AI agent such as Claude work in AnnotateANU: find images, look at them, have SAM3 find objects, suggest labels, check quality and make exports. It speaks the [Model Context Protocol](https://modelcontextprotocol.io) in its 2026-07-28 revision and still answers clients that speak an older one.
+`apps/mcp-server` lets an AI agent such as Claude work in AnnotateANU: find images, look at them, have SAM3 find objects, suggest labels, check quality, freeze dataset versions and make exports. It speaks the [Model Context Protocol](https://modelcontextprotocol.io) in its 2026-07-28 revision and still answers clients that speak an older one.
 
 An agent works as you, with your role in every project. What it or a model finds goes in as a **suggestion**, drawn in dashes, and counts as a label only once somebody accepts it.
 
@@ -154,6 +154,17 @@ If AnnotateANU runs on another machine, set `ANNOTATEANU_CORE_URL`, `ANNOTATEANU
 | `start_quality_check` | Measure sharpness, light, contrast and near-duplicates of every image that was not measured yet. | yes |
 | `get_quality_progress` | How far start_quality_check is, and once it is done how many images are blurred, dark or doubled. |  |
 
+**Dataset versions** (`versions`)
+
+| Tool | What it does | Changes something |
+| --- | --- | --- |
+| `list_dataset_versions` | The dataset versions of a project, newest first: frozen images and labels that never change again. |  |
+| `get_dataset_version` | What is in a dataset version, or how far it is while it is being made, and where a person can download it. |  |
+| `preview_dataset_version` | What a dataset version would hold if it was made now, what it would leave out and why, and how it differs from the newest one. |  |
+| `create_dataset_version` | Freeze the images and labels of a project as they are now, so that it stays clear what a model was trained on. | yes |
+| `compare_dataset_versions` | How one dataset version differs from another: images that are new, changed or gone, annotations per label, and what changed on single images. |  |
+| `download_dataset_version` | Save a dataset version as a ZIP file in the user's download folder. stdio only. | yes |
+
 **Exports** (`exports`)
 
 | Tool | What it does | Changes something |
@@ -165,6 +176,8 @@ If AnnotateANU runs on another machine, set `ANNOTATEANU_CORE_URL`, `ANNOTATEANU
 | `download_export` | Save a finished export as a ZIP file in the user's download folder. stdio only. | yes |
 
 <!-- tools:end -->
+
+A dataset version cannot be changed once it is made. Deleting one, changing its note and sending one to a storage bucket are left to people, in the web app.
 
 Tools marked "asks" ask you before they change anything. Some only ask when it matters: `change_annotation` when a person drew the shape, `judge_items` when it would replace an earlier verdict. If what you were asked about changes while the question is open, nothing is done and you are asked again. A client that cannot show a question gets a refusal with the question and a short code instead: the agent asks you in the chat and gives the code back, which only fits that question.
 
@@ -185,7 +198,7 @@ All are environment variables.
 | `ANNOTATEANU_ACCESS_TOKEN` | none | An access token from your Profile page. It wins over every other sign-in. stdio only |
 | `ANNOTATEANU_CREDENTIALS_FILE` | `~/.config/annotateanu-mcp/credentials.json` | Where the sign-in is kept |
 | `ANNOTATEANU_UPLOAD_ROOTS` | none | Folders on your machine that images may be uploaded from, separated by commas. Uploading is off without one. stdio only |
-| `ANNOTATEANU_DOWNLOAD_DIR` | none | Folder that exports are saved in. stdio only |
+| `ANNOTATEANU_DOWNLOAD_DIR` | none | Folder that exports and dataset versions are saved in. stdio only |
 | `ANNOTATEANU_MAX_IMAGE_SIDE` | `1280` | Longest side of a picture for the agent, in pixels. Smaller costs fewer tokens |
 | `ANNOTATEANU_REQUEST_TIMEOUT`, `ANNOTATEANU_INFERENCE_TIMEOUT` | `60`, `180` | Seconds |
 | `ANNOTATEANU_HTTP_HOST`, `ANNOTATEANU_HTTP_PORT` | `127.0.0.1`, `18714` | HTTP only |

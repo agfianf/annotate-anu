@@ -50,7 +50,7 @@ How to work:
 - Start with get_status, then list_projects and get_project. Labels, tags and models can be given by name.
 - Look before you judge: view_image and view_images show pictures with their labels drawn and numbered.
 - Suggestions and labels are different. What you or a model find goes in as suggestions (find_objects, suggest_annotations, auto_label_job, start_auto_label_run). They count as labels only once somebody accepts them, so prefer them to add_annotations, which writes labels at once.
-- New pictures: browse_files, then create_task. Before training: find_problems, then preview_export and create_export.
+- New pictures: browse_files, then create_task. Before training: find_problems, then preview_dataset_version and create_dataset_version, which freeze images and labels so that it stays clear what a model learned from. create_export is for a file of what is there right now.
 - Accepting suggestions, approving jobs and deleting are decisions of the user. Show what would change and let them decide.
 - Positions are shares of the picture from 0 to 1, with the origin at the top left.
 - An image has one id in the pool and another in each job. Every tool takes either; give job_id when an image is in several jobs.

@@ -1,11 +1,11 @@
 ---
 name: preparing-a-dataset
-description: Take images from files to a dataset for training in AnnotateANU, with splits, labels, checks and an export. Use when somebody has images to bring in, or wants to export or train.
+description: Take images from files to a dataset for training in AnnotateANU, with splits, labels, checks, and a frozen version or an export. Use when somebody has images to bring in, wants to export or train, or asks what changed between two versions of a dataset.
 ---
 
 # Preparing a dataset
 
-Files, project, tasks with a split, labels, checks, export. Begin where the user is: `list_projects` and `describe_dataset` show what is done already.
+Files, project, tasks with a split, labels, checks, then a version or an export. Begin where the user is: `list_projects` and `describe_dataset` show what is done already.
 
 ## 1. Files
 
@@ -30,7 +30,7 @@ See the skill `labelling-images`. Label val and test with the most care, and hav
 
 ## 5. Checks
 
-Before the export, in this order:
+Before a version or an export, in this order:
 
 1. `find_problems` lists what would hurt training, most serious first. Each finding has a `filter` that `view_images` takes as it is: look at some of them before you believe it. Read `not_checked` too: unknown is not fine.
 2. If quality was never computed, `start_quality_check`, then `get_quality_progress`. Only then can blurred, dark and duplicate images be found.
@@ -39,7 +39,19 @@ Before the export, in this order:
 
 Go through the findings with the user. Images without objects may be on purpose, as examples of nothing.
 
-## 6. Export
+## 6. A version, for training
+
+Labels go on changing after a model is trained. A dataset version freezes the images and labels of a moment, so that later it is still clear what the model learned from, and every download of it has the same labels. If you have the tools for dataset versions, use one for everything a model is trained on, and an export only for a quick file. Without them, a maintainer can make a version in the web app, on the Versions tab of the project.
+
+1. Preview it. A version holds images of approved jobs unless you say otherwise, and each image once. Tell the user what is left out and why: jobs nobody approved, images in no task (with a filter they are not counted), missing files. Taking unapproved labels along is their decision.
+2. Read its warnings to the user, above all a missing val split and suggestions that nobody accepted.
+3. See what is new, changed and gone since the newest version. If nothing differs, use that one, unless image files were replaced since: a preview does not notice that, so ask the user.
+4. Create it with a note that says what it is for. It cannot be changed afterwards, and only one is made at a time.
+5. Download it in the format of the training: boxes or outlines, with the pictures for YOLO. If you cannot save files, give the user the link. If a picture was replaced or lost since, the download with pictures names it instead of handing out something else.
+
+Tell the user the number of the version, to write down next to the model. When a new model does better or worse than the last, compare their two versions first: labels that changed, images that came or went, and images that moved to another split.
+
+## 7. An export, for a quick file
 
 1. `preview_export` with the format. Boxes for detection, outlines for segmentation; `yolo_boxes` and `yolo_outlines`, or `coco_boxes` and `coco_outlines` for most other tools.
 2. Read `warnings` to the user. The ones that ruin a training run without an error: no val split, suggestions that nobody accepted, boxes missing from an export of outlines, and YOLO without pictures (`include_images: true`).
