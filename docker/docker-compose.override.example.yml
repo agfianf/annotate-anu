@@ -65,10 +65,11 @@ services:
     # env_file:
     #   - ../apps/api-inference/.env.local
     #
-    # No GPU? SAM3_DEVICE=auto falls back to CPU, which works but is very slow. SAM3_MOCK=true invents results instead, without a model or a token:
+    # No GPU? SAM3_DEVICE=auto falls back to CPU, which works but is very slow. SAM3_MOCK=true invents results instead, without a model or a token. Either way Docker refuses to start this service and model-server until you drop the GPU that docker-compose.yml reserves for each:
     # environment:
     #   - SAM3_DEVICE=cpu
     #   - SAM3_MOCK=true
+    # deploy: !reset {}
 
   model-server:
     volumes:
@@ -76,6 +77,9 @@ services:
       # Keep .pt weights outside the repo:
       # - /mnt/big-disk/yolo-weights:/code/models
     command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8002 --reload
+    # No GPU:
+    # deploy: !reset {}
+    #
     # Pin to a second GPU:
     # deploy:
     #   resources:

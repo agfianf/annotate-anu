@@ -61,6 +61,8 @@ services:
   # API Core - Model Registry Service
   api-core:
     image: annotateanu/api-core:dev
+    # Always built here. Without this, Compose first asks Docker Hub for an image of this name, which is not ours there
+    pull_policy: never
     build:
       context: ../apps/api-core
       dockerfile: Dockerfile
@@ -89,8 +91,9 @@ services:
 
   # API Core Worker - Celery Background Tasks
   api-core-worker:
-    # The image of api-core with another command. `build` is the same too, so it is never looked for in a registry
+    # The image of api-core with another command
     image: annotateanu/api-core:dev
+    pull_policy: never
     build:
       context: ../apps/api-core
       dockerfile: Dockerfile

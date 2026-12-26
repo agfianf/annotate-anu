@@ -56,7 +56,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Deleting a label that is in use** asks one question: which label gets its annotations, or whether they go too.
 - **Quieter pages:** counts are plain numbers, a task without images says so where it showed 0%, and an empty page has one button to start with instead of two.
 - **Running the web app from source** takes Bun 1.5 or newer instead of Node and npm. The Docker images bring it along.
-- **Docker without a GPU:** `make docker-up-lite` starts everything but SAM3 and the model server, and `SAM3_MOCK=true` lets the SAM3 service answer with invented shapes, without a GPU, a download or a Hugging Face token. It is for development, not for annotating.
+- **Docker without a GPU:** `make docker-up-lite` starts everything but SAM3 and the model server, and `SAM3_MOCK=true` lets the SAM3 service answer with invented shapes, without a download or a Hugging Face token. On a machine without an NVIDIA GPU, start that service with `make backend-run-mock`, or drop the GPU in `docker/docker-compose.override.yml` as its example shows. It is for development, not for annotating.
 - **Docker builds** keep downloaded packages between builds, so a rebuild after an update is quicker. The image for the web app in development is less than half as large.
 
 ### Fixed
