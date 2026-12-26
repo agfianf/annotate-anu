@@ -25,6 +25,7 @@ import math
 import os
 import random
 import uuid
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -53,33 +54,41 @@ SIZES = [(1920, 1080), (1920, 1080), (1280, 960), (1080, 1920), (4000, 3000)]
 DENSE = [2000, 1000, 500, 200]
 
 
+def make_image(job: tuple[Path, int, int, int, list[tuple]]) -> tuple[Path, int, int, int]:
+    """Render one JPEG with photo-like detail: gradient sky, the given shapes and sensor noise."""
+    path, seed, w, h, shapes = job
+    np_rng = np.random.default_rng(seed)
+    top, bottom = np_rng.integers(40, 230, (2, 3))
+    ramp = np.linspace(0, 1, h)[:, None, None]
+    base = (top * (1 - ramp) + bottom * ramp) * np.ones((1, w, 1))
+    small_noise = np_rng.normal(0, 14, (h // 4, w // 4, 3)).repeat(4, 0).repeat(4, 1)
+    base[: small_noise.shape[0], : small_noise.shape[1]] += small_noise
+    img = Image.fromarray(base.clip(0, 255).astype("uint8"))
+    draw = ImageDraw.Draw(img)
+    for box, color, is_rectangle in shapes:
+        (draw.rectangle if is_rectangle else draw.ellipse)(
+            box, fill=color, outline="black", width=3
+        )
+    img.save(path, quality=85)
+    return path, w, h, path.stat().st_size
+
+
 def make_images(root: Path, rng: random.Random, unique: int) -> list[tuple[Path, int, int, int]]:
-    """Render `unique` JPEGs with photo-like detail: gradient sky, shapes and sensor noise."""
+    """Render `unique` JPEGs, several at a time. The random numbers are drawn here, in order, so the result does not depend on who is first."""
     source_dir = root / "_source"
     source_dir.mkdir(parents=True, exist_ok=True)
-    out = []
+    jobs = []
     for i in range(unique):
         w, h = SIZES[i % len(SIZES)]
-        np_rng = np.random.default_rng(i)
-        top, bottom = np_rng.integers(40, 230, (2, 3))
-        ramp = np.linspace(0, 1, h)[:, None, None]
-        base = (top * (1 - ramp) + bottom * ramp) * np.ones((1, w, 1))
-        small_noise = np_rng.normal(0, 14, (h // 4, w // 4, 3)).repeat(4, 0).repeat(4, 1)
-        base[: small_noise.shape[0], : small_noise.shape[1]] += small_noise
-        img = Image.fromarray(base.clip(0, 255).astype("uint8"))
-        draw = ImageDraw.Draw(img)
+        shapes = []
         for _ in range(35):
             x, y = rng.randint(0, w), rng.randint(0, h)
             sw, sh = rng.randint(w // 40, w // 6), rng.randint(h // 40, h // 5)
             color = tuple(rng.randint(0, 255) for _ in range(3))
-            if rng.random() < 0.5:
-                draw.rectangle([x, y, x + sw, y + sh], fill=color, outline="black", width=3)
-            else:
-                draw.ellipse([x, y, x + sw, y + sh], fill=color, outline="black", width=3)
-        path = source_dir / f"{i:03d}.jpg"
-        img.save(path, quality=85)
-        out.append((path, w, h, path.stat().st_size))
-    return out
+            shapes.append(([x, y, x + sw, y + sh], color, rng.random() < 0.5))
+        jobs.append((source_dir / f"{i:03d}.jpg", i, w, h, shapes))
+    with ProcessPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+        return list(pool.map(make_image, jobs))
 
 
 def polygon(rng: random.Random, cx: float, cy: float, r: float, points: int) -> list[list[float]]:

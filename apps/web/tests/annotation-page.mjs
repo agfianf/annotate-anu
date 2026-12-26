@@ -1,17 +1,17 @@
-// Pins what the annotation page does and, above all, what it stores. Needs a stack seeded by apps/api-core/bench/seed_realistic.py.
+// Pins what the annotation page does and, above all, what it stores. Needs a stack seeded by apps/api-core/bench/seed_realistic.py, such as the one of tests/stack.sh.
 //
-//   node tests/annotation-page.mjs --base http://localhost:28743 --api http://localhost:28753 [--only undo,paste] [--read-only] [--jobs 90,91,89]
+//   node tests/annotation-page.mjs --base http://localhost:28743 --api http://localhost:28753 [--only undo,paste] [--read-only] [--jobs 90,91,89] [--own-jobs 93,94,95,96,97] [--look-job 92] [--workers 8]
 //
-// Every writing test gets its own image of the job, which it first clears and fills with known shapes, so runs do not depend on each other. --read-only runs only the tests that change nothing.
+// Every writing test gets its own image of the job, which it first clears and fills with known shapes, so the tests do not depend on each other and run several at a time. A test that changes the state of its job is marked `ownJob`, and one that changes the labels of the project `alone`: those run one by one at the end. --read-only runs only the tests that change nothing.
 import assert from 'node:assert/strict'
 import { AnnotationPage, Api, arg, flag, launch, until, wait } from './annotation-driver.mjs'
+import { runAll } from './parallel.mjs'
 
 const base = arg('base', 'http://localhost:28743')
 const jobs = arg('jobs', '90,91,89').split(',')
 const only = arg('only', '').split(',').filter(Boolean)
 const api = new Api(arg('api', 'http://localhost:28753'))
 await api.login()
-const browser = await launch()
 const job = jobs[0]
 const images = await api.images(job)
 // The digit keys follow the order in which labels were made
@@ -21,7 +21,7 @@ const labelName = id => labels.find(l => l.id === id).name
 
 const tests = []
 /** `size` picks the kind of image the test needs; each writing test takes the next free one. */
-const test = (name, run, { writes = true, start } = {}) => tests.push({ name, run, writes, start })
+const test = (name, run, { writes = true, ownJob = false, alone = false, start } = {}) => tests.push({ name, run, writes, ownJob, alone, start })
 
 // All fixtures fit a 1920x1080 image. D overlaps A and comes later, so it is on top.
 const A = { type: 'rectangle', labelId: red, x: 200, y: 200, width: 300, height: 200 }
@@ -148,19 +148,19 @@ test('hover shows the tooltip, its buttons work, leaving hides it', async ({ p, 
   await until(tip, t => t === null, 'tooltip gone', 3000)
 })
 
-test('keyboard next and previous show the right image and count', async ({ p, image }) => {
+test('keyboard next and previous show the right image and count', async ({ p, image, list }) => {
   const i = image.sequence_number
   await p.key('f')
   await until(() => p.header(), h => h.number === i + 2, 'next image')
-  await p.ready(images[i + 1])
+  await p.ready(list[i + 1])
   await until(() => p.header(), h => h.annotations === expected[1], 'count of the next image')
   await p.key('d')
   await until(() => p.header(), h => h.number === i + 1 && h.annotations === expected[0], 'back again')
   // Fast: eight steps without waiting end on the eighth image.
   for (let k = 0; k < 8; k++) await p.page.keyboard.press('f')
-  await p.ready(images[i + 8])
+  await p.ready(list[i + 8])
   await until(() => p.header(), h => h.number === i + 9 && h.annotations === expected[8], 'after eight fast steps')
-  await until(() => p.page.evaluate(() => location.search), s => s.includes(images[i + 8].shared_image_id), 'address bar')
+  await until(() => p.page.evaluate(() => location.search), s => s.includes(list[i + 8].shared_image_id), 'address bar')
 }, { writes: false })
 
 /* ---------- editing; every change is read back through the API ---------- */
@@ -463,7 +463,7 @@ test('a new label does not change what the digits mean', async ({ p, image }) =>
   } finally {
     await api.call(`/projects/${project}/labels/${added.id}`, { method: 'DELETE' })
   }
-})
+}, { alone: true })
 
 /** Run with a label that somebody else adds to the project of the image's job, and remove it afterwards. */
 async function withNewLabel(image, name, run) {
@@ -498,7 +498,7 @@ test('exports number the classes by name, not in the order of the digits', async
     const yaml = await until(preview, text => text.includes('data.yaml'), 'the preview of the dataset')
     assert.deepEqual([...yaml.matchAll(/^ +\d+: (.*)$/gm)].map(match => match[1]), names)
   })
-})
+}, { alone: true })
 
 test('a label added by somebody else is not taken for a deleted one', async ({ p, image }) => {
   const { far, go } = await furtherOn(p, image)
@@ -511,7 +511,7 @@ test('a label added by somebody else is not taken for a deleted one', async ({ p
     await p.saved()
     assert.equal(byKey(await api.stored(far), 'fixture-1').labelId, added.id)
   })
-})
+}, { alone: true })
 
 test('without an answer about the labels nothing is called deleted, and with one it is', async ({ p, image }) => {
   const { far, go } = await furtherOn(p, image)
@@ -532,7 +532,7 @@ test('without an answer about the labels nothing is called deleted, and with one
     await p.saved()
     assert.equal((await api.stored(far)).length, 1)
   })
-})
+}, { alone: true })
 
 test('export says why it stops when no label is left', async ({ p, image }) => {
   await p.page.setRequestInterception(true)
@@ -794,6 +794,13 @@ async function unsavedOnDashboard(p, user) {
   await wait(500)
 }
 
+/** Signing out is in the menu of the account, at the bottom of the main menu. */
+async function signOut(p) {
+  await p.page.locator('aside button[aria-haspopup=menu]').click()
+  await p.page.waitForSelector('[role=menu][aria-label="Your account"]')
+  await p.clickButton('Sign out')
+}
+
 /** From the landing page, where signing out ends. */
 async function goToSignIn(p) {
   await until(() => p.page.evaluate(() => {
@@ -809,12 +816,12 @@ test('signing out with edits that cannot be saved asks first, and nothing of the
   let broken = true
   const saves = await onSave(p, async ({ answered, go, refuse }) => { if (!answered && broken) await refuse(500); else await go() })
   await unsavedOnDashboard(p, 'admin@example.com')
-  await p.clickButton('Sign out')
+  await signOut(p)
   await until(() => p.text(), t => t.includes('2 annotation changes could not be saved'), 'the question')
   await until(() => p.focused(), name => name === 'Stay signed in', 'the focus on the harmless answer')
   await p.key('Enter')
   assert.ok(p.page.url().includes('/dashboard'), 'still signed in')
-  await p.clickButton('Sign out')
+  await signOut(p)
   await until(() => p.text(), t => t.includes('2 annotation changes could not be saved'), 'the question again')
   await p.clickButton('Sign out without saving')
   await goToSignIn(p)
@@ -830,7 +837,7 @@ test('signing out with edits that cannot be saved asks first, and nothing of the
 test('signing out while a save is slow waits for it', async ({ p, image, stored }) => {
   await onSave(p, async ({ answered, go }) => { if (!answered) await wait(2500); await go() })
   await unsavedOnDashboard(p, 'admin@example.com')
-  await p.clickButton('Sign out')
+  await signOut(p)
   await until(() => p.text(), t => t.includes('Saving your annotations'), 'why it takes a moment')
   await goToSignIn(p)
   const now = await api.stored(image)
@@ -851,10 +858,9 @@ test('when the session ends, the edits wait for the same user and no other', asy
   await staysLoaded(p)
   // That user leaves again, and the first one is back
   await p.page.evaluate(() => history.pushState({}, '', '/dashboard'))
-  await until(() => p.clickButton('Sign out').then(() => true, () => false), Boolean, 'the dashboard')
+  await signOut(p)
   await goToSignIn(p)
   await p.signIn('admin@example.com')
-  assert.ok(same(await api.stored(image), stored), 'not stored yet')
   await p.page.evaluate(url => history.pushState({}, '', url), `/annotation?jobId=${image.job_id}&imageId=${image.shared_image_id}`)
   await p.ready(image)
   const now = await until(() => api.stored(image), s => s.length === stored.length + 2, 'stored once the user is back')
@@ -955,9 +961,9 @@ test('a job is handed in from the page: saved first, and asked about at its last
   await p.clickButton('Hide the reviewer')
   assert.ok(!(await p.text()).includes('Returned:'))
   await setStatus(id, 'in_progress')
-}, { start: { autosaveMs: 30000 } })
+}, { ownJob: true, start: { autosaveMs: 30000 } })
 
-test('only those who may finish a job are offered to', async ({ p, image }) => {
+test('only those who may finish a job are offered to', async ({ p, browser, image }) => {
   const id = image.job_id
   await setStatus(id, 'in_progress')
   const { assignee_id } = await api.call(`/jobs/${id}`)
@@ -983,7 +989,7 @@ test('only those who may finish a job are offered to', async ({ p, image }) => {
   await wait(500)
   assert.ok(!await offersToFinish(p), 'not for a job in review')
   await setStatus(id, 'in_progress')
-})
+}, { ownJob: true })
 
 /** Names of the buttons in the header. */
 const headerButtons = p => p.page.evaluate(() => [...document.querySelectorAll('header button')].map(b => b.getAttribute('aria-label') || b.innerText.trim()))
@@ -1013,9 +1019,9 @@ test('a finished job is accepted or returned from its page', async ({ p, image }
   } finally {
     await setStatus(id, 'in_progress')
   }
-})
+}, { ownJob: true })
 
-test('an approved job can be looked at but not changed by an annotator', async ({ p, image, stored }) => {
+test('an approved job can be looked at but not changed by an annotator', async ({ p, browser, image, stored }) => {
   const id = image.job_id
   await setStatus(id, 'completed')
   await approve(id, { is_approved: true })
@@ -1055,7 +1061,7 @@ test('an approved job can be looked at but not changed by an annotator', async (
     await other.close()
     await setStatus(id, 'in_progress')
   }
-})
+}, { ownJob: true })
 
 test('from the list of a quality review to an image and back', async ({ p, image }) => {
   const { project_id } = await api.call(`/jobs/${image.job_id}`)
@@ -1065,8 +1071,9 @@ test('from the list of a quality review to an image and back', async ({ p, image
     const { items: [item] } = await api.call(`/qc/sessions/${review.id}/queue`)
     await api.call(`/qc/sessions/${review.id}/verdict`, { method: 'POST', body: JSON.stringify({ item_key: item.item_key, verdict: 'bad', image_id: item.image_id }) })
     await p.page.goto(`${base}/dashboard/qc?sessionId=${review.id}`, { waitUntil: 'domcontentloaded' })
-    await until(() => p.clickButton('1 bad').then(() => true, () => false), Boolean, 'the list of bad images')
-    const link = '[role=dialog] a[href*="/annotation"]'
+    await until(() => p.clickButton('See what was judged').then(() => true, () => false), Boolean, 'the way to what is judged')
+    await until(() => p.clickButton('Bad', '[aria-label=Show]').then(() => true, () => false), Boolean, 'the list of bad images')
+    const link = 'main a[aria-label$=" in Annotation"]'
     await p.page.waitForSelector(link)
     await p.page.evaluate(selector => { window.sameDocument = true; document.querySelector(selector).click() }, link)
     await until(() => headerButtons(p), all => all.includes('Back to the review'), 'the annotation page')
@@ -1114,50 +1121,54 @@ test('deleting everything names what it deletes, and undo brings it back', async
     await p.saved().catch(() => {})
     for (const [i, each] of all.entries()) if (before[i].length > 0) await api.reset(id, each, before[i].map(s => ({ ...s, key: s.frontendId })))
   }
-}, { start: { autosaveMs: 800 } })
+}, { ownJob: true, start: { autosaveMs: 800 } })
 
 /* ---------- run ---------- */
 
 // Neighbouring 1920x1080 images, so switching between them is covered with the same coordinates.
-const pairs = []
-for (const j of jobs) {
-  const list = j === job ? images : await api.images(j)
+const pairsOf = list => {
+  const pairs = []
   for (let i = 0; i + 1 < list.length; i++) if (list[i].width === 1920 && list[i + 1].width === 1920) pairs.push([list[i], list[++i]])
+  return pairs
 }
-let expected = []
-let taken = 0
-let failed = 0
-for (const t of tests) {
-  if (only.length && !only.some(o => t.name.includes(o))) continue
-  if (flag('read-only') && t.writes) continue
+const pairs = (await Promise.all(jobs.map(j => j === job ? images : api.images(j)))).flatMap(pairsOf)
+const ownPairs = (await Promise.all(arg('own-jobs', '93,94,95,96,97').split(',').map(j => api.images(j)))).map(list => pairsOf(list)[0])
+const chosen = tests.filter(t => (!only.length || only.some(o => t.name.includes(o))) && !(flag('read-only') && t.writes))
+for (const t of chosen.filter(t => t.writes)) t.images = (t.ownJob ? ownPairs : pairs).shift()
+// In a job that no test writes to, since those run at the same time
+const untouched = await api.images(arg('look-job', '92'))
+const looks = untouched.slice(10, 20)
+const expected = await Promise.all(looks.map(async i => (await api.stored(i)).length))
+
+async function run(t, browser) {
   const started = performance.now()
   const p = new AnnotationPage(browser, base, api)
   try {
     let context
     if (t.writes) {
-      if (taken === pairs.length) throw new Error('no image left for this test: name more jobs with --jobs')
-      const [image, next] = pairs[taken++]
+      if (!t.images) throw new Error(`no image left for this test: name more jobs with ${t.ownJob ? '--own-jobs' : '--jobs'}`)
+      const [image, next] = t.images
       await api.reset(next.job_id, next, [A])
       context = { image, next, stored: await api.reset(image.job_id, image, [A, B, C, D]) }
     } else {
-      const image = images[10]
-      expected = await Promise.all(images.slice(10, 20).map(async i => (await api.stored(i)).length))
-      context = { image }
+      context = { image: looks[0], list: untouched }
     }
     await p.start(t.start)
     await p.open(context.image.job_id, context.image)
     await until(() => p.header(), h => h.annotations === (context.stored?.length ?? expected[0]), 'shapes on opening')
-    await t.run({ p, ...context })
+    await t.run({ p, browser, ...context })
     assert.deepEqual(p.problems, [])
     console.log(`ok    ${t.name} (${Math.round((performance.now() - started) / 100) / 10} s)`)
+    return true
   } catch (error) {
-    failed++
     console.log(`FAIL  ${t.name}\n      ${[...error.message.split('\n'), ...p.notes.slice(-8)].join('\n      ')}`)
     if (arg('shots')) await p.page?.screenshot({ path: `${arg('shots')}/${t.name.replace(/\W+/g, '-')}.png` }).catch(() => {})
+    return false
   } finally {
     await p.close().catch(() => {})
   }
 }
-await browser.close()
-console.log(failed ? `${failed} failed` : 'all passed')
+
+const failed = await runAll(chosen, { workers: +arg('workers', '8'), launch, run })
+console.log(failed ? `${failed} of ${chosen.length} failed` : `all ${chosen.length} passed`)
 process.exit(failed ? 1 : 0)

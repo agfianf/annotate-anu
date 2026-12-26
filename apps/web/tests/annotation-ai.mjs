@@ -1,10 +1,11 @@
 // The AI tools of the annotation page with models that answer what the test wants: what is sent, and where the answer ends up. No model service is needed.
 //
-//   node tests/annotation-ai.mjs --base http://localhost:28743 --api http://localhost:28753 [--job 89] [--only magic] [--shots dir]
+//   node tests/annotation-ai.mjs --base http://localhost:28743 --api http://localhost:28753 [--job 89] [--only magic] [--shots dir] [--workers 8]
 //
-// Magic Select is tested in a job, whose first two images are cleared; the other tools with three pictures kept in the browser.
+// Magic Select is tested in a job, whose first two images are cleared, so those tests run one by one; the other tools with three pictures kept in the browser.
 import assert from 'node:assert/strict'
 import { AnnotationPage, Api, arg, launch, until, wait } from './annotation-driver.mjs'
+import { runAll } from './parallel.mjs'
 
 const base = arg('base', 'http://localhost:28743')
 const only = arg('only', '')
@@ -12,7 +13,6 @@ const job = arg('job', '89')
 const api = new Api(arg('api', 'http://localhost:28753'))
 await api.login()
 const images = await api.images(job)
-const browser = await launch()
 
 const MODEL = {
   id: 'fake-model', name: 'Fake model', endpoint_url: 'http://models.invalid/moondream', description: null, is_active: true, is_healthy: true, last_health_check: null, created_at: '', updated_at: '',
@@ -309,24 +309,25 @@ const tests = {
 
 const shot = (p, name) => arg('shots') ? p.page.screenshot({ path: `${arg('shots')}/${name}.png` }) : undefined
 
-let failed = 0
-for (const [name, run] of Object.entries(tests)) {
-  if (!name.includes(only)) continue
+async function run({ name, body, alone }, browser) {
   const p = new AnnotationPage(browser, base, api)
   try {
-    if (name.startsWith('magic')) await Promise.all([api.reset(job, images[0]), api.reset(job, images[1])])
+    if (alone) await Promise.all([api.reset(job, images[0]), api.reset(job, images[1])])
     await p.start()
-    await run(p)
+    await body(p)
     assert.deepEqual(p.problems, [])
     console.log(`ok    ${name}`)
+    return true
   } catch (error) {
-    failed++
     console.log(`FAIL  ${name}\n      ${[...error.message.split('\n'), ...p.notes.slice(-6)].join('\n      ')}`)
     await shot(p, `FAIL-${name.replace(/\W+/g, '-')}`)
+    return false
   } finally {
     await p.close().catch(() => {})
   }
 }
-await browser.close()
-console.log(failed ? `${failed} failed` : 'all passed')
+
+const chosen = Object.entries(tests).filter(([name]) => name.includes(only)).map(([name, body]) => ({ name, body, alone: name.startsWith('magic') }))
+const failed = await runAll(chosen, { workers: +arg('workers', '8'), launch, run })
+console.log(failed ? `${failed} of ${chosen.length} failed` : `all ${chosen.length} passed`)
 process.exit(failed ? 1 : 0)
