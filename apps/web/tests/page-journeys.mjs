@@ -503,7 +503,7 @@ await check('a verdict can be taken back from its list, and that image comes nex
   assert(href.includes('from=qc') && href.includes(`session=${review.id}`), `The link does not name the review: ${href}`)
   await click(page, 'Open wrong.jpg in Annotation')
   await until(page, () => location.pathname === '/annotation', 'The image did not open')
-  await page.goBack()
+  await click(page, 'Back to the review')
   await until(page, () => document.querySelector('[aria-label=Show] [aria-pressed=true]')?.innerText.startsWith('Bad'), 'The list is not open again after coming back')
 
   await answer(page, replies('annotator', [queued('other'), queued('wrong')]))
