@@ -30,9 +30,14 @@ is_ours() { # name; the number of a process that ended may belong to another pro
 }
 
 down() {
-  for name in api web; do
-    # Each service leads a process group of its own, so its children stop with it
-    if is_ours "$name"; then kill -- "-$(cat "$work/$name.pid")" 2>/dev/null || true; fi
+  local name group groups=()
+  # Each service leads a process group of its own, so its children stop with it
+  for name in api web; do if is_ours "$name"; then groups+=("-$(cat "$work/$name.pid")"); fi; done
+  for group in "${groups[@]}"; do kill -- "$group" 2>/dev/null || true; done
+  # Their ports have to be free for the next start, and nobody knows them any more once $work is gone
+  for group in "${groups[@]}"; do
+    for _ in $(seq 50); do kill -0 -- "$group" 2>/dev/null || continue 2; sleep 0.1; done
+    kill -KILL -- "$group" 2>/dev/null || true
   done
   sql "DROP DATABASE IF EXISTS $database WITH (FORCE)" 2>/dev/null || true
   rm -rf -- "$work"
@@ -95,7 +100,7 @@ case $mode in
   up) up ;;
   down) down ;;
   dev)
-    trap 'kill "${log:-}" 2>/dev/null || true; down; exit 0' INT TERM
+    trap 'kill "${log:-}" 2>/dev/null || true; down; exit 0' INT TERM HUP
     up
     tail -n +1 -f "$work/api.log" "$work/web.log" & log=$!
     wait "$log" ;;

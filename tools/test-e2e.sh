@@ -10,6 +10,7 @@ failed=0
 # One after the other: the annotation tests change the numbers that the pages show
 for script in page-journeys annotation-page $([[ " $* " == *" --read-only "* ]] || echo annotation-ai); do
   echo "== $script"
-  bun "tests/$script.mjs" "$@" || failed=1
+  # The ports are those of stack.sh
+  bun "tests/$script.mjs" --base "http://localhost:${E2E_WEB_PORT:-28743}" --api "http://localhost:${E2E_API_PORT:-28753}" "$@" || failed=1
 done
 exit "$failed"

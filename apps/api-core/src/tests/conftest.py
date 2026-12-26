@@ -178,8 +178,9 @@ def migrated_template(postgres_server: URL) -> Iterator[str]:
             # Held until the connection closes. The other workers wait here and then find the template
             conn.execute(text("SELECT pg_advisory_lock(:key)"), {"key": TEMPLATE_LOCK})
             for (left,) in conn.execute(
+                # Only names that _database and this fixture make: the server may hold databases of somebody else
                 text(
-                    "SELECT datname FROM pg_database WHERE datname ~ '^test_[0-9]+_' AND split_part(datname, '_', 2)::bigint < :before"
+                    "SELECT datname FROM pg_database WHERE datname ~ '^test_[0-9]{10}_[0-9a-f]{32}$' AND split_part(datname, '_', 2)::bigint < :before"
                 ),
                 {"before": int(time.time()) - LEFTOVER_SECONDS},
             ).all():

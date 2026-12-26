@@ -21,7 +21,9 @@ for pair in core:api-core mcp:mcp-server backend:api-inference model-server:mode
     [[ -z $tests ]] || (cd "$folder" && echo "$folder: $(wc -l <<<"$tests") changed test files" && xargs uv run --frozen pytest -q <<<"$tests")
   fi
 done
-if grep '^apps/web/' <<<"$touched" | grep -qv '\.md$'; then targets+=(frontend-lint frontend-typecheck frontend-test); fi
+# Not with grep -q behind a pipe: it stops at the first match, and pipefail then takes a long list for no match
+files=$(grep '^apps/web/' <<<"$touched" | grep -v '\.md$' || true)
+[[ -z $files ]] || targets+=(frontend-lint frontend-typecheck frontend-test)
 
 if [[ ${#targets[@]} == 0 ]]; then echo "Nothing left to check."; exit; fi
 echo "Checking: ${targets[*]}"
