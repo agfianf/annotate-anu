@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-**AnnotateANU** — self-hosted image annotation. SAM3-assisted segmentation plus BYOM inference, a React/Konva canvas, and three FastAPI services.
+**AnnotateANU** — self-hosted image annotation. SAM3-assisted segmentation plus BYOM inference, a React/Konva canvas, three FastAPI services, and an MCP server for AI agents.
 
 ## Architecture
 
-Four apps in `apps/`, run together by `docker/docker-compose.yml`:
+Five apps in `apps/`, run together by `docker/docker-compose.yml`:
 
 | Path | Responsibility | Compose service | Container | Host port → container port |
 | --- | --- | --- | --- | --- |
@@ -12,6 +12,7 @@ Four apps in `apps/`, run together by `docker/docker-compose.yml`:
 | `apps/api-core` | Auth, projects, tasks, jobs, analytics, BYOM registry, exports | `api-core` | `anu-api-core-dev` | 18711 → 8001 |
 | `apps/web` | React 19 + Vite + TypeScript + Tailwind + Konva UI | `frontend` | `anu-frontend-dev` | 18712 → 5173 |
 | `apps/model-server` | Runs uploaded `.pt` models for BYOM inference | `model-server` | `anu-model-server-dev` | not published (8002 on the compose network) |
+| `apps/mcp-server` | MCP server for AI agents; talks to `api-core` and `backend` as the signed-in user | `mcp-server` (profile `mcp`) | `anu-mcp-server-dev` | 127.0.0.1:18714 → 18714 |
 
 Also running: `anu-api-core-worker-dev` (Celery), `anu-postgres-dev` (5432, published on 127.0.0.1 only because its password is public), `anu-redis-dev` (internal only).
 
@@ -46,6 +47,9 @@ make core-lint                       # ruff check, api-core
 make core-test                       # pytest, api-core
 make backend-format                  # ruff format, api-inference
 make backend-lint                    # ruff check, api-inference
+make mcp-format                      # ruff format, mcp-server
+make mcp-lint                        # ruff check, mcp-server
+make mcp-test                        # pytest, mcp-server
 cd apps/web && npm run lint          # eslint
 cd apps/web && npm run build         # tsc -b && vite build
 ```
@@ -79,11 +83,12 @@ Serving the UI from a non-localhost address means three things must name that ho
 
 ## Security boundaries
 
-Three rules that are easy to undo by accident:
+Four rules that are easy to undo by accident:
 
 - **model-server publishes no host port.** It loads `.pt` files, which are pickles, so unpickling one runs arbitrary code — an open upload endpoint is remote code execution. It is reachable only on the compose network, and the browser talks to it through api-core's authenticated proxy at `/api/v1/model-server`. Never add a `ports:` entry for it. Inference still goes container-to-container via the BYOM registry, which is why `modelEndpointUrl()` keeps returning the `http://model-server:8002` form.
 - **QC crops are served against a signed token, not a session.** A browser `<img src>` cannot send an `Authorization` header, so `/api/v1/qc/crop/{id}` takes a short-lived token minted by the authenticated `/roi-tiles` endpoint and bound to one annotation. Helpers live in `core/security.py`. A missing token and an invalid one both return 403 on purpose: distinguishing them would reveal whether an annotation exists.
 - **Storage connections are access-scoped in SQL.** `StorageConnectionRepository.access_clause` is the single definition of who may see a connection — creator, project members, or admin. Denied access returns 404, never 403, so it cannot be used to probe for rows. Anything reading `storage_connections` must go through `StorageConnectionService`, including the QC manifest publish path.
+- **The MCP server has no account of its own over HTTP.** Every request brings its user's token, and `ANNOTATEANU_EMAIL`, `ANNOTATEANU_ACCESS_TOKEN` and the saved sign-in are used over stdio only. Falling back to them over HTTP would give everybody who reaches the port that account's rights. Model output goes in as predictions, and anything destructive asks the user through `ask_user`.
 
 ## Conventions
 
@@ -98,7 +103,7 @@ Path-scoped detail lives in `.claude/rules/` and loads automatically when you op
 
 ## Versions and changelog
 
-All four apps share one semantic version. The web app reads it from `apps/web/package.json` through `define` in `vite.config.ts`, and `VersionBadge` shows it. It has to live inside `apps/web`, because the container and the Docker build see nothing outside that folder.
+All five apps share one semantic version. The web app reads it from `apps/web/package.json` through `define` in `vite.config.ts`, and `VersionBadge` shows it. It has to live inside `apps/web`, because the container and the Docker build see nothing outside that folder.
 
 Every change that a user or an operator would notice gets a line under `[Unreleased]` in `CHANGELOG.md`, in the same PR. Write what is different for them, not how the code changed. Leave out refactors, tests and docs.
 
@@ -108,15 +113,15 @@ To release:
 2. In `CHANGELOG.md`, move the `[Unreleased]` lines under `## [X.Y.Z] - YYYY-MM-DD` and update the links at the bottom. List migrations, renamed settings and other manual steps under "Upgrading".
 3. Set the number in all of these:
    - `apps/web`: `npm version X.Y.Z --no-git-tag-version` changes `package.json` and `package-lock.json`.
-   - `apps/api-core`, `apps/api-inference`, `apps/model-server`: `version` in `pyproject.toml`, then `uv lock` in each.
-   - `API_CORE_VERSION` in `apps/api-core/src/app/config.py`, `APP_VERSION` in `apps/api-inference/src/app/config.py`, and `version=` in `apps/model-server/src/app/main.py`.
+   - `apps/api-core`, `apps/api-inference`, `apps/model-server`, `apps/mcp-server`: `version` in `pyproject.toml`, then `uv lock` in each.
+   - `API_CORE_VERSION` in `apps/api-core/src/app/config.py`, `APP_VERSION` in `apps/api-inference/src/app/config.py`, `version=` in `apps/model-server/src/app/main.py`, and `__version__` in `apps/mcp-server/src/annotateanu_mcp/__init__.py`.
 4. After the merge, tag `main` as `vX.Y.Z`, then rebuild the images. A dev frontend whose source is mounted by the override only needs `make docker-restart service=frontend`.
 
 ## Docs
 
 - `CHANGELOG.md` — what changed in each version
 - `docs/README.md` — documentation index
-- `docs/development/getting-started.md`, `docs/development/byom-integration.md`, `docs/development/api-specs.md`
+- `docs/development/getting-started.md`, `docs/development/byom-integration.md`, `docs/development/api-specs.md`, `docs/development/mcp-server.md`
 - `docs/architecture/` — system overview, database schema, canvas and sync design
 - `docs/features/quality-metrics-workflow.md` — image quality pipeline
 - `docker/README.md` — deployment modes (dev / solo / team; team adds Traefik and MinIO)

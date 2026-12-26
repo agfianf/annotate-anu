@@ -1,11 +1,12 @@
 # Changelog
 
-What changes in AnnotateANU for the people who use it or run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). All four apps share one version number. The app shows it in the account menu at the bottom left, and on a phone in the main menu.
+What changes in AnnotateANU for the people who use it or run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). All five apps share one version number. The app shows it in the account menu at the bottom left, and on a phone in the main menu.
 
 ## [Unreleased]
 
 ### Added
 
+- **MCP server for AI agents:** connect Claude or another MCP client, and it can find and look at images, have SAM3 look for objects, send a model over many images, suggest labels, check quality, review and export, with your rights and no more. What it finds waits as a suggestion until somebody accepts it, and it asks before it deletes or approves anything. Sign in with `make mcp-login` or an access token from your Profile page; the setup is in `docs/development/mcp-server.md`.
 - **Landing page:** the crystal logo turns above the headline, lights up when the search finds something, and can be spun and dragged. The pause button stops it together with the photos.
 - **App and mobile menu:** the logo in the app turns too, and looks at the pointer when it comes near.
 - **Home** opens with a list of your next jobs, returned work first with the reviewer's words, next to the jobs that wait for your review and your projects.

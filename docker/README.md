@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | `docker-compose.yml`, profile `dev` | `make docker-up` | The supported way to run AnnotateANU |
 | `docker-compose.yml`, profile `prod` | `make docker-up-prod` | Same services, with the web app built and served by nginx on port 3000 |
+| `docker-compose.yml`, profile `mcp` | `make docker-up-mcp` | Adds the MCP server for AI agents to the running services |
 | `docker-compose.solo.yml` | `make docker-up-solo` | Early sketch: SAM3 and the web app only, no api-core, so sign-in and projects do not work |
 | `docker-compose.team.yml` | `make docker-up-team` | Unfinished plan with Traefik and MinIO. It does not start: it builds a `workers` folder that does not exist |
 
@@ -15,6 +16,7 @@
 | `frontend-prod` | 3000 | nginx; profile `prod` only |
 | `api-core` | 18711 | API reference at `/docs` |
 | `backend` | 18710 | SAM3; API reference at `/docs` |
+| `mcp-server` | 18714, only from this machine | For AI agents; profile `mcp` only. Every request needs the token of its user |
 | `api-core-worker` | none | Exports, image-quality jobs and auto-label runs |
 | `model-server` | none, on purpose | Runs uploaded `.pt` files, which can execute code. Only api-core may reach it, and only admins may upload or delete files |
 | `postgres` | 5432, only from this machine | Its password is in the compose file and so public. From another machine, use an SSH tunnel |

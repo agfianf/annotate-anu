@@ -1,11 +1,13 @@
 .PHONY: help dev install clean check-node \
         backend-install backend-run backend-test backend-format backend-lint \
         core-install core-run core-test core-format core-lint \
+        mcp-install mcp-login mcp-test mcp-format mcp-lint \
         frontend-install frontend-dev frontend-build frontend-clear-cache \
         docker-up docker-down docker-logs docker-build docker-rebuild docker-restart docker-shell \
         docker-rebuild-service \
         docker-up-solo docker-down-solo docker-up-team docker-down-team \
-        docker-up-prod docker-down-prod docker-rebuild-prod
+        docker-up-prod docker-down-prod docker-rebuild-prod \
+        docker-up-mcp docker-down-mcp
 
 help:
 	@echo "SAM3 Annotation Platform - Monorepo"
@@ -30,6 +32,13 @@ help:
 	@echo "  core-format      - Format api-core code with ruff"
 	@echo "  core-lint        - Lint api-core code with ruff"
 	@echo ""
+	@echo "MCP Server Commands (AI agents):"
+	@echo "  mcp-install      - Install MCP server dependencies with uv"
+	@echo "  mcp-login        - Sign in once for a local agent (stdio)"
+	@echo "  mcp-test         - Run MCP server tests"
+	@echo "  mcp-format       - Format MCP server code with ruff"
+	@echo "  mcp-lint         - Lint MCP server code with ruff"
+	@echo ""
 	@echo "Frontend Commands (require Node >= 22.12.0):"
 	@echo "  frontend-install - Install frontend dependencies with npm"
 	@echo "  frontend-dev     - Run frontend dev server"
@@ -41,6 +50,8 @@ help:
 	@echo "  docker-down      - Stop development services"
 	@echo "  docker-up-prod   - Start production environment (optimized build)"
 	@echo "  docker-down-prod - Stop production services"
+	@echo "  docker-up-mcp    - Start the MCP server over HTTP, next to the running services"
+	@echo "  docker-down-mcp  - Stop the MCP server"
 	@echo "  docker-up-solo   - Start SOLO mode (minimal, IndexedDB storage)"
 	@echo "  docker-down-solo - Stop SOLO mode services"
 	@echo "  docker-up-team   - Start TEAM mode (full stack: Postgres, MinIO, Redis, Workers)"
@@ -133,6 +144,26 @@ core-lint:
 	@echo "Linting api-core code..."
 	@cd apps/api-core && uv run ruff check src/
 
+# MCP server commands
+mcp-install:
+	@cd apps/mcp-server && uv sync
+
+mcp-login:
+	@cd apps/mcp-server && uv run annotateanu-mcp login
+
+mcp-test:
+	@echo "Running MCP server tests..."
+	@cd apps/mcp-server && uv run --frozen pytest -q
+
+mcp-format:
+	@cd apps/mcp-server && uv run ruff check --fix src/
+	@cd apps/mcp-server && uv run ruff format src/
+
+mcp-lint:
+	@echo "Linting MCP server code..."
+	@cd apps/mcp-server && uv run ruff check src/
+	@cd apps/mcp-server && uv run ruff format --check src/
+
 # Frontend commands
 
 # apps/web requires Node >= 22.12.0 (vite 8, eslint 10, react-dropzone 20).
@@ -197,6 +228,13 @@ docker-up-prod:
 docker-down-prod:
 	@echo "Stopping production services..."
 	$(COMPOSE) --profile prod down
+
+docker-up-mcp:
+	$(COMPOSE) --profile mcp up -d --build --no-deps mcp-server
+	@echo "✓ MCP server: http://localhost:18714/mcp (needs an access token from your Profile page)"
+
+docker-down-mcp:
+	$(COMPOSE) --profile mcp rm --stop --force mcp-server
 
 docker-up-solo:
 	@echo "Starting Docker services (SOLO mode - minimal)..."
