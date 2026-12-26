@@ -3,7 +3,7 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Check, ImageOff, RefreshCw, X, MousePointer2, Maximize2, Sparkle } from '@/components/ui/icons';
+import { Check, ImageOff, Lightbulb, Maximize2, MousePointer2, RefreshCw, X } from '@/components/ui/icons';
 import type { SharedImage } from '../../lib/data-management-client';
 import { getAbsoluteThumbnailUrl } from '../../lib/data-management-client';
 import { useAuthenticatedImage } from '../../hooks/useAuthenticatedImage';
@@ -547,7 +547,7 @@ export const ImageThumbnail = memo(function ImageThumbnail({
         <div className="absolute top-1 right-1 z-20 flex gap-0.5 text-[11px] leading-4 font-medium tabular-nums pointer-events-none">
           {suggestionCount > 0 && (
             <div className="flex items-center gap-[3px] rounded-full bg-brand-100 px-1.5 font-semibold text-brand-800">
-              <Sparkle size={10} strokeWidth={2.2} />
+              <Lightbulb size={10} strokeWidth={2.2} />
               {suggestionCount}
             </div>
           )}

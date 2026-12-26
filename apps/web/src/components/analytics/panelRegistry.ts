@@ -13,15 +13,15 @@ import type { PanelDefinition, PanelType } from '@/types/analytics';
 export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
   'dataset-stats': {
     type: 'dataset-stats',
-    name: 'Dataset Statistics',
-    description: 'Comprehensive stats: tags, dimensions, class balance, quality',
+    name: 'Dataset statistics',
+    description: 'Dimensions, file sizes, tags and image quality',
     icon: BarChart3,
     component: lazy(() => import('./panels/EnhancedDatasetStatsPanel')),
   },
   'annotation-analysis': {
     type: 'annotation-analysis',
-    name: 'Annotation Analysis',
-    description: 'Coverage metrics and spatial distribution heatmap',
+    name: 'Annotation analysis',
+    description: 'How many images are annotated, and where the objects are',
     icon: Target,
     component: lazy(() => import('./panels/AnnotationAnalysisPanel')),
   },

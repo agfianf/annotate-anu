@@ -7,7 +7,7 @@ import { HeaderPlace } from '@/components/project-config/ListParts'
 import { PROJECT_TITLE_ID } from '@/components/projectActions'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { AlertTriangle, ClipboardCheck, Image, Lock, Sparkles } from '@/components/ui/icons'
+import { AlertTriangle, ClipboardCheck, Image, Lightbulb, Lock } from '@/components/ui/icons'
 import { ErrorState } from '@/components/ui/PageState'
 import { encodeExploreView } from '@/hooks/useExploreUrlSync'
 import type { ProjectDetail } from '@/lib/api-client'
@@ -68,7 +68,7 @@ function LeftOut({ project, preview, rules }: { project: ProjectDetail; preview:
           </LeftOutRow>
         )}
         {suggestions > 0 && (
-          <LeftOutRow icon={Sparkles} title={`${plural(suggestions, 'AI suggestion')} still open`} detail="A suggestion counts once somebody accepts it">
+          <LeftOutRow icon={Lightbulb} title={`${plural(suggestions, 'AI suggestion')} still open`} detail="A suggestion counts once somebody accepts it">
             <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: 'explore', view: encodeExploreView({ filters: { has_suggestions: true } }) }} className={cn(buttonVariants({ variant: 'outline' }), small)}>Review them</Link>
           </LeftOutRow>
         )}

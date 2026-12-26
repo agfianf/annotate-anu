@@ -9,7 +9,7 @@ import { Choice, HeaderAction, ListFrame } from '@/components/project-config/Lis
 import { focusRow } from '@/components/project-config/rows'
 import { Button } from '@/components/ui/button'
 import { Layers, Plus, Search } from '@/components/ui/icons'
-import { CountBadge, ListGroup } from '@/components/ui/ListGroup'
+import { Count, ListGroup } from '@/components/ui/ListGroup'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { useAuth } from '@/contexts/AuthContext'
 import type { ProjectDetail } from '@/lib/api-client'
@@ -62,7 +62,7 @@ function Lists({ projectId, isExports, versions, exports }: { projectId: number;
           className={cn('flex h-[30px] items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:-outline-offset-2 @max-[520px]:flex-1', isOpen ? 'bg-white text-brand-700 shadow-sm dark:bg-gray-200' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900')}
         >
           {name}
-          {count !== undefined && (isOpen ? <CountBadge>{count.toLocaleString()}</CountBadge> : <span className="tabular-nums">{count.toLocaleString()}</span>)}
+          {count !== undefined && <Count>{count.toLocaleString()}</Count>}
         </Link>
       ))}
     </nav>
@@ -94,6 +94,8 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
   const actions = useVersionActions(project.id)
   const isFiltered = Object.values(filter).some(Boolean)
   const newest = first?.newest ?? null
+  /** Then the page itself offers the first version. */
+  const hasNoVersions = !isExports && !!first && versions.length === 0 && !isFiltered
 
   const close = useCallback(() => {
     focusRow(chosenId, newButton.current)
@@ -106,7 +108,7 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
 
   return (
     <div className="flex flex-col bg-white max-lg:min-h-[calc(100dvh-105px)] lg:h-[calc(100dvh-69px)] lg:flex-row">
-      {canManage && (
+      {canManage && !hasNoVersions && (
         <HeaderAction>
           <Button ref={newButton} className="h-9 px-[13px]" onClick={onNew}>
             <Plus />

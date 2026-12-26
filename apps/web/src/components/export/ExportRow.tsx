@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { Download, Loader2, Trash2 } from '@/components/ui/icons';
@@ -5,6 +6,7 @@ import { encodeExploreView } from '@/hooks/useExploreUrlSync';
 import { filterSnapshotToContract } from '@/lib/explore-filter-contract';
 import { formatFileSize, getExportModeLabel, getOutputFormatLabel } from '@/lib/export-client';
 import { formatRelativeTime, plural } from '@/lib/format';
+import { inSplitOrder } from '@/lib/export-diff';
 import type { Export } from '@/types/export';
 
 interface ExportRowProps {
@@ -15,6 +17,8 @@ interface ExportRowProps {
   onDelete: () => void;
   /** Set while two exports are being picked to compare. */
   compare?: { isChosen: boolean; isDisabled: boolean; onToggle: () => void };
+  /** A line below the facts. */
+  children?: ReactNode;
 }
 
 function Chips({ items }: { items: { id: string; name: string; color: string }[] }) {
@@ -26,11 +30,11 @@ function Chips({ items }: { items: { id: string; name: string; color: string }[]
   ));
 }
 
-export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete, compare }: ExportRowProps) {
+export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete, compare, children }: ExportRowProps) {
   const { summary, resolved_metadata: resolved, classification_config: mapping } = item;
   const title = `Export ${item.version_number || 1}`;
   const author = item.created_by_user && (item.created_by_user.full_name || item.created_by_user.email);
-  const splits = Object.entries(summary?.split_counts ?? {}).filter(([, count]) => count > 0);
+  const splits = inSplitOrder(summary?.split_counts ?? {}).filter(([, count]) => count > 0);
   const withCategory = (tags: NonNullable<typeof resolved>['tags']) =>
     tags.map((tag) => ({ ...tag, name: tag.category_name ? `${tag.category_name}: ${tag.name}` : tag.name }));
   const facts = [
@@ -90,6 +94,7 @@ export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete
             {mapping?.mode === 'free_form' && plural(Object.keys(mapping.class_mapping ?? {}).length, 'own class', 'own classes')}
           </p>
         )}
+        {children}
         <Link
           to="/dashboard/projects/$projectId"
           params={{ projectId: String(projectId) }}

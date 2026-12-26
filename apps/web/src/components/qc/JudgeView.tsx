@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { ChevronDown, Edit2 } from '@/components/ui/icons'
-import { CountBadge } from '@/components/ui/ListGroup'
+import { Count } from '@/components/ui/ListGroup'
 import { ErrorState } from '@/components/ui/PageState'
 import { SoftTag } from '@/components/ui/SoftTag'
 import { VisibilityToggleButton } from '@/components/ui/VisibilityToggleButton'
@@ -206,7 +206,7 @@ function OnImage({ sessionId, item, hidden, onToggle, onShowAll, children }: OnI
           </Link>
         )}
         <button type="button" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="flex h-7 items-center gap-1.5 text-xs font-medium text-gray-900 lg:hidden">
-          <CountBadge>{count}</CountBadge>
+          <Count>{count}</Count>
           Objects
           <ChevronDown className={cn('size-3.5 text-gray-600', isOpen && 'rotate-180')} />
         </button>
@@ -215,7 +215,7 @@ function OnImage({ sessionId, item, hidden, onToggle, onShowAll, children }: OnI
       <div className={cn('flex min-h-0 flex-1 flex-col', !isOpen && 'max-lg:hidden')}>
         <h3 className="flex h-8 shrink-0 items-center gap-2 border-y border-gray-200 bg-gray-100 pl-4 pr-2.5 text-[13px] font-semibold text-gray-900">
           On this image
-          <CountBadge>{count}</CountBadge>
+          <Count>{count}</Count>
           {isAnyHidden && (
             <Button variant="ghost" size="sm" className="ml-auto h-6 px-1.5 text-xs text-brand-700" onClick={onShowAll}>
               Show all

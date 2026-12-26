@@ -84,24 +84,18 @@ export function AnalyticsArea({ projectId, filters, onFilterUpdate }: AnalyticsA
       className={`relative flex-shrink-0 ${isPanelResizing ? '' : 'transition-[width] duration-200 ease-out'}`}
       style={{ width: `${panelWidth}px` }}
     >
-      {/* Enhanced Resize Handle with visible boundary */}
+      {/* Resize handle */}
       <div
         className="absolute left-0 top-0 bottom-0 w-3 z-20 cursor-col-resize group flex items-center justify-center"
         onMouseDown={startPanelResizing}
         title="Drag to resize panels"
       >
-        {/* Vertical divider line - always visible */}
-        <div className="absolute inset-y-0 left-0 w-px bg-gradient-to-b from-transparent via-gray-300 to-transparent" />
-
         {/* Grip indicator - subtle when idle, prominent on hover */}
         <div className={`w-1 rounded-full transition-all duration-200 ${
           isPanelResizing
-            ? 'h-32 bg-brand-500 shadow-lg shadow-brand-500/30'
-            : 'h-24 bg-gray-200 group-hover:bg-brand-400 group-hover:h-32 group-hover:shadow-lg group-hover:shadow-brand-500/30'
+            ? 'h-32 bg-brand-500'
+            : 'h-24 bg-gray-200 group-hover:bg-brand-400 group-hover:h-32'
         }`} />
-
-        {/* Shadow edge for depth - always visible */}
-        <div className="absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-black/5 to-transparent pointer-events-none" />
       </div>
 
       <AnalyticsPanelContainer

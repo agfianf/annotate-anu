@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, RefreshCw, Settings, Sparkles } from '@/components/ui/icons'
+import { Check, ChevronDown, Cpu, RefreshCw, Settings } from '@/components/ui/icons'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
 import type { AvailableModel } from '../types/byom'
 
@@ -23,7 +23,7 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
   if (isLoading || allModels.length === 0) {
     return (
       <div className="glass flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm shadow-sm text-gray-600 whitespace-nowrap">
-        <Sparkles className="w-4 h-4 text-gray-400" />
+        <Cpu className="w-4 h-4 text-gray-400" />
         {isLoading ? 'Loading models...' : 'No model configured'}
       </div>
     )
@@ -35,7 +35,7 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
         onClick={() => setAnchor(open => open ? null : button.current)}
         className="min-w-0 glass flex items-center gap-2 px-3 py-1.5 hover:bg-white/80 rounded-lg transition-colors text-sm shadow-sm whitespace-nowrap [&_svg]:shrink-0"
       >
-        <Sparkles className="w-4 h-4 text-brand-600" />
+        <Cpu className="w-4 h-4 text-brand-600" />
         <span className="text-gray-900 font-medium truncate max-w-44">{selectedModel?.name ?? 'Select Model'}</span>
         {selectedModel && !selectedModel.is_healthy && <Health model={selectedModel} />}
         <ChevronDown className={`w-4 h-4 text-gray-600 transition-transform ${anchor ? 'rotate-180' : ''}`} />

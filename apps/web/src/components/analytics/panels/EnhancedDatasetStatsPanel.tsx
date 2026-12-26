@@ -1,112 +1,59 @@
-/**
- * Enhanced Dataset Statistics Panel
- * Consolidated panel combining: Overview + Dimensions + Class Balance + Image Quality
- * Uses tabbed interface for organized display
- *
- * PRESERVES all original charts and interactive features from DatasetStatsPanel
- */
+/** The figures of a dataset: its images, their dimensions, their tags and their quality. */
 
 import { useState } from 'react';
-import { Loader2, BarChart3, Ruler, Scale, Sparkles, AlertTriangle } from '@/components/ui/icons';
+import { ErrorState } from '@/components/ui/PageState';
 import type { PanelProps } from '@/types/analytics';
 import { useEnhancedDatasetStats } from '@/hooks/useEnhancedDatasetStats';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/lib/utils';
+import { PanelSkeleton } from '../PanelSkeleton';
 import { OverviewTab } from './dataset-stats/OverviewTab';
 import { DimensionsTab } from './dataset-stats/DimensionsTab';
 import { ClassBalanceTab } from './dataset-stats/ClassBalanceTab';
 import { QualityTab } from './dataset-stats/QualityTab';
 
-type TabId = 'overview' | 'dimensions' | 'balance' | 'quality';
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'dimensions', label: 'Dimensions' },
+  { id: 'tags', label: 'Tags' },
+  { id: 'quality', label: 'Quality' },
+] as const;
 
-interface TabConfig {
-  id: TabId;
-  label: string;
-  icon: typeof BarChart3;
-}
-
-const TABS: TabConfig[] = [
-  { id: 'overview', label: 'Overview', icon: BarChart3 },
-  { id: 'dimensions', label: 'Dimensions', icon: Ruler },
-  { id: 'balance', label: 'Class Balance', icon: Scale },
-  { id: 'quality', label: 'Quality', icon: Sparkles },
-];
-
-/**
- * Enhanced Dataset Statistics Panel
- */
-export default function EnhancedDatasetStatsPanel({
-  projectId,
-  onFilterUpdate,
-}: PanelProps) {
-  const [activeTab, setActiveTab] = useState<TabId>('overview');
+export default function EnhancedDatasetStatsPanel({ projectId, onFilterUpdate }: PanelProps) {
+  const [activeTab, setActiveTab] = useState<(typeof TABS)[number]['id']>('overview');
   const prefersReducedMotion = useReducedMotion();
-
-  const { data, isLoading, error, refetch } = useEnhancedDatasetStats({
-    projectId,
-    enabled: !!projectId,
-  });
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-48">
-        <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex flex-col items-center justify-center h-48 text-red-400">
-        <AlertTriangle className="h-6 w-6 mb-2" />
-        <span className="text-sm">Failed to load statistics</span>
-      </div>
-    );
-  }
+  const { data, error, isFetching, refetch } = useEnhancedDatasetStats({ projectId, enabled: !!projectId });
 
   if (!data) {
-    return (
-      <div className="flex items-center justify-center h-48 text-gray-500">
-        <span className="text-sm">No data available</span>
-      </div>
-    );
+    return error ? <ErrorState title="Could not load the statistics" error={error} onRetry={() => void refetch()} isRetrying={isFetching} /> : <PanelSkeleton />;
   }
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Tab Navigation */}
-      <div className="flex border-b border-brand-500/20 mb-4">
-        {TABS.map((tab) => (
+    <div className="flex h-full flex-col">
+      <div role="group" aria-label="Statistics" className="flex shrink-0 gap-4 overflow-x-auto border-b border-gray-200 px-4 scrollbar-none">
+        {TABS.map(({ id, label }) => (
           <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            key={id}
+            type="button"
+            aria-pressed={activeTab === id}
+            onClick={() => setActiveTab(id)}
             className={cn(
-              'flex items-center gap-1.5 px-3 py-2 text-sm transition-colors',
-              'border-b-2 -mb-px',
-              activeTab === tab.id
-                ? 'border-brand-500 text-brand-600'
-                : 'border-transparent text-gray-500 hover:text-gray-800 hover:border-gray-300'
+              'py-2.5 text-[13px] font-medium transition-colors focus-visible:-outline-offset-2',
+              // A shadow, since Explore gives every border one grey
+              activeTab === id ? 'text-brand-700 shadow-[inset_0_-2px_0_var(--color-brand-600)]' : 'text-gray-600 hover:text-gray-900'
             )}
           >
-            <tab.icon className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{tab.label}</span>
+            {label}
           </button>
         ))}
       </div>
 
-      {/* Tab Content */}
       <div className="flex-1 overflow-y-auto">
-        {activeTab === 'overview' && <OverviewTab data={data} prefersReducedMotion={prefersReducedMotion} />}
+        {activeTab === 'overview' && <OverviewTab data={data} />}
         {activeTab === 'dimensions' && <DimensionsTab data={data} onFilterUpdate={onFilterUpdate} prefersReducedMotion={prefersReducedMotion} />}
-        {activeTab === 'balance' && <ClassBalanceTab data={data} onFilterUpdate={onFilterUpdate} prefersReducedMotion={prefersReducedMotion} />}
+        {activeTab === 'tags' && <ClassBalanceTab data={data} onFilterUpdate={onFilterUpdate} />}
         {activeTab === 'quality' && (
-          <QualityTab
-            data={data}
-            projectId={projectId}
-            onRefresh={refetch}
-            onFilterUpdate={onFilterUpdate}
-            prefersReducedMotion={prefersReducedMotion}
-          />
+          <QualityTab data={data} projectId={projectId} onRefresh={refetch} onFilterUpdate={onFilterUpdate} prefersReducedMotion={prefersReducedMotion} />
         )}
       </div>
     </div>

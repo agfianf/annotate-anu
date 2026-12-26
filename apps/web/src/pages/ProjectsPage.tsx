@@ -80,7 +80,7 @@ export default function ProjectsPage() {
   return (
     <div>
       <PageHeader title="Projects" small={count ?? '\u00a0'}>
-        {canCreate && (
+        {canCreate && projects?.length !== 0 && (
           <Button onClick={() => setIsCreating(true)}>
             <Plus />
             New project
@@ -153,7 +153,7 @@ export default function ProjectsPage() {
               <EmptyState
                 icon={Boxes}
                 title={includeArchived ? 'No projects, archived or active' : 'No projects yet'}
-                action={canCreate && <Button onClick={() => setIsCreating(true)}>Create a project</Button>}
+                action={canCreate && <Button onClick={() => setIsCreating(true)}>New project</Button>}
               >
                 {canCreate
                   ? 'A project holds the images, the labels and the people who work on them.'

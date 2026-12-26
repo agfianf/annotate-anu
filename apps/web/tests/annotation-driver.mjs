@@ -139,7 +139,7 @@ export class AnnotationPage {
 
   /** Position and total as the header shows them. */
   async header() {
-    const m = (await this.text()).match(/Image (\d+) of (\d+) • ([\d,]+) annotations?/)
+    const m = (await this.text()).match(/Image (\d+) of (\d+), ([\d,]+) annotations?/)
     return m && { number: +m[1], images: +m[2], annotations: +m[3].replace(/,/g, '') }
   }
 

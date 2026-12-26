@@ -30,9 +30,6 @@ export interface MyWork {
   toReview: WorkItem[];
   /** Whether tasks or projects that were not read may hold more of either. */
   mayHaveMore: { next: boolean; toReview: boolean };
-  openTasks: number;
-  annotatedImages: number;
-  totalImages: number;
   /** How many projects were looked through, newest first. */
   scannedProjects: number;
 }
@@ -75,7 +72,7 @@ export async function loadMyWork(read: WorkReader, userId: string, projects: Pro
   const next: WorkItem[] = [];
   const toReview: WorkItem[] = [];
   const mayHaveMore = { next: false, toReview: false };
-  const work: MyWork = { next, toReview, mayHaveMore, openTasks: 0, annotatedImages: 0, totalImages: 0, scannedProjects: 0 };
+  const work: MyWork = { next, toReview, mayHaveMore, scannedProjects: 0 };
   const limit = Math.min(projects.length, MAX_PROJECTS);
 
   /** Without the list of people it is unknown, so the task has to be read. */
@@ -108,9 +105,6 @@ export async function loadMyWork(read: WorkReader, userId: string, projects: Pro
     const taskLists = await inBatches(round, async (project) => ({ project, tasks: await read.tasks(project.id) }));
     const tasks = taskLists.flatMap(({ project, tasks }) => tasks.map((task) => ({ project, task })));
     const open = tasks.filter(({ task }) => task.status !== 'approved');
-    work.openTasks += open.length;
-    work.annotatedImages += tasks.reduce((sum, { task }) => sum + task.annotated_images, 0);
-    work.totalImages += tasks.reduce((sum, { task }) => sum + task.total_images, 0);
 
     const withImages = open.filter(({ task }) => task.total_images > 0);
     // Those that are finished last: only so many tasks are read, and an open job is what matters most.

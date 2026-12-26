@@ -126,12 +126,6 @@ test('looks further back only while nothing was found', async () => {
   assert.equal((await loadMyWork(reader({}, {}).read, ME, projects)).scannedProjects, 45)
 })
 
-test('counts open tasks and images, approved tasks included in the images', async () => {
-  const { read } = reader({ 1: [task(1), task(2, { status: 'approved', annotated_images: 10 })], 2: [task(3)] }, {})
-  const { openTasks, annotatedImages, totalImages } = await loadMyWork(read, ME, [project(1), project(2)])
-  assert.deepEqual([openTasks, annotatedImages, totalImages], [2, 18, 30])
-})
-
 test('without projects there is nothing to do and nothing more to find', async () => {
   const work = await loadMyWork(reader({}, {}).read, ME, [])
   assert.deepEqual([work.next, work.toReview, work.scannedProjects], [[], [], 0])

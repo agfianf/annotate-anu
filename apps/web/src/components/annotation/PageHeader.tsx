@@ -90,7 +90,7 @@ export function PageHeader({ job, imageNumber, imageCount, annotationCount, chil
       </div>
       {/* In a row of its own on a narrow window */}
       <div className="min-w-0 flex items-center gap-3 max-lg:order-last max-lg:w-full max-lg:justify-end">
-        {imageCount > 0 && <span className="text-gray-600 text-sm tabular-nums whitespace-nowrap max-xl:hidden max-lg:block max-lg:mr-auto max-md:hidden">Image {imageNumber} of {imageCount} • {plural(annotationCount, 'annotation')}</span>}
+        {imageCount > 0 && <span className="text-gray-600 text-sm tabular-nums whitespace-nowrap max-xl:hidden max-lg:block max-lg:mr-auto max-md:hidden">Image {imageNumber} of {imageCount}, {plural(annotationCount, 'annotation')}</span>}
         {children}
       </div>
       <div className="shrink-0 flex items-center gap-2">

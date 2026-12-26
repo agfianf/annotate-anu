@@ -14,20 +14,11 @@ export type PanelType =
   | 'annotation-analysis';    // Combines annotation-coverage + spatial-heatmap
 
 /**
- * Layout modes for panel arrangement
- */
-export type LayoutMode = 'tabs' | 'stacked';
-
-/**
  * Panel configuration
  */
 export interface PanelConfig {
   id: string;                          // Unique panel instance ID
   type: PanelType;                     // Panel type
-  position: {                          // Grid position
-    row: number;
-    col: number;
-  };
 }
 
 /**
@@ -35,8 +26,7 @@ export interface PanelConfig {
  */
 export interface AnalyticsPanelState {
   panels: PanelConfig[];               // Active panels
-  layoutMode: LayoutMode;              // Tab or stacked layout
-  activeTabId: string | null;          // Current active tab (tab mode only)
+  activeTabId: string | null;          // Current active tab
   isVisible: boolean;                  // Panel container visibility
 }
 
@@ -108,9 +98,8 @@ export interface FileSizeStats {
  */
 export interface AnalyticsPanelContextValue {
   state: AnalyticsPanelState;
-  addPanel: (type: PanelType, mode?: 'tab' | 'stack') => void;
+  addPanel: (type: PanelType) => void;
   removePanel: (id: string) => void;
-  setLayoutMode: (mode: LayoutMode) => void;
   setActiveTab: (id: string | null) => void;
   updateFilters: (filters: Partial<ExploreFilters>) => void;
   toggleVisibility: () => void;

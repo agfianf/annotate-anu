@@ -93,9 +93,9 @@ export function DrawingHint({ tool, view, state }: { tool: Tool; view: CanvasVie
   const closing = draft.kind === 'polygon' && cursor && closesPolygon(draft.points, cursor, view.get().scale)
   return (
     <div role="status" className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded shadow-lg text-sm pointer-events-none whitespace-nowrap">
-      {draft.kind === 'rectangle' ? 'Click or release at the opposite corner • Escape to cancel'
+      {draft.kind === 'rectangle' ? 'Click or release at the opposite corner. Escape cancels.'
         : closing ? <span className="text-green-400 font-semibold">Click to close polygon</span>
-          : 'Click to add points • Double-click or Enter to finish • Backspace removes the last • Escape to cancel'}
+          : 'Click to add points. Double-click or Enter finishes, Backspace removes the last, Escape cancels.'}
     </div>
   )
 }

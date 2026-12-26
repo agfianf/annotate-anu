@@ -19,7 +19,7 @@ interface PanelLibraryProps {
 export const PanelLibrary = memo(function PanelLibrary({
   onSelectPanel,
 }: PanelLibraryProps) {
-  const { addPanel, panelCount } = useAnalyticsPanels();
+  const { addPanel } = useAnalyticsPanels();
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -119,11 +119,7 @@ export const PanelLibrary = memo(function PanelLibrary({
   }, [isOpen]);
 
   const handleSelectPanel = (type: PanelType) => {
-    if (panelCount === 0) {
-      addPanel(type, 'tab');
-    } else {
-      addPanel(type, 'tab');
-    }
+    addPanel(type);
     handleClose();
     onSelectPanel?.(type);
   };
@@ -159,14 +155,10 @@ export const PanelLibrary = memo(function PanelLibrary({
               transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
             >
               <div
-                className="py-2 rounded-xl overflow-hidden bg-white/90 backdrop-blur-xl border border-gray-200 shadow-2xl max-h-[400px] overflow-y-auto"
+                className="rounded-xl bg-white border border-gray-200 shadow-xl max-h-[400px] overflow-y-auto"
                 role="menu"
                 aria-label="Available analytics panels"
               >
-                <div className="px-3 py-2 border-b border-gray-100">
-                  <div className="text-sm font-semibold text-gray-700">Add a chart</div>
-                </div>
-
                 <div className="p-2">
                   <div className="space-y-0.5">
                     {Object.values(PANEL_REGISTRY).map((panel) => {
@@ -175,16 +167,14 @@ export const PanelLibrary = memo(function PanelLibrary({
                         <button
                           key={panel.type}
                           onClick={() => handleSelectPanel(panel.type)}
-                          className="w-full flex items-start gap-3 p-3 rounded-lg hover:bg-brand-50 focus:bg-brand-50 focus:outline-none transition-colors text-left border border-transparent hover:border-brand-200"
+                          className="w-full flex items-start gap-3 p-3 rounded-lg hover:bg-gray-100 focus:bg-gray-100 focus:outline-none transition-colors text-left"
                           role="menuitem"
                           aria-label={`Add ${panel.name} panel`}
                         >
-                          <div className="p-2 rounded-lg bg-brand-50 flex-shrink-0">
-                            <Icon className="w-4 h-4 text-brand-600" aria-hidden="true" />
-                          </div>
+                          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-gray-600" aria-hidden="true" />
                           <div className="flex-1 min-w-0">
                             <div className="font-medium text-sm text-gray-900">{panel.name}</div>
-                            <div className="text-xs text-gray-500 mt-0.5 line-clamp-2">
+                            <div className="text-xs text-gray-600 mt-0.5">
                               {panel.description}
                             </div>
                           </div>

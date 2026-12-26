@@ -1,7 +1,7 @@
 /** Turns the active filters into chips. A filter without a chip here could be seen by nobody and removed by nobody. */
 
 import type { ComponentType } from 'react';
-import { AlertTriangle, Briefcase, FolderOpen, Image as ImageIcon, Palette, Ratio, Ruler, Search, Sparkle, Sparkles } from '@/components/ui/icons';
+import { AlertTriangle, Briefcase, FolderOpen, Image as ImageIcon, Lightbulb, Palette, Ratio, Ruler, Search } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import { plural } from '@/lib/format';
 
@@ -33,7 +33,7 @@ const MEGABYTE = 1024 * 1024;
 
 /** The filters that are a plain pair of numbers in the state, `<field>_min` and `<field>_max`. */
 const SCORES = [
-  ['quality', 'quality', 'Quality', Sparkles],
+  ['quality', 'quality', 'Quality', undefined],
   ['sharpness', 'sharpness', 'Sharpness', undefined],
   ['brightness', 'brightness', 'Brightness', undefined],
   ['contrast', 'contrast', 'Contrast', undefined],
@@ -65,7 +65,7 @@ export function filterChips(filters: ExploreFiltersState, toolbar: ToolbarFilter
   if (isAnnotated !== undefined) chips.push({ key: 'annotated', label: isAnnotated ? 'Annotated' : 'Not annotated' });
 
   const { widthRange, heightRange, aspectRatioRange, sizeRange, filepathPattern, filepathPaths, imageId, issues, hasSuggestions } = filters;
-  if (hasSuggestions !== undefined) chips.push({ key: 'suggestions', label: hasSuggestions ? 'Open suggestions' : 'No open suggestions', icon: Sparkle });
+  if (hasSuggestions !== undefined) chips.push({ key: 'suggestions', label: hasSuggestions ? 'Open suggestions' : 'No open suggestions', icon: Lightbulb });
   if (widthRange) chips.push({ key: 'width', label: 'Width', value: `${range(widthRange.min, widthRange.max)} px`, icon: Ruler });
   if (heightRange) chips.push({ key: 'height', label: 'Height', value: `${range(heightRange.min, heightRange.max)} px`, icon: Ruler });
   if (aspectRatioRange) {

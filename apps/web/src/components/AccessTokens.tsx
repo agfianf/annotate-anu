@@ -144,7 +144,7 @@ function TokenRow({ token, onWithdraw }: { token: AccessToken; onWithdraw?: () =
           {token.is_read_only && <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">Read only</span>}
         </p>
         <p className="text-gray-600">
-          {end} · {use}
+          {end}. {use}.
         </p>
       </div>
       {onWithdraw && (

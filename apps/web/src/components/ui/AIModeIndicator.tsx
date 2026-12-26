@@ -1,4 +1,4 @@
-import { Loader2, Sparkles } from '@/components/ui/icons'
+import { Bot, Loader2 } from '@/components/ui/icons'
 
 interface AIModeIndicatorProps {
   /** The prompt that runs by itself on every image that gets opened. */
@@ -13,7 +13,7 @@ export function AIModeIndicator({ prompt, isProcessing }: AIModeIndicatorProps) 
       role="status"
       className="flex min-w-0 items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-800"
     >
-      {isProcessing ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 shrink-0" />}
+      {isProcessing ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <Bot className="h-3.5 w-3.5 shrink-0" />}
       <span className="truncate">
         {isProcessing ? 'Looking for' : 'Runs on every image'}
         {prompt && (isProcessing ? ` "${prompt}"` : `: "${prompt}"`)}

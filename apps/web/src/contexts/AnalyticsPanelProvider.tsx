@@ -1,13 +1,12 @@
 /**
  * Analytics Panel Provider
- * Manages panel state, layout, and filter synchronization
+ * Manages panel state and filter synchronization
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
   AnalyticsPanelContextValue,
   AnalyticsPanelState,
-  LayoutMode,
   PanelConfig,
   PanelType,
 } from '@/types/analytics';
@@ -31,8 +30,8 @@ function generatePanelId(type: PanelType): string {
 /**
  * Get localStorage key for project
  */
-function getStorageKey(projectId: string, key: 'panels' | 'layout'): string {
-  return `explore-analytics-${key}-${projectId}`;
+function getStorageKey(projectId: string): string {
+  return `explore-analytics-panels-${projectId}`;
 }
 
 /**
@@ -41,21 +40,14 @@ function getStorageKey(projectId: string, key: 'panels' | 'layout'): string {
  */
 function loadState(projectId: string): Partial<AnalyticsPanelState> {
   try {
-    const panelsKey = getStorageKey(projectId, 'panels');
-    const layoutKey = getStorageKey(projectId, 'layout');
-
-    const savedPanels = localStorage.getItem(panelsKey);
-    const savedLayout = localStorage.getItem(layoutKey);
+    const savedPanels = localStorage.getItem(getStorageKey(projectId));
 
     const rawPanels: PanelConfig[] = savedPanels ? JSON.parse(savedPanels) : [];
 
     // Filter out panels with invalid/removed types (e.g., deprecated panel types)
     const validPanels = rawPanels.filter((panel) => isPanelType(panel.type));
 
-    return {
-      panels: validPanels,
-      layoutMode: savedLayout ? (JSON.parse(savedLayout) as LayoutMode) : 'tabs',
-    };
+    return { panels: validPanels };
   } catch (error) {
     console.error('Failed to load analytics panel state:', error);
     return {};
@@ -67,7 +59,6 @@ function initialState(projectId: string): AnalyticsPanelState {
   const loaded = loadState(projectId);
   return {
     panels: loaded.panels || [],
-    layoutMode: loaded.layoutMode || 'tabs',
     activeTabId: loaded.panels?.[0]?.id || null,
     isVisible: (loaded.panels?.length || 0) > 0,
   };
@@ -76,17 +67,9 @@ function initialState(projectId: string): AnalyticsPanelState {
 /**
  * Save state to localStorage
  */
-function saveState(
-  projectId: string,
-  panels: PanelConfig[],
-  layoutMode: LayoutMode
-): void {
+function saveState(projectId: string, panels: PanelConfig[]): void {
   try {
-    const panelsKey = getStorageKey(projectId, 'panels');
-    const layoutKey = getStorageKey(projectId, 'layout');
-
-    localStorage.setItem(panelsKey, JSON.stringify(panels));
-    localStorage.setItem(layoutKey, JSON.stringify(layoutMode));
+    localStorage.setItem(getStorageKey(projectId), JSON.stringify(panels));
   } catch (error) {
     console.error('Failed to save analytics panel state:', error);
   }
@@ -114,30 +97,23 @@ export function AnalyticsPanelProvider({
 
   // Save to localStorage when state changes
   useEffect(() => {
-    saveState(stored.projectId, stored.state.panels, stored.state.layoutMode);
-  }, [stored.projectId, stored.state.panels, stored.state.layoutMode]);
+    saveState(stored.projectId, stored.state.panels);
+  }, [stored.projectId, stored.state.panels]);
 
   /**
    * Add a new panel
    */
   const addPanel = useCallback(
-    (type: PanelType, mode: 'tab' | 'stack' = 'tab') => {
+    (type: PanelType) => {
       setState((prev) => {
-        const newPanel: PanelConfig = {
-          id: generatePanelId(type),
-          type,
-          position: {
-            row: mode === 'stack' ? prev.panels.length : 0,
-            col: 0,
-          },
-        };
+        const newPanel: PanelConfig = { id: generatePanelId(type), type };
 
         const newPanels = [...prev.panels, newPanel];
 
         return {
           ...prev,
           panels: newPanels,
-          activeTabId: mode === 'tab' ? newPanel.id : prev.activeTabId,
+          activeTabId: newPanel.id,
           isVisible: true,
         };
       });
@@ -168,17 +144,7 @@ export function AnalyticsPanelProvider({
   }, [setState]);
 
   /**
-   * Set layout mode (tabs or stacked)
-   */
-  const setLayoutMode = useCallback((mode: LayoutMode) => {
-    setState((prev) => ({
-      ...prev,
-      layoutMode: mode,
-    }));
-  }, [setState]);
-
-  /**
-   * Set active tab (for tab mode)
+   * Set active tab 
    */
   const setActiveTab = useCallback((id: string | null) => {
     setState((prev) => ({
@@ -211,7 +177,6 @@ export function AnalyticsPanelProvider({
     state,
     addPanel,
     removePanel,
-    setLayoutMode,
     setActiveTab,
     updateFilters,
     toggleVisibility,

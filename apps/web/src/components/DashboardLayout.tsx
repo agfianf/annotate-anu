@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { Avatar } from '@/components/ui/Avatar';
-import { Boxes, ClipboardCheck, Database, HardDrive, Home, LogOut, Menu, Sparkles, User, Users, X } from '@/components/ui/icons';
+import { Boxes, ClipboardCheck, Cpu, Database, HardDrive, Home, LogOut, Menu, User, Users, X } from '@/components/ui/icons';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { VersionBadge } from '@/components/ui/VersionBadge';
 import { useAuth } from '@/contexts/AuthContext';
@@ -30,7 +30,7 @@ const navItems: NavItem[] = [
   { path: '/dashboard/files', label: 'Files', icon: HardDrive },
   { path: '/dashboard/qc', label: 'Quality', icon: ClipboardCheck },
   { path: '/dashboard/storage', label: 'Storage', icon: Database },
-  { path: '/dashboard/models', label: 'Models', icon: Sparkles },
+  { path: '/dashboard/models', label: 'Models', icon: Cpu },
   { path: '/dashboard/admin', label: 'Users', icon: Users, adminOnly: true },
 ];
 

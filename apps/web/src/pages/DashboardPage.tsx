@@ -13,7 +13,6 @@ import { Boxes, CheckCircle2, Play, Plus } from '@/components/ui/icons';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useAuth } from '@/contexts/AuthContext';
-import { percent, plural } from '@/lib/format';
 import { nextStep, type MyWork, type WorkItem } from '@/lib/my-work';
 import { projectOverviewQuery } from '@/lib/previews';
 import { projectsQuery } from '@/lib/queries';
@@ -95,22 +94,11 @@ export default function DashboardPage() {
   const scope = scanned && projects.data && scanned < projects.data.length ? ` in your ${scanned} newest projects` : '';
 
   const projectsTitle = (
-    <>
-      <SectionTitle id="projects-heading" title="Projects" count={projects.data?.length.toLocaleString()}>
-        <Link to="/dashboard/projects" className="text-sm font-medium text-brand-700 hover:underline">
-          All projects
-        </Link>
-      </SectionTitle>
-      {work.data && (
-        <p className="border-b border-gray-100 bg-white px-4 py-2.5 text-xs leading-4 tabular-nums text-gray-600">
-          {plural(work.data.openTasks, 'open task')},{' '}
-          {work.data.totalImages > 0
-            ? `${work.data.annotatedImages.toLocaleString()} of ${plural(work.data.totalImages, 'image')} annotated (${percent(work.data.annotatedImages, work.data.totalImages)}%)`
-            : 'no images yet'}
-          {scope}
-        </p>
-      )}
-    </>
+    <SectionTitle id="projects-heading" title="Projects" count={projects.data?.length.toLocaleString()}>
+      <Link to="/dashboard/projects" className="text-sm font-medium text-brand-700 hover:underline">
+        All projects
+      </Link>
+    </SectionTitle>
   );
   const projectRows = (
     <ul>
@@ -122,7 +110,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Home" small={`Welcome back, ${user?.full_name || user?.username}`}>
+      <PageHeader title="Home">
         {canCreate && (
           <Button variant={isIdle && recent.length > 0 ? 'default' : 'outline'} onClick={() => setIsCreating(true)}>
             <Plus />

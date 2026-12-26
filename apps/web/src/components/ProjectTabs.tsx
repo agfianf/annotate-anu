@@ -2,7 +2,7 @@
 
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
-import { BookOpen, Image, Layers, ListTodo, Settings, Sparkles } from '@/components/ui/icons';
+import { BookOpen, Bot, Image, Layers, ListTodo, Settings } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 export type ProjectTabId = 'readme' | 'tasks' | 'configuration' | 'versions' | 'explore' | 'auto-label';
@@ -13,7 +13,7 @@ const tabs: { id: ProjectTabId; label: string; icon: React.ComponentType<{ class
   { id: 'configuration', label: 'Configuration', icon: Settings },
   { id: 'versions', label: 'Versions', icon: Layers },
   { id: 'explore', label: 'Explore', icon: Image },
-  { id: 'auto-label', label: 'Auto-label', icon: Sparkles },
+  { id: 'auto-label', label: 'Auto-label', icon: Bot },
 ];
 
 interface ProjectTabsProps {

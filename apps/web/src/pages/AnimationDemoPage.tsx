@@ -13,7 +13,7 @@ import {
   SuccessCheckmark,
 } from '@/components/ui/animate';
 import { Button } from '@/components/ui/button';
-import { Folder, Check, Tag, Sparkles } from '@/components/ui/icons';
+import { Folder, Check, Tag, Lightbulb } from '@/components/ui/icons';
 
 export default function AnimationDemoPage() {
   const [showParticles, setShowParticles] = useState(false);
@@ -207,7 +207,7 @@ export default function AnimationDemoPage() {
           <h2 className="text-2xl font-bold mb-6 text-gray-800">🎊 Success Celebration</h2>
           <div className="text-center">
             <Button ripple magnetic size="lg" onClick={triggerParticles}>
-              <Sparkles className="w-5 h-5 mr-2" />
+              <Lightbulb className="w-5 h-5 mr-2" />
               Celebrate!
             </Button>
             <p className="text-sm text-gray-500 mt-2">

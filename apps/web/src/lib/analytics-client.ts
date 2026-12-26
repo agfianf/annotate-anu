@@ -187,20 +187,6 @@ export const analyticsApi = {
   },
 
   /**
-   * Sync quality metrics - find untracked images and create pending records
-   */
-  async syncQualityMetrics(
-    projectId: string
-  ): Promise<{ synced: number; pending: number; completed: number; total: number }> {
-    const response = await dataClient.post<{
-      data: { synced: number; pending: number; completed: number; total: number };
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/sync-quality`);
-    return response.data.data;
-  },
-
-  /**
    * Trigger quality metrics computation for pending images (DEPRECATED)
    * Use startQualityJob for background processing with progress tracking.
    */
