@@ -1,5 +1,5 @@
 /**
- * The frame of every page behind the sign-in: a narrow rail with the main pages on a wide window, a menu on a phone.
+ * The frame of every page behind the sign-in: the main pages on the left of a wide window, with their names or as a narrow strip of icons, and a menu on a phone.
  * Near-black marks where you are, as the tool in use does on the annotation page.
  */
 
@@ -8,10 +8,12 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { Avatar } from '@/components/ui/Avatar';
-import { Boxes, ClipboardCheck, Cpu, Database, HardDrive, Home, LogOut, Menu, User, Users, X } from '@/components/ui/icons';
+import { Boxes, ClipboardCheck, Cpu, Database, HardDrive, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, User, Users, X } from '@/components/ui/icons';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { VersionBadge } from '@/components/ui/VersionBadge';
 import { useAuth } from '@/contexts/AuthContext';
+import { useExploreView } from '@/contexts/ExploreViewContext';
+import { useMainNav } from '@/hooks/useMainNav';
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover';
 import type { User as Account } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -42,8 +44,9 @@ const menuItemClass =
 function AccountMenu({ user, anchor, onClose, onProfile, onLogout }: { user: Account | null; anchor: HTMLElement; onClose: () => void; onProfile: () => void; onLogout: () => void }) {
   const element = usePopover(onClose, anchor);
   const [position] = useState(() => {
-    const { right, bottom } = anchor.getBoundingClientRect();
-    return { left: right + 26, bottom: innerHeight - bottom };
+    const { left, right, top, bottom } = anchor.getBoundingClientRect();
+    const isWide = right - left > 100;
+    return isWide ? { left, bottom: innerHeight - top + 8 } : { left: right + 26, bottom: innerHeight - bottom };
   });
   return createPortal(
     <div ref={element} role="menu" aria-label="Your account" onKeyDown={onMenuKeyDown} style={position} className="fixed z-50 w-60 rounded-lg border border-gray-200 bg-white pb-1 shadow-xl">
@@ -72,6 +75,23 @@ function AccountMenu({ user, anchor, onClose, onProfile, onLogout }: { user: Acc
       </div>
     </div>,
     document.body
+  );
+}
+
+function NavToggle({ isOpen, onToggle, className }: { isOpen: boolean; onToggle: () => void; className?: string }) {
+  const Icon = isOpen ? PanelLeftClose : PanelLeftOpen;
+  const name = isOpen ? 'Collapse the menu' : 'Expand the menu';
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={name}
+      aria-expanded={isOpen}
+      title={name}
+      className={cn('grid size-10 shrink-0 place-items-center rounded-lg text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:-outline-offset-2', className)}
+    >
+      <Icon className="size-[18px]" />
+    </button>
   );
 }
 
@@ -106,6 +126,10 @@ export default function DashboardLayout() {
   }, [isMobileMenuOpen]);
 
   const isProfile = isActive('/dashboard/profile');
+  const mainNav = useMainNav();
+  // The full view of Explore is there to give the images all the room.
+  const { isFullView } = useExploreView();
+  const isNavOpen = mainNav.isOpen && !isFullView;
 
   return (
     <div className="min-h-dvh max-w-full overflow-x-clip bg-canvas">
@@ -164,11 +188,16 @@ export default function DashboardLayout() {
       </header>
 
       <div className="flex">
-        <aside className="sticky top-0 z-40 hidden h-dvh w-[72px] shrink-0 flex-col items-center border-r border-gray-200 bg-white lg:flex">
-          <Link to="/" aria-label="AnnotateANU, to the front page" title="AnnotateANU" className="flex h-[69px] shrink-0 items-center rounded-lg">
-            <CrystalLogo size={40} live />
-          </Link>
-          <nav aria-label="Main" className="flex w-full min-h-0 flex-1 flex-col items-center gap-2.5 overflow-y-auto pb-2 pt-2">
+        {/* The icons keep their distance to the edge, open or not, so that nothing jumps sideways. */}
+        <aside className={cn('sticky top-0 z-40 hidden h-dvh shrink-0 flex-col border-r border-gray-200 bg-white lg:flex', isNavOpen ? 'w-56' : 'w-[72px]')}>
+          <div className={cn('flex shrink-0', isNavOpen ? 'items-center pl-[15px] pr-2' : 'flex-col items-center')}>
+            <Link to="/" aria-label="AnnotateANU, to the front page" title="AnnotateANU" className="flex h-[69px] min-w-0 shrink-0 items-center gap-2 rounded-lg">
+              <CrystalLogo size={40} live />
+              {isNavOpen && <span className="truncate text-[15px] font-semibold text-gray-900">AnnotateANU</span>}
+            </Link>
+            {!isFullView && <NavToggle isOpen={isNavOpen} onToggle={mainNav.toggle} className={isNavOpen ? 'ml-auto' : undefined} />}
+          </div>
+          <nav aria-label="Main" className={cn('flex w-full min-h-0 flex-1 flex-col overflow-y-auto pb-2 pt-2', isNavOpen ? 'gap-1 px-2' : 'items-center gap-2.5')}>
             {items.map(({ path, label, icon: Icon }) => {
               const active = isActive(path);
               return (
@@ -177,13 +206,19 @@ export default function DashboardLayout() {
                   to={path}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'group flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-lg text-[11px] leading-4 focus-visible:-outline-offset-2',
-                    active ? 'font-semibold text-gray-900' : 'font-medium text-gray-600 hover:text-gray-900'
+                    'group flex shrink-0 items-center rounded-lg focus-visible:-outline-offset-2',
+                    isNavOpen ? 'h-10 gap-3 pl-[19px] pr-3 text-sm transition-colors' : 'w-16 flex-col gap-0.5 text-[11px] leading-4',
+                    active ? 'font-semibold text-gray-900' : 'font-medium text-gray-600 hover:text-gray-900',
+                    isNavOpen && (active ? 'bg-primary text-primary-foreground' : 'hover:bg-gray-100')
                   )}
                 >
-                  <span className={cn('grid size-10 place-items-center rounded-lg transition-colors', active ? 'bg-primary text-primary-foreground' : 'group-hover:bg-gray-100')}>
-                    <Icon className="size-[18px]" />
-                  </span>
+                  {isNavOpen ? (
+                    <Icon className="size-[18px] shrink-0" />
+                  ) : (
+                    <span className={cn('grid size-10 place-items-center rounded-lg transition-colors', active ? 'bg-primary text-primary-foreground' : 'group-hover:bg-gray-100')}>
+                      <Icon className="size-[18px]" />
+                    </span>
+                  )}
                   {label}
                 </Link>
               );
@@ -197,9 +232,15 @@ export default function DashboardLayout() {
             aria-haspopup="menu"
             aria-expanded={accountAnchor !== null}
             title={nameOf(user)}
-            className="my-4 shrink-0 rounded-full"
+            className={cn('shrink-0', isNavOpen ? 'm-2 flex items-center gap-2.5 rounded-lg p-2 pl-2.5 text-left transition-colors hover:bg-gray-100' : 'my-4 self-center rounded-full')}
           >
-            <Avatar name={nameOf(user)} className={cn('size-9 bg-gray-200 text-xs text-gray-900 transition-colors hover:bg-gray-300', isProfile && 'bg-primary text-primary-foreground hover:bg-primary-hover')} />
+            <Avatar name={nameOf(user)} className={cn('size-9 shrink-0 bg-gray-200 text-xs text-gray-900 transition-colors hover:bg-gray-300', isProfile && 'bg-primary text-primary-foreground hover:bg-primary-hover')} />
+            {isNavOpen && (
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium leading-5 text-gray-900">{nameOf(user)}</span>
+                <span className="block truncate text-xs capitalize leading-4 text-gray-600">{user?.role}</span>
+              </span>
+            )}
           </button>
         </aside>
 

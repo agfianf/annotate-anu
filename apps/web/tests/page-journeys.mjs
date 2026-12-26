@@ -568,6 +568,25 @@ await check('a project can be renamed, but not to nothing', ADMIN, async page =>
   assert(sent[0]?.name === 'Night streets' && !('annotation_types' in sent[0]), `Sent: ${JSON.stringify(sent)}`)
 })
 
+await check('on a large screen the menu folds and stays so, and lists stop growing', { ...ADMIN, width: 2250, height: 1200 }, async page => {
+  const menu = () => page.$eval('aside', element => element.getBoundingClientRect().width)
+  const tabs = () => page.$eval('nav[aria-label="Project"]', element => element.getBoundingClientRect().left)
+  await page.goto(`${base}/dashboard/projects/1?tab=tasks`, { waitUntil: 'networkidle2' })
+  assert(await menu() === 224, `The menu is ${await menu()} px wide`)
+  const list = await page.$eval('ul[aria-label^="Tasks, split"]', element => element.getBoundingClientRect().width)
+  assert(list <= 1440, `The list is ${list} px wide`)
+  const before = await tabs()
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-image-id]')
+  assert(await tabs() === before, 'The sections of the project moved')
+  await click(page, 'Collapse the menu')
+  await until(page, () => document.activeElement?.getAttribute('aria-label') === 'Expand the menu', 'The button lost the focus')
+  assert(await menu() === 72, 'The menu did not fold')
+  await page.reload()
+  await page.waitForSelector('aside')
+  assert(await menu() === 72, 'The menu opened again by itself')
+})
+
 await check('no page scrolls sideways on a phone', { ...ADMIN, width: 390, height: 844 }, async page => {
   for (const path of ['', '/projects', '/projects/1', '/projects/1/tasks/1', '/projects/1?tab=explore', '/projects/1?tab=configuration', '/files', '/qc', '/storage', '/models', '/admin', '/profile']) {
     await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })

@@ -155,7 +155,7 @@ export function ReviewList() {
       <PageHeader title="Quality" small={data ? plural(shown.length, 'review') : 'Reviews'}>
         {(!data || data.length > 0) && newReview}
       </PageHeader>
-      <div className="flex items-start lg:h-[calc(100dvh-69px)] lg:items-stretch">
+      <div className="page-sheet flex items-start lg:h-[calc(100dvh-69px)] lg:items-stretch">
         <ListFrame chosen={chosen?.id} onChoose={choose}>
           {!data ? (
             error ? (

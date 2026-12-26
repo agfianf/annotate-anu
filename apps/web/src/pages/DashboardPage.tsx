@@ -144,7 +144,7 @@ export default function DashboardPage() {
             : 'Ask a project owner to add you to a project. It will show up here.'}
         </EmptyState>
       ) : (
-        <div className="flex flex-col lg:min-h-[calc(100dvh-69px)] lg:flex-row">
+        <div className="page-sheet flex flex-col lg:min-h-[calc(100dvh-69px)] lg:flex-row">
           <div className="@container min-w-0 flex-1">
             {isIdle ? (
               <>

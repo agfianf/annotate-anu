@@ -88,7 +88,7 @@ export default function ProjectsPage() {
         )}
       </PageHeader>
 
-      <div className="px-2 pb-2">
+      <div className="page-frame px-2 pb-2">
         <div className="bg-canvas pb-1.5 pt-2 lg:sticky lg:top-[69px] lg:z-20">
           <Toolbar>
             {projects?.length !== 0 && (
