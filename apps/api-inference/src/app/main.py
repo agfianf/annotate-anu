@@ -12,6 +12,7 @@ from app.config import settings
 from app.helpers.logger import logger
 from app.helpers.response_api import ErrorDetail, ErrorResponse
 from app.integrations.sam3.inference import SAM3Inference
+from app.integrations.sam3.mock import MockSAM3Inference
 from app.middleware.body_limit import LimitBody
 from app.middleware.sign_in import RequireSignIn
 from app.routers import sam3
@@ -37,7 +38,7 @@ async def lifespan(app: FastAPI):
     try:
         # Initialize and load SAM3 model
         logger.info("Loading SAM3 model (this may take a few minutes)...")
-        sam3_inference = SAM3Inference()
+        sam3_inference = MockSAM3Inference() if settings.SAM3_MOCK else SAM3Inference()
         sam3_inference.load_model()
         logger.info("SAM3 model loaded successfully")
 

@@ -12,9 +12,6 @@ from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.models.data_management import (
-    project_images,
-    shared_image_tags,
-    shared_images,
     tag_categories,
     tags,
 )
@@ -81,27 +78,30 @@ async def large_gallery(db_engine):
             )
         ).scalar_one()
 
-        widths = [100, 200, 300, 400]
-        rows = [
-            {
-                "file_path": f"bulk/{index:06d}.jpg",
-                "filename": f"{index:06d}.jpg",
-                "width": widths[index % len(widths)],
-                "height": 100,
-                "aspect_ratio": widths[index % len(widths)] / 100,
-                "file_size_bytes": widths[index % len(widths)] * 10,
-            }
-            for index in range(LARGE_POOL_SIZE)
-        ]
-        image_ids = [
-            row[0]
-            for row in (
-                await conn.execute(insert(shared_images).returning(shared_images.c.id), rows)
-            ).fetchall()
-        ]
-        await conn.execute(
-            insert(project_images),
-            [{"project_id": project_id, "shared_image_id": image_id} for image_id in image_ids],
+        # Checking the foreign keys is most of the work, and these rows only name each other
+        await conn.execute(text("SET LOCAL session_replication_role = replica"))
+        # Written by Postgres itself: sending 27,200 rows takes seconds, and every test that uses this fixture would wait for them
+        image_ids = list(
+            await conn.scalars(
+                text(
+                    """
+                    WITH added AS (
+                        INSERT INTO shared_images (file_path, filename, width, height, aspect_ratio, file_size_bytes)
+                        SELECT 'bulk/' || name, name, width, 100, width / 100.0, width * 10
+                        FROM (
+                            SELECT lpad(n::text, 6, '0') || '.jpg' AS name, 100 * (n % 4 + 1) AS width
+                            FROM generate_series(0, :size - 1) AS n
+                        ) AS made
+                        RETURNING id, file_path
+                    ), pooled AS (
+                        INSERT INTO project_images (project_id, shared_image_id)
+                        SELECT :project_id, id FROM added
+                    )
+                    SELECT id FROM added ORDER BY file_path
+                    """
+                ),
+                {"size": LARGE_POOL_SIZE, "project_id": project_id},
+            )
         )
 
         category_id = (
@@ -119,17 +119,20 @@ async def large_gallery(db_engine):
             )
         ).scalar_one()
         await conn.execute(
-            insert(shared_image_tags),
-            [
-                {
-                    "project_id": project_id,
-                    "shared_image_id": image_id,
-                    "tag_id": tag_id,
-                    "category_id": category_id,
-                }
-                for image_id in image_ids[:LARGE_TAGGED]
-            ],
+            text(
+                """
+                INSERT INTO shared_image_tags (project_id, shared_image_id, tag_id, category_id)
+                SELECT :project_id, image_id, :tag_id, :category_id FROM unnest(CAST(:image_ids AS uuid[])) AS image_id
+                """
+            ),
+            {
+                "project_id": project_id,
+                "tag_id": tag_id,
+                "category_id": category_id,
+                "image_ids": image_ids[:LARGE_TAGGED],
+            },
         )
+        await conn.execute(text("SET LOCAL session_replication_role = origin"))
         # Autovacuum would do this within a minute. Without statistics the planner expects one row per table and can pick a plan that takes minutes.
         await conn.execute(text("ANALYZE shared_images, project_images, shared_image_tags, tags"))
 

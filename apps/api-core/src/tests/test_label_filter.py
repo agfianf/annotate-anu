@@ -136,7 +136,9 @@ async def test_the_export_covers_the_images_on_screen(labelled):
 
 
 @pytest.mark.parametrize(
-    "text", ["bus", "", f"{uuid4()}:0.5", f"{uuid4()}:0.5:2", f"{uuid4()}:a:b"]
+    "text",
+    ["bus", ""]
+    + [f"00000000-0000-4000-8000-000000000000:{rest}" for rest in ("0.5", "0.5:2", "a:b")],
 )
 def test_a_condition_that_cannot_be_read_is_refused(text):
     with pytest.raises(ValidationError, match="Give a label id"):

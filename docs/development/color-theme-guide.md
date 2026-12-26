@@ -22,7 +22,7 @@ Then update the two places that cannot read CSS variables:
 - `ANIMATION_COLORS` in `apps/web/src/lib/motion-config.ts`, because animations compute with these colors.
 - `<meta name="theme-color">` in `apps/web/index.html`, which should equal `--canvas`.
 
-`npm test` runs `src/lib/theme.test.ts`. It fails when a pair of text and ground drops below WCAG AA (4.5 to 1), when the focus ring is too pale, or when `ANIMATION_COLORS` no longer matches.
+`bun run test` runs `src/lib/theme.test.ts`. It fails when a pair of text and ground drops below WCAG AA (4.5 to 1), when the focus ring is too pale, or when `ANIMATION_COLORS` no longer matches.
 
 ## Pick the right color
 

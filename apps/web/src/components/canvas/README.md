@@ -35,10 +35,10 @@ Without a job there are no suggestions, and models make annotations right away. 
 
 ## Tests
 
-- `npm test` runs the unit tests next to the files.
+- `bun run test` runs the unit tests next to the files.
 - `node tests/annotation-page.mjs` checks in a browser what the page does and what is stored afterwards, also with a slow or failing API.
 - `node tests/annotation-ai.mjs` checks the AI tools with faked models.
 - `node tests/annotation-look.mjs --against <other build>` compares how two builds draw the same annotations.
 - `node tests/journey-bench.mjs` measures. With 2,000 shapes on an image, hovering, panning, zooming and drawing keep up with the screen.
 
-All but the first need a running stack with the data of `apps/api-core/bench/seed_realistic.py`.
+All but the first need a stack with the data of `apps/api-core/bench/seed_realistic.py`, which `tests/stack.sh up` starts. `make test-e2e` does that and runs the first two browser scripts.

@@ -1,6 +1,7 @@
 // Drives the annotation page in a real browser and reads the result back through the API. Used by annotation-page.mjs and annotation-look.mjs.
 import { mkdirSync } from 'node:fs'
 import puppeteer from 'puppeteer'
+import { PASSWORD, newSession, remember } from './parallel.mjs'
 
 export const wait = ms => new Promise(r => setTimeout(r, ms))
 
@@ -18,21 +19,14 @@ export async function until(read, ok, what, timeout = 15000) {
     value = await read()
     if (ok(value)) return value
     if (Date.now() > end) throw new Error(`${what}: still ${JSON.stringify(value)?.slice(0, 600)} after ${timeout} ms`)
-    await wait(120)
+    await wait(50)
   }
 }
 
 export class Api {
   constructor(url) { this.url = url }
 
-  async login(username = 'admin@example.com', password = 'Bench-pass-2026!') {
-    const form = new FormData()
-    form.append('username', username)
-    form.append('password', password)
-    const response = await fetch(`${this.url}/api/v1/auth/login`, { method: 'POST', body: form })
-    if (!response.ok) throw new Error(`login answered ${response.status}`)
-    this.token = (await response.json()).data.access_token
-  }
+  async login(username = 'admin@example.com', password = PASSWORD) { this.token = (await newSession(this.url, username, password)).access_token }
 
   async call(path, options = {}) {
     const response = await fetch(`${this.url}/api/v1${path}`, {
@@ -108,12 +102,10 @@ export class AnnotationPage {
     this.page.on('response', r => { if (r.status() >= 400) this.notes.push(`answered ${r.status()}: ${r.request().method()} ${r.url()}`) })
     this.page.on('console', m => { if (m.type() === 'error') this.notes.push(`console: ${m.text().slice(0, 300)}`) })
     this.page.on('dialog', d => { this.lastDialog = d.type(); void d.accept() })
-    await this.page.goto(this.base + '/login', { waitUntil: 'networkidle2' })
-    await this.page.evaluate((ms, look) => {
-      localStorage.setItem('autoSaveConfig', JSON.stringify({ enabled: true, intervalMs: ms }))
-      if (look) localStorage.setItem('annotationAppearanceSettings', JSON.stringify(look))
-    }, autosaveMs, appearance)
-    await this.signIn(user)
+    await remember(this.page, this.base, await newSession(this.api.url, user), {
+      autoSaveConfig: JSON.stringify({ enabled: true, intervalMs: autosaveMs }),
+      ...(appearance && { annotationAppearanceSettings: JSON.stringify(appearance) }),
+    })
   }
 
   /** Fill in the sign-in page, which is open or about to be. */
@@ -121,7 +113,7 @@ export class AnnotationPage {
     await this.page.waitForFunction(() => location.pathname === '/login' && document.querySelectorAll('input').length >= 2, { timeout: 20000 })
     const inputs = await this.page.$$('input')
     await inputs[0].type(user)
-    await inputs[1].type('Bench-pass-2026!')
+    await inputs[1].type(PASSWORD)
     await this.page.keyboard.press('Enter')
     await this.page.waitForFunction(() => !location.pathname.startsWith('/login'), { timeout: 20000 })
   }

@@ -19,7 +19,6 @@
  * are not presented-frame timings and no conclusion about a 60 Hz display is drawn from them.
  *
  * Usage:
- *   export PATH="$HOME/.nvm/versions/node/v22.21.1/bin:$PATH"
  *   BENCH_THUMB_DIR=/path/to/thumbs BENCH_OUT=/path/to/browser-results.json \
  *     node tests/bench-gallery.mjs
  *

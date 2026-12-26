@@ -857,6 +857,7 @@ async def test_a_bucket_that_refuses_tells_no_secrets(street, monkeypatch):
     assert found["error"].startswith("The bucket did not take the file")
 
 
+@pytest.mark.slow
 async def test_more_images_than_a_statement_takes_parameters(street, engine, monkeypatch):
     """Postgres takes 32,767 parameters. The files are not there, only their rows."""
     from sqlalchemy import text

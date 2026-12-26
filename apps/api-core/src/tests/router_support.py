@@ -3,19 +3,16 @@
 Requests go through the real application (`app.main.app`) with real bearer tokens, so authentication, permission checks, exception handlers and the commit or rollback of each request are all the ones production uses. Only the database engine is swapped for one on a throwaway database.
 """
 
-import tempfile
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
 
 import httpx
 from sqlalchemy import Engine, event, func, insert, select
 from sqlalchemy.ext.asyncio import create_async_engine
-from sqlalchemy.pool import NullPool
 
-from app.config import settings
 from app.core.security import create_access_token
+from app.main import app
 from app.models.annotation import detections, segmentations
 from app.models.image import images
 from app.models.job import jobs
@@ -26,28 +23,10 @@ from app.models.user import users
 SQUARE = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5], [0.1, 0.5]]
 
 
-def _load_app():
-    """Import the application, which creates its thumbnail cache as it loads.
-
-    Where the configured place cannot be created (a host without /data) it is pointed somewhere temporary, so these tests need no environment.
-    """
-    try:
-        settings.SHARE_THUMBNAIL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        settings.SHARE_THUMBNAIL_CACHE_DIR = Path(tempfile.mkdtemp(prefix="thumbnails-"))
-    from app.main import app
-
-    return app
-
-
-app = _load_app()
-
-
 async def http_client(db_engine):
     """A client whose requests reach the application with `db_engine`'s database behind them."""
-    engine = create_async_engine(
-        db_engine.url.set(drivername="postgresql+asyncpg"), poolclass=NullPool
-    )
+    # A pool of its own for every test, as connections belong to the event loop of the test
+    engine = create_async_engine(db_engine.url.set(drivername="postgresql+asyncpg"))
 
     async def with_engine(scope, receive, send):
         scope.setdefault("state", {})["engine"] = engine

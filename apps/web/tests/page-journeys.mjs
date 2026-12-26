@@ -1,16 +1,14 @@
-// Checks the pages around the canvas in a real browser, against a running stack seeded by apps/api-core/bench/seed_realistic.py. It writes nothing: states that need a fresh install or a failing server are made by answering the browser's own requests.
+// Checks the pages around the canvas in a real browser, against a stack seeded by apps/api-core/bench/seed_realistic.py, such as the one of tests/stack.sh. It writes nothing, so the checks run several at a time: states that need a fresh install or a failing server are made by answering the browser's own requests.
 //
-//   node tests/page-journeys.mjs --base http://localhost:18712 [--only "part of a name"]
-import puppeteer from 'puppeteer'
+//   node tests/page-journeys.mjs --base http://localhost:28743 --api http://localhost:28753 [--only "part of a name"] [--workers 8]
+import { arg, launch, wait } from './annotation-driver.mjs'
+import { PASSWORD, newSession, remember, runAll } from './parallel.mjs'
 
-const argument = process.argv.indexOf('--base')
-const base = argument > 0 ? process.argv[argument + 1] : 'http://localhost:18712'
-const only = process.argv[process.argv.indexOf('--only') + 1 || Infinity]
-const PASSWORD = 'Bench-pass-2026!'
-const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
-let failures = 0
+const base = arg('base', 'http://localhost:28743')
+const api = arg('api', 'http://localhost:28753')
+const only = arg('only', '')
+const checks = []
 
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const assert = (condition, message) => { if (!condition) throw new Error(message) }
 const until = (page, condition, message, ...args) =>
   page.waitForFunction(condition, { timeout: 15000 }, ...args).catch(() => { throw new Error(message) })
@@ -40,9 +38,10 @@ async function answer(page, replies) {
   })
 }
 
-/** Run one check in a session of its own, signed in as the given account or as nobody. */
-async function check(name, { as, width = 1440, height = 900 }, run) {
-  if (only && !name.includes(only)) return
+/** A check runs in a session of its own, signed in as the given account or as nobody, and starts on the dashboard. */
+const check = (name, { as, width = 1440, height = 900 }, body) => checks.push({ name, as, width, height, body })
+
+async function run({ name, as, width, height, body }, browser) {
   const context = await browser.createBrowserContext()
   const page = await context.newPage()
   const crashes = []
@@ -50,18 +49,17 @@ async function check(name, { as, width = 1440, height = 900 }, run) {
   await page.setViewport({ width, height })
   try {
     if (as) {
-      await page.goto(`${base}/login`, { waitUntil: 'networkidle2' })
-      await page.type('#email', as)
-      await page.type('#password', PASSWORD)
-      await page.keyboard.press('Enter')
-      await until(page, () => location.pathname === '/dashboard', `${as} could not sign in`)
+      await remember(page, base, await newSession(api, as))
+      await page.goto(`${base}/dashboard`, { waitUntil: 'domcontentloaded' })
+      await until(page, () => document.querySelector('main'), `${as} is not signed in`)
     }
-    await run(page)
+    await body(page)
     assert(crashes.length === 0, `The page threw: ${crashes[0]}`)
     console.log(`PASS ${name}`)
+    return true
   } catch (error) {
-    failures++
     console.log(`FAIL ${name}\n     ${error.message}`)
+    return false
   } finally {
     await context.close()
   }
@@ -72,13 +70,13 @@ const ANNOTATOR = { as: 'annotator1@example.com' }
 const NOBODY = {}
 const EXPLORE = `${base}/dashboard/projects/1?tab=explore`
 
-await check('a new install leads from sign-in to the first account', NOBODY, async page => {
+check('a new install leads from sign-in to the first account', NOBODY, async page => {
   await answer(page, { 'first-user-check': { status: 200, body: { success: true, message: 'ok', data: { is_first_user: true } } } })
   await page.goto(`${base}/login`)
   await until(page, () => location.pathname === '/register', 'The sign-in page did not lead to the first account')
 })
 
-await check('signing in works while the check for a new install fails', NOBODY, async page => {
+check('signing in works while the check for a new install fails', NOBODY, async page => {
   await answer(page, { 'first-user-check': 500 })
   await page.goto(`${base}/login`, { waitUntil: 'networkidle2' })
   await page.type('#email', ADMIN.as)
@@ -87,7 +85,7 @@ await check('signing in works while the check for a new install fails', NOBODY, 
   await until(page, () => location.pathname === '/dashboard', 'Could not sign in')
 })
 
-await check('a wrong password is explained and keeps what was typed', NOBODY, async page => {
+check('a wrong password is explained and keeps what was typed', NOBODY, async page => {
   await page.goto(`${base}/login`, { waitUntil: 'networkidle2' })
   await page.type('#email', ADMIN.as)
   await page.type('#password', 'not-the-password')
@@ -98,18 +96,18 @@ await check('a wrong password is explained and keeps what was typed', NOBODY, as
   assert(await page.$eval('#email', input => input.value) === ADMIN.as, 'The email was lost')
 })
 
-await check('an admin can open the users page by its address', ADMIN, async page => {
+check('an admin can open the users page by its address', ADMIN, async page => {
   await page.goto(`${base}/dashboard/admin`)
   await text(page, 'annotator1@example.com')
   assert(new URL(page.url()).pathname === '/dashboard/admin', 'The admin was sent away')
 })
 
-await check('an annotator is kept out of the users page', ANNOTATOR, async page => {
+check('an annotator is kept out of the users page', ANNOTATOR, async page => {
   await page.goto(`${base}/dashboard/admin`)
   await until(page, () => location.pathname === '/dashboard', 'The annotator stayed')
 })
 
-await check('a session outlives an API that is down, and the page offers a retry', ADMIN, async page => {
+check('a session outlives an API that is down, and the page offers a retry', ADMIN, async page => {
   await answer(page, { '/api/v1/': 'unreachable' })
   await page.goto(`${base}/dashboard/projects`)
   await text(page, 'Try again')
@@ -119,19 +117,19 @@ await check('a session outlives an API that is down, and the page offers a retry
   await text(page, 'Project 20')
 })
 
-await check('the overview has no empty figures', ADMIN, async page => {
+check('the overview has no empty figures', ADMIN, async page => {
   await text(page, 'All projects')
   await page.waitForNetworkIdle()
   const dashes = await page.$$eval('main *', elements => elements.filter(e => !e.children.length && ['-', '–'].includes(e.textContent.trim())).length)
   assert(dashes === 0, `${dashes} figures show only a dash`)
 })
 
-await check('the overview finds open jobs in an old project', ANNOTATOR, async page => {
+check('the overview finds open jobs in an old project', ANNOTATOR, async page => {
   // Opening the job would start it, so its link is enough.
   await until(page, () => document.querySelector('main a[href^="/annotation?jobId="]'), 'No job is offered')
 })
 
-await check('? opens the list of shortcuts', ADMIN, async page => {
+check('? opens the list of shortcuts', ADMIN, async page => {
   await page.goto(`${base}/annotation?jobId=1`)
   await page.waitForSelector('canvas', { timeout: 30000 })
   await wait(1000)
@@ -141,7 +139,7 @@ await check('? opens the list of shortcuts', ADMIN, async page => {
   await until(page, () => /shortcuts/i.test(document.querySelector('[role=dialog]')?.innerText ?? ''), 'No list of shortcuts opened')
 })
 
-await check('messages still come and go after a visit to the canvas', ADMIN, async page => {
+check('messages still come and go after a visit to the canvas', ADMIN, async page => {
   await page.goto(EXPLORE)
   await click(page, 'Copy link')
   await until(page, () => document.querySelector('[role=status][aria-live]')?.innerText, 'No message before the visit')
@@ -154,26 +152,24 @@ await check('messages still come and go after a visit to the canvas', ADMIN, asy
   await until(page, `(${messages})() === 0`, 'The message stayed on the screen')
 })
 
-await check('a project without a README opens on its tasks', ADMIN, async page => {
+check('a project without a README opens on its tasks', ADMIN, async page => {
   await page.goto(`${base}/dashboard/projects/1`)
   await text(page, 'Task 1')
   assert(await page.$$eval('main a[aria-current=page]', tabs => tabs.some(tab => /tasks/i.test(tab.innerText))), 'Another tab is open')
 })
 
-await check('the cards of the pages have a visible edge', ADMIN, async page => {
-  for (const path of ['/projects/1?tab=readme', '/projects/1/tasks/1', '/models', '/storage', '/admin', '/profile']) {
-    await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
-    await page.waitForSelector('main .surface', { timeout: 15000 }).catch(() => { throw new Error(`/dashboard${path} has no card`) })
-    const edges = await page.$$eval('main .surface', cards => cards.map(card => {
-      const { borderTopWidth, borderTopColor, backgroundColor } = getComputedStyle(card)
-      return { width: parseFloat(borderTopWidth), isSeen: borderTopColor !== backgroundColor && !/, 0\)$/.test(borderTopColor) }
-    }))
-    assert(edges.every(({ width, isSeen }) => width >= 1 && isSeen), `/dashboard${path} has cards with these edges: ${JSON.stringify(edges)}`)
-  }
+for (const path of ['/projects/1?tab=readme', '/projects/1/tasks/1', '/models', '/storage', '/admin', '/profile']) check(`the cards of ${path} have a visible edge`, ADMIN, async page => {
+  await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
+  await page.waitForSelector('main .surface', { timeout: 15000 }).catch(() => { throw new Error(`/dashboard${path} has no card`) })
+  const edges = await page.$$eval('main .surface', cards => cards.map(card => {
+    const { borderTopWidth, borderTopColor, backgroundColor } = getComputedStyle(card)
+    return { width: parseFloat(borderTopWidth), isSeen: borderTopColor !== backgroundColor && !/, 0\)$/.test(borderTopColor) }
+  }))
+  assert(edges.every(({ width, isSeen }) => width >= 1 && isSeen), `The cards have these edges: ${JSON.stringify(edges)}`)
 })
 
 for (const width of [1280, 1440]) {
-  await check(`the Explore toolbar is one row without overlaps at ${width} px`, { ...ADMIN, width }, async page => {
+  check(`the Explore toolbar is one row without overlaps at ${width} px`, { ...ADMIN, width }, async page => {
     await page.goto(EXPLORE)
     await page.waitForSelector('[data-image-id]')
     const { rows, overlaps, search } = await page.evaluate(() => {
@@ -199,7 +195,7 @@ for (const width of [1280, 1440]) {
   })
 }
 
-await check('file names on the tiles stay clear of the checkbox', ADMIN, async page => {
+check('file names on the tiles stay clear of the checkbox', ADMIN, async page => {
   await page.goto(EXPLORE)
   await page.waitForSelector('[data-image-id] [title*="."]')
   const covered = await page.$$eval('[data-image-id]', tiles => tiles.filter(tile => {
@@ -210,7 +206,7 @@ await check('file names on the tiles stay clear of the checkbox', ADMIN, async p
   assert(covered === 0, `${covered} names are covered`)
 })
 
-await check('the folder filter asks for the folders only when opened, explains a failure and retries', ADMIN, async page => {
+check('the folder filter asks for the folders only when opened, explains a failure and retries', ADMIN, async page => {
   let reads = 0
   page.on('response', response => { if (/images\/(directories|names)|page_size=200/.test(response.url())) reads++ })
   await page.goto(EXPLORE)
@@ -228,7 +224,7 @@ await check('the folder filter asks for the folders only when opened, explains a
   await text(page, 'Not in a folder')
 })
 
-await check('the image filter finds images by name in a list that is asked for once', ADMIN, async page => {
+check('the image filter finds images by name in a list that is asked for once', ADMIN, async page => {
   let reads = 0
   page.on('response', response => { if (response.url().includes('images/names') && response.request().method() === 'GET') reads++ })
   await answer(page, { 'images/names': { status: 200, body: { data: Array.from({ length: 3000 }, (_, index) => ({ id: `0000${index}`, filename: `frame_${index}.jpg`, thumbnail_url: null })) } } })
@@ -242,7 +238,7 @@ await check('the image filter finds images by name in a list that is asked for o
   assert(reads === 1, `The list was asked for ${reads} times`)
 })
 
-await check('leaving a range field untouched adds no filter', ADMIN, async page => {
+check('leaving a range field untouched adds no filter', ADMIN, async page => {
   await page.goto(EXPLORE)
   await page.waitForSelector('[data-image-id]')
   await click(page, 'Filters')
@@ -253,7 +249,7 @@ await check('leaving a range field untouched adds no filter', ADMIN, async page 
   assert(!(await page.evaluate(() => document.body.innerText.includes('Clear filters'))), 'A filter was added')
 })
 
-await check('a review can be opened for a project by its address', ADMIN, async page => {
+check('a review can be opened for a project by its address', ADMIN, async page => {
   await page.goto(`${base}/dashboard/qc?projectId=1`)
   await until(page, () => /New review|Start a review/.test(document.body.innerText), 'The page did not open')
 })
@@ -270,7 +266,7 @@ const results = (...items) => ({ status: 200, body: { data: { items, total: item
 const NEEDS_WORK = 'items?verdict=refine&verdict=bad&verdict=disputed'
 const opens = name => `main a[aria-label="Open ${name} in Annotation"]`
 const selects = name => `main button[aria-label="Select ${name}"]`
-await check('a viewer can look through a review but not judge, publish or delete it', ANNOTATOR, async page => {
+check('a viewer can look through a review but not judge, publish or delete it', ANNOTATOR, async page => {
   const buttons = () => page.evaluate(() => [...document.querySelectorAll('main button')].map(button => button.innerText || button.getAttribute('aria-label')).join())
   await answer(page, asRole('viewer'))
   await page.goto(`${base}/dashboard/qc`)
@@ -292,7 +288,7 @@ await check('a viewer can look through a review but not judge, publish or delete
   for (const name of ['Good', 'Refine', 'Bad', 'Publish', 'Undo']) assert(offered.includes(name), `A maintainer has no button "${name}"`)
 })
 
-await check('deleting a person who owns projects needs their name typed out', ADMIN, async page => {
+check('deleting a person who owns projects needs their name typed out', ADMIN, async page => {
   const sent = []
   await answer(page, { '/api/v1/admin/users/': { status: 409, body: { message: 'This user owns 2 project(s): Birds, Cars. Deleting the user would delete them and everything in them; repeat the request with delete_projects=true to do that.' } } })
   page.on('request', request => { if (request.method() === 'DELETE') sent.push(request.url()) })
@@ -317,14 +313,14 @@ await check('deleting a person who owns projects needs their name typed out', AD
   assert(sent.length >= 2 && !sent[0].includes('delete_projects') && sent[1].includes('delete_projects=true'), `Sent: ${sent.join(', ')}`)
 })
 
-await check('only system admins are offered to archive a project', ANNOTATOR, async page => {
+check('only system admins are offered to archive a project', ANNOTATOR, async page => {
   const canArchive = () => page.evaluate(() => !!document.querySelector('button[aria-label^="Archive "]'))
   await page.goto(`${base}/dashboard/projects`, { waitUntil: 'networkidle2' })
   await text(page, 'Street scenes')
   assert(!(await canArchive()), 'A member is offered an archive button that the API refuses')
 })
 
-await check('one refused file does not stop the others, and has its reason next to it', ADMIN, async page => {
+check('one refused file does not stop the others, and has its reason next to it', ADMIN, async page => {
   let calls = 0
   await page.setRequestInterception(true)
   page.on('request', request => {
@@ -354,7 +350,7 @@ await check('one refused file does not stop the others, and has its reason next 
   await text(page, '1 image could not be uploaded')
 })
 
-await check('a dialog closes on Escape and gives the focus back', ADMIN, async page => {
+check('a dialog closes on Escape and gives the focus back', ADMIN, async page => {
   await page.goto(`${base}/dashboard/projects`)
   await text(page, 'Project 20')
   await click(page, 'New project')
@@ -365,7 +361,7 @@ await check('a dialog closes on Escape and gives the focus back', ADMIN, async p
   await until(page, () => /new project/i.test(document.activeElement?.innerText ?? ''), 'The focus was lost')
 })
 
-for (const width of [1024, 1280]) await check(`tables show their last column at ${width} px`, { ...ADMIN, width }, async page => {
+for (const width of [1024, 1280]) check(`tables show their last column at ${width} px`, { ...ADMIN, width }, async page => {
   for (const path of ['/projects/1/tasks/1', '/admin']) {
     await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
     await page.waitForSelector('table')
@@ -374,7 +370,7 @@ for (const width of [1024, 1280]) await check(`tables show their last column at 
   }
 })
 
-await check('a phone shows every button of a job', { ...ADMIN, width: 390, height: 844 }, async page => {
+check('a phone shows every button of a job', { ...ADMIN, width: 390, height: 844 }, async page => {
   await page.goto(`${base}/dashboard/projects/1/tasks/1`)
   await text(page, 'Accept')
   const { count, cut } = await page.evaluate(() => {
@@ -385,7 +381,7 @@ await check('a phone shows every button of a job', { ...ADMIN, width: 390, heigh
   assert(count >= 3 && cut === 0, `${cut} of ${count} buttons are out of sight`)
 })
 
-await check('the filters open beside the gallery and only the full view takes the title away', ADMIN, async page => {
+check('the filters open beside the gallery and only the full view takes the title away', ADMIN, async page => {
   const layout = () => page.evaluate(() => ({ title: document.querySelector('h1')?.getBoundingClientRect().top, menu: document.querySelector('aside, nav')?.getBoundingClientRect().width }))
   const isFull = () => page.evaluate(() => location.search.includes('fullview'))
   const label = '[aria-label="Only images with bus"]'
@@ -405,7 +401,7 @@ await check('the filters open beside the gallery and only the full view takes th
   await until(page, () => document.querySelector('h1'), 'Escape did not leave the full view')
 })
 
-await check('a label filters the images, with a confidence, in the link and in the export', ADMIN, async page => {
+check('a label filters the images, with a confidence, in the link and in the export', ADMIN, async page => {
   const found = async () => Number(await page.evaluate(() => document.body.innerText.match(/([\d,]+) images match/)?.[1].replace(/\D/g, '')))
   const matches = () => until(page, () => / images match/.test(document.body.innerText), 'Nothing was filtered')
   await page.goto(EXPLORE)
@@ -441,7 +437,7 @@ await check('a label filters the images, with a confidence, in the link and in t
   await until(page, () => !/ images match/.test(document.body.innerText), 'The filter could not be removed')
 })
 
-await check('each verdict opens its images, and the end of a review lists what needs work', ADMIN, async page => {
+check('each verdict opens its images, and the end of a review lists what needs work', ADMIN, async page => {
   const item = (name, verdict, tag = null) => ({ item_key: name, verdict, tag, image_id: review.id, job_id: 7, filename: `${name}.jpg`, s3_key: `${name}.jpg`, crop_url: null, picture: null })
   const done = { ...review, total_items: 3, stats: { ...review.stats, by_verdict: { good: 1, bad: 1, refine: 1 }, reviewed: 3, settled: 3 } }
   const shows = async (...names) => {
@@ -474,7 +470,7 @@ await check('each verdict opens its images, and the end of a review lists what n
   await text(page, 'Download the file')
 })
 
-await check('a verdict can be taken back from its list, and that image comes next', ANNOTATOR, async page => {
+check('a verdict can be taken back from its list, and that image comes next', ANNOTATOR, async page => {
   const queued = name => ({ item_key: name, image_id: review.id, job_id: 7, filename: `${name}.jpg`, s3_key: `${name}.jpg`, width: 100, height: 100, shapes: [], thumbnail_url: null })
   const listed = { item_key: 'wrong', verdict: 'bad', tag: null, image_id: review.id, job_id: 7, filename: 'wrong.jpg', s3_key: 'wrong.jpg', crop_url: null, picture: null }
   const stats = bad => ({ ...review.stats, by_verdict: { bad }, reviewed: bad, settled: bad })
@@ -516,7 +512,7 @@ await check('a verdict can be taken back from its list, and that image comes nex
   assert(undone.length === 1 && undone[0].includes('"wrong"'), `Taken back: ${undone.join(', ')}`)
 })
 
-for (const width of [1024, 390]) await check(`finished jobs show no share, and an approved one can be returned, at ${width} px`, { ...ADMIN, width }, async page => {
+for (const width of [1024, 390]) check(`finished jobs show no share, and an approved one can be returned, at ${width} px`, { ...ADMIN, width }, async page => {
   const job = (id, status) => ({ id, name: null, status, is_archived: false, assignee_id: null, assignee: null, task_id: 1, total_images: 3, annotated_images: 1, rejection_reason: null, version: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' })
   await answer(page, { '/tasks/1/jobs': { status: 200, body: { data: [job(901, 'approved'), job(902, 'in_progress'), job(903, 'completed')] } } })
   await page.goto(`${base}/dashboard/projects/1/tasks/1`)
@@ -528,7 +524,7 @@ for (const width of [1024, 390]) await check(`finished jobs show no share, and a
   assert(approved.includes('Return') && !approved.includes('Accept'), `An approved job reads "${approved}"`)
 })
 
-await check('the assignee picker leads to the members, but a filter does not', ADMIN, async page => {
+check('the assignee picker leads to the members, but a filter does not', ADMIN, async page => {
   await page.goto(`${base}/dashboard/projects/1?tab=tasks`)
   await page.waitForSelector('button[aria-label^="Assignee of "]')
   await until(page, () => !document.querySelector('main .skeleton'), 'The task list keeps loading')
@@ -544,7 +540,7 @@ await check('the assignee picker leads to the members, but a filter does not', A
   assert(!(await page.evaluate(() => document.body.innerText.includes('Add someone to the project'))), 'A filter offers to add members')
 })
 
-await check('a project can be renamed, but not to nothing', ADMIN, async page => {
+check('a project can be renamed, but not to nothing', ADMIN, async page => {
   const sent = []
   await page.goto(`${base}/dashboard/projects/1?tab=configuration`)
   await click(page, 'Settings')
@@ -568,7 +564,7 @@ await check('a project can be renamed, but not to nothing', ADMIN, async page =>
   assert(sent[0]?.name === 'Night streets' && !('annotation_types' in sent[0]), `Sent: ${JSON.stringify(sent)}`)
 })
 
-await check('on a large screen the menu folds and stays so, and lists stop growing', { ...ADMIN, width: 2250, height: 1200 }, async page => {
+check('on a large screen the menu folds and stays so, and lists stop growing', { ...ADMIN, width: 2250, height: 1200 }, async page => {
   const menu = () => page.$eval('aside', element => element.getBoundingClientRect().width)
   const tabs = () => page.$eval('nav[aria-label="Project"]', element => element.getBoundingClientRect().left)
   await page.goto(`${base}/dashboard/projects/1?tab=tasks`, { waitUntil: 'networkidle2' })
@@ -587,16 +583,13 @@ await check('on a large screen the menu folds and stays so, and lists stop growi
   assert(await menu() === 72, 'The menu opened again by itself')
 })
 
-await check('no page scrolls sideways on a phone', { ...ADMIN, width: 390, height: 844 }, async page => {
-  for (const path of ['', '/projects', '/projects/1', '/projects/1/tasks/1', '/projects/1?tab=explore', '/projects/1?tab=configuration', '/files', '/qc', '/storage', '/models', '/admin', '/profile']) {
-    await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
-    const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-    assert(extra <= 0, `/dashboard${path} is ${extra} px too wide`)
-  }
+for (const path of ['', '/projects', '/projects/1', '/projects/1/tasks/1', '/projects/1?tab=explore', '/projects/1?tab=configuration', '/files', '/qc', '/storage', '/models', '/admin', '/profile']) check(`/dashboard${path} does not scroll sideways on a phone`, { ...ADMIN, width: 390, height: 844 }, async page => {
+  await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
+  const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  assert(extra <= 0, `The page is ${extra} px too wide`)
 })
 
-await browser.close()
-if (failures) {
-  console.log(`${failures} failed`)
-  process.exitCode = 1
-}
+const chosen = checks.filter(({ name }) => name.includes(only))
+const failed = await runAll(chosen, { workers: +arg('workers', '8'), launch, run })
+console.log(failed ? `${failed} of ${chosen.length} failed` : `all ${chosen.length} passed`)
+process.exitCode = failed ? 1 : 0

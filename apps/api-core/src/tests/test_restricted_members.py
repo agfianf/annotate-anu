@@ -75,6 +75,10 @@ def world(db_engine):
     return world
 
 
+#: The id of nothing. Always the same, because it is in the names of the tests, and pytest-xdist needs those to be equal in every worker.
+NOBODYS_ID = "00000000-0000-4000-8000-000000000000"
+
+
 @pytest.mark.parametrize("path", [p for p in project_reads() if p not in NARROWED_OR_SETUP])
 async def test_a_project_wide_read_is_refused_to_a_restricted_member(client, world, path):
     url = PREFIX.format(project_id=world.project_id) + re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path)
@@ -96,15 +100,15 @@ async def test_a_project_wide_read_is_refused_to_a_restricted_member(client, wor
         ("DELETE", "/images"),
         ("POST", "/images/bulk-tag"),
         ("POST", "/images/bulk-attributes"),
-        ("DELETE", f"/labels/{uuid.uuid4()}"),
-        ("PATCH", f"/labels/{uuid.uuid4()}"),
-        ("PATCH", f"/tags/{uuid.uuid4()}"),
-        ("DELETE", f"/tags/{uuid.uuid4()}"),
-        ("PATCH", f"/tag-categories/{uuid.uuid4()}"),
+        ("DELETE", f"/labels/{NOBODYS_ID}"),
+        ("PATCH", f"/labels/{NOBODYS_ID}"),
+        ("PATCH", f"/tags/{NOBODYS_ID}"),
+        ("DELETE", f"/tags/{NOBODYS_ID}"),
+        ("PATCH", f"/tag-categories/{NOBODYS_ID}"),
         ("POST", "/tag-categories/reorder"),
-        ("DELETE", f"/tag-categories/{uuid.uuid4()}"),
-        ("PATCH", f"/attributes/schemas/{uuid.uuid4()}"),
-        ("DELETE", f"/attributes/schemas/{uuid.uuid4()}"),
+        ("DELETE", f"/tag-categories/{NOBODYS_ID}"),
+        ("PATCH", f"/attributes/schemas/{NOBODYS_ID}"),
+        ("DELETE", f"/attributes/schemas/{NOBODYS_ID}"),
     ],
 )
 async def test_a_project_wide_write_is_refused_to_a_restricted_member(client, world, method, path):

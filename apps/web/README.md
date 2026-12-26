@@ -4,20 +4,21 @@ The AnnotateANU user interface: React 19, TypeScript, Vite 8, Tailwind 4, Konva 
 
 ## Run it
 
-`make docker-up` from the repository root starts the whole stack with this app on http://localhost:18712. To run only the web app on the host you need Node 22.12 or newer:
+`make docker-up` from the repository root starts the whole stack with this app on http://localhost:18712. To run only the web app on the host you need Bun 1.5 or newer:
 
 ```bash
 cp .env.example .env
-npm ci
-npm run dev
+bun install
+bun run dev
 ```
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Dev server with hot reload |
-| `npm run build` | Typecheck and production build; there is no separate typecheck script |
-| `npm run lint` | ESLint |
-| `npm test` | Unit tests (`node:test`, files named `*.test.ts` next to the code) |
+| `bun run dev` | Dev server with hot reload |
+| `bun run build` | Typecheck and production build |
+| `bun run typecheck` | Types only |
+| `bun run lint` | `bun lint` with the rules of `eslint.config.js`; `bun run lint:eslint` runs ESLint itself |
+| `bun run test` | Unit tests (`node:test`, files named `*.test.ts` next to the code) |
 
 `VITE_SAM3_API_URL` and `VITE_CORE_API_URL` are built into the browser bundle, so they must be addresses the browser can reach, never container names.
 
@@ -37,12 +38,15 @@ Icons come from `src/components/ui/icons.tsx`, and every colour choice uses `src
 
 ## Browser tests
 
-They use Puppeteer and are run by hand.
+They use Puppeteer and are run by hand. `make test-e2e` starts a disposable stack with sample data, runs the first three on it with eight browsers at once, and stops it again.
 
 | Script | What it needs |
 | --- | --- |
-| `node tests/browser-regressions.mjs`, `node tests/sidebar-workflows.mjs` | Nothing; each starts its own page with fake API answers. Run one at a time, they share a port |
-| `node tests/journey-bench.mjs --base <url>` | A running stack filled by `apps/api-core/bench/seed_realistic.py`; prints how long the main journeys take |
+| `bun tests/page-journeys.mjs` | The stack of `tests/stack.sh up`; the pages around the canvas. Changes nothing |
+| `bun tests/annotation-page.mjs` | The same stack; drawing, saving, undo, job states. Writes and deletes |
+| `bun tests/annotation-ai.mjs` | The same stack; the AI tools with faked models. Writes and deletes |
+| `bun tests/browser-regressions.mjs`, `bun tests/sidebar-workflows.mjs` | Nothing; each starts its own page with fake API answers. Run one at a time, they share a port |
+| `bun tests/journey-bench.mjs --base <url>` | A running stack filled by `apps/api-core/bench/seed_realistic.py`; prints how long the main journeys take |
 
 ## Production image
 

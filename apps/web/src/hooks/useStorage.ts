@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Annotation, ImageData, Label } from '@/types/annotations'
 import { imageStorage, annotationStorage, labelStorage, projectStorage, DEFAULT_PROJECT_ID } from '@/lib/storage'
 import type { AnnotationStore } from '@/lib/annotation-store'
+import { inTurn } from '@/lib/in-turn'
 
 interface LocalContents {
   images: ImageData[]
@@ -28,6 +29,8 @@ export function useStorage(store: AnnotationStore, projectId: string = DEFAULT_P
   const [currentImageId, setCurrentImageId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Reading everything and adding something wait for each other. Otherwise a read could already contain what is being added, which was then listed twice, or be too old to contain it and take it off the list.
+  const [take] = useState(inTurn)
 
   const show = useCallback(({ images, annotations, labels }: LocalContents) => {
     const byImage = new Map<string, Annotation[]>(images.map(image => [image.id, []]))
@@ -45,7 +48,7 @@ export function useStorage(store: AnnotationStore, projectId: string = DEFAULT_P
     setLoading(false)
   }, [store])
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(() => take(async () => {
     try {
       show(await readProject(projectId))
     } catch (error) {
@@ -53,13 +56,13 @@ export function useStorage(store: AnnotationStore, projectId: string = DEFAULT_P
       setError('The images stored in this browser could not be read')
       setLoading(false)
     }
-  }, [projectId, show])
+  }), [projectId, show, take])
 
   // Reload whenever the active project changes
   useEffect(() => {
     if (!enabled) return
     let current = true
-    readProject(projectId).then(
+    void take(() => readProject(projectId).then(
       contents => { if (current) show(contents) },
       error => {
         console.error('Failed to load data from IndexedDB:', error)
@@ -67,18 +70,18 @@ export function useStorage(store: AnnotationStore, projectId: string = DEFAULT_P
         setError('The images stored in this browser could not be read')
         setLoading(false)
       },
-    )
+    ))
     return () => { current = false }
-  }, [projectId, show, enabled])
+  }, [projectId, show, enabled, take])
 
   // Image operations
-  const addImage = useCallback(async (imageData: ImageData) => {
+  const addImage = useCallback((imageData: ImageData) => take(async () => {
     const scoped = { ...imageData, projectId }
     await imageStorage.add(scoped)
     await projectStorage.touch(projectId)
     setImages(prev => [...prev, scoped])
     setCurrentImageId(current => current ?? scoped.id)
-  }, [projectId])
+  }), [projectId, take])
 
   const removeImage = useCallback(async (id: string) => {
     await imageStorage.remove(id)
@@ -90,11 +93,11 @@ export function useStorage(store: AnnotationStore, projectId: string = DEFAULT_P
   }, [images, store])
 
   // Label operations
-  const addLabel = useCallback(async (label: Label) => {
+  const addLabel = useCallback((label: Label) => take(async () => {
     const scoped = { ...label, projectId }
     await labelStorage.add(scoped)
     setLabels(prev => [...prev, scoped])
-  }, [projectId])
+  }), [projectId, take])
 
   const updateLabel = useCallback(async (label: Label) => {
     await labelStorage.update(label)

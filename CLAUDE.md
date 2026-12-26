@@ -29,7 +29,10 @@ Things you cannot infer from the code:
 Run from the repo root. `make help` lists all targets.
 
 ```bash
+make bootstrap                       # after a clone: packages of all apps and the test database
 make docker-up                       # start the dev stack — the normal way to run this project
+make docker-up-lite                  # the same without the two GPU services
+make dev-native                      # API and web app on the host with sample data, reloading, next to the dev stack
 make docker-down
 make docker-rebuild                  # build → down → up
 make docker-rebuild-service service=frontend   # rebuild and restart one service
@@ -42,31 +45,32 @@ make frontend-clear-cache            # clear Vite cache and restart the frontend
 Quality gates:
 
 ```bash
-make core-format                     # ruff format, api-core
-make core-lint                       # ruff check, api-core
-make core-test                       # pytest, api-core
-make backend-format                  # ruff format, api-inference
-make backend-lint                    # ruff check, api-inference
-make mcp-format                      # ruff format, mcp-server
-make mcp-lint                        # ruff check, mcp-server
-make mcp-test                        # pytest, mcp-server
-cd apps/web && npm run lint          # eslint
-cd apps/web && npm run build         # tsc -b && vite build
+make check-fast                      # lint, types and web unit tests of all apps, about a second: after every edit
+make test-changed                    # lint and tests of the apps that differ from main
+make check                           # lint, types and every test without a browser: before a PR
+make test-e2e                        # browser tests, on a disposable stack
+make core-test                       # one suite: core | backend | mcp | model-server | frontend
+make core-lint                       # the same names, also with -format (all but frontend)
+make core-test-unit                  # api-core without the tests that need a database
+cd apps/api-core && uv run --frozen pytest -q src/tests/test_x.py   # one file
 ```
 
-- `npm run build` is the **only** frontend typecheck — there is no separate `typecheck` script. Run it after any non-trivial frontend change.
-- `apps/web` requires **Node >= 22.12.0** (`engines` in `package.json`, and the `frontend-*` and `install` Makefile targets run a `check-node` guard). This host's default `node` is v18, so on the host run `nvm use 22` first, or run `npm run build` / `npm run lint` inside the container via `make docker-shell service=frontend`.
-- Tests: `make core-test` (api-core, starts throwaway Postgres containers), `make backend-test` (api-inference, no GPU needed), `cd apps/model-server && uv run --frozen pytest -q src/tests`, and `cd apps/web && npm test` (unit tests in `src/**/*.test.ts`). Browser tests are the scripts in `apps/web/tests`, run by hand.
+- `apps/web` runs on **Bun >= 1.5.0** (`packageManager` in `package.json`; the `frontend-*` targets check it). Use `bun install`, `bun run lint`, `bun run typecheck`, `bun run test` and `bun run build`, never npm: the lockfile is `bun.lock`. `bun lint` reads `eslint.config.js` and needs the ESLint packages for it, so do not remove them; `bun run lint:eslint` runs ESLint itself, to compare.
+- The api-core tests use real Postgres. `make test-db-up` keeps one in memory on 127.0.0.1:18715, and the test database is migrated only when a migration changes. Without it, each run starts a throwaway container. There is no SQLite.
+- `make core-test` runs on half of the cores and `make mcp-test` on a quarter; `WORKERS=4` sets the number. Test IDs must be the same in every process, so put no random value in `parametrize`.
+- Tests that need the database get the marker `db` by themselves. Mark a test of several seconds as `slow`, so that it starts first.
+- The browser tests write and delete. `make test-e2e` starts a stack for them with sample data (`apps/web/tests/stack.sh`); never point `annotation-page.mjs` or `annotation-ai.mjs` at the dev stack. A test that changes what others look at, such as the labels of the project, gets `alone: true`, and one that changes the state of its job `ownJob: true`.
+- `SAM3_MOCK=true` gives invented SAM3 results without a GPU or a download (`make backend-run-mock`).
 
 ## Required configuration
 
-`HF_TOKEN` in `apps/api-inference/.env` is mandatory. `facebook/sam3` is a gated model and the service will not start without it — request access at https://huggingface.co/facebook/sam3.
+`HF_TOKEN` in `apps/api-inference/.env` is mandatory. `facebook/sam3` is a gated model and the service will not start without it, unless `SAM3_MOCK=true` — request access at https://huggingface.co/facebook/sam3.
 
 Exact env var names, which are easy to get wrong:
 
 | File | Variables |
 | --- | --- |
-| `apps/api-inference/.env` | `HF_TOKEN`, `SAM3_MODEL_NAME`, `SAM3_DEVICE` (`auto`/`cuda`/`cpu`), `MAX_IMAGE_SIZE_MB`, `CORE_API_URL` (who checks the sign-in; empty turns the check off) |
+| `apps/api-inference/.env` | `HF_TOKEN`, `SAM3_MOCK`, `SAM3_MODEL_NAME`, `SAM3_DEVICE` (`auto`/`cuda`/`cpu`), `MAX_IMAGE_SIZE_MB`, `CORE_API_URL` (who checks the sign-in; empty turns the check off) |
 | `apps/api-core/.env` | `DATABASE_URL`, `DATABASE_URL_SYNC`, `REDIS_URL`, `SAM3_API_URL`, `MODEL_SERVER_URL`, `JWT_SECRET_KEY`, `CORS_ORIGINS` |
 | `apps/web/.env` | `VITE_SAM3_API_URL`, `VITE_CORE_API_URL`, `VITE_ENV` |
 
@@ -112,7 +116,7 @@ To release:
 1. Pick the number. While below 1.0.0, breaking changes and new features raise the minor number, fixes raise the patch number.
 2. In `CHANGELOG.md`, move the `[Unreleased]` lines under `## [X.Y.Z] - YYYY-MM-DD` and update the links at the bottom. List migrations, renamed settings and other manual steps under "Upgrading".
 3. Set the number in all of these:
-   - `apps/web`: `npm version X.Y.Z --no-git-tag-version` changes `package.json` and `package-lock.json`.
+   - `apps/web`: `bun pm version X.Y.Z --no-git-tag-version` changes `package.json`.
    - `apps/api-core`, `apps/api-inference`, `apps/model-server`, `apps/mcp-server`: `version` in `pyproject.toml`, then `uv lock` in each.
    - `API_CORE_VERSION` in `apps/api-core/src/app/config.py`, `APP_VERSION` in `apps/api-inference/src/app/config.py`, `version=` in `apps/model-server/src/app/main.py`, and `__version__` in `apps/mcp-server/src/annotateanu_mcp/__init__.py`.
 4. After the merge, tag `main` as `vX.Y.Z`, then rebuild the images. A dev frontend whose source is mounted by the override only needs `make docker-restart service=frontend`.

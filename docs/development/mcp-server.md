@@ -236,7 +236,7 @@ What to know before you use it:
 make mcp-install
 make mcp-test
 make mcp-lint
-npx @modelcontextprotocol/inspector uv --directory apps/mcp-server run annotateanu-mcp
+bunx @modelcontextprotocol/inspector uv --directory apps/mcp-server run annotateanu-mcp
 ```
 
 A new tool goes in a module in `src/annotateanu_mcp/tools/`, declared with `@toolset.tool(title, kind)`. `kind` is `read`, `write` or `destructive`, and a destructive tool asks the user through a resolver that calls `ask_user`. `toolkit.py` has the parts that all of them share. Tests talk to the server through the client of the SDK, in both revisions of the protocol, with a stand-in for the API.

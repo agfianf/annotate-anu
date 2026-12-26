@@ -3,15 +3,19 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "engines": {
+    "bun": ">=1.5.0",
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "eslint .",
-    "test": "node --test \"src/**/*.test.ts\"",
-    "preview": "vite preview",
+    "dev": "bun --bun vite",
+    "build": "bun run typecheck && bun --bun vite build",
+    "typecheck": "bun check",
+    "lint": "bun lint",
+    "lint:eslint": "eslint . --concurrency auto --cache --cache-location node_modules/.cache/eslint/",
+    "test": "bun test src/",
+    "preview": "bun --bun vite preview",
     "clean": "rm -rf dist node_modules .vite"
   },
   "dependencies": {
