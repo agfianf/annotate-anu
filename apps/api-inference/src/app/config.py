@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # prompt on the same image (another click, another text query) then skips the
     # encoder, which is most of the forward pass. Each entry is tens of MB on the GPU.
     SAM3_FEATURE_CACHE_SIZE: int = 4
+    # Answer with made-up shapes and load no model: for work on everything around it, without a GPU or HF_TOKEN. Never for real annotation.
+    SAM3_MOCK: bool = False
 
     # HuggingFace Authentication (required for gated models like SAM3)
     HF_TOKEN: str | None = None  # HuggingFace API token

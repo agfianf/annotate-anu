@@ -13,7 +13,7 @@ version: '3.8'
 # not auto-load an override once any -f flag is used, so running compose by hand
 # needs both files spelled out:
 #
-#   docker-compose -f docker/docker-compose.yml -f docker/docker-compose.override.yml up -d
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.override.yml up -d
 #
 # Use `make docker-up` and you get this for free.
 #
@@ -65,9 +65,10 @@ services:
     # env_file:
     #   - ../apps/api-inference/.env.local
     #
-    # No GPU? SAM3_DEVICE=auto falls back to CPU, which works but is very slow:
+    # No GPU? SAM3_DEVICE=auto falls back to CPU, which works but is very slow. SAM3_MOCK=true invents results instead, without a model or a token:
     # environment:
     #   - SAM3_DEVICE=cpu
+    #   - SAM3_MOCK=true
 
   model-server:
     volumes:
@@ -116,6 +117,8 @@ services:
       # serves from a real address.
       - VITE_SAM3_API_URL=http://10.0.0.5:18710
       - VITE_CORE_API_URL=http://10.0.0.5:18711
+      # Only if saving a file does not reload the page and you cannot raise the inotify limits (docs/development/getting-started.md):
+      # - CHOKIDAR_USEPOLLING=1
 
   frontend-prod:
     build:
