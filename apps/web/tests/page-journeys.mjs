@@ -160,11 +160,16 @@ await check('a project without a README opens on its tasks', ADMIN, async page =
   assert(await page.$$eval('main a[aria-current=page]', tabs => tabs.some(tab => /tasks/i.test(tab.innerText))), 'Another tab is open')
 })
 
-await check('the figures of a project have a visible edge', ADMIN, async page => {
-  await page.goto(`${base}/dashboard/projects/1`)
-  await text(page, 'Task 1')
-  const edges = await page.$$eval('main .surface', cards => cards.map(card => parseFloat(getComputedStyle(card).borderTopWidth)))
-  assert(edges.length > 0 && edges.every(width => width >= 1), `Edge widths: ${edges}`)
+await check('the cards of the pages have a visible edge', ADMIN, async page => {
+  for (const path of ['/projects/1?tab=readme', '/projects/1/tasks/1', '/models', '/storage', '/admin', '/profile']) {
+    await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
+    await page.waitForSelector('main .surface', { timeout: 15000 }).catch(() => { throw new Error(`/dashboard${path} has no card`) })
+    const edges = await page.$$eval('main .surface', cards => cards.map(card => {
+      const { borderTopWidth, borderTopColor, backgroundColor } = getComputedStyle(card)
+      return { width: parseFloat(borderTopWidth), isSeen: borderTopColor !== backgroundColor && !/, 0\)$/.test(borderTopColor) }
+    }))
+    assert(edges.every(({ width, isSeen }) => width >= 1 && isSeen), `/dashboard${path} has cards with these edges: ${JSON.stringify(edges)}`)
+  }
 })
 
 for (const width of [1280, 1440]) {
@@ -260,19 +265,31 @@ const asRole = role => ({
   '/qc/sessions': { status: 200, body: { data: [review] } },
   '/api/v1/projects/1': { status: 200, body: { data: { id: 1, name: 'Street scenes', labels: [], user_role: role } } },
 })
+/** One list of results as the API gives it: the images with any of the verdicts asked for, and the reasons among them. */
+const results = (...items) => ({ status: 200, body: { data: { items, total: items.length, reasons: items.filter(({ tag }) => tag).map(({ tag }) => ({ tag, count: 1 })) } } })
+const NEEDS_WORK = 'items?verdict=refine&verdict=bad&verdict=disputed'
+const opens = name => `main a[aria-label="Open ${name} in Annotation"]`
+const selects = name => `main button[aria-label="Select ${name}"]`
 await check('a viewer can look through a review but not judge, publish or delete it', ANNOTATOR, async page => {
   const buttons = () => page.evaluate(() => [...document.querySelectorAll('main button')].map(button => button.innerText || button.getAttribute('aria-label')).join())
   await answer(page, asRole('viewer'))
   await page.goto(`${base}/dashboard/qc`)
   await click(page, 'A review')
+  await page.waitForSelector('[aria-label="Details of A review"]')
+  await page.waitForSelector('a[aria-label="Look: A review"]')
+  assert(!/More for|Publish|Delete/.test(await buttons()), 'The list offers a viewer what the API refuses')
+  await click(page, 'Look: A review')
   await text(page, 'you can look, but not judge')
-  assert(!/Good|Bad|Publish|Undo/.test(await buttons()), 'A viewer gets buttons that the API refuses')
+  assert(!/Good|Refine|Bad|Publish|Undo/.test(await buttons()), 'A viewer gets buttons that the API refuses')
   await answer(page, asRole('maintainer'))
   await page.goto(`${base}/dashboard/qc`)
-  await page.waitForSelector('button[aria-label="Delete A review"]')
-  await click(page, 'A review')
-  await text(page, 'Publish')
-  await text(page, 'Good')
+  await click(page, 'More for A review')
+  await until(page, () => ['Publish the verdicts', 'Delete review'].every(name => [...document.querySelectorAll('[role=menuitem]')].some(item => item.innerText.trim() === name)), 'A maintainer cannot publish or delete')
+  await page.keyboard.press('Escape')
+  await click(page, 'Continue: A review')
+  await page.waitForSelector('[role=group][aria-label="Your verdict"]')
+  const offered = await buttons()
+  for (const name of ['Good', 'Refine', 'Bad', 'Publish', 'Undo']) assert(offered.includes(name), `A maintainer has no button "${name}"`)
 })
 
 await check('deleting a person who owns projects needs their name typed out', ADMIN, async page => {
@@ -425,63 +442,77 @@ await check('a label filters the images, with a confidence, in the link and in t
 })
 
 await check('each verdict opens its images, and the end of a review lists what needs work', ADMIN, async page => {
-  const item = (name, verdict) => ({ item_key: name, verdict, image_id: review.id, job_id: 7, filename: `${name}.jpg`, s3_key: `${name}.jpg`, crop_url: null })
-  const list = (...items) => ({ status: 200, body: { data: { items, total: items.length } } })
+  const item = (name, verdict, tag = null) => ({ item_key: name, verdict, tag, image_id: review.id, job_id: 7, filename: `${name}.jpg`, s3_key: `${name}.jpg`, crop_url: null, picture: null })
   const done = { ...review, total_items: 3, stats: { ...review.stats, by_verdict: { good: 1, bad: 1, refine: 1 }, reviewed: 3, settled: 3 } }
+  const shows = async (...names) => {
+    for (const name of names) await page.waitForSelector(opens(name), { timeout: 15000 }).catch(() => { throw new Error(`${name} is not in the list`) })
+    const count = await page.$$eval('main a[aria-label$=" in Annotation"]', links => links.length)
+    assert(count === names.length, `${count} images are shown instead of ${names.join(', ')}`)
+  }
   await answer(page, {
-    'items?verdict=good': list(item('fine', 'good')),
-    'items?verdict=bad': list(item('wrong', 'bad')),
-    'items?verdict=refine': list(item('loose', 'refine')),
+    [NEEDS_WORK]: results(item('loose', 'refine', 'Loose outline'), item('wrong', 'bad')),
+    'items?verdict=good': results(item('fine', 'good')),
+    'items?verdict=bad': results(item('wrong', 'bad')),
+    'items?verdict=refine': results(item('loose', 'refine', 'Loose outline')),
     ...asRole('maintainer'),
     '/queue?': { status: 200, body: { data: { items: [], remaining: 0, mode: 'instance' } } },
     [`/qc/sessions/${review.id}`]: { status: 200, body: { data: done } },
   })
   await page.goto(`${base}/dashboard/qc?sessionId=${review.id}`)
-  await text(page, 'Nothing left to review')
-  await text(page, 'wrong.jpg')
-  await text(page, 'loose.jpg')
-  const links = await page.$$eval('main a', all => all.filter(link => link.innerText.trim() === 'Annotate').map(link => link.getAttribute('href')))
-  assert(links.length === 2 && links.every(href => href.includes('jobId=') && href.includes('7') && href.includes(review.id)), `The links lead to ${links.join(', ')}`)
-  await click(page, '1 good')
-  await page.waitForSelector('[role=dialog]')
-  await text(page, 'fine.jpg')
-  await page.keyboard.press('Escape')
-  await until(page, () => !document.querySelector('[role=dialog]'), 'The list stayed open')
+  await text(page, 'All 3 images are judged')
+  await text(page, '2 of them need work')
+  await shows('loose.jpg', 'wrong.jpg')
+  await text(page, 'Refine: loose outline')
+  const links = await page.$$eval('main a[aria-label$=" in Annotation"]', all => all.map(link => link.getAttribute('href')))
+  assert(links.every(href => href.includes('jobId=') && href.includes('7') && href.includes(review.id)), `The links lead to ${links.join(', ')}`)
+  for (const [verdict, name] of [['Good', 'fine.jpg'], ['Refine', 'loose.jpg'], ['Bad', 'wrong.jpg']]) {
+    await click(page, verdict)
+    await until(page, value => document.querySelector('[aria-label=Show] [aria-pressed=true]')?.innerText.startsWith(value), `The list "${verdict}" did not open`, verdict)
+    await shows(name)
+  }
   await click(page, 'Publish')
   await text(page, 'Download the file')
 })
 
 await check('a verdict can be taken back from its list, and that image comes next', ANNOTATOR, async page => {
-  const queued = name => ({ item_key: name, image_id: review.id, job_id: 7, filename: `${name}.jpg`, s3_key: `${name}.jpg`, width: 100, height: 100, shapes: [] })
-  const listed = { item_key: 'wrong', verdict: 'bad', image_id: review.id, job_id: 7, filename: 'wrong.jpg', s3_key: 'wrong.jpg', crop_url: null }
+  const queued = name => ({ item_key: name, image_id: review.id, job_id: 7, filename: `${name}.jpg`, s3_key: `${name}.jpg`, width: 100, height: 100, shapes: [], thumbnail_url: null })
+  const listed = { item_key: 'wrong', verdict: 'bad', tag: null, image_id: review.id, job_id: 7, filename: 'wrong.jpg', s3_key: 'wrong.jpg', crop_url: null, picture: null }
   const stats = bad => ({ ...review.stats, by_verdict: { bad }, reviewed: bad, settled: bad })
   const replies = (role, items) => ({
     '/undo': { status: 200, body: { data: { stats: stats(0) } } },
-    'items?verdict=bad': { status: 200, body: { data: { items: [listed], total: 1 } } },
+    'items?verdict=': results(listed),
+    // The annotation page opens without the job, so nobody starts it.
+    '/api/v1/jobs/7': 404,
     ...asRole(role),
     '/queue?': { status: 200, body: { data: { items, remaining: items.length, mode: 'instance' } } },
     [`/qc/sessions/${review.id}`]: { status: 200, body: { data: { ...review, total_items: 2, stats: stats(1) } } },
   })
-  const again = '[aria-label="Judge wrong.jpg again"]'
   await answer(page, replies('viewer', [queued('other')]))
   await page.goto(`${base}/dashboard/qc?sessionId=${review.id}`)
   await text(page, 'you can look, but not judge')
-  await click(page, '1 bad')
-  await text(page, 'wrong.jpg')
-  assert(!(await page.$(again)), 'A viewer is offered to judge again')
+  await click(page, '1 of 2 judged')
+  await page.waitForSelector(opens('wrong.jpg'))
+  assert(!(await page.$(selects('wrong.jpg'))), 'A viewer is offered to judge again')
 
   await answer(page, replies('annotator', [queued('other')]))
   await page.goto(`${base}/dashboard/qc?sessionId=${review.id}`)
-  await page.waitForSelector(again, { timeout: 15000 }).catch(() => { throw new Error('The list is not open again after coming back') })
-  const href = decodeURIComponent(await page.$eval('[role=dialog] a[href*="/annotation"]', link => link.getAttribute('href')))
+  await click(page, '1 of 2 judged')
+  await click(page, 'Bad')
+  await page.waitForSelector(opens('wrong.jpg'))
+  const href = decodeURIComponent(await page.$eval(opens('wrong.jpg'), link => link.getAttribute('href')))
   assert(href.includes('from=qc') && href.includes(`session=${review.id}`), `The link does not name the review: ${href}`)
+  await click(page, 'Open wrong.jpg in Annotation')
+  await until(page, () => location.pathname === '/annotation', 'The image did not open')
+  await page.goBack()
+  await until(page, () => document.querySelector('[aria-label=Show] [aria-pressed=true]')?.innerText.startsWith('Bad'), 'The list is not open again after coming back')
 
   await answer(page, replies('annotator', [queued('other'), queued('wrong')]))
   const undone = []
   page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/undo')) undone.push(request.postData()) })
-  await click(page, 'Judge wrong.jpg again')
-  await until(page, () => !document.querySelector('[role=dialog]'), 'The list stayed open')
-  await until(page, () => { const shown = document.querySelector('main').innerText; return shown.includes('wrong.jpg') && !shown.includes('other.jpg') }, 'The image does not come next')
+  await click(page, 'Select wrong.jpg')
+  await click(page, 'Judge again')
+  await until(page, () => document.querySelector('[aria-label="This image"] h2')?.innerText === 'wrong.jpg', 'The image does not come next')
+  assert(!(await page.$('[aria-label=Show]')), 'The list stayed open')
   assert(undone.length === 1 && undone[0].includes('"wrong"'), `Taken back: ${undone.join(', ')}`)
 })
 
@@ -516,6 +547,7 @@ await check('the assignee picker leads to the members, but a filter does not', A
 await check('a project can be renamed, but not to nothing', ADMIN, async page => {
   const sent = []
   await page.goto(`${base}/dashboard/projects/1?tab=configuration`)
+  await click(page, 'Settings')
   const field = await page.waitForSelector('#project-name')
   await page.setRequestInterception(true)
   page.on('request', request => {
@@ -525,12 +557,14 @@ await check('a project can be renamed, but not to nothing', ADMIN, async page =>
   })
   await field.click({ count: 3 })
   await page.keyboard.press('Backspace')
-  await click(page, 'Save settings')
+  await click(page, 'Save')
+  await text(page, 'A project needs a name.')
   await wait(300)
   assert(sent.length === 0, 'An empty name was sent')
   await field.type('Night streets')
-  await click(page, 'Save settings')
-  await until(page, () => /saved/i.test(document.body.innerText), 'Saving gave no answer')
+  await click(page, 'Save')
+  // Not just "saved": that word is in "You have changes that are not saved" too.
+  await text(page, 'Settings saved')
   assert(sent[0]?.name === 'Night streets' && !('annotation_types' in sent[0]), `Sent: ${JSON.stringify(sent)}`)
 })
 
