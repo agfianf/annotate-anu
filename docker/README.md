@@ -5,6 +5,8 @@
 | `docker-compose.yml`, profile `dev` | `make docker-up` | The supported way to run AnnotateANU |
 | `docker-compose.yml`, profile `prod` | `make docker-up-prod` | Same services, with the web app built and served by nginx on port 3000 |
 | `docker-compose.yml`, profile `mcp` | `make docker-up-mcp` | Adds the MCP server for AI agents to the running services |
+| `docker-compose.yml` without `backend` and `model-server` | `make docker-up-lite` | For work that needs no model: leaves the GPU alone. `make backend-run-mock` next to it answers with invented SAM3 results |
+| `docker-compose.test.yml` | `make test-db-up` | A Postgres in memory for the tests, on 127.0.0.1:18715. Not part of the app |
 | `docker-compose.solo.yml` | `make docker-up-solo` | Early sketch: SAM3 and the web app only, no api-core, so sign-in and projects do not work |
 | `docker-compose.team.yml` | `make docker-up-team` | Unfinished plan with Traefik and MinIO. It does not start: it builds a `workers` folder that does not exist |
 
@@ -39,7 +41,7 @@ make docker-up
 One gotcha if you run compose by hand: it only auto-loads `docker-compose.override.yml` when **no** `-f` flag is given. Pass `-f` and you must name both files:
 
 ```bash
-docker-compose -f docker/docker-compose.yml -f docker/docker-compose.override.yml up -d
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.override.yml up -d
 ```
 
 Serving the UI from anything other than `localhost` means three things have to name that same host, or the browser blocks the requests:

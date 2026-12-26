@@ -25,7 +25,7 @@ Requests go Router → Service → Repository → database. Routers do not query
 | `src/app/models/`, `src/app/schemas/` | Tables and request/response shapes |
 | `src/app/tasks/` | Celery jobs |
 | `src/migrations/` | Alembic; run it from `src/` |
-| `src/tests/` | pytest; needs Docker, since each run starts its own throwaway PostgreSQL |
+| `src/tests/` | pytest on real PostgreSQL: the one of `make test-db-up`, or else a throwaway container |
 | `bench/` | Realistic seed data and timing scripts |
 
 ## Checks
@@ -33,7 +33,8 @@ Requests go Router → Service → Repository → database. Routers do not query
 ```bash
 make core-format
 make core-lint
-make core-test
+make core-test         # on half of the cores; WORKERS=4 sets the number
+make core-test-unit    # without a database
 ```
 
 ## Measure performance
