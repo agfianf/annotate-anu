@@ -11,6 +11,7 @@ from . import (
     review,
     review_app,
     suggestions,
+    versions,
     work,
 )
 
@@ -25,5 +26,6 @@ TOOLSETS = [
     files.toolset,
     review.toolset,
     insights.toolset,
+    versions.toolset,
     exports.toolset,
 ]

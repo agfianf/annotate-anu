@@ -45,7 +45,7 @@ class Settings(BaseSettings):
         description="Folders on this machine that images may be uploaded from, separated by commas. Empty turns uploading off. stdio only",
     )
     download_dir: Path | None = Field(
-        None, description="Folder that finished exports are saved in. stdio only"
+        None, description="Folder that exports and dataset versions are saved in. stdio only"
     )
 
     request_timeout: float = Field(60, gt=0, description="Seconds for one request to api-core")

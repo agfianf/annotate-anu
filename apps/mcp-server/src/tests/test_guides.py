@@ -271,9 +271,13 @@ async def test_a_server_with_a_part_of_its_tools_says_so(connect):
         ]
 
 
-async def test_the_guide_to_labelling_stays_without_auto_label_runs(connect):
-    """Whoever keeps agents off the line of runs still wants them to label well."""
-    others = [toolset.name for toolset in TOOLSETS if toolset.name != "auto_label"]
+@pytest.mark.parametrize(
+    ("toolset", "skill"),
+    [("auto_label", "labelling-images"), ("versions", "preparing-a-dataset")],
+)
+async def test_a_guide_stays_without_tools_it_can_do_without(connect, toolset, skill):
+    """Whoever keeps agents off the line of runs still wants them to label well, and whoever freezes versions by hand to prepare them well."""
+    others = [one.name for one in TOOLSETS if one.name != toolset]
     async with connect(toolsets=others) as client:
         offered = {str(row.uri) for row in (await client.list_resources()).resources}
-    assert "skill://labelling-images/SKILL.md" in offered
+    assert f"skill://{skill}/SKILL.md" in offered

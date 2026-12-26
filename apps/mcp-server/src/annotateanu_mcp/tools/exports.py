@@ -1,13 +1,9 @@
 """Exports: the labels of a project as a file that a model can be trained on."""
 
-import os
-import tempfile
-from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import anyio
-from anyio import to_thread
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
@@ -15,13 +11,13 @@ from pydantic import BaseModel, Field
 from ..client import Api, ApiError
 from ..filters import ImageFilter
 from ..lookups import project_labels
+from ..saving import download_folder, save_zip
 from ..toolkit import ApiDep, Toolset
 
 toolset = Toolset("exports")
 
 #: How long create_export waits for the file, in seconds.
 WAIT = 45
-CHUNK = 1024 * 1024
 
 ProjectId = Annotated[int, Field(description="From list_projects", ge=1)]
 ExportId = Annotated[UUID, Field(description="From create_export or list_exports")]
@@ -330,20 +326,6 @@ class Download(BaseModel):
     size_mb: float
 
 
-def _keep(part: Path, folder: Path, stem: str) -> Path:
-    """Give a finished download its name, or the next free one. Opening with `x` claims a name, so that nothing that is there is ever replaced."""
-    number = 1
-    while True:
-        target = folder / (f"{stem}.zip" if number == 1 else f"{stem}-{number}.zip")
-        try:
-            target.open("x").close()
-        except FileExistsError:
-            number += 1
-            continue
-        os.replace(part, target)
-        return target
-
-
 @toolset.tool("Download an export", "write", transport="stdio")
 async def download_export(
     api: ApiDep, ctx: Context, project_id: ProjectId, export_id: ExportId
@@ -354,35 +336,14 @@ async def download_export(
     about = _describe(api, project_id, export)
     if about.status != "completed":
         raise ToolError(f"This export is {about.status}. {about.error or about.next}")
-    if api.settings.download_dir is None:
-        raise ToolError(
-            f"No download folder is set. The user can name one in the settings of this MCP server, with the environment variable ANNOTATEANU_DOWNLOAD_DIR, and restart it. Until then they can download the export at {about.link}"
-        )
-    folder = api.settings.download_dir.expanduser().absolute()
-    size = export["artifact_size_bytes"]
-    part = None
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-        handle, partial = tempfile.mkstemp(".part", ".annotateanu-", folder)
-        part = Path(partial)
-        written = reported = 0
-        with os.fdopen(handle, "wb") as file:
-            async with api.stream(f"{path}/download") as response:
-                async for chunk in response.aiter_bytes(CHUNK):
-                    await to_thread.run_sync(file.write, chunk)
-                    written += len(chunk)
-                    if size and written - reported >= size / 20:
-                        reported = written
-                        await ctx.report_progress(written, size, "Downloading")
-        if size is not None and written != size:
-            raise ToolError(
-                f"Only {written} of {size} bytes arrived, so nothing was saved. Try again"
-            )
-        kind = NAMES.get((export["export_mode"], export["output_format"]), "export")
-        target = _keep(part, folder, f"project-{project_id}-{kind}-{export_id.hex[:8]}")
-    except OSError as error:
-        raise ToolError(f"Cannot save in {folder}: {error.strerror or error}") from error
-    finally:
-        if part is not None:
-            part.unlink(missing_ok=True)
+    folder = download_folder(api, about.link)
+    kind = NAMES.get((export["export_mode"], export["output_format"]), "export")
+    target, written = await save_zip(
+        api,
+        ctx,
+        f"{path}/download",
+        export["artifact_size_bytes"],
+        folder,
+        f"project-{project_id}-{kind}-{export_id.hex[:8]}",
+    )
     return Download(path=str(target), format=about.format, size_mb=round(written / 1_000_000, 3))

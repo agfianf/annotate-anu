@@ -19,6 +19,7 @@ GROUPS = {
     "files": "Files",
     "review": "Quality reviews",
     "insights": "Dataset health",
+    "versions": "Dataset versions",
     "exports": "Exports",
 }
 

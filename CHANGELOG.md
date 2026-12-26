@@ -7,6 +7,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Added
 
 - **MCP server for AI agents:** connect Claude or another MCP client, and it can find and look at images, have SAM3 look for objects, send a model over many images, suggest labels, check quality, review and export, with your rights and no more. What it finds waits as a suggestion until somebody accepts it, and it asks before it deletes or approves anything. Sign in with `make mcp-login` or an access token from your Profile page; the setup is in `docs/development/mcp-server.md`.
+- **MCP server, dataset versions:** an agent can list the versions of a project, look at one, preview what a new one would hold and leave out, create it, tell what changed between two of them down to single images, and save one as YOLO, COCO or CSV on your computer.
 - **Landing page:** the crystal logo turns above the headline, lights up when the search finds something, and can be spun and dragged. The pause button stops it together with the photos.
 - **App and mobile menu:** the logo in the app turns too, and looks at the pointer when it comes near.
 - **Home** opens with a list of your next jobs, returned work first with the reviewer's words, next to the jobs that wait for your review and your projects.
