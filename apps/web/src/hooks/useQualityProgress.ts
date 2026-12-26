@@ -41,15 +41,6 @@ export function useQualityProgress({
     gcTime: 60000, // Keep in cache for 1 minute
   });
 
-  // Start job mutation
-  const startJobMutation = useMutation({
-    mutationFn: (batchSize: number = 50) => analyticsApi.startQualityJob(projectId, batchSize),
-    onSuccess: () => {
-      // Invalidate progress query to start polling
-      queryClient.invalidateQueries({ queryKey: ['quality-progress', projectId] });
-    },
-  });
-
   // Cancel job mutation
   const cancelJobMutation = useMutation({
     mutationFn: () => analyticsApi.cancelQualityJob(projectId),
@@ -57,6 +48,17 @@ export function useQualityProgress({
       // Invalidate both progress and stats queries
       queryClient.invalidateQueries({ queryKey: ['quality-progress', projectId] });
       queryClient.invalidateQueries({ queryKey: ['enhanced-dataset-stats', projectId] });
+    },
+  });
+
+  // Start job mutation
+  const startJobMutation = useMutation({
+    mutationFn: (batchSize: number = 50) => analyticsApi.startQualityJob(projectId, batchSize),
+    onSuccess: () => {
+      // A stop that failed was about the job before
+      cancelJobMutation.reset();
+      // Invalidate progress query to start polling
+      queryClient.invalidateQueries({ queryKey: ['quality-progress', projectId] });
     },
   });
 

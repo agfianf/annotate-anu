@@ -102,16 +102,18 @@ export function QualityTab({
   const { isComplete, isCancelled } = job;
   const [showsColors, setShowsColors] = useState(false);
 
-  // Refresh when the job ends
+  // When the tab opens, since images may have been added after the numbers were kept, and when a job ends
   useEffect(() => {
-    if (isComplete || isCancelled) onRefresh();
+    onRefresh();
   }, [isComplete, isCancelled, onRefresh]);
 
   const { completed, failed, pending } = data.quality_status_counts;
   const tracked = Object.values(data.quality_status_counts).reduce((sum, count) => sum + count, 0);
   // The job also finds the images that nobody has registered for a check yet.
   const unchecked = pending + Math.max(0, data.total_images - tracked);
-  const problem = job.startError?.message || job.cancelError?.message || (job.isFailed ? 'The check stopped with an error.' : null);
+  // Each only while it still matters: nothing else takes it off the screen
+  const startProblem = job.startError?.message || (job.isFailed ? 'The check stopped with an error.' : null);
+  const problem = job.isProcessing ? job.cancelError?.message : unchecked > 0 ? startProblem : null;
   const issues = Object.entries(data.issue_breakdown).filter(([, count]) => count > 0);
 
   if (data.total_images === 0) {
@@ -138,7 +140,7 @@ export function QualityTab({
                 </Button>
               ) : (
                 unchecked > 0 && (
-                  <Button size="sm" onClick={() => job.startJob(50)} isLoading={job.isStarting}>
+                  <Button size="sm" onClick={() => job.startJob(50, { onSuccess: ({ job_id }) => { if (!job_id) onRefresh(); } })} isLoading={job.isStarting}>
                     Check {plural(unchecked, 'image')}
                   </Button>
                 )

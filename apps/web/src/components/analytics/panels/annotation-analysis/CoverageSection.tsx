@@ -13,10 +13,13 @@ export function CoverageSection({
   onFilterUpdate: PanelProps['onFilterUpdate'];
   prefersReducedMotion: boolean;
 }) {
+  // Rounded down, so that 100% means every image, and never 0% once there is a start
+  const share = data.annotated_images > 0 ? Math.max(1, Math.floor((data.annotated_images / data.total_images) * 100)) : 0;
+
   return (
     <>
       <section>
-        <p className="text-3xl font-semibold tabular-nums text-gray-900">{Math.round(data.coverage_percentage)}% annotated</p>
+        <p className="text-3xl font-semibold tabular-nums text-gray-900">{share}% annotated</p>
         <div className="mt-3 h-1.5 bg-gray-200">
           <div className="h-full bg-brand-500" style={{ width: `${data.coverage_percentage}%` }} />
         </div>

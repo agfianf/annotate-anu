@@ -14,6 +14,7 @@ import type {
   FilterDiff,
   ExportVersionDiff,
 } from '@/types/export';
+import { plural } from './format.ts';
 
 // ============================================================================
 // Tag/Label Diff Computation
@@ -213,4 +214,33 @@ const SPLITS = ['train', 'val', 'test', 'none'];
 /** The splits in the order they are used in, whatever order the server kept them in. */
 export function inSplitOrder<T>(counts: Record<string, T>): [string, T][] {
   return Object.entries(counts).sort(([a], [b]) => SPLITS.indexOf(a) - SPLITS.indexOf(b));
+}
+
+/** The exports from new to old, each with the one it follows. One that failed or is still being built has no numbers, so it is compared with none. */
+export function withEarlier(exports: Export[]): { item: Export; before?: Export }[] {
+  const sorted = [...exports].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  return sorted.map((item, index) => ({
+    item,
+    before: item.status === 'completed' ? sorted.slice(index + 1).find((other) => other.status === 'completed' && other.export_mode === item.export_mode) : undefined,
+  }));
+}
+
+/** "2 tags added, 500 fewer images" */
+export function describeChanges(older: Export, newer: Export): string {
+  const { tags, labels, summary, hasChanges } = computeExportDiff(older, newer);
+  const listed = (diff: { added: unknown[]; removed: unknown[] }, noun: string) => [
+    diff.added.length > 0 && `${plural(diff.added.length, noun)} added`,
+    diff.removed.length > 0 && `${plural(diff.removed.length, noun)} removed`,
+  ];
+  const counted = ({ delta }: NumericDiff, noun: string) => delta !== 0 && `${Math.abs(delta).toLocaleString()} ${delta > 0 ? 'more' : 'fewer'} ${Math.abs(delta) === 1 ? noun : `${noun}s`}`;
+  // More or fewer images change the splits too, which needs no word of its own
+  const hasMoved = summary.imageCount.delta === 0 && Object.values(summary.splitCounts).some(({ delta }) => delta !== 0);
+  const changes = [
+    ...listed(tags, 'tag'),
+    ...listed(labels, 'label'),
+    counted(summary.imageCount, 'image'),
+    counted(summary.annotationCount, 'annotation'),
+    hasMoved && 'images moved between splits',
+  ].filter(Boolean);
+  return changes.join(', ') || (hasChanges ? 'other settings' : 'nothing changed');
 }

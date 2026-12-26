@@ -21,6 +21,8 @@ export default function ModelConfigPage() {
   const isAdmin = useAuth().user?.role === 'admin'
   const { registeredModels, refreshModels, loading, error } = useModelRegistry()
   const [isRegistering, setIsRegistering] = useState(false)
+  /** Then the page itself offers to register the first one. */
+  const isEmpty = !loading && !error && registeredModels.length === 0
   const [modelToDelete, setModelToDelete] = useState<RegisteredModel | null>(null)
   const [checking, setChecking] = useState<string | null>(null)
   const [problems, setProblems] = useState<Record<string, string>>({})
@@ -57,7 +59,7 @@ export default function ModelConfigPage() {
         title="Models"
         description="Models that help with annotating, next to the built-in SAM3."
       >
-        {isAdmin && registeredModels.length > 0 && (
+        {isAdmin && !isEmpty && (
           <Button onClick={() => setIsRegistering(true)}>
             <Plus />
             Register model
