@@ -26,6 +26,22 @@
 
 The services run from built images, so a code change needs `make docker-rebuild-service service=<name>`. For hot reload, copy the override example below and keep its source mounts.
 
+## Images
+
+| Image | Built from | Size |
+| --- | --- | --- |
+| `backend`, `model-server` | `apps/gpu.Dockerfile`, one target each | 7.0 GB and 6.9 GB, of which 6.5 GB are the same layers, stored once |
+| `api-core`, also used by the worker | `apps/api-core/Dockerfile` | 0.76 GB |
+| `frontend` | `apps/web/Dockerfile`, target `development` | 0.69 GB |
+| `mcp-server` | `apps/mcp-server/Dockerfile` | 0.25 GB |
+| `frontend-prod` | `apps/web/Dockerfile`, target `production` | 34 MB |
+
+- **PyTorch and CUDA have a layer of their own.** It is installed from `apps/pylock.gpu.toml` and built again only when that file, the pinned base image or the version of uv changes. Every other update writes about 0.5 GB.
+- **Both GPU apps must lock the same torch and CUDA packages.** To move it, change `torch` and `torchvision` in the `pyproject.toml` of both, run `uv lock` in both, then `make gpu-lock`. `make check-fast` fails when the three differ, also in what torch brings along, such as `cuda-bindings` or `sympy`. After a `uv lock --upgrade` in one app, run it in the other too, then `make gpu-lock`. The images still work then, but each has a second copy. Prove a new torch on the GPU host first.
+- **Left out on purpose** (`exclude-dependencies` in the two `pyproject.toml`): Triton, 640 MB that only `torch.compile` on a GPU uses, and the desktop build of OpenCV, for the headless one.
+- **The base of the GPU images is pinned by digest**, so a new Python image does not replace 6 GB by surprise. It gets no security updates by itself either: `apps/gpu.Dockerfile` says how to move it.
+- **Old images** stay on the disk after a rebuild. `make docker-clean` removes those of AnnotateANU that no container uses, and nothing of other projects. It knows them by a label, which images built before this version do not have.
+
 ## Local overrides (`docker-compose.override.yml`)
 
 Everything committed to git points at `localhost`. Anything specific to one machine — a LAN or VPN address, remapped host ports, GPU device ids — goes in a gitignored override instead, so a real host address never lands in a commit:

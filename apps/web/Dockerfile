@@ -20,6 +20,9 @@ FROM deps AS development
 # Without this the dev image has no application code and only works when docker-compose bind-mounts the source over /app. Baking it in makes the default run self-contained; mount the source in an override for hot-reload.
 COPY . .
 
+# For `make docker-clean`, which removes old images by this label
+LABEL com.annotateanu.app=true
+
 EXPOSE 5173
 
 CMD ["bun", "run", "dev", "--host", "0.0.0.0"]
@@ -40,11 +43,13 @@ COPY . .
 
 RUN bun run build
 
-# Production - Serve with Nginx
-FROM nginx:alpine AS production
+# Production - Serve with Nginx. The slim variant leaves out modules that nginx.conf does not use
+FROM nginx:alpine-slim AS production
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+LABEL com.annotateanu.app=true
 
 EXPOSE 80
 

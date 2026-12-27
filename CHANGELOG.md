@@ -58,6 +58,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Running the web app from source** takes Bun 1.5 or newer instead of Node and npm. The Docker images bring it along.
 - **Docker without a GPU:** `make docker-up-lite` starts everything but SAM3 and the model server, and `SAM3_MOCK=true` lets the SAM3 service answer with invented shapes, without a download or a Hugging Face token. On a machine without an NVIDIA GPU, start that service with `make backend-run-mock`, or drop the GPU in `docker/docker-compose.override.yml` as its example shows. It is for development, not for annotating.
 - **Docker builds** keep downloaded packages between builds, so a rebuild after an update is quicker. The image for the web app in development is less than half as large.
+- **Docker images of SAM3 and the model server** share one copy of PyTorch and take 7.5 GB of disk together instead of 15.9 GB. An update of any other package writes 0.6 GB again instead of 7.9 GB, and builds about six times faster. SAM3 moved from PyTorch 2.10 to 2.11, which the model server already used. `make docker-clean` removes the images that a rebuild replaced.
 
 ### Fixed
 
@@ -93,6 +94,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Upgrading
 
 - Run `make docker-rebuild-service service=frontend`. The old image of the web app has no Bun, so restarting it is not enough.
+- Run `make docker-rebuild-service service=backend` and the same with `service=model-server` to get the smaller images. `make docker-clean` does not know the images they replace, as those were built before it: find them with `docker images --filter dangling=true` and remove them by hand.
 
 ## [0.1.0] - 2026-12-24
 

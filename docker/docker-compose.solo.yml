@@ -6,8 +6,9 @@ services:
   # Backend - SAM3 Inference API (minimal)
   backend:
     build:
-      context: ../apps/api-inference
-      dockerfile: Dockerfile
+      context: ../apps
+      dockerfile: gpu.Dockerfile
+      target: backend
     container_name: anu-backend-solo
     command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:

@@ -11,8 +11,9 @@ services:
   # Backend - SAM3 FastAPI Application
   backend:
     build:
-      context: ../apps/api-inference
-      dockerfile: Dockerfile
+      context: ../apps
+      dockerfile: gpu.Dockerfile
+      target: backend
     container_name: anu-backend-inference-dev
     command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:
@@ -35,8 +36,9 @@ services:
   # Model Server - serves local Ultralytics/YOLO .pt weights over the BYOM contract
   model-server:
     build:
-      context: ../apps/model-server
-      dockerfile: Dockerfile
+      context: ../apps
+      dockerfile: gpu.Dockerfile
+      target: model-server
     container_name: anu-model-server-dev
     command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8002
     # Deliberately not published on the host: the server has no authentication and

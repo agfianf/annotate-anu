@@ -1,0 +1,14 @@
+# The build context is all of apps/. Only what gpu.Dockerfile copies is sent, so weights, node_modules and .env files stay out
+*
+!pylock.gpu.toml
+!api-inference/pyproject.toml
+!api-inference/uv.lock
+!api-inference/src
+!model-server/pyproject.toml
+!model-server/uv.lock
+!model-server/src
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.env*
+*/src/tests

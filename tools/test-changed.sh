@@ -21,6 +21,8 @@ for pair in core:api-core mcp:mcp-server backend:api-inference model-server:mode
     [[ -z $tests ]] || (cd "$folder" && echo "$folder: $(wc -l <<<"$tests") changed test files" && xargs uv run --frozen pytest -q <<<"$tests")
   fi
 done
+# The two GPU images share PyTorch only while both apps lock the same one
+[[ -z $(grep -E '^apps/(api-inference/|model-server/|pylock\.gpu)' <<<"$touched" || true) ]] || targets+=(gpu-lock-check)
 # Not with grep -q behind a pipe: it stops at the first match, and pipefail then takes a long list for no match
 files=$(grep '^apps/web/' <<<"$touched" | grep -v '\.md$' || true)
 [[ -z $files ]] || targets+=(frontend-lint frontend-typecheck frontend-test)
