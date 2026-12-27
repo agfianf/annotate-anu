@@ -20,18 +20,11 @@ dependencies = [
     # non-reproducible; it is a real dependency and belongs in the lockfile.
     "transformers>=5.27.1",
     "huggingface-hub>=2.7.0",
-    # torch is deliberately capped below 2.11.
-    # From torch 2.11 onward the default PyPI wheels link CUDA 13 (nvidia-*-cu13),
-    # which requires an NVIDIA driver >= 580.65. The GPU host this service runs on
-    # is on driver 550.144.03 (CUDA 12.4), so a cu13 build would fail to
-    # initialise CUDA and silently fall back to (very slow) CPU or hard-error.
-    # torch 2.10.0 is the newest release whose default wheels are still cu12 (12.8),
-    # which works on a 12.x driver via CUDA minor-version compatibility.
-    # To go past this, install torch from an explicit cu12 index
-    # (https://download.pytorch.org/whl/cu128) or upgrade the host driver to >= 580.
-    "torch>=2.10.0,<2.11.0",
-    # torchvision 0.25.0 pins torch==2.10.0; the pair must be bumped together.
-    "torchvision>=0.25.0,<0.26.0",
+    # The same torch as in apps/model-server, so that both images share one copy of it (apps/gpu.Dockerfile). Move the two together, then run `make gpu-lock`.
+    # The explicit cu128 index below pins the CUDA channel: the default wheels of torch >= 2.11 are CUDA 13 and need an NVIDIA driver >= 580.65, while the GPU host is on 550.144.03. The minor version is still capped, because a new torch has to be proven on the GPU host first.
+    "torch>=2.11.0,<2.12.0",
+    # torchvision 0.26 pins torch 2.11; bump them together.
+    "torchvision>=0.26.0,<0.27.0",
 
     # Image processing
     # numpy is imported directly by mask_utils.py and visualizer.py.
@@ -47,6 +40,22 @@ dev = [
     "ipython>=9.19.1",
     "pytest>=9.0.0",
 ]
+# What apps/gpu.Dockerfile installs first, in a layer that both GPU images share. The versions come from the dependencies above
+gpu = ["torch", "torchvision"]
+
+[tool.uv]
+# 640 MB that only torch.compile on a GPU uses, which nothing here calls
+exclude-dependencies = ["triton"]
+
+# cu128 wheels run on the host driver (CUDA 12.x) and carry their own runtime
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

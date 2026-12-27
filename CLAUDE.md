@@ -22,6 +22,7 @@ Things you cannot infer from the code:
 - **Compose service names ≠ container names.** `make docker-*` and `docker-compose` take `backend` / `api-core` / `frontend`; `docker logs` and `docker exec` take `anu-*`.
 - **Postgres is used in every mode, including dev.** There is no SQLite path despite what older docs claim.
 - **The web app talks to both backends directly.** Annotation prompts go to SAM3 via `VITE_SAM3_API_URL`; everything else goes to api-core via `VITE_CORE_API_URL`. api-core has its own inference proxy, used for BYOM endpoints.
+- **`backend` and `model-server` are built from one file**, `apps/gpu.Dockerfile`, so that they share a 6 GB layer with PyTorch. Both apps must lock the same torch and CUDA packages, so after a change or a `uv lock --upgrade` in one, do the same in the other and run `make gpu-lock`. `make check-fast` checks it.
 - **GPU-first.** The dev compose reserves an nvidia device for `backend`. `SAM3_DEVICE=auto` falls back to CPU, which is very slow.
 
 ## Commands
@@ -39,6 +40,7 @@ make docker-rebuild-service service=frontend   # rebuild and restart one service
 make docker-logs service=backend     # backend | api-core | api-core-worker | model-server | frontend | postgres | redis
 make docker-restart service=frontend
 make docker-shell service=api-core
+make docker-clean                    # remove images of this project that a rebuild replaced
 make frontend-clear-cache            # clear Vite cache and restart the frontend container
 ```
 

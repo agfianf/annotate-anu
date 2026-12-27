@@ -86,8 +86,9 @@ services:
   # Backend - SAM3 Inference API
   api-inference:
     build:
-      context: ../apps/api-inference
-      dockerfile: Dockerfile
+      context: ../apps
+      dockerfile: gpu.Dockerfile
+      target: backend
     container_name: anu-api-inference
     command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:

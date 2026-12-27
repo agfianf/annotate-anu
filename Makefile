@@ -7,7 +7,7 @@
         mcp-install mcp-login mcp-test mcp-format mcp-lint \
         frontend-install frontend-dev frontend-build frontend-lint frontend-typecheck frontend-test frontend-clear-cache \
         docker-up docker-up-lite docker-down docker-logs docker-build docker-rebuild docker-restart docker-shell \
-        docker-rebuild-service \
+        docker-rebuild-service docker-clean gpu-lock gpu-lock-check \
         docker-up-solo docker-down-solo docker-up-team docker-down-team \
         docker-up-prod docker-down-prod docker-rebuild-prod \
         docker-up-mcp docker-down-mcp
@@ -52,6 +52,7 @@ help:
 	@echo "  model-server-test   - Run model server tests"
 	@echo "  model-server-format - Format model server code with ruff"
 	@echo "  model-server-lint   - Lint model server code with ruff"
+	@echo "  gpu-lock            - After a change of torch: write apps/pylock.gpu.toml, which both GPU images install first"
 	@echo ""
 	@echo "MCP Server Commands (AI agents):"
 	@echo "  mcp-install      - Install MCP server dependencies with uv"
@@ -86,6 +87,7 @@ help:
 	@echo "  docker-rebuild   - Rebuild images, stop, and restart services (build -> down -> up)"
 	@echo "  docker-rebuild-service - Rebuild one service (usage: make docker-rebuild-service service=frontend)"
 	@echo "  docker-rebuild-prod - Rebuild production images (build -> down -> up)"
+	@echo "  docker-clean     - Remove images of AnnotateANU that a rebuild replaced"
 	@echo "  docker-restart   - Restart services (usage: make docker-restart service=backend|api-core|frontend)"
 	@echo "  docker-shell     - Open shell in container (usage: make docker-shell service=backend|api-core|frontend)"
 
@@ -128,7 +130,7 @@ bootstrap: install test-db-up
 # The parts run at the same time, and each prints its output in one piece at its end.
 PARALLEL = $(MAKE) --no-print-directory --output-sync=target --keep-going -j
 
-lint-all: frontend-lint backend-lint core-lint model-server-lint mcp-lint
+lint-all: frontend-lint backend-lint core-lint model-server-lint mcp-lint gpu-lock-check
 
 check-fast: check-bun
 	@$(PARALLEL) lint-all frontend-typecheck frontend-test
@@ -239,6 +241,13 @@ model-server-format:
 model-server-lint:
 	@echo "Linting model server code..."
 	@cd apps/model-server && uv run --frozen ruff check src/
+
+# PyTorch and CUDA, which the images of the backend and the model server share
+gpu-lock:
+	@tools/gpu-lock.sh
+
+gpu-lock-check:
+	@tools/gpu-lock.sh --check
 
 # MCP server commands
 mcp-install:
@@ -440,6 +449,10 @@ else
 	@echo "Error: Please specify service (e.g., make docker-rebuild-service service=frontend)"
 	@exit 1
 endif
+
+# Images of AnnotateANU that a rebuild replaced and no container uses. Other projects on this machine, tagged images and volumes stay
+docker-clean:
+	docker image prune --force --filter label=com.annotateanu.app=true
 
 docker-restart:
 ifdef service

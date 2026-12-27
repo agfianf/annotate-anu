@@ -10,10 +10,13 @@ dependencies = [
     "pillow>=13.0.0",
     "numpy>=2.5.5",
     "ultralytics>=8.4.241",
+    # Stands in for the opencv-python that ultralytics asks for, which is left out below
+    "opencv-python-headless>=5.1.0.95",
     # The explicit cu128 index below pins the CUDA channel, so torch cannot silently
     # pull the cu13 wheels that require driver >= 580.65. The minor version is still
     # capped so a routine `uv lock --upgrade` cannot move it: a new torch has to be
     # proven on the GPU host first. torchvision 0.26 pins torch 2.11; bump together.
+    # Keep both the same as in apps/api-inference, so that the two images share one copy (apps/gpu.Dockerfile), and run `make gpu-lock` after a change.
     "torch>=2.11.0,<2.12.0",
     "torchvision>=0.26.0,<0.27.0",
 ]
@@ -25,6 +28,8 @@ dev = [
     # starlette's TestClient is built on httpx2
     "httpx2>=2.18.1",
 ]
+# What apps/gpu.Dockerfile installs first, in a layer that both GPU images share. The versions come from the dependencies above
+gpu = ["torch", "torchvision"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
@@ -36,6 +41,14 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP"]
 ignore = ["E501"]
+
+[tool.uv]
+exclude-dependencies = [
+    # 640 MB that only torch.compile on a GPU uses, which nothing here calls
+    "triton",
+    # The build with windows and buttons, which needs 210 MB of system libraries. The headless one is a dependency above
+    "opencv-python",
+]
 
 # cu128 wheels match the host driver (CUDA 12.8) and carry their own runtime
 [[tool.uv.index]]
