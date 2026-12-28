@@ -101,6 +101,8 @@ COMPOSE_OVERRIDE := docker/docker-compose.override.yml
 # Compose v2 is a plugin of docker; the standalone program is the fallback for machines that have only that
 DOCKER_COMPOSE ?= $(if $(shell docker compose version 2>/dev/null),docker compose,docker-compose)
 COMPOSE := $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) $(if $(wildcard $(COMPOSE_OVERRIDE)),-f $(COMPOSE_OVERRIDE),)
+# `restart` knows only the services of the profiles it is given, and touches only containers that exist
+COMPOSE_ALL := $(COMPOSE) --profile dev --profile prod --profile mcp
 export DOCKER_BUILDKIT := 1
 
 # Without compiled files every test run imports the apps from source, which takes several seconds
@@ -457,10 +459,10 @@ docker-clean:
 docker-restart:
 ifdef service
 	@echo "Restarting $(service) service..."
-	$(COMPOSE) restart $(service)
+	$(COMPOSE_ALL) restart $(service)
 else
 	@echo "Restarting all services..."
-	$(COMPOSE) restart
+	$(COMPOSE_ALL) restart
 endif
 
 docker-shell:
@@ -474,4 +476,4 @@ endif
 
 frontend-clear-cache:
 	rm -rf apps/web/node_modules/.vite
-	$(COMPOSE) restart frontend
+	$(COMPOSE_ALL) restart frontend
