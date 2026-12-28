@@ -117,7 +117,7 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
         </HeaderAction>
       )}
       <ListFrame chosen={chosen?.id} onChoose={onChoose}>
-        <div className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 lg:sticky lg:top-0 lg:z-20">
+        <div className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-4 py-2 lg:sticky lg:top-0 lg:z-20">
           <Lists projectId={project.id} isExports={isExports} versions={all.data?.pages[0].total} exports={exports.data} />
           {!isExports && (first?.total || isFiltered) ? (
             <span className="ml-auto flex items-center gap-2 @max-[720px]:ml-0 @max-[720px]:w-full">

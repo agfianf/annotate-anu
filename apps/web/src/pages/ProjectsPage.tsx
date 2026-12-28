@@ -81,15 +81,15 @@ export default function ProjectsPage() {
     <div>
       <PageHeader title="Projects" small={count ?? '\u00a0'}>
         {canCreate && projects?.length !== 0 && (
-          <Button onClick={() => setIsCreating(true)}>
+          <Button size="sm" onClick={() => setIsCreating(true)}>
             <Plus />
             New project
           </Button>
         )}
       </PageHeader>
 
-      <div className="page-frame px-2 pb-2">
-        <div className="bg-canvas pb-1.5 pt-2 lg:sticky lg:top-[69px] lg:z-20">
+      <div className="page-frame px-4 pb-4">
+        <div className="bg-canvas pb-2 pt-4 lg:sticky lg:top-[69px] lg:z-20">
           <Toolbar>
             {projects?.length !== 0 && (
               <>

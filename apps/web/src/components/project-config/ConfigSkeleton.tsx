@@ -2,7 +2,7 @@ export function RowsSkeleton({ label, rows, className }: { label: string; rows: 
   return (
     <div role="status" aria-label={label}>
       {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className={`flex items-center gap-4 border-b border-gray-200 px-[19px] ${className}`}>
+        <div key={index} className={`flex items-center gap-4 border-b border-gray-200 px-4 ${className}`}>
           <span className="skeleton size-[22px] shrink-0 rounded-[5px] @max-[520px]:hidden" />
           <span className="skeleton h-6 w-28" />
           <span className="skeleton ml-auto h-4 w-40 @max-[520px]:w-16" />
@@ -22,7 +22,7 @@ export function ConfigSkeleton() {
         ))}
       </div>
       <div className="@container min-w-0 flex-1">
-        <div className="flex h-[52px] items-center border-b border-gray-200 px-3">
+        <div className="flex h-[52px] items-center border-b border-gray-200 px-4">
           <span className="skeleton h-9 w-60" />
         </div>
         <div className="h-8 border-b border-gray-200 bg-gray-100 @max-[520px]:hidden" />

@@ -140,8 +140,8 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
   }
 
   return (
-    <section aria-labelledby="model-files" className="surface p-5">
-      <h2 id="model-files" className="font-semibold text-gray-900">Your YOLO files</h2>
+    <section aria-labelledby="model-files" className="surface p-4">
+      <h2 id="model-files" className="text-sm font-semibold text-gray-900">Your YOLO files</h2>
       <p className="mb-4 mt-0.5 text-sm text-gray-600">
         This app runs Ultralytics <code>.pt</code> files itself.{' '}
         {isAdmin ? 'Files with custom code inside are refused, but still only upload files you trust.' : 'Only an admin can add or delete them, or make one ready to use.'}
@@ -210,7 +210,7 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
                       </Button>
                     )}
                     {isAdmin && (
-                      <Button variant="ghost" size="icon" onClick={() => setToDelete(file.name)} aria-label={`Delete the file ${file.name}`} title={`Delete the file ${file.name}`}>
+                      <Button variant="ghost" size="icon" className="hover:bg-red-50 hover:text-red-700" onClick={() => setToDelete(file.name)} aria-label={`Delete the file ${file.name}`} title={`Delete the file ${file.name}`}>
                         <Trash2 />
                       </Button>
                     )}

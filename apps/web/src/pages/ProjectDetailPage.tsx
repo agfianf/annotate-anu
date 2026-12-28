@@ -121,7 +121,7 @@ export default function ProjectDetailPage() {
         <PageHeader
           isWide={below.isWide}
           back={
-            <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: below.tab }} aria-label={below.all} title={below.all} className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
+            <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: below.tab }} aria-label={below.all} title={below.all} className="-ml-2 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
               <ArrowLeft className="size-[18px]" />
             </Link>
           }
@@ -135,7 +135,7 @@ export default function ProjectDetailPage() {
       {showHeader && !below && (
         <PageHeader
           back={
-            <Link to="/dashboard/projects" aria-label="All projects" title="All projects" className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
+            <Link to="/dashboard/projects" aria-label="All projects" title="All projects" className="-ml-2 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
               <ArrowLeft className="size-[18px]" />
             </Link>
           }
@@ -148,7 +148,7 @@ export default function ProjectDetailPage() {
           {project && !hasOwnActions && <Facts project={project} />}
         </PageHeader>
       )}
-      <div className={cn(isExplore ? 'min-h-0 flex-1 p-2' : !isFlush && 'p-4 sm:p-6', !isWide && (isFlush ? 'page-sheet' : 'page-frame'))}>
+      <div className={cn(isExplore ? 'min-h-0 flex-1 p-2' : !isFlush && 'p-4', !isWide && (isFlush ? 'page-sheet' : 'page-frame'))}>
         {project?.description && activeTab === 'readme' && <p className="mb-4 max-w-3xl text-sm text-gray-700">{project.description}</p>}
         <Suspense fallback={isExplore ? null : <TabFallback tab={activeTab} />}>
           {isExplore ? (

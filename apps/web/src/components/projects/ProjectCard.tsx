@@ -14,7 +14,7 @@ import { ProjectShape } from './ProjectShape'
 export type ProjectAction = 'archive' | 'restore' | 'delete'
 
 /** Four cards a row at 1440 px, one on a phone. */
-export const PROJECT_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-1.5'
+export const PROJECT_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-2'
 
 interface ProjectCardProps {
   project: Project

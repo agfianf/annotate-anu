@@ -34,11 +34,11 @@ export default function TableSection({ config, tasks, stats, onCreateTask, ...ta
   // A split without tasks takes one line, so that the tasks there are stay on the screen.
   if (tasks.length === 0) {
     return (
-      <div className="flex h-11 items-center gap-2 border-b border-gray-200 bg-white pl-4 pr-2 text-[13px] text-gray-600">
+      <div className="flex h-9 items-center gap-2 border-b border-gray-200 bg-white pl-4 pr-2 text-[13px] text-gray-600">
         <Icon className="size-4 shrink-0" />
         {config.empty}
         {table.canManage && onCreateTask && (
-          <Button variant="ghost" size="sm" className="ml-auto h-8 text-[13px] text-brand-700" onClick={() => onCreateTask(config.key)}>
+          <Button variant="ghost" size="sm" className="ml-auto h-7 text-[13px]" onClick={() => onCreateTask(config.key)}>
             <Plus />
             Add a task
           </Button>

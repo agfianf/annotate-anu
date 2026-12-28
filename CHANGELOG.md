@@ -32,6 +32,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 - **New frame:** a menu on the left and one bar on top of every page. The menu shows names on a wide window and is a narrow strip of icons on a smaller one; the button next to the logo switches between the two, and the browser remembers it. A project's sections are in that bar, which leaves more room for the images in Explore. Your profile, signing out and the version number are in the menu behind your initials at the bottom left.
 - **Large screens:** lists, tables and forms stop at 1440 px and stay in the middle, so the name of a task is no longer far from its progress and buttons. Explore, Files, reviews, new auto-label runs and comparing versions still use the whole window for images.
+- **Lists, cards and buttons** line up on one left edge on every page, and headings, buttons and menus have the same size everywhere. Board columns are light grey so the cards stand out, a project without images no longer shows an empty progress bar, and Files, the board and archiving have icons of their own. A new project's README starts with plainer text.
 - **Exports, counts and reviews** hold labels only. What models suggest is in them once it is accepted, where it used to go in right away. Shapes that models made before this version stay labels. Magic Select still makes a label at once.
 - **History** became **Versions**. The exports you make in Explore are there under Quick exports, and are now called Export 1, Export 2 and so on. Old links still work.
 - **Mark as done** says how many suggestions in the job are still open, and on which images.
@@ -39,7 +40,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Quality:** a verdict shows the next image at once and is saved behind it. If saving fails, the page says so and tries again when you ask, and it warns before you leave or sign out with verdicts that are not saved.
 - **Members** are added, changed and removed by the owner of a project or an admin. Maintainers no longer see buttons for it, which the server always refused.
 - **Labels and tags** have soft colours with dark text instead of full ones, and the other way round in the dark theme. Outlines on the images keep the full colour.
-- **Explore:** the filter panel is quieter, and folds to a strip that opens it again at any section.
+- **Explore:** the filter panel is quieter, and folds to a strip that opens it again at any section. On a narrow image the file name is below the number of annotations, where it used to be cut to a few characters.
 - **Explore is faster in big projects:** the counts beside the gallery appear up to seven times sooner after you set a filter, and changing the tags of a few images no longer reads the whole gallery again. A tab in the background loads the first images only, where it used to load the whole project.
 - **Annotation list:** rows with a warning keep the warning sign but have no red or yellow background any more.
 - **Annotation page:** the two scroll bars round the page are gone.

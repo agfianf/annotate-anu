@@ -11,7 +11,7 @@ import { whereOf } from './where'
 import { VerdictBar } from './verdicts'
 
 const BackLink = () => (
-  <Link to="/dashboard/qc" aria-label="All reviews" title="All reviews" className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
+  <Link to="/dashboard/qc" aria-label="All reviews" title="All reviews" className="-ml-2 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
     <ArrowLeft className="size-4" />
   </Link>
 )

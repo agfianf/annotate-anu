@@ -24,8 +24,8 @@ const actionClass = cn(
 
 export function SectionTitle({ id, title, count, children }: { id: string; title: string; count?: string | number; children?: ReactNode }) {
   return (
-    <div className="flex min-h-[52px] items-center gap-2 border-b border-gray-200 bg-white px-4">
-      <h2 id={id} className="truncate text-base font-semibold text-gray-900">
+    <div className="flex min-h-11 items-center gap-2 border-b border-gray-200 bg-white px-4">
+      <h2 id={id} className="truncate text-sm font-semibold text-gray-900">
         {title}
       </h2>
       {count !== undefined && <Count>{count}</Count>}
@@ -119,7 +119,7 @@ export function ProjectRow({ project, overview }: { project: Project; overview: 
               {project.description}
             </span>
           )}
-          {overview && <ProgressBar done={overview.annotated_images} total={overview.total_images} className="mt-1.5" />}
+          {overview && overview.total_images > 0 && <ProgressBar done={overview.annotated_images} total={overview.total_images} className="mt-1.5" />}
         </span>
       </Link>
     </li>

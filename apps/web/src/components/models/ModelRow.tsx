@@ -36,10 +36,10 @@ export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: Mode
         : { text: 'Not checked yet', dot: 'bg-amber-600' }
 
   return (
-    <li className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+    <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="font-medium text-gray-900">{model.name}</h3>
+          <h3 className="text-sm font-semibold text-gray-900">{model.name}</h3>
           <span className="flex items-center gap-1.5 text-sm text-gray-700">
             <span className={`h-2 w-2 rounded-full ${state.dot}`} />
             {isChecking ? 'Checking' : state.text}
@@ -65,7 +65,7 @@ export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: Mode
           Check
         </Button>
         {onDelete && (
-          <Button variant="ghost" size="icon" onClick={onDelete} aria-label={`Delete ${model.name}`} title={`Delete ${model.name}`} className="text-red-700 hover:bg-red-50 hover:text-red-800">
+          <Button variant="ghost" size="icon" onClick={onDelete} aria-label={`Delete ${model.name}`} title={`Delete ${model.name}`} className="hover:bg-red-50 hover:text-red-700">
             <Trash2 />
           </Button>
         )}

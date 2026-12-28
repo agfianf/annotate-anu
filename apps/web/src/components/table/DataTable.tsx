@@ -15,6 +15,7 @@ import {
 } from '@tanstack/react-table/legacy';
 import { useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp } from '@/components/ui/icons';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useIsNarrow } from '@/hooks/useIsNarrow';
 import { isFinished } from '@/lib/status';
 import { cn } from '@/lib/utils';
@@ -180,9 +181,7 @@ export function ProgressCell({ done, total }: { done: number; total: number }) {
         </span>
         <span className="font-medium text-gray-900">{share}%</span>
       </div>
-      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200" aria-hidden="true">
-        <div className="h-full rounded-full bg-brand-500" style={{ width: `${share}%` }} />
-      </div>
+      <ProgressBar done={done} total={total} className="mt-1" />
     </div>
   );
 }

@@ -112,13 +112,13 @@ export default function DashboardPage() {
     <>
       <PageHeader title="Home">
         {canCreate && (
-          <Button variant={isIdle && recent.length > 0 ? 'default' : 'outline'} onClick={() => setIsCreating(true)}>
+          <Button size="sm" variant={isIdle && recent.length > 0 ? 'default' : 'outline'} onClick={() => setIsCreating(true)}>
             <Plus />
             New project
           </Button>
         )}
         {lead && (
-          <Link to="/annotation" search={{ jobId: String(lead.id) }} className={cn(buttonVariants(), 'max-sm:hidden')}>
+          <Link to="/annotation" search={{ jobId: String(lead.id) }} className={cn(buttonVariants({ size: 'sm' }), 'max-sm:hidden')}>
             <Play />
             {nextStep(lead)} job #{lead.id}
           </Link>
@@ -154,7 +154,7 @@ export default function DashboardPage() {
                 </p>
                 <section aria-labelledby="projects-heading">
                   {projectsTitle}
-                  <ul className={cn(PROJECT_GRID, 'p-2')}>
+                  <ul className={cn(PROJECT_GRID, 'p-4')}>
                     {recent.map((project) => (
                       <ProjectCard key={project.id} project={project} overview={overviews.data?.get(project.id) ?? (overviews.isLoading ? undefined : null)} />
                     ))}

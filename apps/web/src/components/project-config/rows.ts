@@ -43,4 +43,4 @@ export function neighbourOf(id: string): string | undefined {
 }
 
 export const rowClass = (isChosen: boolean) =>
-  cn('cursor-pointer border-b border-l-[3px] border-b-gray-200 pl-4 pr-[13px] transition-colors [content-visibility:auto]', isChosen ? 'border-l-brand-500 bg-brand-50 dark:border-l-brand-400' : 'border-l-transparent hover:bg-gray-50')
+  cn('cursor-pointer border-b border-l-[3px] border-b-gray-200 pl-[13px] pr-[13px] transition-colors [content-visibility:auto]', isChosen ? 'border-l-brand-500 bg-brand-50 dark:border-l-brand-400' : 'border-l-transparent hover:bg-gray-50')

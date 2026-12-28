@@ -15,8 +15,8 @@ import { USER_ROLES } from '@/lib/roles';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="surface p-5 sm:p-6">
-      <h2 className="mb-4 text-base font-semibold text-gray-900">{title}</h2>
+    <section className="surface p-4 sm:p-5">
+      <h2 className="mb-3 text-sm font-semibold text-gray-900">{title}</h2>
       {children}
     </section>
   );
@@ -144,7 +144,7 @@ export default function ProfilePage() {
   return (
     <div>
       <PageHeader title="Profile" />
-      <PageBody className="max-w-2xl space-y-5">
+      <PageBody className="max-w-2xl space-y-4">
       <Section title={user.full_name || user.username}>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           {facts.map(([term, value]) => (

@@ -197,7 +197,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
       {canManage &&
         actionsElement &&
         createPortal(
-          <Button onClick={() => setCreatingIn(null)}>
+          <Button size="sm" onClick={() => setCreatingIn(null)}>
             <Plus />
             New task
           </Button>,

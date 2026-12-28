@@ -17,7 +17,7 @@ export function ImagesDone({ work: { status, annotated_images: done, total_image
     <div className="min-w-0">
       <p className="mb-1 flex justify-between gap-2 whitespace-nowrap text-xs leading-4 tabular-nums text-gray-600">
         {count}
-        <span className="font-semibold text-gray-900">{percent(done, total)}%</span>
+        <span className="font-medium text-gray-900">{percent(done, total)}%</span>
       </p>
       <ProgressBar done={done} total={total} />
     </div>

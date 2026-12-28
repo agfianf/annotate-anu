@@ -264,7 +264,7 @@ function OpenJobs({ overview, isCounting }: { overview: MemberOverview | undefin
         <span title={openJobsText(overview)} className="truncate text-gray-600">
           {openJobsText(overview)}
         </span>
-        <span className="font-semibold text-gray-900">{percent(overview.annotated_images, overview.total_images)}%</span>
+        <span className="font-medium text-gray-900">{percent(overview.annotated_images, overview.total_images)}%</span>
       </span>
       <ProgressBar done={overview.annotated_images} total={overview.total_images} />
     </>

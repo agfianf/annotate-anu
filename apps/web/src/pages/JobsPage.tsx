@@ -140,7 +140,7 @@ export default function JobsPage() {
             search={{ tab: 'tasks' }}
             aria-label={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
             title={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
-            className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900"
+            className="-ml-2 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900"
           >
             <ArrowLeft className="size-[18px]" />
           </Link>
@@ -150,7 +150,7 @@ export default function JobsPage() {
         description={task.data?.description}
       >
         {next && (
-          <Button onClick={() => startNext(next)}>
+          <Button size="sm" onClick={() => startNext(next)}>
             {nextStep(next)} job #{next.id}
             <ArrowRight />
           </Button>
@@ -168,7 +168,7 @@ export default function JobsPage() {
                 aria-pressed={statuses.includes(status)}
                 onClick={() => toggleStatus(status)}
                 className={cn(
-                  'h-8 rounded-full border px-3 text-sm font-medium transition-colors',
+                  'h-9 rounded-lg border px-3 text-sm font-medium transition-colors',
                   statuses.includes(status)
                     ? 'border-primary bg-primary text-primary-foreground hover:bg-primary-hover'
                     : 'border-gray-300 bg-white text-gray-700 hover:border-brand-400 hover:text-gray-900'
@@ -198,7 +198,7 @@ export default function JobsPage() {
           />
         )}
         {jobs?.some((job) => job.assignee_id === user?.id) && search.assignee !== user?.id && (
-          <Button variant="ghost" size="sm" onClick={() => void setFilter({ assignee: user?.id })}>
+          <Button variant="outline" size="sm" onClick={() => void setFilter({ assignee: user?.id })}>
             Only mine
           </Button>
         )}

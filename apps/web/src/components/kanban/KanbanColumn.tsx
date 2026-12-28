@@ -29,7 +29,7 @@ export function KanbanColumn({ config, tasks, draggedId, isOver, isFiltered, cho
     <section
       aria-label={config.title}
       data-split={config.key ?? 'null'}
-      className={cn('flex min-h-0 snap-start flex-col border-r border-gray-200 transition-colors last:border-r-0', isOver ? 'bg-brand-50 ring-2 ring-inset ring-brand-400' : 'bg-white')}
+      className={cn('flex min-h-0 snap-start flex-col border-r border-gray-200 transition-colors last:border-r-0', isOver ? 'bg-brand-50 ring-2 ring-inset ring-brand-400' : 'bg-canvas')}
     >
       <header className="border-b border-gray-200 bg-gray-100 px-3 py-1.5">
         <h2 className="flex items-center gap-2 text-[13px] font-semibold leading-5 text-gray-900">

@@ -9,7 +9,7 @@ import { Choice, ListFrame, SearchField } from '@/components/project-config/List
 import { focusRow } from '@/components/project-config/rows'
 import { doDetailsCover } from '@/components/tasks/details-cover'
 import { Button } from '@/components/ui/button'
-import { ClipboardList, Plus, Search } from '@/components/ui/icons'
+import { ClipboardCheck, Plus, Search } from '@/components/ui/icons'
 import { ListGroup } from '@/components/ui/ListGroup'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
@@ -164,12 +164,12 @@ export function ReviewList() {
               <ListSkeleton />
             )
           ) : data.length === 0 ? (
-            <EmptyState icon={ClipboardList} title="No reviews yet" action={<Button onClick={() => setIsCreating(true)}>Start a review</Button>}>
+            <EmptyState icon={ClipboardCheck} title="No reviews yet" action={<Button onClick={() => setIsCreating(true)}>Start a review</Button>}>
               A review shows the annotated images of a project or a job one by one. You judge each with a single key.
             </EmptyState>
           ) : (
             <>
-              <div className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 lg:sticky lg:top-0 lg:z-20">
+              <div className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-4 py-2 lg:sticky lg:top-0 lg:z-20">
                 <SearchField label="Find a review" value={text} onChange={setText} />
                 <Choice label="Filter by project" value={projectId === undefined ? '' : String(projectId)} onChange={chooseProject} className="max-w-64">
                   <option value="">Any project</option>
@@ -254,7 +254,7 @@ function ListSkeleton() {
         <span className="skeleton h-3 w-24" />
       </div>
       {[0, 1, 2].map((row) => (
-        <div key={row} className="flex h-[84px] items-center gap-4 border-b border-gray-200 pl-[19px] pr-4">
+        <div key={row} className="flex h-[84px] items-center gap-4 border-b border-gray-200 px-4">
           <span className="skeleton h-14 w-[222px] rounded @max-[960px]:w-[147px] @max-[560px]:w-[72px]" />
           <span className="skeleton h-4 w-36" />
           <span className="skeleton ml-auto h-1.5 w-72 @max-[760px]:hidden" />

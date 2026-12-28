@@ -60,16 +60,16 @@ export default function ModelConfigPage() {
         description="Models that help with annotating, next to the built-in SAM3."
       >
         {isAdmin && !isEmpty && (
-          <Button onClick={() => setIsRegistering(true)}>
+          <Button size="sm" onClick={() => setIsRegistering(true)}>
             <Plus />
             Register model
           </Button>
         )}
       </PageHeader>
-      <PageBody className="max-w-5xl space-y-6">
+      <PageBody className="max-w-5xl space-y-4">
 
       <section aria-labelledby="registered-models" className="surface overflow-hidden">
-        <h2 id="registered-models" className="border-b border-gray-200 px-5 py-3 font-semibold text-gray-900">
+        <h2 id="registered-models" className="border-b border-gray-200 px-4 py-3 text-sm font-semibold text-gray-900">
           Registered models
         </h2>
         {registeredModels.length > 0 ? (
