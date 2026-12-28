@@ -54,7 +54,7 @@ export function ExploreToolbar({
             aria-label="Annotated or not"
             value={isAnnotatedFilter === undefined ? '' : String(isAnnotatedFilter)}
             onChange={(event) => setIsAnnotatedFilter(event.target.value === '' ? undefined : event.target.value === 'true')}
-            className="field w-auto cursor-pointer text-sm appearance-none pr-8 max-sm:w-28"
+            className="field w-auto cursor-pointer text-sm appearance-none truncate pr-8 max-sm:w-28 max-sm:pl-2.5 max-sm:pr-6"
           >
             <option value="">Any status</option>
             <option value="true">Annotated</option>

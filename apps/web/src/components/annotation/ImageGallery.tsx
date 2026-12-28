@@ -53,7 +53,7 @@ export function ImageGallery({ images, currentImageId, store, suggested, unsaved
       <button onClick={onToggle} aria-expanded={!isCollapsed} className="w-full h-8 px-4 flex items-center justify-between hover:bg-gray-100/50 transition-colors text-xs">
         <span className="flex items-center gap-2">
           <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${isCollapsed ? 'rotate-180' : ''}`} />
-          <span className="font-medium text-gray-700">Image Gallery</span>
+          <span className="font-medium text-gray-700">Image gallery</span>
           <span className="text-gray-600">({images.length} images)</span>
         </span>
         {current >= 0 && <span className="text-brand-700 font-medium tabular-nums">{current + 1} / {images.length}</span>}

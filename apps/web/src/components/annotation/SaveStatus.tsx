@@ -37,7 +37,7 @@ export function SaveStatus({ saveState, annotationStatus, isOnline, config, onCo
       <select
         value={config.intervalMs}
         onChange={event => onConfigChange({ ...config, intervalMs: +event.target.value })}
-        className="bg-white border border-gray-200 rounded px-1.5 py-0.5 text-gray-700 focus:outline-none focus:border-brand-500 focus-visible:ring-1 focus-visible:ring-brand-500"
+        className="field h-[23px] w-14 rounded-md border-gray-200 py-0 pl-1.5 pr-6 text-gray-700"
         title="Auto-save interval"
         aria-label="Auto-save interval"
       >
