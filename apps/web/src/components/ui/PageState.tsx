@@ -17,18 +17,9 @@ interface EmptyStateProps {
   className?: string;
 }
 
-export function EmptyState({ icon: Icon, title, children, action, className }: EmptyStateProps) {
+export function EmptyState({ icon, title, children, action, className }: EmptyStateProps) {
   return (
-    <div className={cn('flex flex-col items-center px-6 py-12 text-center', className)}>
-      {Icon && (
-        <span className="mb-3 flex size-10 items-center justify-center rounded-lg bg-gray-100 text-gray-600">
-          <Icon className="size-5" />
-        </span>
-      )}
-      <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
-      {children && <p className="mt-1 max-w-md text-sm text-gray-600">{children}</p>}
-      {action && <div className="mt-5 flex flex-wrap justify-center gap-3">{action}</div>}
-    </div>
+    <PageState icon={icon} iconClassName="bg-gray-100 text-gray-600" title={title} text={children} actions={action} className={className} />
   );
 }
 
@@ -44,23 +35,50 @@ interface ErrorStateProps {
 
 export function ErrorState({ title, error, onRetry, isRetrying, action, className }: ErrorStateProps) {
   return (
-    <div role="alert" className={cn('flex flex-col items-center px-6 py-12 text-center', className)}>
-      <span className="mb-3 flex size-10 items-center justify-center rounded-lg bg-red-50 text-red-600">
-        <AlertTriangle className="size-5" />
-      </span>
-      <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
-      {error !== undefined && error !== null && (
-        <p className="mt-1 max-w-md text-sm text-gray-600">{describeError(error)}</p>
+    <PageState
+      role="alert"
+      icon={AlertTriangle}
+      iconClassName="bg-red-50 text-red-600"
+      title={title}
+      text={error !== undefined && error !== null && describeError(error)}
+      actions={
+        <>
+          {onRetry && (
+            <Button variant="outline" onClick={onRetry} disabled={isRetrying}>
+              <RefreshCw className={isRetrying ? 'animate-spin' : ''} />
+              Try again
+            </Button>
+          )}
+          {action}
+        </>
+      }
+      className={className}
+    />
+  );
+}
+
+interface PageStateProps {
+  role?: 'alert';
+  icon?: ComponentType<{ className?: string }>;
+  iconClassName: string;
+  title: string;
+  text?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}
+
+/** What both have in common: an icon, a title, a sentence and what can be done, in the middle. */
+function PageState({ role, icon: Icon, iconClassName, title, text, actions, className }: PageStateProps) {
+  return (
+    <div role={role} className={cn('flex flex-col items-center px-6 py-12 text-center', className)}>
+      {Icon && (
+        <span className={cn('mb-3 flex size-10 items-center justify-center rounded-lg', iconClassName)}>
+          <Icon className="size-5" />
+        </span>
       )}
-      <div className="mt-5 flex flex-wrap justify-center gap-3">
-        {onRetry && (
-          <Button variant="outline" onClick={onRetry} disabled={isRetrying}>
-            <RefreshCw className={isRetrying ? 'animate-spin' : ''} />
-            Try again
-          </Button>
-        )}
-        {action}
-      </div>
+      <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
+      {text && <p className="mt-1 max-w-md text-sm text-gray-600">{text}</p>}
+      {actions && <div className="mt-5 flex flex-wrap justify-center gap-3">{actions}</div>}
     </div>
   );
 }

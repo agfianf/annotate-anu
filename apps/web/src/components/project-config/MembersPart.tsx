@@ -7,11 +7,11 @@ import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/button'
 import { Search, Trash2, UserPlus, Users } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
-import { ProgressBar } from '@/components/ui/ProgressBar'
+import { ProgressLine } from '@/components/ui/ProgressBar'
 import { useAuth } from '@/contexts/AuthContext'
 import { membersApi, type ProjectMember } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error'
-import { percent, plural } from '@/lib/format'
+import { plural } from '@/lib/format'
 import { changeMemberRole, membersOverviewQuery, type MemberOverview } from '@/lib/project-config'
 import { membersQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
@@ -116,7 +116,7 @@ export function MembersPart({ project, item, onChoose, onChanged }: PartProps) {
     <>
       {canManage && (
         <HeaderAction>
-          <Button ref={addButton} className="h-9 px-[13px]" onClick={() => (isAdding ? document.getElementById('member-person')?.focus() : onChoose(NEW))}>
+          <Button ref={addButton} size="sm" onClick={() => (isAdding ? document.getElementById('member-person')?.focus() : onChoose(NEW))}>
             <UserPlus />
             Add member
           </Button>
@@ -258,15 +258,5 @@ export function MembersPart({ project, item, onChoose, onChanged }: PartProps) {
 function OpenJobs({ overview, isCounting }: { overview: MemberOverview | undefined; isCounting: boolean }) {
   if (!overview) return isCounting && <span className="skeleton block h-4 w-full max-w-[280px]" />
   if (overview.open_job_count === 0) return <span className="text-xs text-gray-600">No open jobs</span>
-  return (
-    <>
-      <span className="mb-[5px] flex justify-between gap-2 text-xs tabular-nums">
-        <span title={openJobsText(overview)} className="truncate text-gray-600">
-          {openJobsText(overview)}
-        </span>
-        <span className="font-medium text-gray-900">{percent(overview.annotated_images, overview.total_images)}%</span>
-      </span>
-      <ProgressBar done={overview.annotated_images} total={overview.total_images} />
-    </>
-  )
+  return <ProgressLine done={overview.annotated_images} total={overview.total_images} text={openJobsText(overview)} />
 }

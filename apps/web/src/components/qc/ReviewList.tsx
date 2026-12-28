@@ -5,7 +5,7 @@ import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { useCallback, useDeferredValue, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import ConfirmationModal from '@/components/ConfirmationModal'
-import { Choice, ListFrame, SearchField } from '@/components/project-config/ListParts'
+import { Choice, ListBar, ListFrame, SearchField } from '@/components/project-config/ListParts'
 import { focusRow } from '@/components/project-config/rows'
 import { doDetailsCover } from '@/components/tasks/details-cover'
 import { Button } from '@/components/ui/button'
@@ -169,7 +169,7 @@ export function ReviewList() {
             </EmptyState>
           ) : (
             <>
-              <div className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-4 py-2 lg:sticky lg:top-0 lg:z-20">
+              <ListBar>
                 <SearchField label="Find a review" value={text} onChange={setText} />
                 <Choice label="Filter by project" value={projectId === undefined ? '' : String(projectId)} onChange={chooseProject} className="max-w-64">
                   <option value="">Any project</option>
@@ -182,7 +182,7 @@ export function ReviewList() {
                 <span className="sr-only" aria-live="polite">
                   {(appliedText || projectId !== undefined) && `${shown.length.toLocaleString()} of ${plural(reviews.length, 'review')}`}
                 </span>
-              </div>
+              </ListBar>
               {shown.length === 0 ? (
                 <EmptyState
                   icon={Search}

@@ -75,9 +75,8 @@ export default function UsersTable({
   const remove = (user: User) =>
     user.id !== currentUserId && (
       <Button
-        variant="ghost"
+        variant="ghost-danger"
         size="icon"
-        className="hover:bg-red-50 hover:text-red-700"
         onClick={() => onDelete(user)}
         disabled={updatingUserId === user.id}
         aria-label={`Delete ${nameOf(user)}`}

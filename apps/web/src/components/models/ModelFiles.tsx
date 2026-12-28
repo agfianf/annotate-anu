@@ -190,7 +190,7 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
                 {files.data.map((file) => (
                   <li key={file.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 last:pb-0">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-gray-900">{file.name}</p>
+                      <p className="truncate text-sm font-medium text-gray-900">{file.name}</p>
                       <p className="text-sm text-gray-600">
                         {[
                           file.task && (TASKS[file.task] ?? file.task),
@@ -210,7 +210,7 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
                       </Button>
                     )}
                     {isAdmin && (
-                      <Button variant="ghost" size="icon" className="hover:bg-red-50 hover:text-red-700" onClick={() => setToDelete(file.name)} aria-label={`Delete the file ${file.name}`} title={`Delete the file ${file.name}`}>
+                      <Button variant="ghost-danger" size="icon" onClick={() => setToDelete(file.name)} aria-label={`Delete the file ${file.name}`} title={`Delete the file ${file.name}`}>
                         <Trash2 />
                       </Button>
                     )}

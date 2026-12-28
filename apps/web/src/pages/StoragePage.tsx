@@ -117,9 +117,8 @@ export default function StoragePage() {
                   Test
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant="ghost-danger"
                   size="icon"
-                  className="hover:bg-red-50 hover:text-red-700"
                   onClick={() => setToRemove(connection)}
                   aria-label={`Disconnect ${connection.name}`}
                   title="Disconnect"

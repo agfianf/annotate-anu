@@ -1,7 +1,7 @@
 /** The jobs of one task: find your next one, hand work out, and accept or return what is finished. */
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import AssigneeDropdown from '@/components/AssigneeDropdown';
@@ -11,7 +11,8 @@ import { TableSkeleton } from '@/components/table/DataTable';
 import JobTable from '@/components/table/JobTable';
 import Toggle from '@/components/Toggle';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, ArrowRight, Briefcase } from '@/components/ui/icons';
+import { BackLink } from '@/components/ui/BackLink';
+import { ArrowRight, Briefcase } from '@/components/ui/icons';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { JOB_STATUSES, statusLabel } from '@/lib/status';
@@ -134,16 +135,12 @@ export default function JobsPage() {
     <div>
       <PageHeader
         back={
-          <Link
+          <BackLink
             to="/dashboard/projects/$projectId"
             params={{ projectId: projectId || '0' }}
             search={{ tab: 'tasks' }}
-            aria-label={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
-            title={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
-            className="-ml-2 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900"
-          >
-            <ArrowLeft className="size-[18px]" />
-          </Link>
+            label={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
+          />
         }
         small={task.data ? [project.data?.name, `Task #${task.data.id}`].filter(Boolean).join(', ') : <span className="skeleton block h-3 w-24" />}
         title={task.data ? task.data.name : <span className="skeleton mt-1 block h-4 w-48" />}

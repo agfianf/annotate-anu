@@ -42,5 +42,8 @@ export function neighbourOf(id: string): string | undefined {
   return at < 0 ? undefined : (ids[at + 1] ?? ids[at - 1])
 }
 
+/** The bar above a list, with its search and filters. */
+export const listBarClass = 'flex min-h-[52px] flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-4 py-2 lg:sticky lg:top-0 lg:z-20'
+
 export const rowClass = (isChosen: boolean) =>
   cn('cursor-pointer border-b border-l-[3px] border-b-gray-200 pl-[13px] pr-[13px] transition-colors [content-visibility:auto]', isChosen ? 'border-l-brand-500 bg-brand-50 dark:border-l-brand-400' : 'border-l-transparent hover:bg-gray-50')

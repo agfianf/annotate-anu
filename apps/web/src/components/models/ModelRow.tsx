@@ -65,7 +65,7 @@ export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: Mode
           Check
         </Button>
         {onDelete && (
-          <Button variant="ghost" size="icon" onClick={onDelete} aria-label={`Delete ${model.name}`} title={`Delete ${model.name}`} className="hover:bg-red-50 hover:text-red-700">
+          <Button variant="ghost-danger" size="icon" onClick={onDelete} aria-label={`Delete ${model.name}`} title={`Delete ${model.name}`}>
             <Trash2 />
           </Button>
         )}

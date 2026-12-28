@@ -9,3 +9,18 @@ export function ProgressBar({ done, total, isOver, className }: { done: number; 
     </span>
   )
 }
+
+/** The bar with the numbers above it. `text` says what is counted, where "3 of 10" is not enough. */
+export function ProgressLine({ done, total, text = `${done.toLocaleString()} of ${total.toLocaleString()}`, className }: { done: number; total: number; text?: string; className?: string }) {
+  return (
+    <span className={cn('block min-w-0', className)}>
+      <span className="mb-1 flex justify-between gap-2 text-xs leading-4 tabular-nums text-gray-600">
+        <span title={text} className="truncate">
+          {text}
+        </span>
+        <span className="font-medium text-gray-900">{percent(done, total)}%</span>
+      </span>
+      <ProgressBar done={done} total={total} />
+    </span>
+  )
+}

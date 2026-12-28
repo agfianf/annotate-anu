@@ -1,5 +1,4 @@
-import { ProgressBar } from '@/components/ui/ProgressBar'
-import { percent } from '@/lib/format'
+import { ProgressLine } from '@/components/ui/ProgressBar'
 import { isFinished } from '@/lib/status'
 
 interface Work {
@@ -13,13 +12,5 @@ export function ImagesDone({ work: { status, annotated_images: done, total_image
   const count = `${done.toLocaleString()} of ${total.toLocaleString()}`
   if (total === 0) return <p className="text-xs leading-4 text-gray-600">No images yet</p>
   if (isFinished(status) && done < total) return <p className="text-xs leading-4 tabular-nums text-gray-600">{count} with annotations</p>
-  return (
-    <div className="min-w-0">
-      <p className="mb-1 flex justify-between gap-2 whitespace-nowrap text-xs leading-4 tabular-nums text-gray-600">
-        {count}
-        <span className="font-medium text-gray-900">{percent(done, total)}%</span>
-      </p>
-      <ProgressBar done={done} total={total} />
-    </div>
-  )
+  return <ProgressLine done={done} total={total} />
 }

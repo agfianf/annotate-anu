@@ -123,7 +123,7 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
     <>
       {canAdd && (
         <HeaderAction>
-          <Button ref={addButton} className="h-9 px-[13px]" onClick={() => (isAdding ? document.getElementById('label-name')?.focus() : onChoose(NEW))}>
+          <Button ref={addButton} size="sm" onClick={() => (isAdding ? document.getElementById('label-name')?.focus() : onChoose(NEW))}>
             <Plus />
             Add label
           </Button>

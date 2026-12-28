@@ -15,7 +15,7 @@ import {
 } from '@tanstack/react-table/legacy';
 import { useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp } from '@/components/ui/icons';
-import { ProgressBar } from '@/components/ui/ProgressBar';
+import { ProgressLine } from '@/components/ui/ProgressBar';
 import { useIsNarrow } from '@/hooks/useIsNarrow';
 import { isFinished } from '@/lib/status';
 import { cn } from '@/lib/utils';
@@ -162,27 +162,11 @@ export function DataTable<Row extends RowData>({
 
 /** How far the annotation of a job or task is. Finished work shows no share, since an image may have had nothing to mark. */
 export function WorkProgress({ work }: { work: { status: string; annotated_images: number; total_images: number } }) {
-  if (!isFinished(work.status)) return <ProgressCell done={work.annotated_images} total={work.total_images} />;
+  if (!isFinished(work.status)) return <ProgressLine done={work.annotated_images} total={work.total_images} className="w-32 @max-4xl:w-28" />;
   return (
     <p className="w-32 text-xs tabular-nums text-gray-600 @max-4xl:w-28">
       {work.annotated_images.toLocaleString()} of {work.total_images.toLocaleString()} with annotations
     </p>
-  );
-}
-
-/** Done and total as numbers, with a bar. */
-export function ProgressCell({ done, total }: { done: number; total: number }) {
-  const share = total > 0 ? Math.round((done / total) * 100) : 0;
-  return (
-    <div className="w-32 @max-4xl:w-28">
-      <div className="flex justify-between whitespace-nowrap text-xs tabular-nums text-gray-600">
-        <span>
-          {done.toLocaleString()} of {total.toLocaleString()}
-        </span>
-        <span className="font-medium text-gray-900">{share}%</span>
-      </div>
-      <ProgressBar done={done} total={total} className="mt-1" />
-    </div>
   );
 }
 

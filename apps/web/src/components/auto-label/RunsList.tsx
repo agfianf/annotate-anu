@@ -92,7 +92,7 @@ export function RunsList({ project, canManage, chosenId, onChoose, onNew }: Runs
     <div className="flex flex-col bg-white max-lg:min-h-[calc(100dvh-105px)] lg:h-[calc(100dvh-69px)] lg:flex-row">
       {canManage && !hasNoRuns && (
         <HeaderAction>
-          <Button ref={newButton} className="h-9 px-[13px]" onClick={() => onNew()}>
+          <Button ref={newButton} size="sm" onClick={() => onNew()}>
             <Plus />
             New run
           </Button>

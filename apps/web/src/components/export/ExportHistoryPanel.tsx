@@ -84,7 +84,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
     ) : (
       <div role="status" aria-label="Loading the exports" className="divide-y divide-gray-100">
         {[0, 1, 2].map((row) => (
-          <div key={row} className="space-y-2.5 px-5 py-4">
+          <div key={row} className="space-y-2.5 px-4 py-4">
             <div className="skeleton h-5 w-64" />
             <div className="skeleton h-4 w-80 max-w-full" />
           </div>
@@ -116,7 +116,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-5 py-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-4 py-3">
         <Choice label="Kind of export" value={mode} onChange={(value) => setMode(value as ExportMode | 'all')}>
           <option value="all">All kinds</option>
           <option value="detection">Detection</option>

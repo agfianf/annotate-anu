@@ -6,7 +6,8 @@ import { Suspense, type ReactNode } from 'react';
 import ProjectTabs, { type ProjectTabId } from '@/components/ProjectTabs';
 import { ConfigSkeleton } from '@/components/project-config/ConfigSkeleton';
 import { TableSkeleton } from '@/components/table/DataTable';
-import { Boxes, ArrowLeft } from '@/components/ui/icons';
+import { BackLink } from '@/components/ui/BackLink';
+import { Boxes } from '@/components/ui/icons';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useExploreView } from '@/contexts/ExploreViewContext';
@@ -121,9 +122,7 @@ export default function ProjectDetailPage() {
         <PageHeader
           isWide={below.isWide}
           back={
-            <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: below.tab }} aria-label={below.all} title={below.all} className="-ml-2 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
-              <ArrowLeft className="size-[18px]" />
-            </Link>
+            <BackLink to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: below.tab }} label={below.all} />
           }
           small={project ? `${project.name}, ${below.section}` : <span className="skeleton block h-3 w-24" />}
           title={below.title}
@@ -135,9 +134,7 @@ export default function ProjectDetailPage() {
       {showHeader && !below && (
         <PageHeader
           back={
-            <Link to="/dashboard/projects" aria-label="All projects" title="All projects" className="-ml-2 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
-              <ArrowLeft className="size-[18px]" />
-            </Link>
+            <BackLink to="/dashboard/projects" label="All projects" />
           }
           small={project ? `Project #${project.id}` : <span className="skeleton block h-3 w-16" />}
           title={project ? project.name : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}

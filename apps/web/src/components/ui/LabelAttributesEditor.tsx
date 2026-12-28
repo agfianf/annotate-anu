@@ -121,9 +121,9 @@ export default function LabelAttributesEditor({ attributes, onChange, describe, 
                         </Button>
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="ghost-danger"
                           size="icon"
-                          className="size-8 shrink-0 hover:bg-red-50 hover:text-red-700"
+                          className="size-8 shrink-0"
                           aria-label={`Remove ${name}`}
                           title="Remove"
                           onClick={() => {

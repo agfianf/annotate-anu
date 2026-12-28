@@ -5,7 +5,7 @@ import ConfirmationModal from '@/components/ConfirmationModal'
 import { SearchField } from '@/components/explore/toolbar/SearchField'
 import { ExportHistoryPanel } from '@/components/export/ExportHistoryPanel'
 import { RowsSkeleton } from '@/components/project-config/ConfigSkeleton'
-import { Choice, HeaderAction, ListFrame } from '@/components/project-config/ListParts'
+import { Choice, HeaderAction, ListBar, ListFrame } from '@/components/project-config/ListParts'
 import { focusRow } from '@/components/project-config/rows'
 import { Button } from '@/components/ui/button'
 import { Layers, Plus, Search } from '@/components/ui/icons'
@@ -110,14 +110,14 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
     <div className="flex flex-col bg-white max-lg:min-h-[calc(100dvh-105px)] lg:h-[calc(100dvh-69px)] lg:flex-row">
       {canManage && !hasNoVersions && (
         <HeaderAction>
-          <Button ref={newButton} className="h-9 px-[13px]" onClick={onNew}>
+          <Button ref={newButton} size="sm" onClick={onNew}>
             <Plus />
             Create version
           </Button>
         </HeaderAction>
       )}
       <ListFrame chosen={chosen?.id} onChoose={onChoose}>
-        <div className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-4 py-2 lg:sticky lg:top-0 lg:z-20">
+        <ListBar>
           <Lists projectId={project.id} isExports={isExports} versions={all.data?.pages[0].total} exports={exports.data} />
           {!isExports && (first?.total || isFiltered) ? (
             <span className="ml-auto flex items-center gap-2 @max-[720px]:ml-0 @max-[720px]:w-full">
@@ -131,7 +131,7 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
               <span className="sr-only" aria-live="polite">{isFiltered && first && plural(first.total, 'version')}</span>
             </span>
           ) : null}
-        </div>
+        </ListBar>
 
         {isExports ? (
           <ExportHistoryPanel projectId={project.id} />
