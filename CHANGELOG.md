@@ -91,6 +91,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **AI suggestions:** Undo for a whole job leaves out suggestions that somebody else decided about in the meantime. It used to delete the labels they had accepted.
 - **Files:** uploads that are not pictures are refused, each with the reason. Only the ending of the name was checked before.
 - **Annotation page without a job:** a picture or label added while the page is still loading is listed once. It could appear twice, and "Next image" then stayed on the first picture.
+- **Restarting:** `make docker-restart service=frontend` and `make frontend-clear-cache` work again instead of ending in "no such service", and `make docker-restart` restarts the web app and the MCP server too.
 
 ### Upgrading
 
