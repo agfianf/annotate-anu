@@ -84,7 +84,7 @@ export function CompareVersions({ projectId, afterId, from, onChoose }: CompareV
         </span>
       </HeaderPlace>
       <HeaderAction>
-        <Button variant="outline" className="h-9 px-[13px]" isLoading={isSaving} onClick={() => void save()}>
+        <Button variant="outline" size="sm" isLoading={isSaving} onClick={() => void save()}>
           {!isSaving && <Download />}
           Download the list
         </Button>

@@ -9,6 +9,7 @@ import { getAbsoluteThumbnailUrl } from '../../lib/data-management-client';
 import { useAuthenticatedImage } from '../../hooks/useAuthenticatedImage';
 import { AnnotationOverlay } from './AnnotationOverlay';
 import type { VisibilityState } from '../../hooks/useExploreVisibility';
+import { placeBadges } from './badge-size';
 import { MetadataBadge } from './MetadataBadge';
 import { SoftTag } from '../ui/SoftTag';
 import { DEFAULT_CHIP_COLOR, DEFAULT_TAG_COLOR, softColors } from '../../lib/colors';
@@ -354,6 +355,14 @@ export const ImageThumbnail = memo(function ImageThumbnail({
 
   const suggestions = image.annotation_summary?.suggestions;
   const suggestionCount = suggestions?.count ?? 0;
+  const badges = placeBadges({
+    width: renderedWidth,
+    height: renderedHeight,
+    scaleFactor,
+    labels: annotationCount,
+    suggestions: suggestionCount,
+    hasName: visibleMetadata.some(({ field }) => field === 'filename' || field === 'filepath'),
+  });
 
   // Handle click area division: top 50% = select, bottom 50% = fullscreen
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -643,14 +652,9 @@ export const ImageThumbnail = memo(function ImageThumbnail({
       {/* Metadata badges - positioned at top-left */}
       {visibleMetadata.length > 0 && (
         <div
-          // Beside the checkbox and short of the counts, so none of them covers another.
-          className="absolute top-1.5 left-8 z-20 flex flex-col items-start pointer-events-none"
-          style={{
-            gap: `${Math.round(2 * scaleFactor)}px`,
-            right:
-              (annotationCount > 0 ? 24 + 7 * String(annotationCount).length : 4) +
-              (suggestionCount > 0 ? 28 + 7 * String(suggestionCount).length : 0),
-          }}
+          // Beside the checkbox and short of the counts, or below both, so none of them covers another.
+          className={`absolute z-20 flex flex-col items-start pointer-events-none ${badges.isBelow ? 'top-[30px] left-1' : 'top-1.5 left-8'}`}
+          style={{ gap: `${Math.round(2 * scaleFactor)}px`, right: badges.right }}
         >
           {visibleMetadata.map(({ field, color }) => (
             <MetadataBadge

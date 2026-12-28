@@ -29,7 +29,7 @@ export function ClassList({ classes, chosen, labels, isCompact, onChange }: Clas
     onChange(isOn ? { ...others, [name]: labelNamed(labels, name)?.id ?? '' } : others)
   }
   const row = (name: string) => (
-    <li key={name} className={cn('flex h-[42px] items-center gap-[11px] border-b border-gray-200 [contain-intrinsic-size:auto_42px] [content-visibility:auto]', isCompact && 'pl-5 pr-[22px]')}>
+    <li key={name} className={cn('flex h-[42px] items-center gap-[11px] border-b border-gray-200 [contain-intrinsic-size:auto_42px] [content-visibility:auto]', isCompact && 'pl-4 pr-[18px]')}>
       <label className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-[11px] text-sm">
         <input type="checkbox" checked={name in chosen} onChange={(event) => toggle(name, event.target.checked)} className="size-4 shrink-0 accent-brand-600" />
         <span title={name} className={cn('truncate', name in chosen ? 'text-gray-900' : 'text-gray-600')}>{name}</span>
@@ -45,7 +45,7 @@ export function ClassList({ classes, chosen, labels, isCompact, onChange }: Clas
 
   if (!isCompact) {
     return (
-      <section className="mx-5 border-b border-gray-200 pb-3.5 pt-[15px]">
+      <section className="mx-4 border-b border-gray-200 pb-3.5 pt-[15px]">
         <h2 className="mb-1 text-sm font-semibold leading-5 text-gray-900">What becomes a label</h2>
         <ul className="[&>li:last-child]:border-0">{sorted.map(row)}</ul>
       </section>
@@ -55,7 +55,7 @@ export function ClassList({ classes, chosen, labels, isCompact, onChange }: Clas
   const rest = shown.filter((name) => !atFirst.has(name))
   return (
     <section aria-label="What becomes a label" className="@container flex min-h-0 flex-col lg:flex-1">
-      <div className="shrink-0 px-5 pb-2 pt-[15px]">
+      <div className="shrink-0 px-4 pb-2 pt-[15px]">
         <h2 className="mb-[7px] text-sm font-semibold leading-5 text-gray-900">What becomes a label</h2>
         <div className="flex items-center gap-2">
           <SearchField label="Find a class" placeholder="Find a class" value={text} onChange={setText} className="min-w-0 flex-1 [&_input]:h-9 [&_input]:!py-0" />
@@ -65,7 +65,7 @@ export function ClassList({ classes, chosen, labels, isCompact, onChange }: Clas
       <div className="min-h-0 flex-1 overflow-y-auto max-lg:max-h-[420px]">
         {first.length > 0 && <ListGroup title="Same name as a label" count={first.length}><ul>{first.map(row)}</ul></ListGroup>}
         {rest.length > 0 && <ListGroup title={atFirst.size > 0 ? 'The others' : 'All classes'} count={rest.length}><ul>{rest.map(row)}</ul></ListGroup>}
-        {shown.length === 0 && <p className="border-t border-gray-200 px-5 py-6 text-center text-sm text-gray-600">No class with “{text.trim()}”</p>}
+        {shown.length === 0 && <p className="border-t border-gray-200 px-4 py-6 text-center text-sm text-gray-600">No class with “{text.trim()}”</p>}
       </div>
     </section>
   )

@@ -142,7 +142,7 @@ export function AnnotationsSidebar({
                     {lowConfidence > 0 && (
                       <QuickAction title="Remove low confidence annotations" onClick={() => setDialog('low-confidence')}><ArrowDown className="w-3 h-3" />Low ({lowConfidence})</QuickAction>
                     )}
-                    <QuickAction danger title="Delete all annotations of this image" onClick={() => setDialog('delete-all')}><Trash2 className="w-3 h-3" />Clear All</QuickAction>
+                    <QuickAction danger title="Delete all annotations of this image" onClick={() => setDialog('delete-all')}><Trash2 className="w-3 h-3" />Clear all</QuickAction>
                     <QuickAction title="Find and remove overlapping or duplicate annotations" onClick={() => setDialog('duplicates')}><Copy className="w-3 h-3" />Duplicates</QuickAction>
                   </div>}
                 </div>

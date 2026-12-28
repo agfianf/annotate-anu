@@ -119,9 +119,8 @@ export default function JobTable({
       )}
       {onDelete && job.is_archived && (
         <Button
-          variant="ghost"
+          variant="ghost-danger"
           size="icon"
-          className="hover:bg-red-50 hover:text-red-700"
           onClick={() => onDelete(job)}
           aria-label={`Delete job ${job.id}`}
           title="Delete for good"

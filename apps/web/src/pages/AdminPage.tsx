@@ -69,21 +69,21 @@ export default function AdminPage() {
   return (
     <div>
       <PageHeader title="Users" small={users && plural(users.length, 'account')} />
-      <PageBody className="space-y-5">
+      <PageBody className="space-y-4">
 
       {inactive.length > 0 && (
         <section className="surface overflow-hidden" aria-labelledby="inactive-heading">
-          <div className="border-b border-amber-200 bg-amber-50 px-5 py-3">
-            <h2 id="inactive-heading" className="font-semibold text-gray-900">
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-3">
+            <h2 id="inactive-heading" className="text-sm font-semibold text-gray-900">
               {plural(inactive.length, 'account')} cannot sign in
             </h2>
             <p className="text-sm text-gray-700">New accounts wait here until you approve them.</p>
           </div>
           <ul className="divide-y divide-gray-100">
             {inactive.map((user) => (
-              <li key={user.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+              <li key={user.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-gray-900">{displayName(user)}</p>
+                  <p className="text-sm font-medium text-gray-900">{displayName(user)}</p>
                   <p className="text-sm text-gray-600">
                     {user.email}, {user.role}, joined {formatRelativeTime(user.created_at)}
                   </p>
@@ -104,7 +104,7 @@ export default function AdminPage() {
           type="search"
           aria-label="Find a user"
           placeholder="Find a user"
-          className="field !pl-9"
+          className="field h-9 !py-0 !pl-9 text-sm"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />

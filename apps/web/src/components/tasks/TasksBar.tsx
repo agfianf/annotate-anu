@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, LayoutGrid, RefreshCw, Search, Table2 } from '@/components/ui/icons'
+import { ArrowDown, ArrowUp, ChevronDown, Kanban, RefreshCw, Search, Table2 } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import Toggle from '@/components/Toggle'
 import type { MemberUserInfo, Task } from '@/lib/api-client'
 import { JOB_STATUSES, statusLabel } from '@/lib/status'
+import { listBarClass } from '@/components/project-config/rows'
 import { cn } from '@/lib/utils'
 import { NO_FILTER, NOBODY, peopleOf, personName, SORTS, type SortField, type TaskFilter, type TaskSort } from './task-list'
 
@@ -11,7 +12,7 @@ export type TasksView = 'table' | 'kanban'
 
 const VIEWS: { id: TasksView; label: string; icon: typeof Table2 }[] = [
   { id: 'table', label: 'Table', icon: Table2 },
-  { id: 'kanban', label: 'Kanban', icon: LayoutGrid },
+  { id: 'kanban', label: 'Kanban', icon: Kanban },
 ]
 
 interface TasksBarProps {
@@ -43,7 +44,7 @@ export function TasksBar({ tasks, shown, userId, filter, onFilterChange, sort, o
   const reverse = orders.find((order) => order !== sort.order)!
 
   return (
-    <div className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 @max-[480px]:gap-x-1.5 lg:sticky lg:top-[69px] lg:z-20">
+    <div className={cn(listBarClass, '@max-[480px]:gap-x-1.5 lg:top-[69px]')}>
       {tasks.length > 0 && (
         <>
           <label className="relative min-w-36 flex-1 @max-[480px]:basis-full @min-[480px]:max-w-56">

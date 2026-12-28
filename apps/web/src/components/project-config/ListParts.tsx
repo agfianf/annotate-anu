@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { PROJECT_ACTIONS_ID } from '@/components/projectActions'
 import { ChevronDown, Search } from '@/components/ui/icons'
 import { cn } from '@/lib/utils'
-import { onRowArrow, PANEL_TITLE_ID } from './rows'
+import { listBarClass, onRowArrow, PANEL_TITLE_ID } from './rows'
 
 const subscribeToNothing = () => () => undefined
 /** Puts something into the bar of the page. That bar can appear in the same moment, so the place is looked up again once both are there. */
@@ -35,12 +35,14 @@ export function ListFrame({ chosen, onChoose, children }: { chosen: string | und
 }
 
 /** The line above a list. */
-export const ListBar = ({ children, hint, hintTitle }: { children: ReactNode; hint: string; hintTitle?: string }) => (
-  <div className="flex min-h-[52px] flex-wrap items-center gap-2 border-b border-gray-200 bg-white py-2 pl-3 pr-4 lg:sticky lg:top-0 lg:z-20 @min-[720px]:h-[52px] @min-[720px]:flex-nowrap">
+export const ListBar = ({ children, hint, hintTitle }: { children: ReactNode; hint?: string; hintTitle?: string }) => (
+  <div className={cn(listBarClass, '@min-[720px]:h-[52px] @min-[720px]:flex-nowrap')}>
     {children}
-    <p title={hintTitle} className="ml-auto truncate text-xs text-gray-600 @max-[720px]:hidden">
-      {hint}
-    </p>
+    {hint && (
+      <p title={hintTitle} className="ml-auto truncate text-xs text-gray-600 @max-[720px]:hidden">
+        {hint}
+      </p>
+    )}
   </div>
 )
 
@@ -94,7 +96,7 @@ export function Choice({ label, value, onChange, children, disabled, className }
 
 /** The names of the columns. Each row says its own values in words, so a screen reader gets none of these. */
 export const ListHead = ({ columns, className }: { columns: ReactNode; className: string }) => (
-  <div aria-hidden="true" className={cn('grid h-8 items-center border-b border-gray-200 bg-gray-100 pl-[19px] pr-[13px] text-xs font-medium text-gray-600 lg:sticky lg:top-[52px] lg:z-10 @max-[520px]:hidden', className)}>
+  <div aria-hidden="true" className={cn('grid h-8 items-center border-b border-gray-200 bg-gray-100 pl-4 pr-[13px] text-xs font-medium text-gray-600 lg:sticky lg:top-[52px] lg:z-10 @max-[520px]:hidden', className)}>
     {columns}
   </div>
 )

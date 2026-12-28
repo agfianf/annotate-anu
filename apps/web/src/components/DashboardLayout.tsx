@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { Avatar } from '@/components/ui/Avatar';
-import { Boxes, ClipboardCheck, Cpu, Database, HardDrive, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, User, Users, X } from '@/components/ui/icons';
+import { Boxes, ClipboardCheck, Cpu, Database, Folder, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, User, Users, X } from '@/components/ui/icons';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { VersionBadge } from '@/components/ui/VersionBadge';
 import { useAuth } from '@/contexts/AuthContext';
@@ -29,7 +29,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { path: '/dashboard', label: 'Home', icon: Home },
   { path: '/dashboard/projects', label: 'Projects', icon: Boxes },
-  { path: '/dashboard/files', label: 'Files', icon: HardDrive },
+  { path: '/dashboard/files', label: 'Files', icon: Folder },
   { path: '/dashboard/qc', label: 'Quality', icon: ClipboardCheck },
   { path: '/dashboard/storage', label: 'Storage', icon: Database },
   { path: '/dashboard/models', label: 'Models', icon: Cpu },
@@ -140,11 +140,11 @@ export default function DashboardLayout() {
         Skip to the page
       </a>
 
-      <header className="sticky top-0 z-40 border-b border-gray-200 glass-strong lg:hidden">
+      <header className="sticky top-0 z-40 border-b border-gray-200 bg-white lg:hidden">
         <div className="flex h-16 items-center justify-between px-4">
           <Link to="/" className="flex items-center gap-2">
             <CrystalLogo size={40} live />
-            <span className="text-xl font-bold text-foreground">AnnotateANU</span>
+            <span className="text-base font-semibold text-foreground">AnnotateANU</span>
           </Link>
           <button
             type="button"

@@ -62,7 +62,7 @@ export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, on
       <div>
         <div className="flex items-center justify-between mb-2 text-sm">
           <h3 className="font-medium text-gray-700">Drawn Bounding Boxes ({promptBoxes.length})</h3>
-          {promptBoxes.length > 0 && <button type="button" onClick={() => onPromptBoxesChange([])} disabled={isRunning} className="text-xs text-red-700 hover:underline">Clear All</button>}
+          {promptBoxes.length > 0 && <button type="button" onClick={() => onPromptBoxesChange([])} disabled={isRunning} className="text-xs text-red-700 hover:underline">Clear all</button>}
         </div>
         {promptBoxes.length === 0 ? (
           <p className="p-4 text-center text-sm text-gray-600 bg-white rounded-lg">No bounding boxes drawn yet</p>

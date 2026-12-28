@@ -54,7 +54,7 @@ export default function StoragePage() {
     <div>
       <PageHeader title="Storage" description="S3 and MinIO buckets, to import images from and to publish review results to.">
         {!!connections?.length && (
-          <Button onClick={() => setIsAdding(true)}>
+          <Button size="sm" onClick={() => setIsAdding(true)}>
             <Plus />
             Connect a bucket
           </Button>
@@ -86,9 +86,9 @@ export default function StoragePage() {
       ) : (
         <ul className="surface divide-y divide-gray-100">
           {connections.map((connection) => (
-            <li key={connection.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+            <li key={connection.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4">
               <div className="min-w-0 flex-1 basis-64">
-                <p className="flex items-center gap-2 font-semibold text-gray-900">
+                <p className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                   {connection.name}
                   <span
                     className={cn(
@@ -117,9 +117,8 @@ export default function StoragePage() {
                   Test
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant="ghost-danger"
                   size="icon"
-                  className="hover:bg-red-50 hover:text-red-700"
                   onClick={() => setToRemove(connection)}
                   aria-label={`Disconnect ${connection.name}`}
                   title="Disconnect"

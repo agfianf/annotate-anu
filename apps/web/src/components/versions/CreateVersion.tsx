@@ -28,7 +28,7 @@ interface CreateVersionProps {
 }
 
 const heading = 'text-sm font-semibold leading-5 text-gray-900'
-const section = 'mx-5 border-b border-gray-200 pb-3.5 pt-[15px] last:border-0'
+const section = 'mx-4 border-b border-gray-200 pb-3.5 pt-[15px] last:border-0'
 const small = 'h-[30px] rounded-md px-2.5 text-[13px]'
 const card = 'overflow-hidden rounded-xl border border-gray-200 bg-white'
 
@@ -229,7 +229,7 @@ export function CreateVersion({ project, onCancel, onCreated }: CreateVersionPro
         </div>
       </div>
 
-      <footer className="sticky bottom-0 z-10 flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-gray-200 bg-white py-2 pl-[18px] pr-5">
+      <footer className="sticky bottom-0 z-10 flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-gray-200 bg-white px-4 py-2">
         <p role={error ? 'alert' : 'status'} className={cn('min-w-0 text-sm', error ? 'text-red-700' : 'text-gray-600')}>
           {error ?? problem ?? (
             !isCurrent ? 'Counting the images' : (

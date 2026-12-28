@@ -14,6 +14,7 @@ export const buttonVariants = cva(
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "text-gray-700 hover:bg-tint/5 hover:text-gray-900",
+        "ghost-danger": "text-gray-700 hover:bg-red-50 hover:text-red-700",
         link: "text-brand-600 underline-offset-4 hover:underline",
         glass: "glass text-gray-900 hover:glass-strong",
       },

@@ -17,27 +17,25 @@ import ReadmeView from './ReadmeView';
 // The editor is 270 KB compressed, so only editing loads it.
 const ProjectReadmeEditor = lazy(() => import('./ProjectReadmeEditor'));
 
-const DEFAULT_README = `# Project Overview
+const DEFAULT_README = `# About this project
 
-Welcome to this annotation project! This README provides important information for annotators.
+What the images show, and what the labels are for.
 
-## Annotation Guidelines
+## What to mark
 
-Describe the annotation guidelines here:
+- **Objects**: which ones to mark, and which to leave out
+- **Boxes**: when a box is enough
+- **Polygons**: when to draw the outline
 
-- **Object types**: What objects should be annotated?
-- **Bounding boxes**: When to use bounding boxes
-- **Polygons**: When to use polygon segmentation
+## Labels
 
-## Label Definitions
+| Label | What it is | When to use it |
+|-------|------------|----------------|
+| Example | Description | Rule |
 
-| Label | Description | When to Use |
-|-------|-------------|-------------|
-| Example | Description | Guidelines |
+## Good to know
 
-## Additional Notes
-
-Add any additional information that annotators should know.
+Anything else people should know before they start.
 `;
 
 function TextSkeleton() {

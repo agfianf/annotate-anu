@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
+import { BackLink } from '@/components/ui/BackLink'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, Undo, UploadCloud } from '@/components/ui/icons'
+import { Undo, UploadCloud } from '@/components/ui/icons'
 import { PageHeader } from '@/components/ui/PageHeader'
 import type { QCSession, QCStats } from '@/lib/qc-client'
 import { projectsQuery } from '@/lib/queries'
@@ -10,14 +10,10 @@ import { PublishDialog } from './PublishDialog'
 import { whereOf } from './where'
 import { VerdictBar } from './verdicts'
 
-const BackLink = () => (
-  <Link to="/dashboard/qc" aria-label="All reviews" title="All reviews" className="-ml-1 rounded-lg p-1.5 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900">
-    <ArrowLeft className="size-4" />
-  </Link>
-)
+const toReviews = <BackLink to="/dashboard/qc" label="All reviews" />
 
 /** The bar while the review itself is not there yet, or could not be opened. */
-export const PlainHeader = ({ title }: { title: ReactNode }) => <PageHeader isWide back={<BackLink />} small="Quality" title={title} />
+export const PlainHeader = ({ title }: { title: ReactNode }) => <PageHeader isWide back={toReviews} small="Quality" title={title} />
 
 interface ReviewHeaderProps {
   session: QCSession
@@ -40,7 +36,7 @@ export function ReviewHeader({ session, stats, total, mayPublish, isResults, onR
     <>
       <PageHeader
         isWide
-        back={<BackLink />}
+        back={toReviews}
         small={whereOf(session, projects?.find(({ id }) => id === session.project_id)?.name)}
         title={session.name}
         tabs={

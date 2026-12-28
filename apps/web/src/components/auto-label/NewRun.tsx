@@ -28,7 +28,7 @@ interface NewRunProps {
 }
 
 const heading = 'text-sm font-semibold leading-5 text-gray-900'
-const section = 'mx-5 border-b border-gray-200 pb-3.5 pt-[15px]'
+const section = 'mx-4 border-b border-gray-200 pb-3.5 pt-[15px]'
 
 /** The form of a run on the left, and on the right what the model finds on five of the images with these settings. */
 export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
@@ -156,7 +156,7 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
         <div className="flex min-h-0 shrink-0 flex-col border-gray-200 max-lg:border-b lg:w-[452px] lg:border-r">
           <div className={isCompact ? 'contents' : 'min-h-0 lg:flex-1 lg:overflow-y-auto [&>section:last-child]:border-0'}>
           {isCompact ? (
-            <div className="shrink-0 border-b border-gray-200 px-5 py-2 lg:max-h-[52%] lg:overflow-y-auto">
+            <div className="shrink-0 border-b border-gray-200 px-4 py-2 lg:max-h-[52%] lg:overflow-y-auto">
               {[
                 { id: 'model' as const, name: 'Model', value: <>{model?.name} <span className="text-xs font-normal text-gray-600">{model?.detail}</span></>, choice: modelChoice },
                 { id: 'images' as const, name: 'Images', value: isChoosing || count === undefined ? 'Choose which' : `${count.toLocaleString()} ${imagesLine}`, choice: imagesChoice },
@@ -207,7 +207,7 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
           )}
           </div>
           {/* Always in sight, because the images on the right follow it */}
-          <section className="shrink-0 border-t border-gray-200 px-5 py-3.5">{slider}</section>
+          <section className="shrink-0 border-t border-gray-200 px-4 py-3.5">{slider}</section>
         </div>
 
         <TrialView
@@ -231,7 +231,7 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
         />
       </div>
 
-      <footer className="sticky bottom-0 z-10 flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-gray-200 bg-white py-2 pl-[18px] pr-5">
+      <footer className="sticky bottom-0 z-10 flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-gray-200 bg-white px-4 py-2">
         <p role={error ? 'alert' : 'status'} className={cn('min-w-0 text-sm', error ? 'text-red-700' : 'text-gray-600')}>
           {error ?? problem ?? (
             count === undefined ? 'Counting the images' : (

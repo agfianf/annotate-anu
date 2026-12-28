@@ -3,6 +3,7 @@
 import { legacyCreateColumnHelper as createColumnHelper, type LegacyColumnDef } from '@tanstack/react-table/legacy';
 import { DataTable } from '@/components/table/DataTable';
 import Toggle from '@/components/Toggle';
+import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from '@/components/ui/icons';
 import type { User } from '@/lib/api-client';
@@ -33,12 +34,7 @@ export default function UsersTable({
   const nameOf = (user: User) => user.full_name || user.username;
   const name = (user: User) => (
     <div className="flex items-center gap-3">
-      <span
-        aria-hidden="true"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-700"
-      >
-        {nameOf(user).charAt(0).toUpperCase()}
-      </span>
+      <Avatar name={nameOf(user)} className="size-9 text-xs" />
       <div className="min-w-0">
         <button
           type="button"
@@ -79,9 +75,8 @@ export default function UsersTable({
   const remove = (user: User) =>
     user.id !== currentUserId && (
       <Button
-        variant="ghost"
+        variant="ghost-danger"
         size="icon"
-        className="hover:bg-red-50 hover:text-red-700"
         onClick={() => onDelete(user)}
         disabled={updatingUserId === user.id}
         aria-label={`Delete ${nameOf(user)}`}
@@ -122,7 +117,7 @@ export default function UsersTable({
       id: 'actions',
       header: () => <span className="sr-only">Actions</span>,
       size: 60,
-      cell: ({ row }) => remove(row.original),
+      cell: ({ row }) => <div className="flex justify-end">{remove(row.original)}</div>,
     }),
   ];
 

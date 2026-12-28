@@ -1,10 +1,8 @@
 import { memo } from 'react';
 import { DEFAULT_CHIP_COLOR, getTextColorForBackground } from '@/lib/colors';
+import { TAIL_LENGTH, badgeFontSize, badgePadding } from './badge-size';
 
 export type MetadataField = 'filename' | 'width' | 'height' | 'fileSize' | 'imageId' | 'filepath';
-
-/** Characters at the end of a file name that stay in view: numbered files differ only there. */
-const TAIL_LENGTH = 9;
 
 interface MetadataBadgeProps {
   field: MetadataField;
@@ -23,9 +21,9 @@ export const MetadataBadge = memo(function MetadataBadge({ field, value, scaleFa
       style={{
         backgroundColor: color,
         color: getTextColorForBackground(color),
-        fontSize: Math.max(10, Math.round(9.5 * scaleFactor)),
+        fontSize: badgeFontSize(scaleFactor),
         lineHeight: 1.3,
-        padding: `${Math.round(2 * scaleFactor)}px ${Math.round(5 * scaleFactor)}px`,
+        padding: `${Math.round(2 * scaleFactor)}px ${badgePadding(scaleFactor)}px`,
       }}
       title={value}
     >

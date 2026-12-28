@@ -117,7 +117,7 @@ export function FileViewer({ items, index, onMove, onClose, onToggle, onDelete }
       }}
       className="fixed inset-0 z-50 flex flex-col bg-white outline-none"
     >
-      <header className="flex min-h-[69px] shrink-0 items-center gap-1 border-b border-gray-200 pl-4 pr-2 lg:pl-5 lg:pr-4">
+      <header className="flex min-h-[69px] shrink-0 items-center gap-1 border-b border-gray-200 pl-4 pr-2 lg:pr-4">
         <div id={titleId} aria-live="polite" className="mr-auto min-w-0 pr-2">
           <p className="text-xs leading-4 tabular-nums text-gray-600">
             {(index + 1).toLocaleString()} of {items.length.toLocaleString()}

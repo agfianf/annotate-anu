@@ -46,7 +46,7 @@ export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete
   const isRunning = item.status === 'pending' || item.status === 'processing';
 
   return (
-    <li className="flex items-start gap-3 px-5 py-4">
+    <li className="flex items-start gap-3 px-4 py-4">
       {compare && (
         <input
           type="checkbox"
@@ -118,9 +118,8 @@ export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete
           </span>
         )}
         <Button
-          variant="ghost"
+          variant="ghost-danger"
           size="icon"
-          className="hover:bg-red-50 hover:text-red-700"
           onClick={onDelete}
           aria-label={`Delete ${title}`}
           title="Delete"
