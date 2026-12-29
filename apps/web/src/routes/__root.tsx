@@ -33,6 +33,7 @@ const QCPage = lazyRouteComponent(() => import('../pages/QCPage'))
 const StoragePage = lazyRouteComponent(() => import('../pages/StoragePage'))
 const DashboardPage = lazyRouteComponent(() => import('../pages/DashboardPage'))
 const ProfilePage = lazyRouteComponent(() => import('../pages/ProfilePage'))
+const CvatImportPage = lazyRouteComponent(() => import('../pages/CvatImportPage'))
 const AdminPage = lazyRouteComponent(() => import('../pages/AdminPage'))
 const ProjectsPage = lazyRouteComponent(() => import('../pages/ProjectsPage'))
 const ProjectDetailPage = lazyRouteComponent(() => import('../pages/ProjectDetailPage'))
@@ -110,6 +111,11 @@ const qcSearchSchema = z.object({
 })
 
 // Annotation app
+const cvatImportSearchSchema = z.object({
+  /** The check or the import that is shown. */
+  id: z.uuid().optional().catch(undefined),
+})
+
 const annotateSearchSchema = z.object({
   jobId: z.coerce.string().optional(),
   imageId: z.coerce.string().optional(),
@@ -215,16 +221,26 @@ const dashboardProfileRoute = createRoute({
   component: ProfilePage,
 })
 
+const onlyAdmins = ({ context }: { context: RouterContext }) => {
+  // Right after signing in, the stored user is known before the context is.
+  if ((context.auth.user ?? getStoredUser())?.role !== 'admin') {
+    throw redirect({ to: '/dashboard' })
+  }
+}
+
 const dashboardAdminRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/admin',
-  beforeLoad: ({ context }) => {
-    // Right after signing in, the stored user is known before the context is.
-    if ((context.auth.user ?? getStoredUser())?.role !== 'admin') {
-      throw redirect({ to: '/dashboard' })
-    }
-  },
+  beforeLoad: onlyAdmins,
   component: AdminPage,
+})
+
+const dashboardCvatImportRoute = createRoute({
+  getParentRoute: () => dashboardLayoutRoute,
+  path: '/import-cvat',
+  validateSearch: cvatImportSearchSchema,
+  beforeLoad: onlyAdmins,
+  component: CvatImportPage,
 })
 
 const dashboardProjectsRoute = createRoute({
@@ -315,6 +331,7 @@ export const routeTree = rootRoute.addChildren([
       dashboardIndexRoute,
       dashboardProfileRoute,
       dashboardAdminRoute,
+      dashboardCvatImportRoute,
       dashboardProjectsRoute,
       dashboardProjectDetailRoute,
       dashboardProjectTasksRoute,

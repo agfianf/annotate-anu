@@ -1,7 +1,7 @@
 /** All projects of the user as cards, with search, tags, order, creation and (for administrators) archiving. */
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -12,7 +12,8 @@ import { findProjects, isSameTag, PROJECT_ORDERS, readTags, sortProjects, tagsOf
 import { TagFilter } from '@/components/projects/TagFilter';
 import Toggle from '@/components/Toggle';
 import { Button } from '@/components/ui/button';
-import { Boxes, ChevronDown, Plus, Search } from '@/components/ui/icons';
+import { buttonVariants } from '@/components/ui/button-variants';
+import { Boxes, ChevronDown, Download, Plus, Search } from '@/components/ui/icons';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { Toolbar } from '@/components/ui/Toolbar';
@@ -102,6 +103,12 @@ export default function ProjectsPage() {
   return (
     <div>
       <PageHeader title="Projects" small={count ?? '\u00a0'}>
+        {isAdmin && (
+          <Link to="/dashboard/import-cvat" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            <Download />
+            Import from CVAT
+          </Link>
+        )}
         {canCreate && projects?.length !== 0 && (
           <Button size="sm" onClick={() => setIsCreating(true)}>
             <Plus />

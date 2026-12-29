@@ -1,7 +1,7 @@
 """add tags to projects, to find them by
 
 Revision ID: a2b3c4d5e6f7
-Revises: y0f1a2b3c4d5
+Revises: z1a2b3c4d5e6
 Create Date: 2026-12-29 23:30:00.000000
 """
 
@@ -10,7 +10,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "a2b3c4d5e6f7"
-down_revision = "y0f1a2b3c4d5"
+down_revision = "z1a2b3c4d5e6"
 branch_labels = None
 depends_on = None
 

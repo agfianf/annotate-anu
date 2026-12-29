@@ -9,7 +9,7 @@ from uuid import uuid4
 from PIL import Image
 
 from app.config import settings
-from app.helpers.images import on_its_side, upright, upright_size
+from app.helpers.images import colours, on_its_side, upright, upright_size
 from app.services.image_file import resolve_image_path
 
 logger = logging.getLogger(__name__)
@@ -120,8 +120,8 @@ class ThumbnailService:
         """Blocking PIL work; run via ``asyncio.to_thread``."""
         with Image.open(source) as img:
             # Convert to RGB if necessary (for PNG with transparency)
-            if img.mode in ("RGBA", "P"):
-                img = img.convert("RGB")
+            if img.mode not in ("RGB", "L", "CMYK"):
+                img = colours(img)
 
             # A photo lying on its side is scaled first and turned afterwards, so that the decoder can still skip detail.
             size = size[::-1] if on_its_side(img) else size

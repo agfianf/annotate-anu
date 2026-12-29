@@ -6,6 +6,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Added
 
+- **Import from CVAT:** admins bring the projects of a CVAT 1.x server over with the new button on Projects, with tasks, jobs and their states, labels, attributes, boxes, polygons, image tags and pictures. Sign in with a CVAT account, choose projects, and a check says what comes over and what does not before anything is stored. It works on the server, so you can close the page, stop it, and go on later. Nothing is changed in CVAT. Photos that lie on their side there come over upright with their labels, and TIFF images get a copy that browsers can show. For a whole server there is a command that reads the images where they are, without a copy. See `docs/development/cvat-import.md`. Run `uv run alembic upgrade head` and restart the worker when you update.
 - **MCP server for AI agents:** connect Claude or another MCP client, and it can find and look at images, have SAM3 look for objects, send a model over many images, suggest labels, check quality, review and export, with your rights and no more. What it finds waits as a suggestion until somebody accepts it, and it asks before it deletes or approves anything. Sign in with `make mcp-login` or an access token from your Profile page; the setup is in `docs/development/mcp-server.md`.
 - **MCP server, dataset versions:** an agent can list the versions of a project, look at one, preview what a new one would hold and leave out, create it, tell what changed between two of them down to single images, and save one as YOLO, COCO or CSV on your computer.
 - **Landing page:** the crystal logo turns above the headline, lights up when the search finds something, and can be spun and dragged. The pause button stops it together with the photos.
@@ -65,6 +66,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Fixed
 
+- **Images with 16 bits for each pixel** now have thumbnails, and their crops and quality scores no longer come from an all-white picture.
 - **Exports, timeline:** what changed between two exports is no longer the wrong way round. Images and tags that were added were shown as removed.
 - **Profile:** changing your password works. It always ended in a server error, whatever you typed.
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.

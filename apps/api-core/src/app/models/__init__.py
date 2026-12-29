@@ -12,6 +12,7 @@ from app.models.annotation import (
 from app.models.attribute import attribute_schemas, image_attributes
 from app.models.auto_label import auto_label_images, auto_label_runs
 from app.models.byom import registered_models
+from app.models.cvat_import import cvat_import_projects, cvat_imports
 from app.models.data_management import (
     project_images,
     shared_image_tags,
@@ -83,6 +84,9 @@ __all__ = [
     "dataset_version_images",
     "dataset_versions",
     "exports",
+    # Imports from CVAT
+    "cvat_imports",
+    "cvat_import_projects",
     # BYOM
     "registered_models",
     # Image Quality

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config import settings
 from app.helpers.errors import public_message
+from app.helpers.images import colours
 from app.repositories.image_quality import ImageQualityRepository
 
 logger = logging.getLogger(__name__)
@@ -219,7 +220,8 @@ class ImageQualityService:
             Exception: If image cannot be loaded or processed
         """
         # Load image
-        pil_image = Image.open(file_path).convert("RGB")
+        with Image.open(file_path) as img:
+            pil_image = colours(img)
         image_array = np.array(pil_image)
 
         # Compute metrics
