@@ -63,6 +63,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Fixed
 
+- **Images with 16 bits for each pixel** now have thumbnails, and their crops and quality scores no longer come from an all-white picture.
 - **Exports, timeline:** what changed between two exports is no longer the wrong way round. Images and tags that were added were shown as removed.
 - **Profile:** changing your password works. It always ended in a server error, whatever you typed.
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.

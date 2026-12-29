@@ -6,24 +6,27 @@ Phones often store a photo lying on its side with a note (EXIF orientation) sayi
 from io import BytesIO
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageOps
 
 _ORIENTATION = 0x0112
-_ON_ITS_SIDE = {5, 6, 7, 8}
+ON_ITS_SIDE = {5, 6, 7, 8}
 
 
-def _orientation(img: Image.Image) -> int:
-    return img.getexif().get(_ORIENTATION, 1)
+def orientation(img: Image.Image) -> int:
+    """The EXIF orientation from 1 to 8. 1 means that the picture is shown as it is stored, and stands for the values without a meaning too: some phones write 0."""
+    value = img.getexif().get(_ORIENTATION, 1)
+    return value if value in range(1, 9) else 1
 
 
 def is_turned(img: Image.Image) -> bool:
     """Whether the stored picture differs from the one a browser shows."""
-    return _orientation(img) in range(2, 9)
+    return orientation(img) in range(2, 9)
 
 
 def on_its_side(img: Image.Image) -> bool:
     """Whether width and height are swapped between the stored picture and the shown one."""
-    return _orientation(img) in _ON_ITS_SIDE
+    return orientation(img) in ON_ITS_SIDE
 
 
 def upright_size(img: Image.Image) -> tuple[int, int]:
@@ -35,6 +38,14 @@ def upright_size(img: Image.Image) -> tuple[int, int]:
 def upright(img: Image.Image) -> Image.Image:
     """The picture as shown; the same object when nothing has to be turned."""
     return ImageOps.exif_transpose(img) if is_turned(img) else img
+
+
+def colours(img: Image.Image) -> Image.Image:
+    """The picture in RGB. One with 16 bits for each pixel keeps its brightness, as in a browser, where Pillow would cut off all but the darkest part."""
+    if img.mode.startswith("I"):
+        # Turned here, because the note on how to turn it is lost with the numbers
+        img = Image.fromarray((np.asarray(upright(img)).clip(0, 65535) // 257).astype("uint8"))
+    return img.convert("RGB")
 
 
 def upright_file(path: Path) -> bytes:

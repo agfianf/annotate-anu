@@ -11,7 +11,7 @@ from pathlib import Path
 from PIL import Image
 
 from app.config import settings
-from app.helpers.images import upright
+from app.helpers.images import colours, upright
 from app.helpers.logger import logger
 from app.services.image_file import resolve_image_path
 
@@ -111,7 +111,7 @@ class ROICropService:
     ) -> None:
         """Blocking PIL work; run via ``asyncio.to_thread``."""
         with Image.open(source) as img:
-            img = upright(img).convert("RGB")
+            img = colours(upright(img))
             width, height = img.size
 
             x0, y0, x1, y1 = bbox
