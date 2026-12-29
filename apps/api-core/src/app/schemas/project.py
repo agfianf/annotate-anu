@@ -1,9 +1,10 @@
 """Pydantic schemas for Projects, Labels, and Project Members."""
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 
 # ============================================================================
@@ -95,6 +96,26 @@ class ProjectMemberResponse(BaseModel):
 # ============================================================================
 # Project Schemas
 # ============================================================================
+MOST_TAGS = 10
+LONGEST_TAG = 40
+
+
+def _tidy_tags(tags: list[str]) -> list[str]:
+    """Without spaces around them, empty ones and repeats. "Night" and "night" are the same tag, and the first one stays."""
+    tidy: dict[str, str] = {}
+    for tag in tags:
+        if name := " ".join(tag.split()):
+            tidy.setdefault(name.casefold(), name)
+    if len(tidy) > MOST_TAGS:
+        raise ValueError(f"A project has at most {MOST_TAGS} tags")
+    if any(len(name) > LONGEST_TAG for name in tidy.values()):
+        raise ValueError(f"A tag has at most {LONGEST_TAG} characters")
+    return list(tidy.values())
+
+
+ProjectTags = Annotated[list[str], AfterValidator(_tidy_tags)]
+
+
 class ProjectCreate(BaseModel):
     """Schema for creating a project."""
 
@@ -112,6 +133,7 @@ class ProjectCreate(BaseModel):
         None,
         description="Allowed BYOM model IDs (null = all models)",
     )
+    tags: ProjectTags = Field(default=[], description="Words to find the project by")
 
 
 class ProjectUpdate(BaseModel):
@@ -123,6 +145,7 @@ class ProjectUpdate(BaseModel):
     annotation_types: list[str] | None = None
     is_archived: bool | None = None
     allowed_model_ids: list[str] | None = None
+    tags: ProjectTags | None = None
 
 
 class ProjectResponse(BaseModel):
@@ -138,6 +161,7 @@ class ProjectResponse(BaseModel):
     storage_prefix: str | None
     is_archived: bool
     allowed_model_ids: list[str] | None
+    tags: list[str]
     created_at: datetime
     updated_at: datetime
 
@@ -172,6 +196,9 @@ class ProjectOverview(BaseModel):
     member_count: int
     members: list[PersonName] = Field(
         ..., description="The owner, then the first to join, at most four"
+    )
+    can_manage: bool = Field(
+        ..., description="Whether the caller may change the project, such as its tags"
     )
 
 

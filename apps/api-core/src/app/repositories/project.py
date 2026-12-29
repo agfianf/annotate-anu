@@ -94,8 +94,9 @@ class ProjectRepository:
 
     @staticmethod
     async def update(connection: AsyncConnection, project_id: int, data: dict) -> dict | None:
-        """Update a project."""
-        data["updated_at"] = datetime.now(timezone.utc)
+        """Update a project. New tags alone do not count as a change: they sort the list, and nobody worked on the project."""
+        if data.keys() != {"tags"}:
+            data["updated_at"] = datetime.now(timezone.utc)
         stmt = (
             update(projects).where(projects.c.id == project_id).values(**data).returning(projects)
         )

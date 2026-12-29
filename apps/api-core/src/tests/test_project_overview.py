@@ -56,8 +56,21 @@ async def test_the_whole_answer(client, world):
                 {"id": str(owner["id"]), "name": "Olive Owner"},
                 {"id": str(member["id"]), "name": "no-full-name"},
             ],
+            "can_manage": True,
         }
     ]
+
+
+async def test_only_those_who_may_change_a_project_can_manage_it(client, world):
+    team = world.team()
+    for name, may in [
+        ("owner", True),
+        ("maintainer", True),
+        ("annotator", False),
+        ("viewer", False),
+    ]:
+        found = await overviews(client, team[name])
+        assert found[team["project"]["id"]]["can_manage"] is may, name
 
 
 async def test_the_last_change_follows_the_work_in_a_project(client, world):
