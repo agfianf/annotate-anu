@@ -1,5 +1,6 @@
 """The image files of a CVAT import: where they are in the share, and PNG copies of those that browsers cannot show. Blocking."""
 
+import re
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -19,16 +20,33 @@ NOT_SHOWN_BY_BROWSERS = {".tif", ".tiff"}
 
 @dataclass(frozen=True)
 class Folders:
-    """Where CVAT's two image folders are mounted below SHARE_ROOT, and where copies go."""
+    """Where CVAT's two image folders are mounted below SHARE_ROOT, and where downloads and copies go."""
 
     share: str = "cvat-share"
     data: str = "cvat-data"
     converted: str = "cvat-converted"
+    download: str = "cvat-downloads"
+
+    @classmethod
+    def of_server(cls, address: str) -> "Folders":
+        """With a folder for the downloads from this server alone: every CVAT counts from 1, so two of them can have a file of the same number and name."""
+        name = re.sub(r"[^a-z0-9.-]+", "_", address.split("://")[-1].lower()).strip("_")
+        return cls(download=f"{cls.download}/{name}")
 
     def original(self, path: str, storage: str, data_id: int) -> str:
-        """The key of a file that CVAT read from its share, or of one that somebody uploaded."""
-        folder = self.share if storage == "share" else f"{self.data}/{data_id}/raw"
+        """The key of a file that CVAT read from its share, of one that somebody uploaded there ("local"), or of one that is downloaded."""
+        if storage == "share":
+            folder = self.share
+        else:
+            folder = f"{self.download if storage == 'download' else self.data}/{data_id}/raw"
         return str(PurePosixPath(folder, path.lstrip("/")))
+
+    def name(self, key: str) -> str:
+        """The name that CVAT has for a file, the opposite of `original`."""
+        for folder in (self.download, self.data):
+            if key.startswith(f"{folder}/"):
+                return key.removeprefix(f"{folder}/").split("/", 2)[-1]
+        return key.removeprefix(f"{self.share}/")
 
     def shown(self, original: str) -> str:
         """The key of the file that people see: the file itself, or its PNG copy."""

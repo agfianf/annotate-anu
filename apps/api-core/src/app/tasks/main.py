@@ -16,6 +16,7 @@ celery_app = Celery(
         "app.tasks.classification",
         "app.tasks.auto_label",
         "app.tasks.dataset_version",
+        "app.tasks.cvat_import",
     ],
 )
 

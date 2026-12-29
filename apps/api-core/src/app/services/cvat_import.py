@@ -14,8 +14,14 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from app.helpers.logger import logger
+from app.helpers.errors import RefusalError, public_message
 from app.integrations.cvat import CvatSource
+from app.integrations.cvat_api import CvatApiProject
+from app.models.annotation import detections, image_tags, segmentations
+from app.models.data_management import project_images, shared_images
+from app.models.image import images
+from app.models.job import jobs as jobs_table
+from app.models.task import tasks as tasks_table
 from app.repositories.cvat_import import CvatImportRepository
 from app.repositories.job import JobRepository
 from app.repositories.project import LabelRepository, ProjectMemberRepository
@@ -26,6 +32,18 @@ from app.schemas.auth import UserBase
 from app.services import cvat_files, cvat_mapping
 from app.services.job_status import COMPLETED
 from app.services.project import ProjectService
+
+#: What an import writes a lot of rows to, for `table_statistics.analyze`
+LARGE_TABLES = (
+    tasks_table,
+    jobs_table,
+    images,
+    shared_images,
+    project_images,
+    detections,
+    segmentations,
+    image_tags,
+)
 
 BOX_COLUMNS = ["image_id", "label_id", "x_min", "y_min", "x_max", "y_max", "attributes", "source"]
 POLYGON_COLUMNS = [
@@ -42,7 +60,7 @@ POLYGON_COLUMNS = [
 ]
 
 
-class ImportRefusedError(Exception):
+class ImportRefusedError(RefusalError):
     """This project cannot come over as it is. Its text says why."""
 
 
@@ -91,11 +109,26 @@ class _Label:
     specs: dict[int, dict]
 
 
+def find_here(known: list[dict], project: dict, address: str | None) -> dict | None:
+    """The project here that came from this one, of `CvatImportRepository.imported_projects`.
+
+    Every CVAT counts its projects from 1, so the number alone can mean one of another server. The time of its creation came over with it. The tasks without a project have none, and are told apart by the server where it is known.
+    """
+    for row in known:
+        if row["cvat_id"] == project["id"] and (
+            row["created_at"] == project["created_date"]
+            if project["created_date"]
+            else not address or row["address"] in (None, address)
+        ):
+            return row
+    return None
+
+
 class CvatImport:
     def __init__(
         self,
         engine: AsyncEngine,
-        source: CvatSource,
+        source: CvatSource | CvatApiProject,
         share_root: Path,
         *,
         folders: cvat_files.Folders | None = None,
@@ -119,7 +152,7 @@ class CvatImport:
         try:
             async with self._engine.connect() as connection:
                 known = await CvatImportRepository.imported_projects(connection)
-            if there := known.get(project["id"]):
+            if there := find_here(known, project, self._source.address):
                 report.state, report.project_id = "already imported", there["id"]
                 return report
             async with self._source.snapshot(), self._engine.connect() as connection:
@@ -127,13 +160,11 @@ class CvatImport:
                     await self._project(connection, project, report)
             if self._write:
                 report.state = "imported"
-        except ImportRefusedError as refused:
-            report.state, report.message, report.project_id = "failed", str(refused), None
+        except HTTPException as refused:
+            report.state, report.message, report.project_id = "failed", str(refused.detail), None
         except Exception as error:
-            logger.exception(f"CVAT project {project['id']} could not be imported")
-            detail = error.detail if isinstance(error, HTTPException) else error
             report.state, report.project_id = "failed", None
-            report.message = f"{type(error).__name__}: {detail}"
+            report.message = public_message(error, f"importing CVAT project {project['id']}")
         return report
 
     async def _project(
@@ -184,7 +215,9 @@ class CvatImport:
             "image_tags": counts["tags_read"],
         }
         if short := {
-            name: (number, totals[name]) for name, number in read.items() if number != totals[name]
+            name: (number, totals[name])
+            for name, number in read.items()
+            if name in totals and number != totals[name]
         }:
             raise ImportRefusedError(f"Read something else than CVAT holds (read, there): {short}")
         if self._write:
@@ -252,7 +285,8 @@ class CvatImport:
         expected: dict[str, tuple[int, int]] = {}
         for task in tasks:
             for image in frames.get(task["id"], {}).values():
-                original = self._folders.original(image["path"], task["storage"], task["data_id"])
+                storage = image.get("storage") or task["storage"]
+                original = self._folders.original(image["path"], storage, task["data_id"])
                 image["key"] = self._folders.shown(original)
                 expected[original] = (image["width"], image["height"])
 
@@ -268,7 +302,7 @@ class CvatImport:
         ]
         if self._write and report.missing_files and not self._allow_missing_files:
             raise ImportRefusedError(
-                f"{len(report.missing_files)} of {len(expected)} image files are not in the share or not readable, for example {report.missing_files[0]}"
+                f"{len(report.missing_files)} of {len(expected)} pictures are missing or not readable, for example {report.missing_files[0]}"
             )
         if self._write and copies:
             if unreadable := await asyncio.to_thread(cvat_files.convert, self._root, copies):
@@ -318,11 +352,18 @@ class CvatImport:
             for name, there in (("created_at", "created_date"), ("updated_at", "updated_date"))
             if project[there]
         }
+        slug = first = cvat_mapping.slug(project["id"], project["name"])
+        taken = {row["slug"] for row in await CvatImportRepository.imported_projects(connection)}
+        number = 1
+        while slug in taken:
+            # A project of another server with the same number and name
+            number += 1
+            slug = f"{first}-{number}"
         created = await ProjectService.create(
             connection,
             {
                 "name": project["name"][: cvat_mapping.NAME_LENGTH],
-                "slug": cvat_mapping.slug(project["id"], project["name"]),
+                "slug": slug,
                 "description": "\n".join(lines),
                 "annotation_types": ["classification", "detection", "segmentation"],
                 **dates,

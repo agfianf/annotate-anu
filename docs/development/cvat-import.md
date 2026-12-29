@@ -1,8 +1,33 @@
 # Import from CVAT
 
-A command that brings the projects of a CVAT 1.x server into AnnotateANU: projects, tasks, jobs, labels with their attributes, boxes, polygons and image tags. It was tried on CVAT 1.7 with 56 projects and 1.5 million shapes.
+Brings the projects of a CVAT 1.x server into AnnotateANU: projects, tasks, jobs, labels with their attributes, boxes, polygons and image tags. It was tried on CVAT 1.7 with 56 projects and 1.5 million shapes. CVAT 2.x is not supported.
 
-It reads CVAT's database and never writes to it. Each project is read from one snapshot and stored in one transaction, so people can keep working in CVAT, and a project that fails leaves nothing behind.
+There are two ways. Both only read from CVAT, and both store a project completely or not at all.
+
+| | In the app | With the command |
+| --- | --- | --- |
+| Needs | An account in CVAT that sees the projects | CVAT's database, and its image folders below the file share |
+| Pictures | Downloaded into the file share | Read where they are, without a copy |
+| Good for | Some projects, or a server you have only an account on | A whole server with a lot of pictures |
+
+## In the app
+
+Only admins see it: **Projects → Import from CVAT**.
+
+1. Sign in with an account of that CVAT server. An admin there sees all projects.
+2. Choose projects. Those that came over before are marked and cannot be chosen again.
+3. The check says what comes over, what stays behind and why, how much is downloaded, and who has a job but no account here. It stores nothing. It tries only a few pictures of each project, so more can be missing than it says.
+4. Import. It works on the server, so you can close the page and find it again under "Earlier". When you stop it, what came over stays, and the next try downloads only the pictures that are not here.
+
+What to know when you run it:
+
+- api-core and its worker have to reach the address of CVAT over the network. In Docker that is the address as seen from the containers, so `localhost` is not it.
+- The pictures go to `cvat-downloads/<server>/` in the file share, so the share must be writable for the worker and have the space. An import ends when less than 5 GB would be left. About 8 pictures a second were downloaded in our trial, so 100,000 take some hours.
+- When CVAT's image folders are mounted at `cvat-share/` or `cvat-data/`, as for the command below, the files that are there are used, and only the others are downloaded. One file of each task is compared with CVAT first.
+- The password is stored encrypted while the check or the import runs, and is deleted when it ends. The browser never stores it. With an address that starts with `http://` it goes over the network in the clear, as it does when you sign in to that CVAT itself.
+- One import runs at a time, and the next waits. A worker that is restarted goes on with it.
+
+The rest of this page, up to "What becomes what", is about the command.
 
 ## Before you start
 
@@ -33,7 +58,7 @@ docker exec -e CVAT_DATABASE_URL=postgresql://root@cvat_db:5432/cvat anu-api-cor
 
 It shows one line for each project, then the totals: what has no place here, which files are missing, and who has no account. The JSON report names every one of them with its number in CVAT.
 
-## Import
+## Import with the command
 
 ```bash
 docker exec -e CVAT_DATABASE_URL=postgresql://root@cvat_db:5432/cvat anu-api-core-dev uv run python -m app.cli.import_cvat --owner you@example.com --write --report /tmp/cvat-import.json
@@ -41,7 +66,7 @@ docker exec -e CVAT_DATABASE_URL=postgresql://root@cvat_db:5432/cvat anu-api-cor
 
 - `--project 22` imports one project; repeat it for more. `0` stands for the tasks without a project. Start with a small one and look at it.
 - A project with missing image files is refused, unless you add `--allow-missing-files`. Its labels then come over, and the images without a file stay empty.
-- Running it again skips the projects that are here. Their slug starts with `cvat-<number>-`. To bring over newer work, delete the project in AnnotateANU and import it again. What was changed in AnnotateANU since is lost with it.
+- Running it again skips the projects that are here. Their slug starts with `cvat-<number>-`, and they were created at the same time as in CVAT, which tells them from a project of another server with the same number. To bring over newer work, delete the project in AnnotateANU and import it again. What was changed in AnnotateANU since is lost with it.
 
 Before a project is saved, its rows are counted again and compared with what CVAT holds.
 

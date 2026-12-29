@@ -292,7 +292,7 @@ async def test_a_missing_file_stops_its_project_unless_allowed(engine, cvat_url,
     (share / "cvat-share/a/two.jpg").unlink()
     (report,) = await run(engine, cvat_url, share, 5, owner=owner, write=True)
     assert report.state == "failed"
-    assert "1 of 4 image files" in report.message
+    assert "1 of 4 pictures" in report.message
     assert report.missing_files == ["cvat-share/a/two.jpg"]
     assert await rows(engine, select(projects)) == []
     assert not (share / "cvat-converted").exists()
