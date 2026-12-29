@@ -4,6 +4,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - **Import from CVAT:** admins bring the projects of a CVAT 1.x server over with the new button on Projects, with tasks, jobs and their states, labels, attributes, boxes, polygons, image tags and pictures. Sign in with a CVAT account, choose projects, and a check says what comes over and what does not before anything is stored. It works on the server, so you can close the page, stop it, and go on later. Nothing is changed in CVAT. Photos that lie on their side there come over upright with their labels, and TIFF images get a copy that browsers can show. For a whole server there is a command that reads the images where they are, without a copy. See `docs/development/cvat-import.md`. Run `uv run alembic upgrade head` and restart the worker when you update.
@@ -99,7 +101,17 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Upgrading
 
-- Run `make docker-rebuild-service service=frontend`. The old image of the web app has no Bun, so restarting it is not enough.
+1. Back up the database.
+2. Stop the stack with `make docker-down` and build the new images with `make docker-build`. Restarting is not enough: the old image of the web app has no Bun.
+3. Run the migrations before the new version starts: `docker compose -f docker/docker-compose.yml run --rm api-core sh -c 'cd src && uv run alembic upgrade head'`, with a second `-f docker/docker-compose.override.yml` if you have one. With `API_CORE_DEBUG` on, the API creates new tables by itself when it starts, and the migration then stops at a table that already exists.
+4. Start it with `make docker-up`.
+
+Also check these if they apply to you:
+
+- **Scripts that call the SAM3 server** have to send an access token. You create one under Profile.
+- **SAM3 without Docker:** set `CORE_API_URL` in `apps/api-inference/.env` to the address of api-core, such as `http://localhost:8001`.
+- **Scripts that remove tags from many images** find the number under `tags_removed` in the answer.
+- **The web app from source** needs Bun 1.5 or newer.
 - Run `make docker-rebuild-service service=backend` and the same with `service=model-server` to get the smaller images. `make docker-clean` does not know the images they replace, as those were built before it: find them with `docker images --filter dangling=true` and remove them by hand.
 
 ## [0.1.0] - 2026-12-24
@@ -167,5 +179,6 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/agfianf/annotate-anu/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/agfianf/annotate-anu/releases/tag/v0.1.0
