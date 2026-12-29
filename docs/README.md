@@ -35,6 +35,7 @@ flowchart TB
   development --> d3["development/byom-integration.md"]
   development --> d4["development/color-theme-guide.md"]
   development --> d6["development/mcp-server.md"]
+  development --> d7["development/cvat-import.md"]
   development --> d5["development/docs-navigation.mmd"]
 
   userguide --> u1["user-guide/annotation-workspace.md"]
@@ -82,6 +83,7 @@ Diagram source: `docs/development/docs-navigation.mmd`.
         <li><a href="development/getting-started.md">Getting started</a></li>
         <li><a href="development/api-specs.md">API summary</a></li>
         <li><a href="development/byom-integration.md">BYOM integration</a></li>
+        <li><a href="development/cvat-import.md">Import from CVAT</a></li>
         <li><a href="development/mcp-server.md">MCP server for AI agents</a></li>
         <li><a href="development/color-theme-guide.md">Color theme guide</a></li>
       </ul>

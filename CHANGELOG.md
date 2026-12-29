@@ -6,6 +6,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Added
 
+- **Import from CVAT:** a command brings the projects of a CVAT 1.x server over, with tasks, jobs and their states, labels, attributes, boxes, polygons and image tags. It only checks and reports until you add `--write`, reads the images where they are, never changes anything in CVAT, and compares what it stored with CVAT before it saves a project. Photos that lie on their side in CVAT come over upright with their labels, and TIFF images get a copy that browsers can show. See `docs/development/cvat-import.md`.
 - **MCP server for AI agents:** connect Claude or another MCP client, and it can find and look at images, have SAM3 look for objects, send a model over many images, suggest labels, check quality, review and export, with your rights and no more. What it finds waits as a suggestion until somebody accepts it, and it asks before it deletes or approves anything. Sign in with `make mcp-login` or an access token from your Profile page; the setup is in `docs/development/mcp-server.md`.
 - **MCP server, dataset versions:** an agent can list the versions of a project, look at one, preview what a new one would hold and leave out, create it, tell what changed between two of them down to single images, and save one as YOLO, COCO or CSV on your computer.
 - **Landing page:** the crystal logo turns above the headline, lights up when the search finds something, and can be spun and dragged. The pause button stops it together with the photos.
@@ -63,6 +64,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Fixed
 
+- **Images with 16 bits for each pixel** now have thumbnails, and their crops and quality scores no longer come from an all-white picture.
 - **Exports, timeline:** what changed between two exports is no longer the wrong way round. Images and tags that were added were shown as removed.
 - **Profile:** changing your password works. It always ended in a server error, whatever you typed.
 - **Explore:** "Add tags" for selected images opens again in projects whose tags are in groups. The page stopped working instead.

@@ -127,7 +127,7 @@ To release:
 
 - `CHANGELOG.md` — what changed in each version
 - `docs/README.md` — documentation index
-- `docs/development/getting-started.md`, `docs/development/byom-integration.md`, `docs/development/api-specs.md`, `docs/development/mcp-server.md`
+- `docs/development/getting-started.md`, `docs/development/byom-integration.md`, `docs/development/api-specs.md`, `docs/development/mcp-server.md`, `docs/development/cvat-import.md`
 - `docs/architecture/` — system overview, database schema, canvas and sync design
 - `docs/features/quality-metrics-workflow.md` — image quality pipeline
 - `docker/README.md` — deployment modes (dev / solo / team; team adds Traefik and MinIO)

@@ -3,6 +3,7 @@
 import io
 import zipfile
 
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -72,3 +73,19 @@ def test_other_files_are_exported_byte_for_byte(tmp_path):
     with zipfile.ZipFile(tmp_path / "out.zip") as archive:
         assert archive.read("plain.jpg") == plain.read_bytes()
         assert archive.read("broken.jpg") == b"not an image"
+
+
+@pytest.mark.parametrize("orientation", [1, 6])
+def test_a_picture_with_16_bits_keeps_its_brightness(tmp_path, orientation):
+    """Its thumbnail failed, and its crops were white."""
+    values = np.full((60, 80), 128 * 257, "uint16")
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    Image.fromarray(values).save(tmp_path / "a.png", exif=exif)
+
+    ThumbnailService()._render_thumbnail(tmp_path / "a.png", tmp_path / "thumb.jpg", (40, 40))
+    ROICropService._render_crop("a", tmp_path / "a.png", tmp_path / "crop.jpg", (0, 0, 1, 1))
+    for name in ("thumb.jpg", "crop.jpg"):
+        with Image.open(tmp_path / name) as img:
+            assert abs(img.convert("L").getpixel((5, 5)) - 128) <= 2
+            assert (img.width > img.height) == (orientation == 1)
