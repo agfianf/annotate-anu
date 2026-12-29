@@ -44,14 +44,17 @@ def alembic_config(empty_database_url):
     os.environ.pop("TESTING_DATABASE_URL", None)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def migrated(alembic_config):
+    """All migrations applied from scratch, so that each test can run first or alone in a process."""
+    command.upgrade(alembic_config, "head")
+
+
 class TestMigrations:
     """Test suite for Alembic migrations."""
 
     def test_upgrade_head(self, alembic_config, db_engine):
         """Test that all migrations can be applied from scratch."""
-        # Run all migrations
-        command.upgrade(alembic_config, "head")
-
         # Compare against whatever alembic currently calls head rather than a
         # hardcoded revision, so adding a migration does not break this test.
         expected = ScriptDirectory.from_config(alembic_config).get_current_head()
