@@ -1,7 +1,7 @@
 import type { TableViewProps } from '@/components/table/types'
 
-/** What can be done with one task, in the list and on the board. `onTaskClick` opens the page of its jobs. */
-export type TaskActions = Omit<TableViewProps, 'tasks' | 'onCreateTask'>
+/** What can be done with one task, in the list and on the board. */
+export type TaskActions = Omit<TableViewProps, 'tasks'>
 
 /** What every row and card needs besides its task. */
 export interface TaskRowContext extends TaskActions {

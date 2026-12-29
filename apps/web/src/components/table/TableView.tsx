@@ -1,22 +1,22 @@
-/** The tasks as a list, one group per split. */
+/** The tasks as a list, one group per split that has some. */
 
 import { COLUMN_CONFIGS } from '../kanban/types';
-import { groupBySplit, sortTasks, statsOf, type TaskSort } from '../tasks/task-list';
+import { groupBySplit, sortTasks, type TaskSort } from '../tasks/task-list';
 import type { TaskRowContext } from '../tasks/types';
 import TableSection from './TableSection';
 import type { TableViewProps } from './types';
 
-interface TaskListProps extends TableViewProps, TaskRowContext {
-  sort: TaskSort;
-  /** Some tasks are left out by a filter, so an empty group says nothing about its split. */
-  isFiltered: boolean;
-}
-
 const GROUPS = ['train', 'val', 'test', 'null'] as const;
 
-export default function TableView({ tasks, sort, isFiltered, ...section }: TaskListProps) {
+export default function TableView({ tasks, sort, ...section }: TableViewProps & TaskRowContext & { sort: TaskSort }) {
   const groups = groupBySplit(sortTasks(tasks, sort));
-  return GROUPS.filter((key) => !isFiltered || groups[key].length > 0).map((key) => (
-    <TableSection key={key} {...section} config={COLUMN_CONFIGS[key]} tasks={groups[key]} stats={statsOf(groups[key])} />
-  ));
+  const filled = GROUPS.filter((key) => groups[key].length > 0);
+  return (
+    <div className="px-4 pb-6">
+      {filled.map((key) => (
+        // Tasks without a split need no title when there are no others. A split does: it says what these are for.
+        <TableSection key={key} {...section} config={COLUMN_CONFIGS[key]} tasks={groups[key]} isOnly={key === 'null' && filled.length === 1} />
+      ))}
+    </div>
+  );
 }

@@ -1,4 +1,4 @@
-/** Which projects the page shows, in what order, and how many labels fit on a card. */
+/** Which projects the page shows, by text and by tag, and in what order. */
 
 import type { Project } from '@/lib/api-client'
 import type { ProjectOverview } from '@/lib/previews'
@@ -14,11 +14,11 @@ export type ProjectOrder = (typeof PROJECT_ORDERS)[number]['value']
 /** The order named in the address, or the usual one. */
 export const toProjectOrder = (value: unknown): ProjectOrder => PROJECT_ORDERS.find((order) => order.value === value)?.value ?? 'changed'
 
-/** The number, the name or the description holds the text. */
+/** The number, the name, the description or a tag holds the text. */
 export function findProjects(projects: Project[], text: string): Project[] {
   const query = text.trim().toLowerCase()
   if (!query) return projects
-  return projects.filter((project) => `#${project.id} ${project.name} ${project.description ?? ''}`.toLowerCase().includes(query))
+  return projects.filter((project) => `#${project.id} ${project.name} ${project.description ?? ''} ${project.tags?.join(' ') ?? ''}`.toLowerCase().includes(query))
 }
 
 // "Batch 2" comes before "Batch 10", and capitals make no difference.
@@ -38,18 +38,38 @@ export function sortProjects(projects: Project[], order: ProjectOrder, overviews
   })
 }
 
-/** Between two labels on a card, and the room that "12 more" takes, in pixels. */
-export const LABEL_GAP = 5
-export const MORE_WIDTH = 60
+/** Capitals make no difference between tags, as on the server. */
+const tagKey = (tag: string) => tag.toLowerCase()
 
-/** How many labels fit in a row, with room for "12 more" when some do not. At least one. */
-export function howManyFit(widths: number[], room: number, total: number): number {
-  let fitting = Math.min(1, total)
-  let used = -LABEL_GAP
-  widths.forEach((width, index) => {
-    used += LABEL_GAP + width
-    const isLast = index + 1 === total
-    if (used + (isLast ? 0 : LABEL_GAP + MORE_WIDTH) <= room) fitting = index + 1
-  })
-  return fitting
+export const isSameTag = (a: string, b: string) => tagKey(a) === tagKey(b)
+
+/** Every tag in use, the most common first. */
+export function tagsOf(projects: Project[]): { tag: string; count: number }[] {
+  const found = new Map<string, { tag: string; count: number }>()
+  for (const tag of projects.flatMap((project) => project.tags ?? [])) {
+    const known = found.get(tagKey(tag))
+    if (known) known.count++
+    else found.set(tagKey(tag), { tag, count: 1 })
+  }
+  return [...found.values()].sort((a, b) => b.count - a.count || names.compare(a.tag, b.tag))
+}
+
+/** Those that have all of the tags, so that each one more leaves fewer. */
+export function withTags(projects: Project[], tags: string[]): Project[] {
+  if (tags.length === 0) return projects
+  return projects.filter((project) => tags.every((tag) => project.tags?.some((own) => isSameTag(own, tag))))
+}
+
+/** The tags named in the address. A tag that is a number arrives as one. */
+export const readTags = (value: unknown): string[] => (Array.isArray(value) ? value : [value]).filter((tag) => typeof tag === 'string' || typeof tag === 'number').map(String)
+
+/** Letters of tags that have room on the narrowest card, between its labels and its people. */
+const TAG_LETTERS = 13
+
+/** How many tags a card shows. The first one always, cut short if it must be, so that a tag never needs a line of its own. */
+export function tagsThatFit(tags: string[]): number {
+  let letters = 0
+  // Every further tag also needs its edges
+  const isOver = tags.findIndex((tag, index) => (letters += tag.length + (index > 0 ? 3 : 0)) > TAG_LETTERS)
+  return isOver < 0 ? tags.length : Math.max(isOver, 1)
 }

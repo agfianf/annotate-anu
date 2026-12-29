@@ -1,10 +1,9 @@
-/* The abstract shape of a project, see ProjectShape.tsx. Only the plane in front turns, and only by its transform: with three moving planes a page of cards kept the browser busy. */
+/* The abstract picture of a project, see ProjectShape.tsx. Only the part in front moves, and only by its transform: with more of it moving, a page of cards kept the browser busy. */
 .project-shape {
   position: relative;
   display: block;
   flex: none;
   overflow: hidden;
-  background: var(--color-brand-50);
   /* Far from the window it is not drawn, and rests. */
   content-visibility: auto;
 }
@@ -13,25 +12,39 @@
   inset: 0;
   transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.project-shape i {
+.project-shape svg {
   position: absolute;
-  inset: 8%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
-.project-shape i:last-child {
-  animation: project-shape-turn var(--turn) linear infinite var(--way);
+.project-shape [data-motion='turn'] {
+  animation: project-shape-turn var(--time) linear infinite var(--way);
+}
+.project-shape [data-motion='float'] {
+  animation: project-shape-float var(--time) ease-in-out infinite alternate;
 }
 @keyframes project-shape-turn {
   to {
     transform: rotate(1turn);
   }
 }
+@keyframes project-shape-float {
+  from {
+    transform: translateY(3%);
+  }
+  to {
+    transform: translateY(-4%);
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .group:hover .project-shape > span {
-    transform: scale(1.12) rotate(24deg);
+    transform: scale(1.1);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .project-shape i:last-child {
+  .project-shape [data-motion] {
     animation: none;
   }
   .project-shape > span {

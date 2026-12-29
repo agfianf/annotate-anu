@@ -11,7 +11,6 @@ interface TaskActions {
   canManage: boolean;
   onSplitChange: (taskId: number, split: Split) => Promise<void>;
   onAssigneeChange: (taskId: number, assigneeId: string | null) => Promise<void>;
-  onTaskClick: (taskId: number) => void;
   /** Administrators only. */
   onArchiveToggle?: (task: Task) => void;
   onDelete?: (task: Task) => void;
@@ -19,14 +18,13 @@ interface TaskActions {
 
 export interface TableViewProps extends TaskActions {
   tasks: Task[];
-  onCreateTask?: (split: Split) => void;
 }
 
 export interface TableSectionProps extends TaskActions {
   config: ColumnConfig;
   tasks: KanbanTaskWithStats[];
-  stats: ColumnStats;
-  onCreateTask?: (split: Split) => void;
+  /** There is no other group, so this one needs no title. */
+  isOnly: boolean;
 }
 
 export interface TaskTableProps extends TaskActions {

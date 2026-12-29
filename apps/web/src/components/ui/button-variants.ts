@@ -11,6 +11,8 @@ export const buttonVariants = cva(
           "bg-red-600 text-white hover:bg-red-700",
         outline:
           "border border-gray-300 bg-white text-gray-800 hover:border-brand-300 hover:bg-accent hover:text-accent-foreground",
+        /** The way into a thing in a list. It looks the same in every list. */
+        open: "border border-brand-600 bg-white font-semibold text-brand-700 hover:bg-brand-50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "text-gray-700 hover:bg-tint/5 hover:text-gray-900",

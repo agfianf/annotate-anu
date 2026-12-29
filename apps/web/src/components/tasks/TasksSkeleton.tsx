@@ -1,20 +1,15 @@
 export function TasksSkeleton() {
   return (
-    <div role="status" aria-label="Loading the tasks">
-      {[3, 2].map((rows, group) => (
-        <div key={group}>
-          <div className="-mt-px flex h-8 items-center border-y border-gray-200 bg-gray-100 px-4">
-            <span className="skeleton h-3 w-24" />
-          </div>
-          {Array.from({ length: rows }, (_, index) => (
-            <div key={index} className="flex h-[58px] items-center gap-3 border-b border-gray-200 px-4">
-              <span className="skeleton h-[42px] w-[111px] shrink-0 rounded-[3px] @4xl:w-[225px]" />
-              <span className="skeleton h-4 w-36" />
-              <span className="skeleton ml-auto hidden h-5 w-20 rounded-full @min-[600px]:block" />
-              <span className="skeleton hidden h-5 w-36 @4xl:block" />
-              <span className="skeleton hidden h-4 w-32 @min-[600px]:block" />
-            </div>
-          ))}
+    <div role="status" aria-label="Loading the tasks" className="space-y-2.5 px-4 pb-6">
+      {[0, 1, 2, 3].map((index) => (
+        <div key={index} className="flex h-[110px] items-center gap-5 rounded-xl border border-gray-200 bg-white p-4">
+          <span className="skeleton h-14 w-20 shrink-0 rounded-lg @min-[760px]:h-[76px] @min-[760px]:w-32" />
+          <span className="flex-1 space-y-2">
+            <span className="skeleton block h-4 w-36" />
+            <span className="skeleton block h-3 w-44" />
+          </span>
+          <span className="skeleton hidden h-4 w-72 @min-[760px]:block" />
+          <span className="skeleton h-9 w-[70px] rounded-lg" />
         </div>
       ))}
     </div>

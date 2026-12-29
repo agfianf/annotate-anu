@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Task } from '../../lib/api-client'
-import { doneImages, filterTasks, groupBySplit, NO_FILTER, NOBODY, peopleOf, pictureBatches, sortTasks, statsOf } from './task-list.ts'
+import { assigneesOf, doneImages, filterTasks, groupBySplit, NO_FILTER, NOBODY, peopleOf, pictureBatches, sortTasks, statsOf } from './task-list.ts'
 
 const mira = { id: 'u1', username: 'mira', full_name: 'Mira Lund' }
 const jon = { id: 'u2', username: 'jon', full_name: null }
@@ -31,6 +31,14 @@ test('a person is found through the task and through its jobs, and nobody means 
 test('everyone is named once, the assignee first', () => {
   assert.deepEqual(peopleOf(task(1, { assignee: jon, job_assignees: [mira, jon] })), [jon, mira])
   assert.deepEqual(peopleOf(task(1, { job_assignees: undefined })), [])
+})
+
+test('a row says who works on a task, and how many more', () => {
+  assert.equal(assigneesOf(task(1, { assignee_id: 'u1', assignee: mira, job_assignees: [jon] })), 'assigned to Mira Lund and 1 more')
+  assert.equal(assigneesOf(task(1, { job_assignees: [jon] })), 'assigned to jon')
+  assert.equal(assigneesOf(task(1)), 'nobody assigned yet')
+  // Just assigned: the id is there before the name.
+  assert.equal(assigneesOf(task(1, { assignee_id: 'u2' })), 'assigned')
 })
 
 test('names are ordered by their numbers, steps by how far they are, and equal ones newest first', () => {

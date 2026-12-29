@@ -1,13 +1,15 @@
-/** All projects of the user as small cards, with search, order, creation and (for administrators) archiving. */
+/** All projects of the user as cards, with search, tags, order, creation and (for administrators) archiving. */
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useCallback, useDeferredValue, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
+import { EditTagsDialog } from '@/components/projects/EditTagsDialog';
 import { PROJECT_GRID, ProjectCard, ProjectCardLoading, type ProjectAction } from '@/components/projects/ProjectCard';
-import { findProjects, PROJECT_ORDERS, sortProjects, toProjectOrder } from '@/components/projects/projectList';
+import { findProjects, isSameTag, PROJECT_ORDERS, readTags, sortProjects, tagsOf, toProjectOrder, withTags } from '@/components/projects/projectList';
+import { TagFilter } from '@/components/projects/TagFilter';
 import Toggle from '@/components/Toggle';
 import { Button } from '@/components/ui/button';
 import { Boxes, ChevronDown, Plus, Search } from '@/components/ui/icons';
@@ -28,12 +30,13 @@ export default function ProjectsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { order?: string };
+  const search = useSearch({ strict: false }) as { order?: string; tags?: unknown };
   const list = useRef<HTMLDivElement>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [pending, setPending] = useState<{ action: 'archive' | 'delete'; project: Project } | null>(null);
+  const [tagging, setTagging] = useState<Project | null>(null);
   const { data: projects, error, isError, isFetching, refetch } = useQuery({
     ...projectsQuery(includeArchived),
     placeholderData: keepPreviousData,
@@ -49,20 +52,29 @@ export default function ProjectsPage() {
   const query = useDeferredValue(searchText).trim();
   // They also tell what was worked on last. The list waits for them, instead of changing its order under the pointer.
   const isInOrder = order === 'name' || numbers.data !== undefined || hasNoNumbers;
-  const shown = projects && isInOrder ? sortProjects(findProjects(projects, query), order, numbers.data) : undefined;
+  const allTags = useMemo(() => tagsOf(projects ?? []), [projects]);
+  // One that no project has any more would leave nothing, with no way to turn it off
+  const chosenTags = readTags(search.tags).filter((tag) => allTags.some((known) => isSameTag(known.tag, tag)));
+  const found = projects && withTags(findProjects(projects, query), chosenTags);
+  const shown = found && isInOrder ? sortProjects(found, order, numbers.data) : undefined;
+  const isFiltered = !!query || chosenTags.length > 0;
+  const tagChoices = allTags.map(({ tag }) => ({ tag, count: found?.filter((project) => project.tags?.some((own) => isSameTag(own, tag))).length ?? 0 }));
 
   const overviewOf = (id: number) => numbers.data?.get(id) ?? (numbers.isFetching && !hasNoNumbers ? undefined : null);
 
   const run = useCallback(
     async (request: Promise<unknown>, done: string, failed: string) => {
+      let isDone = true;
       try {
         await request;
         toast.success(done);
       } catch (err) {
+        isDone = false;
         toast.error(getApiErrorMessage(err, failed));
       }
       void queryClient.invalidateQueries({ queryKey: projectOverviewQuery().queryKey.slice(0, 2) });
       await queryClient.invalidateQueries({ queryKey: ['projects'], predicate: ({ queryKey }) => queryKey[1] !== 'overview' });
+      return isDone;
     },
     [queryClient]
   );
@@ -70,12 +82,22 @@ export default function ProjectsPage() {
   const handleAction = useCallback(
     (action: ProjectAction, project: Project) => {
       if (action === 'restore') void run(projectsApi.unarchive(project.id), 'Project restored', 'The project could not be restored');
+      else if (action === 'tags') setTagging(project);
       else setPending({ action, project });
     },
     [run]
   );
 
-  const count = projects && (query ? `${shown?.length.toLocaleString()} of ${plural(projects.length, 'project')}` : plural(projects.length, 'project'));
+  const setTags = useCallback(
+    (tags: string[]) => {
+      void navigate({ to: '.', search: ((previous: object) => ({ ...previous, tags: tags.length > 0 ? tags : undefined })) as never, replace: true, resetScroll: false });
+      toTop();
+    },
+    [navigate]
+  );
+  const showTag = useCallback((tag: string) => setTags([tag]), [setTags]);
+
+  const count = projects && (isFiltered ? `${shown?.length.toLocaleString()} of ${plural(projects.length, 'project')}` : plural(projects.length, 'project'));
 
   return (
     <div>
@@ -131,13 +153,14 @@ export default function ProjectsPage() {
             <div className="ml-auto px-2 py-1.5">
               <Toggle size="sm" checked={includeArchived} onChange={setIncludeArchived} label="Show archived" />
             </div>
+            {allTags.length > 0 && <TagFilter tags={tagChoices} chosen={chosenTags} onChange={setTags} />}
           </Toolbar>
         </div>
         <p role="status" className="sr-only">
-          {query && count}
+          {isFiltered && count}
         </p>
 
-        <div ref={list} tabIndex={-1} className="outline-none">
+        <div ref={list} tabIndex={-1} className="mt-2 outline-none">
           {isError && !projects ? (
             <div className="surface">
               <ErrorState title="Could not load the projects" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
@@ -164,10 +187,16 @@ export default function ProjectsPage() {
             <div className="surface">
               <EmptyState
                 icon={Search}
-                title={`No project matches “${query}”`}
+                title={query && chosenTags.length === 0 ? `No project matches “${query}”` : 'No project matches these filters'}
                 action={
-                  <Button variant="outline" onClick={() => setSearchText('')}>
-                    Clear the search
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setSearchText('');
+                      if (chosenTags.length > 0) setTags([]);
+                    }}
+                  >
+                    {chosenTags.length > 0 ? 'Clear the filters' : 'Clear the search'}
                   </Button>
                 }
               />
@@ -179,7 +208,9 @@ export default function ProjectsPage() {
                   key={project.id}
                   project={project}
                   overview={overviewOf(project.id)}
-                  onAction={isAdmin ? handleAction : undefined}
+                  onAction={handleAction}
+                  canArchive={isAdmin}
+                  onTag={showTag}
                 />
               ))}
             </ul>
@@ -187,6 +218,12 @@ export default function ProjectsPage() {
         </div>
       </div>
 
+      <EditTagsDialog
+        project={tagging}
+        known={allTags.map(({ tag }) => tag)}
+        onClose={() => setTagging(null)}
+        onSave={(project, tags) => run(projectsApi.update(project.id, { tags }), 'Tags saved', 'The tags could not be saved')}
+      />
       <NewProjectDialog isOpen={isCreating} onClose={() => setIsCreating(false)} />
       <ConfirmationModal
         isOpen={pending !== null}
