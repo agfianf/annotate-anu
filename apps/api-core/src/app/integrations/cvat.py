@@ -35,6 +35,9 @@ async def open_cvat(url: str) -> AsyncIterator["CvatSource"]:
 
 
 class CvatSource:
+    #: Its database does not tell under which address people open it
+    address: str | None = None
+
     def __init__(self, connection: asyncpg.Connection):
         self._connection = connection
 

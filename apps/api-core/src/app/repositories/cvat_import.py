@@ -5,19 +5,30 @@ from uuid import UUID
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.models.cvat_import import cvat_import_projects, cvat_imports
 from app.models.project import projects
 from app.models.user import users
 
 
 class CvatImportRepository:
     @staticmethod
-    async def imported_projects(connection: AsyncConnection) -> dict[int, dict]:
-        """Projects that came from CVAT, by their number there, which their slug starts with."""
-        stmt = select(projects.c.id, projects.c.name, projects.c.slug).where(
-            projects.c.slug.regexp_match("^cvat-[0-9]+(-|$)")
+    async def imported_projects(connection: AsyncConnection) -> list[dict]:
+        """Projects whose slug starts with a number in CVAT. The address of the server is known of those that were imported in the app."""
+        address = (
+            select(cvat_imports.c.address)
+            .join(cvat_import_projects, cvat_import_projects.c.import_id == cvat_imports.c.id)
+            .where(
+                cvat_import_projects.c.project_id == projects.c.id,
+                cvat_import_projects.c.state == "imported",
+            )
+            .limit(1)
+            .scalar_subquery()
         )
+        stmt = select(
+            projects.c.id, projects.c.slug, projects.c.created_at, address.label("address")
+        ).where(projects.c.slug.regexp_match("^cvat-[0-9]+(-|$)"))
         rows = (await connection.execute(stmt)).mappings().all()
-        return {int(row["slug"].split("-")[1]): dict(row) for row in rows}
+        return [{**row, "cvat_id": int(row["slug"].split("-")[1])} for row in rows]
 
     @staticmethod
     async def find_user(connection: AsyncConnection, email: str, username: str) -> UUID | None:

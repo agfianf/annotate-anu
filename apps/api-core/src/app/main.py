@@ -24,6 +24,7 @@ from app.routers import annotations as annotations_router
 from app.routers import attributes as attributes_router
 from app.routers import auth as auth_router
 from app.routers import auto_label as auto_label_router
+from app.routers import cvat_imports as cvat_imports_router
 from app.routers import dataset_versions as dataset_versions_router
 from app.routers import exports as exports_router
 from app.routers import images as images_router
@@ -246,6 +247,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(auth_router.router)
 app.include_router(access_tokens_router.router)
 app.include_router(admin_router.router)
+app.include_router(cvat_imports_router.router)
 app.include_router(projects_router.router)
 app.include_router(tasks_router.router)
 app.include_router(jobs_router.router)

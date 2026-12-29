@@ -20,15 +20,10 @@ from pathlib import Path
 from app.config import settings
 from app.helpers.database import get_async_engine
 from app.integrations.cvat import open_cvat
-from app.models.annotation import detections, image_tags, segmentations
-from app.models.data_management import project_images, shared_images
-from app.models.image import images
-from app.models.job import jobs
-from app.models.task import tasks
 from app.repositories.user import UserAsyncRepository
 from app.schemas.auth import UserBase
 from app.services.cvat_files import Folders
-from app.services.cvat_import import CvatImport, ProjectReport
+from app.services.cvat_import import LARGE_TABLES, CvatImport, ProjectReport
 from app.services.project import PROJECT_CREATOR_ROLES
 from app.services.table_statistics import analyze
 
@@ -135,9 +130,7 @@ async def main(options: argparse.Namespace) -> int:
                 reports.append(await run.run(project))
                 print(line(reports[-1], time.monotonic() - start), flush=True)
         if any(report.state == "imported" for report in reports):
-            await analyze(
-                engine, tasks, jobs, images, shared_images, project_images, detections, segmentations, image_tags
-            )  # fmt: skip
+            await analyze(engine, *LARGE_TABLES)
         print(summary(reports))
         if options.report:
             found = [report.as_dict() for report in reports]
