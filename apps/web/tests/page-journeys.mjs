@@ -313,11 +313,17 @@ check('deleting a person who owns projects needs their name typed out', ADMIN, a
   assert(sent.length >= 2 && !sent[0].includes('delete_projects') && sent[1].includes('delete_projects=true'), `Sent: ${sent.join(', ')}`)
 })
 
-check('only system admins are offered to archive a project', ANNOTATOR, async page => {
-  const canArchive = () => page.evaluate(() => !!document.querySelector('button[aria-label^="Archive "]'))
+for (const [name, account, isOffered] of [['an admin is', ADMIN, true], ['a member is not', ANNOTATOR, false]]) check(`${name} offered to archive a project`, account, async page => {
   await page.goto(`${base}/dashboard/projects`, { waitUntil: 'networkidle2' })
   await text(page, 'Street scenes')
-  assert(!(await canArchive()), 'A member is offered an archive button that the API refuses')
+  await page.waitForFunction(() => !document.querySelector('main .skeleton'))
+  const menu = await page.$('button[aria-label="Actions for Street scenes"]')
+  // Scrolling closes a menu, so that comes first
+  await menu?.scrollIntoView()
+  await wait(300)
+  await menu?.click()
+  const items = await page.$$eval('[role=menuitem]', all => all.map(item => item.innerText.trim()))
+  assert(items.includes('Archive') === isOffered, `The menu offers: ${items.join() || 'nothing'}`)
 })
 
 check('one refused file does not stop the others, and has its reason next to it', ADMIN, async page => {
@@ -364,9 +370,9 @@ check('a dialog closes on Escape and gives the focus back', ADMIN, async page =>
 for (const width of [1024, 1280]) check(`tables show their last column at ${width} px`, { ...ADMIN, width }, async page => {
   for (const path of ['/projects/1/tasks/1', '/admin']) {
     await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
-    await page.waitForSelector('table')
-    const hidden = await page.evaluate(() => Math.max(...[...document.querySelectorAll('table')].map(table => table.scrollWidth - table.parentElement.clientWidth)))
-    assert(hidden <= 0, `${hidden} px of a table on /dashboard${path} are out of sight`)
+    await page.waitForSelector('table, ul[aria-label=Jobs]')
+    const hidden = await page.evaluate(() => Math.max(...[...document.querySelectorAll('table, ul[aria-label=Jobs]')].map(table => table.scrollWidth - table.parentElement.clientWidth)))
+    assert(hidden <= 0, `${hidden} px of a list on /dashboard${path} are out of sight`)
   }
 })
 
@@ -374,7 +380,7 @@ check('a phone shows every button of a job', { ...ADMIN, width: 390, height: 844
   await page.goto(`${base}/dashboard/projects/1/tasks/1`)
   await text(page, 'Accept')
   const { count, cut } = await page.evaluate(() => {
-    const buttons = [...document.querySelectorAll('main button')].filter(button => /^(Mark as done|Return|Accept)$/.test(button.innerText.trim()))
+    const buttons = [...document.querySelectorAll('main ul[aria-label=Jobs] :is(button, span)')].filter(button => /^(Return|Accept|Open|Start|Continue|Fix)$/.test(button.innerText.trim()) || button.getAttribute('aria-label')?.startsWith('Actions for'))
     const isCut = button => { const { left, right } = button.getBoundingClientRect(); return left < 0 || right > innerWidth }
     return { count: buttons.length, cut: buttons.filter(isCut).length }
   })
@@ -521,11 +527,21 @@ for (const width of [1024, 390]) check(`finished jobs show no share, and an appr
     [...document.querySelectorAll('main tr, main li')].find(row => row.innerText.includes(`#${id}`)).innerText.replace(/\s+/g, ' ')))
   for (const row of [approved, completed]) assert(row.includes('1 of 3 with annotations') && !row.includes('%'), `A finished job reads "${row}"`)
   assert(open.includes('33%'), `An open job reads "${open}"`)
-  assert(approved.includes('Return') && !approved.includes('Accept'), `An approved job reads "${approved}"`)
+  assert(completed.includes('Return') && completed.includes('Accept'), `A job to review reads "${completed}"`)
+  assert(!approved.includes('Accept'), `An approved job reads "${approved}"`)
+  const inMenu = async id => {
+    await click(page, `Actions for job #${id}`)
+    await page.waitForSelector('[role=menu]')
+    const names = await page.$$eval('[role=menuitem]', items => items.map(item => item.innerText.trim()))
+    await page.keyboard.press('Escape')
+    return names
+  }
+  assert((await inMenu(901)).includes('Return'), 'An approved job cannot be returned')
+  assert((await inMenu(902)).includes('Mark as done'), 'An open job cannot be marked as done')
 })
 
 check('the assignee picker leads to the members, but a filter does not', ADMIN, async page => {
-  await page.goto(`${base}/dashboard/projects/1?tab=tasks`)
+  await page.goto(`${base}/dashboard/projects/1?tab=tasks&task=1`)
   await page.waitForSelector('button[aria-label^="Assignee of "]')
   await until(page, () => !document.querySelector('main .skeleton'), 'The task list keeps loading')
   await page.click('button[aria-label^="Assignee of "]')
@@ -534,10 +550,88 @@ check('the assignee picker leads to the members, but a filter does not', ADMIN, 
   await until(page, () => location.search.includes('configuration') && location.hash === '#members', 'The members did not open')
   await text(page, 'Add member')
   await page.goto(`${base}/dashboard/projects/1/tasks/1`)
-  await click(page, 'Filter by assignee: Anyone')
-  await text(page, 'Annotator 2')
-  await wait(500)
+  await click(page, 'Filter')
+  await page.waitForSelector('[role=dialog][aria-label=Filter] select')
   assert(!(await page.evaluate(() => document.body.innerText.includes('Add someone to the project'))), 'A filter offers to add members')
+})
+
+check('a task opens its jobs, and its menu opens the details', ADMIN, async page => {
+  const tasks = `${base}/dashboard/projects/1?tab=tasks`
+  await page.goto(tasks)
+  const row = await page.waitForSelector('li:has(> div a[data-task="1"])')
+  await row.click({ offset: { x: 300, y: 12 } })
+  await until(page, () => location.pathname.endsWith('/projects/1/tasks/1'), 'A press on the row does not open the jobs')
+  await page.goto(tasks)
+  await click(page, 'More for Task 1')
+  await click(page, 'Details and assignee')
+  await page.waitForSelector('aside #task-details')
+  await until(page, () => document.activeElement?.id === 'task-details', 'The details did not take the focus')
+  assert(await page.evaluate(() => location.search.includes('task=1')), 'The address does not name the task')
+  await page.keyboard.press('Escape')
+  await until(page, () => !document.querySelector('#task-details'), 'The details stayed open')
+  await until(page, () => document.activeElement?.dataset.task === '1', 'The focus was lost')
+  await page.keyboard.press('ArrowUp')
+  assert(await page.evaluate(() => document.activeElement.dataset.task === '2'), 'The arrow does not go to the next task')
+})
+
+check('a card on the board opens its jobs, but not after a drag', ADMIN, async page => {
+  await page.goto(`${base}/dashboard/projects/1?tab=tasks`)
+  await page.waitForSelector('a[data-task="1"]')
+  await page.select('select[aria-label=View]', 'kanban')
+  const card = await page.waitForSelector('[data-split] a[data-task="1"]')
+  const { x, y, width } = await card.boundingBox()
+  await page.mouse.move(x + width / 2, y + 5)
+  await page.mouse.down()
+  await page.mouse.move(x + width / 2 + 30, y + 20, { steps: 4 })
+  await page.mouse.up()
+  await wait(300)
+  assert(await page.evaluate(() => !location.pathname.includes('/tasks/')), 'A drag opened the jobs')
+  await card.click()
+  await until(page, () => location.pathname.endsWith('/projects/1/tasks/1'), 'A press on the card does not open the jobs')
+})
+
+check('projects are filtered by tags, and their labels show when asked for', ADMIN, async page => {
+  const project = (id, tags) => ({ id, name: `Set ${id}`, description: null, readme: null, owner_id: 'u', is_archived: false, tags, created_at: '2026-01-01T00:00:00Z', updated_at: `2026-01-0${id}T00:00:00Z` })
+  // The third has nothing at all, and is as high as the others
+  const numbers = id => ({ project_id: id, task_count: 1, total_images: id === 3 ? 0 : 10, annotated_images: 0, labels: id === 3 ? [] : [{ id: 'l', name: 'giraffe', color: '#f00' }], member_count: 0, members: [], can_manage: id === 1 })
+  const saved = []
+  await answer(page, {
+    '/projects/overview': { status: 200, body: { data: [1, 2, 3].map(numbers) } },
+    '/projects/1': { status: 200, body: { data: project(1, ['Night']) } },
+    '/api/v1/projects': { status: 200, body: { data: [project(1, ['Night', 'Rain']), project(2, ['Night']), project(3, [])] } },
+  })
+  page.on('request', request => { if (request.method() === 'PATCH') saved.push(JSON.parse(request.postData())) })
+  const names = () => page.$$eval('main h2 a', links => links.map(link => link.innerText).join())
+  await page.goto(`${base}/dashboard/projects`)
+  await text(page, 'Set 3')
+  await until(page, () => !document.querySelector('main .skeleton'), 'The numbers keep loading')
+  const sizes = await page.$$eval('main li:has(h2)', cards => cards.map(card => card.getBoundingClientRect().height))
+  assert(sizes.length === 3 && new Set(sizes).size === 1, `The cards are ${sizes.join(', ')} px high`)
+  await click(page, 'Night')
+  await until(page, () => document.querySelectorAll('main h2 a').length === 2, 'The tag does not filter')
+  await click(page, 'Rain')
+  await until(page, () => document.querySelectorAll('main h2 a').length === 1, 'Two tags do not narrow the list')
+  assert(await names() === 'Set 1', `Left: ${await names()}`)
+  await page.reload()
+  await text(page, 'Set 1')
+  assert(await names() === 'Set 1', 'The tags are not in the address')
+
+  assert(!(await page.evaluate(() => document.body.innerText.includes('giraffe'))), 'The labels are open at first')
+  const heights = () => page.$$eval('main li:has(h2)', cards => cards.map(card => card.getBoundingClientRect().height).join())
+  const before = await heights()
+  await click(page, '1 label of Set 1')
+  await text(page, 'giraffe')
+  assert(await heights() === before, 'The open labels changed the height of a card')
+  assert(await page.evaluate(() => location.pathname.endsWith('/projects')), 'The labels opened the project')
+
+  await click(page, 'Actions for Set 1')
+  await click(page, 'Edit tags')
+  await page.waitForSelector('[role=dialog] input')
+  await page.type('[role=dialog] input', 'Fog')
+  await page.keyboard.press('Enter')
+  await click(page, 'Save tags')
+  await until(page, () => !document.querySelector('[role=dialog]'), 'The dialog stayed open')
+  assert(JSON.stringify(saved) === JSON.stringify([{ tags: ['Night', 'Rain', 'Fog'] }]), `Sent: ${JSON.stringify(saved)}`)
 })
 
 check('a project can be renamed, but not to nothing', ADMIN, async page => {

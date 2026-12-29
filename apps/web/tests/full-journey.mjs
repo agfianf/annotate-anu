@@ -123,7 +123,8 @@ if (weights) {
 await step('mark the job as done and accept it', async () => {
   const { task_id: task } = await api.call(`/jobs/${job}`)
   await page.goto(`${base}/dashboard/projects/${project}/tasks/${task}`, { waitUntil: 'networkidle2' })
-  await press('Mark as done')
+  await press(`Actions for job #${job}`)
+  await page.locator('::-p-aria([name="Mark as done"][role="menuitem"])').click()
   await page.waitForSelector('[role=dialog], [role=alertdialog]')
   await wait(300)
   await page.evaluate(() => [...document.querySelectorAll('[role=dialog] button, [role=alertdialog] button')].pop().click())

@@ -79,6 +79,8 @@ export interface Project {
   readme: string | null;
   owner_id: string;
   is_archived: boolean;
+  /** Words to find it by, the same for everybody. Missing while the server is older than this page. */
+  tags?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -590,6 +592,7 @@ export const projectsApi = {
     readme?: string;
     annotation_types?: string[];
     allowed_model_ids?: string[] | null;
+    tags?: string[];
   }): Promise<Project> {
     const response = await apiClient.patch<ApiResponse<Project>>(`/api/v1/projects/${projectId}`, data);
     return response.data.data;

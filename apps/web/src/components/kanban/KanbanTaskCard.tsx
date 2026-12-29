@@ -1,9 +1,7 @@
-/** One task on the board: click for its details, drag it to another split. */
+/** One task on the board: click for its jobs, drag it to another split. */
 
-import { Link } from '@tanstack/react-router';
 import { memo, type PointerEvent as ReactPointerEvent } from 'react';
 import { ImagesDone } from '@/components/tasks/ImagesDone';
-import { keepUnselected, onTaskClicked } from '@/components/tasks/task-focus';
 import { peopleOf, personName } from '@/components/tasks/task-list';
 import { TaskMenu } from '@/components/tasks/TaskMenu';
 import { TaskName } from '@/components/tasks/TaskName';
@@ -11,7 +9,7 @@ import { TaskPictures } from '@/components/tasks/TaskPictures';
 import type { TaskActions } from '@/components/tasks/types';
 import { Avatar } from '@/components/ui/Avatar';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { ArrowRight, GripVertical } from '@/components/ui/icons';
+import { GripVertical } from '@/components/ui/icons';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { formatRelativeTime, plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -36,7 +34,6 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
   projectId,
   canManage,
   onChoose,
-  onTaskClick,
   onSplitChange,
   onArchiveToggle,
   onDelete,
@@ -45,10 +42,8 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
   return (
     <li
       onPointerDown={canManage ? (event) => onGrab(event, task) : undefined}
-      onMouseDown={keepUnselected}
-      onClick={(event) => onTaskClicked(event, () => onChoose(task.id), () => onTaskClick(task.id))}
       className={cn(
-        'cursor-pointer rounded-lg border p-2.5 transition-colors',
+        'group relative rounded-lg border p-2.5 outline-2 outline-transparent transition-colors has-[a[data-task]:focus-visible]:outline-brand-600',
         isChosen ? 'border-brand-500 bg-brand-50' : task.is_archived ? 'border-gray-200 bg-gray-50 hover:border-brand-300' : 'border-gray-200 bg-white hover:border-brand-300',
         isDragged && 'border-dashed opacity-40'
       )}
@@ -57,25 +52,19 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
       <div className="flex items-center gap-0.5">
         {canManage && (
           // On a touch screen a card moves by its handle, so that a finger on the rest of it scrolls.
-          <span data-grip aria-hidden="true" title="Drag to another split" className="-ml-1.5 cursor-grab touch-none py-1 text-gray-400">
+          <span data-grip aria-hidden="true" title="Drag to another split" className="relative z-[2] -ml-1.5 cursor-grab touch-none py-1 text-gray-400">
             <GripVertical className="size-4" />
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <TaskName task={task} isChosen={isChosen} className="block w-full" />
+          <TaskName task={task} projectId={projectId} isChosen={isChosen} className="block w-full text-sm" />
         </div>
-        <Link
-          to="/dashboard/projects/$projectId/tasks/$taskId"
-          params={{ projectId, taskId: String(task.id) }}
-          aria-label={`Open the jobs of ${task.name}`}
-          title="Open the jobs"
-          draggable={false}
-          className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-7')}
-        >
-          <ArrowRight />
-        </Link>
-        <span className="-mr-1.5">
-          <TaskMenu task={task} canManage={canManage} onSplitChange={onSplitChange} onArchiveToggle={onArchiveToggle} onDelete={onDelete} />
+        {/* A press on it reaches the link that covers the card */}
+        <span aria-hidden="true" className={cn(buttonVariants({ variant: 'open', size: 'sm' }), 'h-7 px-2.5 text-xs group-hover:bg-brand-50')}>
+          Open
+        </span>
+        <span className="relative z-[2] -mr-1.5">
+          <TaskMenu task={task} onDetails={onChoose} canManage={canManage} onSplitChange={onSplitChange} onArchiveToggle={onArchiveToggle} onDelete={onDelete} />
         </span>
       </div>
       <CardFace task={task} />

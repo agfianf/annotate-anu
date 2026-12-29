@@ -4,15 +4,18 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import AssigneeDropdown from '@/components/AssigneeDropdown';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import { findJobs, JOB_ORDERS, ofAssignee, sortJobs, type JobOrder } from '@/components/jobs/job-list';
+import { JobList } from '@/components/jobs/JobList';
 import { ReturnJobDialog } from '@/components/ReturnJobDialog';
 import { TableSkeleton } from '@/components/table/DataTable';
-import JobTable from '@/components/table/JobTable';
+import { NOBODY, personName } from '@/components/tasks/task-list';
 import Toggle from '@/components/Toggle';
 import { Button } from '@/components/ui/button';
 import { BackLink } from '@/components/ui/BackLink';
-import { ArrowRight, Briefcase } from '@/components/ui/icons';
+import { Choice } from '@/components/ui/Choice';
+import { FilterMenu } from '@/components/ui/FilterMenu';
+import { ArrowRight, Briefcase, Search } from '@/components/ui/icons';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { JOB_STATUSES, statusLabel } from '@/lib/status';
@@ -35,6 +38,8 @@ export default function JobsPage() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [order, setOrder] = useState<JobOrder>('first');
   const [pending, setPending] = useState<Pending | null>(null);
   const [returning, setReturning] = useState<Job | null>(null);
 
@@ -49,13 +54,14 @@ export default function JobsPage() {
   const isAdmin = user?.role === 'admin';
   const jobs = jobList.data;
   const statuses = search.status?.split(',').filter(Boolean) ?? [];
-  const isFiltered = statuses.length > 0 || !!search.assignee;
+  const isFiltered = statuses.length > 0 || !!search.assignee || !!searchText.trim();
 
-  const ofAssignee = jobs?.filter((job) => !search.assignee || job.assignee_id === search.assignee);
-  const shown = ofAssignee?.filter((job) => statuses.length === 0 || statuses.includes(job.status));
-  const presentStatuses = JOB_STATUSES.filter(
-    (status) => statuses.includes(status) || ofAssignee?.some((job) => job.status === status)
-  );
+  const theirs = jobs && ofAssignee(jobs, search.assignee);
+  const shown = theirs && sortJobs(findJobs(theirs, searchText).filter((job) => statuses.length === 0 || statuses.includes(job.status)), order);
+  const presentStatuses = JOB_STATUSES.filter((status) => statuses.includes(status) || theirs?.some((job) => job.status === status));
+  const people = new Map((jobs ?? []).flatMap((job) => (job.assignee_id ? [[job.assignee_id, personName(job.assignee) || 'Somebody']] : [])));
+  // The address can name somebody who has no job here
+  if (search.assignee && search.assignee !== NOBODY && !people.has(search.assignee)) people.set(search.assignee, search.assignee === user?.id ? personName(user) : 'Somebody without a job here');
   const open = jobs && openJobs(jobs.filter((job) => !job.is_archived));
   // One's own work comes first; without any, a job nobody has yet.
   const next =
@@ -68,6 +74,11 @@ export default function JobsPage() {
   const toggleStatus = (status: string) => {
     const kept = statuses.includes(status) ? statuses.filter((other) => other !== status) : [...statuses, status];
     void setFilter({ status: kept.join(',') || undefined });
+  };
+
+  const clearFilters = () => {
+    setSearchText('');
+    void setFilter({ status: undefined, assignee: undefined });
   };
 
   const openJob = (jobId: string) => navigate({ to: '/annotation', search: { jobId } });
@@ -155,62 +166,55 @@ export default function JobsPage() {
       </PageHeader>
       <PageBody>
 
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-        {presentStatuses.length > 1 && (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
-            {presentStatuses.map((status) => (
-              <button
-                key={status}
-                type="button"
-                aria-pressed={statuses.includes(status)}
-                onClick={() => toggleStatus(status)}
-                className={cn(
-                  'h-9 rounded-lg border px-3 text-sm font-medium transition-colors',
-                  statuses.includes(status)
-                    ? 'border-primary bg-primary text-primary-foreground hover:bg-primary-hover'
-                    : 'border-gray-300 bg-white text-gray-700 hover:border-brand-400 hover:text-gray-900'
-                )}
-              >
-                {statusLabel(status)}{' '}
-                <span className="tabular-nums opacity-80">
-                  {ofAssignee?.filter((job) => job.status === status).length}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-        {projectId && (
-          <AssigneeDropdown
-            projectId={projectId}
-            value={search.assignee ?? null}
-            assignedUser={
-              jobs?.find((job) => job.assignee_id === search.assignee)?.assignee ??
-              (search.assignee === user?.id ? user : undefined)
-            }
-            onChange={(assignee) => void setFilter({ assignee: assignee ?? undefined })}
-            placeholder="Anyone"
-            noneLabel="Anyone"
-            label="Filter by assignee"
-            size="sm"
-          />
-        )}
-        {jobs?.some((job) => job.assignee_id === user?.id) && search.assignee !== user?.id && (
-          <Button variant="outline" size="sm" onClick={() => void setFilter({ assignee: user?.id })}>
-            Only mine
-          </Button>
-        )}
-        {isFiltered && (
-          <Button variant="ghost" size="sm" onClick={() => void setFilter({ status: undefined, assignee: undefined })}>
-            Clear filters
-          </Button>
-        )}
-        <div className="ml-auto flex items-center gap-4">
-          <Toggle checked={includeArchived} onChange={setIncludeArchived} label="Show archived" size="sm" />
-          {shown && jobs && (
-            <span className="text-sm tabular-nums text-gray-600" aria-live="polite">
-              {isFiltered ? `${shown.length} of ${plural(jobs.length, 'job')}` : plural(jobs.length, 'job')}
-            </span>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <label className="relative min-w-36 flex-1 max-sm:basis-full sm:max-w-80">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
+          <input type="search" aria-label="Find a job" placeholder="Find a job or a person" value={searchText} onChange={(event) => setSearchText(event.target.value)} className="field h-9 !py-0 !pl-9 text-sm" />
+        </label>
+        <FilterMenu
+          count={statuses.length + Number(!!search.assignee) + Number(includeArchived)}
+          onClear={() => {
+            void setFilter({ status: undefined, assignee: undefined });
+            setIncludeArchived(false);
+          }}
+        >
+          {presentStatuses.length > 0 && (
+            <div role="group" aria-labelledby="job-status">
+              <p id="job-status" className="mb-1.5 text-[13px] text-gray-600">Status</p>
+              <div className="flex flex-wrap gap-1.5">
+                {presentStatuses.map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    aria-pressed={statuses.includes(status)}
+                    onClick={() => toggleStatus(status)}
+                    className={cn(
+                      'h-8 rounded-full border px-3 text-[13px] transition-colors',
+                      statuses.includes(status) ? 'border-brand-600 bg-brand-50 font-medium text-brand-700' : 'border-gray-300 text-gray-700 hover:border-brand-400 hover:text-gray-900'
+                    )}
+                  >
+                    {statusLabel(status)} <span className="tabular-nums opacity-75">{theirs?.filter((job) => job.status === status).length}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
+          <Choice isField label="Assigned to" value={search.assignee ?? ''} onChange={(assignee) => void setFilter({ assignee: assignee || undefined })}>
+            <option value="">Anyone</option>
+            <option value={NOBODY}>Nobody yet</option>
+            {[...people].sort(([a, one], [b, other]) => Number(b === user?.id) - Number(a === user?.id) || one.localeCompare(other)).map(([id, name]) => (
+              <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
+            ))}
+          </Choice>
+          <Toggle checked={includeArchived} onChange={setIncludeArchived} label="Show archived" size="sm" />
+        </FilterMenu>
+        <span className="sr-only" aria-live="polite">{isFiltered && shown && jobs && `${shown.length} of ${plural(jobs.length, 'job')}`}</span>
+        <div className="ml-auto">
+          <Choice label="Sort by" value={order} onChange={(value) => setOrder(value as JobOrder)}>
+            {JOB_ORDERS.map(({ value, name }) => (
+              <option key={value} value={value}>{name}</option>
+            ))}
+          </Choice>
         </div>
       </div>
 
@@ -226,18 +230,17 @@ export default function JobsPage() {
             icon={Briefcase}
             title="No job matches these filters"
             action={
-              <Button variant="outline" onClick={() => void setFilter({ status: undefined, assignee: undefined })}>
-                Clear filters
+              <Button variant="outline" onClick={clearFilters}>
+                Clear the filters
               </Button>
             }
           />
         ) : (
-          <JobTable
+          <JobList
             jobs={shown}
             projectId={projectId}
             userId={user?.id}
             canManage={canManage}
-            onJobClick={openJob}
             onAssigneeChange={(job, assigneeId) =>
               void change(
                 job,

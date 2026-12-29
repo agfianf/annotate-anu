@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import AssigneeDropdown from '@/components/AssigneeDropdown'
 import { COLUMN_CONFIGS } from '@/components/kanban/types'
 import SplitSelect from '@/components/table/SplitSelect'
@@ -37,6 +37,10 @@ export function TaskPanel({ task, userId, projectId, canManage, onClose, onSplit
   const isCovering = useDetailsCover()
   // Over the page it is a dialog: the focus moves in and stays in.
   useDialog(element, isCovering, onClose)
+  // Next to the page it takes the focus as well, unless the arrow keys are going through the tasks.
+  useEffect(() => {
+    if (!document.activeElement?.matches('[data-task]')) document.getElementById(DETAILS_ID)?.focus({ preventScroll: true })
+  }, [])
   const split = COLUMN_CONFIGS[task.split ?? 'null'].title
 
   return (
@@ -49,7 +53,6 @@ export function TaskPanel({ task, userId, projectId, canManage, onClose, onSplit
         className="overscroll-contain"
       >
         <Pictures task={task} projectId={projectId} />
-        <Jobs task={task} projectId={projectId} userId={userId} />
         <ListGroup title="Details">
           <dl className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-2.5 px-[18px] py-4 text-[13px] text-gray-900 [&>dt]:text-gray-600">
             <dt>Split</dt>
@@ -82,6 +85,8 @@ export function TaskPanel({ task, userId, projectId, canManage, onClose, onSplit
             <dd title={new Date(task.updated_at).toLocaleString()}>{formatRelativeTime(task.updated_at)}</dd>
           </dl>
         </ListGroup>
+        {/* Below what can be changed, which many jobs would push out of sight */}
+        <Jobs task={task} projectId={projectId} userId={userId} />
       </SidePanel>
     </div>
   )

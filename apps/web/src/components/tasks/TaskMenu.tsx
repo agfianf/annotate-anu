@@ -2,19 +2,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { COLUMN_CONFIGS } from '@/components/kanban/types'
 import { Button } from '@/components/ui/button'
-import { Archive, ArchiveRestore, Check, MoreVertical, Trash2 } from '@/components/ui/icons'
+import { Archive, ArchiveRestore, Check, Info, MoreVertical, Trash2 } from '@/components/ui/icons'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
 import type { Task } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import type { TaskActions } from './types'
 
-type TaskMenuProps = { task: Task } & Pick<TaskActions, 'canManage' | 'onSplitChange' | 'onArchiveToggle' | 'onDelete'>
+type TaskMenuProps = { task: Task; /** Opens them next to the list. */ onDetails: (taskId: number) => void } & Pick<TaskActions, 'canManage' | 'onSplitChange' | 'onArchiveToggle' | 'onDelete'>
 
-/** What can be changed about a task without opening it. Shows nothing to people who may change nothing. */
+/** The details of a task, and what can be changed about it without opening it. */
 export function TaskMenu(props: TaskMenuProps) {
   const button = useRef<HTMLButtonElement>(null)
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  if (!props.canManage && !props.onArchiveToggle) return null
   const label = `More for ${props.task.name}`
   return (
     <>
@@ -27,9 +26,9 @@ export function TaskMenu(props: TaskMenuProps) {
 }
 
 const SPLITS = [COLUMN_CONFIGS.train, COLUMN_CONFIGS.val, COLUMN_CONFIGS.test, COLUMN_CONFIGS.null]
-const HEIGHT = 270
+const HEIGHT = 312
 
-function Menu({ task, canManage, onSplitChange, onArchiveToggle, onDelete, label, anchor, onClose }: TaskMenuProps & { label: string; anchor: HTMLElement; onClose: () => void }) {
+function Menu({ task, canManage, onDetails, onSplitChange, onArchiveToggle, onDelete, label, anchor, onClose }: TaskMenuProps & { label: string; anchor: HTMLElement; onClose: () => void }) {
   const element = usePopover(onClose, anchor)
   const [position] = useState(() => {
     const { top, bottom, right } = anchor.getBoundingClientRect()
@@ -64,8 +63,9 @@ function Menu({ task, canManage, onSplitChange, onArchiveToggle, onDelete, label
 
   return createPortal(
     <div ref={element} role="menu" aria-label={label} onKeyDown={onMenuKeyDown} style={position} className="fixed z-[9999] min-w-52 rounded-lg border border-gray-200 bg-white py-1 shadow-xl">
+      <div role="none">{item(canManage ? 'Details and assignee' : 'Details', <Info />, () => onDetails(task.id))}</div>
       {canManage && (
-        <div role="group" aria-label="Split">
+        <div role="group" aria-label="Split" className="mt-1 border-t border-gray-200 pt-1">
           <p aria-hidden="true" className="px-3 pb-1 pt-1.5 text-xs text-gray-600">Split</p>
           {SPLITS.map(({ key, title, icon: Icon, iconClassName }) => (
             <div key={title} role="none">
@@ -75,7 +75,7 @@ function Menu({ task, canManage, onSplitChange, onArchiveToggle, onDelete, label
         </div>
       )}
       {onArchiveToggle && (
-        <div role="none" className={cn(canManage && 'mt-1 border-t border-gray-200 pt-1')}>
+        <div role="none" className="mt-1 border-t border-gray-200 pt-1">
           {item(task.is_archived ? 'Restore' : 'Archive', task.is_archived ? <ArchiveRestore /> : <Archive />, () => onArchiveToggle(task))}
           {onDelete && task.is_archived && item('Delete for good', <Trash2 />, () => onDelete(task), { isDanger: true })}
         </div>

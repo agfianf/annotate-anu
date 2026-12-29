@@ -1,0 +1,101 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Plus } from '@/components/ui/icons'
+import { Modal } from '@/components/ui/Modal'
+import { TagInput } from '@/components/ui/TagInput'
+import type { Project } from '@/lib/api-client'
+import { isSameTag } from './projectList'
+
+/** As on the server. */
+const MOST = 10
+const LONGEST = 40
+const SUGGESTIONS = 12
+
+interface EditTagsDialogProps {
+  project: Project | null
+  /** The tags of all projects, to choose from. */
+  known: string[]
+  onClose: () => void
+  /** Says whether they were saved. */
+  onSave: (project: Project, tags: string[]) => Promise<boolean>
+}
+
+/** Gives a project its tags. They are the same for everybody who sees the project. */
+export function EditTagsDialog({ project, ...props }: EditTagsDialogProps) {
+  // The last one stays while the dialog closes
+  const [shown, setShown] = useState(project)
+  if (project && project !== shown) setShown(project)
+  return shown && <TagsForm key={shown.id} isOpen={project !== null} project={shown} {...props} />
+}
+
+function TagsForm({ isOpen, project, known, onClose, onSave }: Omit<EditTagsDialogProps, 'project'> & { isOpen: boolean; project: Project }) {
+  const [tags, setTags] = useState(project.tags ?? [])
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  const [isSaving, setIsSaving] = useState(false)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
+    if (isOpen) setTags(project.tags ?? [])
+  }
+  const problem = tags.length > MOST ? `A project has at most ${MOST} tags.` : tags.some((tag) => tag.length > LONGEST) ? `A tag has at most ${LONGEST} characters.` : null
+  const free = known.filter((tag) => !tags.some((own) => isSameTag(own, tag))).slice(0, SUGGESTIONS)
+
+  /** A tag that another project has is written as it is there, and none comes twice. */
+  const change = (next: string[]) => {
+    const named = next.map((tag) => known.find((other) => isSameTag(other, tag)) ?? tag)
+    setTags(named.filter((tag, index) => named.findIndex((other) => isSameTag(other, tag)) === index))
+  }
+
+  const save = async () => {
+    setIsSaving(true)
+    const isDone = await onSave(project, tags)
+    setIsSaving(false)
+    if (isDone) onClose()
+  }
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Edit tags"
+      description={project.name}
+      maxWidth="md"
+      blocking={isSaving}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isSaving}>
+            Cancel
+          </Button>
+          <Button onClick={() => void save()} isLoading={isSaving} disabled={problem !== null}>
+            Save tags
+          </Button>
+        </>
+      }
+    >
+      <TagInput value={tags} onChange={change} placeholder="Type a tag and press Enter" aria-label={`Tags of ${project.name}`} />
+      {problem ? (
+        <p role="alert" className="mt-2 text-sm text-red-600">
+          {problem}
+        </p>
+      ) : (
+        <p className="mt-2 text-sm text-gray-600">Everybody in the project sees these tags and can filter by them.</p>
+      )}
+      {free.length > 0 && (
+        <div className="mt-5">
+          <h3 id="known-tags" className="mb-2 text-[13px] font-medium text-gray-800">
+            Used on other projects
+          </h3>
+          <ul aria-labelledby="known-tags" className="flex flex-wrap gap-1.5">
+            {free.map((tag) => (
+              <li key={tag} className="flex max-w-full">
+                <button type="button" onClick={() => change([...tags, tag])} className="flex h-7 min-w-0 items-center gap-1 rounded-full border border-gray-300 pl-2 pr-3 text-[13px] text-gray-700 transition-colors hover:border-brand-400 hover:text-brand-700">
+                  <Plus className="size-3.5 shrink-0" />
+                  <span className="truncate">{tag}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Modal>
+  )
+}

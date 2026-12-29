@@ -11,7 +11,12 @@ from fastapi import HTTPException, status
 from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.dependencies.rbac import ROLE_HIERARCHY, allows_task, resolve_projects_access
+from app.dependencies.rbac import (
+    ROLE_HIERARCHY,
+    allows_task,
+    has_role,
+    resolve_projects_access,
+)
 from app.models.project import labels, project_members, projects
 from app.repositories.activity import ProjectActivityRepository
 from app.repositories.job import JobRepository
@@ -102,6 +107,7 @@ class ProjectService:
                 "labels": [],
                 "member_count": 0,
                 "members": [],
+                "can_manage": has_role(access[project_id][0], "maintainer"),
             }
             for project_id in ids
         }

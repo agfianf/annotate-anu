@@ -5,22 +5,22 @@ import { MoreVertical } from '@/components/ui/icons'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
 import { cn } from '@/lib/utils'
 
-export interface ProjectMenuItem {
+export interface ActionItem {
   icon: ReactNode
   name: string
   isDanger?: boolean
   onClick: () => void
 }
 
-interface ProjectMenuProps {
-  /** The project it belongs to. */
+interface ActionsMenuProps {
+  /** What it belongs to. */
   name: string
-  items: ProjectMenuItem[]
+  items: ActionItem[]
   className?: string
 }
 
-/** What can be done with a project, behind three dots on its card. */
-export function ProjectMenu({ name, items, className }: ProjectMenuProps) {
+/** What can be done with one thing in a list, behind three dots. */
+export function ActionsMenu({ name, items, className }: ActionsMenuProps) {
   const button = useRef<HTMLButtonElement>(null)
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   return (
@@ -45,7 +45,7 @@ export function ProjectMenu({ name, items, className }: ProjectMenuProps) {
 
 const ROW = 36
 
-function Menu({ name, items, anchor, onClose }: Omit<ProjectMenuProps, 'className'> & { anchor: HTMLElement; onClose: () => void }) {
+function Menu({ name, items, anchor, onClose }: Omit<ActionsMenuProps, 'className'> & { anchor: HTMLElement; onClose: () => void }) {
   const element = usePopover(onClose, anchor)
   const [position] = useState(() => {
     const { top, bottom, right } = anchor.getBoundingClientRect()

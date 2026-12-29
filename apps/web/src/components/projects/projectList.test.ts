@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Project } from '@/lib/api-client'
 import type { ProjectOverview } from '@/lib/previews'
-import { findProjects, howManyFit, LABEL_GAP, MORE_WIDTH, sortProjects, toProjectOrder } from './projectList.ts'
+import { findProjects, readTags, sortProjects, tagsOf, tagsThatFit, toProjectOrder, withTags } from './projectList.ts'
 
 const project = (id: number, name: string, day: number, description: string | null = null): Project => ({
   id, name, description, readme: null, owner_id: 'u1', is_archived: false, created_at: '2026-01-01T00:00:00Z', updated_at: `2026-01-${String(day).padStart(2, '0')}T00:00:00Z`,
@@ -59,13 +59,38 @@ test('a search looks at the number, the name and the description', () => {
   assert.deepEqual(findProjects(LIST, 'null'), [])
 })
 
-test('labels keep room for the number of those that do not fit', () => {
-  const two = 100 + LABEL_GAP
-  assert.equal(howManyFit([50, 50, 80], two + LABEL_GAP + MORE_WIDTH, 3), 2)
-  assert.equal(howManyFit([50, 50, 80], two + LABEL_GAP + MORE_WIDTH - 1, 3), 1)
-  // The last one needs no such room.
-  assert.equal(howManyFit([50, 50], two, 2), 2)
-  assert.equal(howManyFit([50, 50], 1000, 40), 2)
-  assert.equal(howManyFit([500, 50], 100, 2), 1)
-  assert.equal(howManyFit([], 100, 0), 0)
+const TAGGED: Project[] = [
+  { ...LIST[0], tags: ['Night', 'client A'] },
+  { ...LIST[1], tags: ['night'] },
+  { ...LIST[2], tags: ['client A', 'Archive'] },
+  LIST[3],
+]
+
+test('the most common tag comes first, and capitals do not make another tag', () => {
+  assert.deepEqual(tagsOf(TAGGED), [{ tag: 'client A', count: 2 }, { tag: 'Night', count: 2 }, { tag: 'Archive', count: 1 }])
+  assert.deepEqual(tagsOf(LIST), [])
+})
+
+test('a project needs all of the chosen tags', () => {
+  assert.deepEqual(ids(withTags(TAGGED, ['NIGHT'])), [1, 2])
+  assert.deepEqual(ids(withTags(TAGGED, ['night', 'client a'])), [1])
+  assert.equal(withTags(TAGGED, []), TAGGED)
+})
+
+test('a search finds tags too', () => {
+  assert.deepEqual(ids(findProjects(TAGGED, 'client')), [1, 3])
+})
+
+test('tags in the address can be one, several, or a number', () => {
+  assert.deepEqual(readTags(['a', 2]), ['a', '2'])
+  assert.deepEqual(readTags('a'), ['a'])
+  assert.deepEqual(readTags(undefined), [])
+  assert.deepEqual(readTags([{ x: 1 }]), [])
+})
+
+test('a card shows the tags that fit on one line, and at least one', () => {
+  assert.equal(tagsThatFit([]), 0)
+  assert.equal(tagsThatFit(['Night', 'Rain']), 2)
+  assert.equal(tagsThatFit(['Client A', 'Traffic']), 1)
+  assert.equal(tagsThatFit(['A very long name for a tag', 'B']), 1)
 })

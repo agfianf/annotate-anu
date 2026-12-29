@@ -30,6 +30,8 @@ export interface ProjectOverview {
   member_count: number
   /** The owner first, and at most four. */
   members: { id: string; name: string }[]
+  /** Whether the user may change it, such as its tags. */
+  can_manage?: boolean
 }
 
 /** Previews answer for at most this many ids at a time. */

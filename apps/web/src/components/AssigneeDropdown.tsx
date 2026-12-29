@@ -27,6 +27,8 @@ interface AssigneeDropdownProps {
   noneLabel?: string;
   /** Ends the list with a way to the project's members, for people who may add some. A new tab keeps an unfinished form. */
   addMember?: 'here' | 'new-tab';
+  /** Just the name, for a list with a picker in every row. It looks like a button once it is pointed at. */
+  isQuiet?: boolean;
 }
 
 /** The id of the entry that leads to the members. */
@@ -74,6 +76,7 @@ export default function AssigneeDropdown({
   label = 'Assignee',
   noneLabel = 'Nobody',
   addMember,
+  isQuiet,
 }: AssigneeDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -185,7 +188,7 @@ export default function AssigneeDropdown({
   };
 
   return (
-    <div className="relative min-w-40 max-w-full @max-4xl:min-w-28">
+    <div className={cn('group/picker relative max-w-full', isQuiet ? '-ml-2.5' : 'min-w-40 @max-4xl:min-w-28')}>
       <button
         ref={buttonRef}
         type="button"
@@ -197,23 +200,24 @@ export default function AssigneeDropdown({
         className={cn(
           'flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white text-left transition-colors',
           'enabled:hover:border-brand-400 disabled:cursor-default disabled:border-transparent disabled:bg-transparent',
-          SIZES[size]
+          SIZES[size],
+          isQuiet && 'text-[13px] [&:not(:hover,:focus-visible,[aria-expanded=true])]:border-transparent [&:not(:hover,:focus-visible,[aria-expanded=true])]:bg-transparent'
         )}
       >
         {selectedName ? (
           <>
-            <Avatar name={selectedName} className="md:@max-4xl:hidden" />
+            {!isQuiet && <Avatar name={selectedName} className="md:@max-4xl:hidden" />}
             <span className="min-w-0 flex-1 truncate text-gray-900" title={selectedName}>
               {selectedName}
             </span>
           </>
         ) : (
           <>
-            <UserCircle className="h-5 w-5 shrink-0 text-gray-500" />
-            <span className="min-w-0 flex-1 truncate text-gray-600">{disabled ? noneLabel : placeholder}</span>
+            {!isQuiet && <UserCircle className="h-5 w-5 shrink-0 text-gray-500" />}
+            <span className="min-w-0 flex-1 truncate text-gray-600">{disabled && !isQuiet ? noneLabel : placeholder}</span>
           </>
         )}
-        {!disabled && !(showClear && value) && <ChevronDown className="h-4 w-4 shrink-0 text-gray-500" />}
+        {!disabled && !(showClear && value) && <ChevronDown className={cn('h-4 w-4 shrink-0 text-gray-500', isQuiet && 'opacity-0 group-hover/picker:opacity-100 group-focus-within/picker:opacity-100')} />}
       </button>
       {!disabled && showClear && value && (
         <button

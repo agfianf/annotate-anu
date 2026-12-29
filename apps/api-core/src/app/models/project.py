@@ -88,6 +88,13 @@ projects = Table(
         comment="Allowed BYOM model IDs (null = all models)",
     ),
     Column(
+        "tags",
+        ARRAY(String(40)),
+        nullable=False,
+        server_default=text("'{}'"),
+        comment="Words the members sort their projects by",
+    ),
+    Column(
         "created_at",
         DateTime(timezone=True),
         nullable=False,

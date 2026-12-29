@@ -11,15 +11,23 @@ export interface TaskSort {
   order: SortOrder
 }
 
-/** The first of the two orders is the one a field starts with. */
-export const SORTS: Record<SortField, { label: string; orders: [SortOrder, SortOrder]; asc: string; desc: string }> = {
-  created_at: { label: 'Created', orders: ['desc', 'asc'], asc: 'oldest first', desc: 'newest first' },
-  updated_at: { label: 'Last change', orders: ['desc', 'asc'], asc: 'oldest first', desc: 'newest first' },
-  name: { label: 'Name', orders: ['asc', 'desc'], asc: 'A to Z', desc: 'Z to A' },
-  status: { label: 'Status', orders: ['asc', 'desc'], asc: 'first steps first', desc: 'last steps first' },
-  assignee: { label: 'Assigned to', orders: ['asc', 'desc'], asc: 'A to Z', desc: 'Z to A' },
-  progress: { label: 'Images done', orders: ['asc', 'desc'], asc: 'least first', desc: 'most first' },
-}
+export const SORTS: (TaskSort & { name: string })[] = [
+  { field: 'created_at', order: 'desc', name: 'Newest first' },
+  { field: 'created_at', order: 'asc', name: 'Oldest first' },
+  { field: 'updated_at', order: 'desc', name: 'Last changed first' },
+  { field: 'updated_at', order: 'asc', name: 'Longest unchanged first' },
+  { field: 'name', order: 'asc', name: 'Name, A to Z' },
+  { field: 'name', order: 'desc', name: 'Name, Z to A' },
+  { field: 'status', order: 'asc', name: 'Status, first steps first' },
+  { field: 'status', order: 'desc', name: 'Status, last steps first' },
+  { field: 'assignee', order: 'asc', name: 'Assigned to, A to Z' },
+  { field: 'assignee', order: 'desc', name: 'Assigned to, Z to A' },
+  { field: 'progress', order: 'asc', name: 'Least done first' },
+  { field: 'progress', order: 'desc', name: 'Most done first' },
+]
+
+/** One word for a field and its order, for a list of choices. */
+export const sortKey = ({ field, order }: TaskSort) => `${field}:${order}`
 
 /** The person filter for tasks that nobody works on. */
 export const NOBODY = 'nobody'
@@ -39,6 +47,13 @@ export const personName = (person: MemberUserInfo | null | undefined): string =>
 export function peopleOf(task: Task): MemberUserInfo[] {
   const people = [...(task.assignee ? [task.assignee] : []), ...(task.job_assignees ?? [])]
   return people.filter(({ id }, index) => people.findIndex((person) => person.id === id) === index)
+}
+
+/** Who works on the task, in one line: the assignee, or else whoever has its jobs. */
+export function assigneesOf(task: Task): string {
+  const [first, ...others] = peopleOf(task)
+  if (!first) return task.assignee_id ? 'assigned' : 'nobody assigned yet'
+  return `assigned to ${personName(first)}${others.length > 0 ? ` and ${others.length} more` : ''}`
 }
 
 /** Finished work has no images left, even when some of them had nothing to mark. */
@@ -109,7 +124,9 @@ const ORDER_KEY = 'kanban-sort-order'
 export function readSort(): TaskSort {
   try {
     const field = localStorage.getItem(FIELD_KEY) ?? ''
-    if (Object.hasOwn(SORTS, field)) return { field: field as SortField, order: localStorage.getItem(ORDER_KEY) === 'asc' ? 'asc' : 'desc' }
+    const order = localStorage.getItem(ORDER_KEY) === 'asc' ? 'asc' : 'desc'
+    const known = SORTS.find((sort) => sort.field === field && sort.order === order)
+    if (known) return { field: known.field, order }
   } catch {
     // Private mode: the usual order.
   }

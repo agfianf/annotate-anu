@@ -21,6 +21,7 @@ PROJECT_FIELDS = {
     "storage_prefix",
     "is_archived",
     "allowed_model_ids",
+    "tags",
     "created_at",
     "updated_at",
 }
@@ -225,6 +226,39 @@ async def test_update_project(api, world):
     assert changed["message"] == "Project updated successfully"
     assert changed["data"]["name"] == "Renamed"
     assert changed["data"]["updated_at"] > unchanged["data"]["updated_at"]
+
+
+async def test_tags_are_tidied_and_leave_the_last_change_alone(api, world):
+    team = world.team()
+    url = f"/api/v1/projects/{team['project']['id']}"
+    headers = team["maintainer"]["headers"]
+    before = (await api.get(url, headers=headers)).json()["data"]
+    assert before["tags"] == []
+
+    tags = ["  Night ", "night", "", "client   A"]
+    changed = (await api.patch(url, json={"tags": tags}, headers=headers)).json()["data"]
+    assert changed["tags"] == ["Night", "client A"]
+    assert changed["updated_at"] == before["updated_at"]
+
+    # Everybody in the project sees the same ones
+    listed = (await api.get("/api/v1/projects", headers=team["viewer"]["headers"])).json()["data"]
+    assert [project["tags"] for project in listed] == [["Night", "client A"]]
+    assert (await api.patch(url, json={"tags": []}, headers=headers)).json()["data"]["tags"] == []
+
+
+@pytest.mark.parametrize(
+    "tags",
+    [None, ["x" * 41], [f"tag {number}" for number in range(11)]],
+    ids=["null", "long", "many"],
+)
+async def test_tags_that_do_not_fit_are_refused(api, world, tags):
+    team = world.team()
+    response = await api.patch(
+        f"/api/v1/projects/{team['project']['id']}",
+        json={"tags": tags},
+        headers=team["owner"]["headers"],
+    )
+    assert response.status_code == 422, response.text
 
 
 async def test_archive_unarchive_delete(api, world):

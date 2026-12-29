@@ -28,7 +28,7 @@ export function KanbanBoard({ tasks, sort, onCreateTask, ...column }: KanbanBoar
   const grab = useCallback(
     (event: ReactPointerEvent<HTMLElement>, task: KanbanTaskWithStats) => {
       const target = event.target as HTMLElement;
-      if (event.button !== 0 || !event.currentTarget.contains(target) || target.closest('a, button:not([data-task])')) return;
+      if (event.button !== 0 || !event.currentTarget.contains(target) || target.closest('a:not([data-task]), button')) return;
       if (event.pointerType !== 'mouse' && !target.closest('[data-grip]')) return;
 
       stop.current?.();
@@ -98,7 +98,12 @@ export function KanbanBoard({ tasks, sort, onCreateTask, ...column }: KanbanBoar
           hasDragged.current = false;
         }}
         // A click from the keyboard has no press before it, and no detail.
-        onClickCapture={(event) => hasDragged.current && event.detail > 0 && event.stopPropagation()}
+        onClickCapture={(event) => {
+          if (!hasDragged.current || event.detail === 0) return;
+          // Or the browser follows the link that covers the card
+          event.preventDefault();
+          event.stopPropagation();
+        }}
         className="grid min-h-[28rem] snap-x auto-cols-[minmax(14rem,1fr)] grid-flow-col overflow-x-auto max-sm:auto-cols-[80vw] lg:h-full"
       >
         {SPLIT_ORDER.map((split) => {

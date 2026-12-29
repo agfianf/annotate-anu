@@ -79,15 +79,6 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
     writeSort(next);
   };
 
-  const openTask = useCallback(
-    (taskId: number) =>
-      navigate({
-        to: '/dashboard/projects/$projectId/tasks/$taskId',
-        params: { projectId, taskId: String(taskId) },
-      }),
-    [navigate, projectId]
-  );
-
   const chosenNow = useCallback(() => (router.state.location.search as { task?: string | number }).task, [router]);
 
   /** Details that cover the page are a step in the history, so that going back closes them. Next to the list they are not. */
@@ -185,7 +176,6 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
     chosenId: chosenTask?.id ?? null,
     batches: hasNoPictures ? NO_PICTURES : batches,
     onChoose: choose,
-    onTaskClick: openTask,
     onSplitChange: changeSplit,
     onAssigneeChange: changeAssignee,
     onArchiveToggle: isAdmin ? toggleArchive : undefined,
@@ -204,7 +194,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
           actionsElement
         )}
 
-      <div className={cn('@container min-w-0 flex-1 bg-white', isBoard ? 'lg:flex lg:h-[calc(100dvh-69px)] lg:flex-col' : 'lg:min-h-[calc(100dvh-69px)]')}>
+      <div className={cn('@container min-w-0 flex-1', isBoard ? 'lg:flex lg:h-[calc(100dvh-69px)] lg:flex-col' : 'lg:min-h-[calc(100dvh-69px)]')}>
         <TasksBar
           tasks={tasks ?? []}
           shown={shown.length}
@@ -217,12 +207,6 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
           onViewChange={changeView}
           includeArchived={includeArchived}
           onIncludeArchivedChange={setIncludeArchived}
-          isFetching={isFetching}
-          onRefresh={() => {
-            void refetch();
-            void queryClient.invalidateQueries({ queryKey: ['jobs'] });
-            void queryClient.invalidateQueries({ queryKey: ['previews', 'tasks'] });
-          }}
         />
 
         {!tasks && error ? (
@@ -264,7 +248,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
                 <KanbanBoard {...actions} tasks={shown} sort={sort} isFiltered={isFiltered} onCreateTask={setCreatingIn} />
               </Suspense>
             ) : (
-              <TableView {...actions} tasks={shown} sort={sort} isFiltered={isFiltered} onCreateTask={setCreatingIn} />
+              <TableView {...actions} tasks={shown} sort={sort} />
             )}
           </div>
         )}
