@@ -42,10 +42,10 @@ export const tasksQuery = (projectId: string | number, includeArchived = false) 
     staleTime: LIVE,
   });
 
-/** The key names the user, so that somebody who signs in next never sees the work of another. */
+/** Part of the projects, because it changes when one is archived, deleted or renamed. The key names the user, so that somebody who signs in next never sees the work of another. */
 export const myWorkQuery = (userId: string | undefined) =>
   queryOptions({
-    queryKey: ['my-work', userId],
+    queryKey: ['projects', 'my-work', userId],
     queryFn: () => jobsApi.mine(),
     enabled: !!userId,
     staleTime: LIVE,
@@ -142,6 +142,6 @@ export function invalidateWork(client: QueryClient, projectId?: string) {
   void client.invalidateQueries({ queryKey: ['job'] });
   void client.invalidateQueries({ queryKey: ['job-images'] });
   void client.invalidateQueries({ queryKey: ['task'] });
-  void client.invalidateQueries({ queryKey: ['my-work'] });
+  void client.invalidateQueries({ queryKey: ['projects', 'my-work'] });
   if (projectId) void client.invalidateQueries({ queryKey: ['project', projectId] });
 }

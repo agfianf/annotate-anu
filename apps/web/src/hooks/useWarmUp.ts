@@ -26,18 +26,18 @@ const AT_ONCE = 4
 const isWaiting = (client: QueryClient) =>
   client.getQueryCache().getAll().some(query => query.getObserversCount() > 0 && (query.state.fetchStatus === 'fetching' || (query.state.status === 'error' && query.state.data === undefined)))
 
-async function untilQuiet(client: QueryClient, isOver: () => boolean) {
+async function untilQuiet(client: QueryClient, signal: AbortSignal) {
   do await new Promise(resolve => setTimeout(resolve, LOOK_AGAIN_MS))
-  while (!isOver() && (isWaiting(client) || client.isFetching() >= AT_ONCE))
+  while (!signal.aborted && (isWaiting(client) || client.isFetching() >= AT_ONCE))
 }
 
-/** Runs these one after the other, each once in a while and only while the page on screen waits for nothing. Somebody who asked the browser to save data gets none of it. */
-async function whenQuiet(client: QueryClient, steps: { key: string; run: () => unknown }[], isOver: () => boolean) {
-  if (savesData()) return
+interface Step { key: string; run: () => unknown }
+
+async function runWhenQuiet(client: QueryClient, steps: Step[], signal: AbortSignal) {
   for (const { key, run } of steps) {
     if (Date.now() - (warmedAt.get(key) ?? -Infinity) < WARM_FOR_MS) continue
-    await untilQuiet(client, isOver)
-    if (isOver()) return
+    await untilQuiet(client, signal)
+    if (signal.aborted) return
     warmedAt.set(key, Date.now())
     try {
       await run()
@@ -45,6 +45,13 @@ async function whenQuiet(client: QueryClient, steps: { key: string; run: () => u
       // A page that cannot be loaded says so when it is opened
     }
   }
+}
+
+/** Runs these one after the other, each once in a while and only while the page on screen waits for nothing. Somebody who asked the browser to save data gets none of it. Returns how to stop, as an effect does. */
+function whenQuiet(client: QueryClient, steps: Step[]): () => void {
+  const leaving = new AbortController()
+  if (!savesData()) void runWhenQuiet(client, steps, leaving.signal)
+  return () => leaving.abort()
 }
 
 /**
@@ -56,24 +63,16 @@ export function useWarmUp(targets: readonly WarmTarget[]) {
   const client = useQueryClient()
   const list = JSON.stringify(targets)
 
-  useEffect(() => {
-    let isOver = false
-    const steps = (JSON.parse(list) as WarmTarget[]).map(target => ({
-      key: JSON.stringify(target),
-      run: () => router.preloadRoute(target as Parameters<typeof router.preloadRoute>[0]),
-    }))
-    void whenQuiet(client, steps, () => isOver)
-    return () => { isOver = true }
-  }, [list, router, client])
+  useEffect(() => whenQuiet(client, (JSON.parse(list) as WarmTarget[]).map(target => ({
+    key: JSON.stringify(target),
+    run: () => router.preloadRoute(target as Parameters<typeof router.preloadRoute>[0]),
+  }))), [list, router, client])
 }
 
 /** The same for the gallery of a project. The router does not load a page ahead that is open already, and the gallery is a tab of it. */
 export function useWarmExplore(projectId: string, isNeeded: boolean) {
   const client = useQueryClient()
   useEffect(() => {
-    if (!isNeeded) return
-    let isOver = false
-    void whenQuiet(client, [{ key: `explore ${projectId}`, run: () => prefetchProjectTab(client, projectId, 'explore') }], () => isOver)
-    return () => { isOver = true }
+    if (isNeeded) return whenQuiet(client, [{ key: `explore ${projectId}`, run: () => prefetchProjectTab(client, projectId, 'explore') }])
   }, [client, projectId, isNeeded])
 }

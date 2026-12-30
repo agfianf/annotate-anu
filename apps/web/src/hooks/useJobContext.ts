@@ -26,9 +26,6 @@ function keptJob(client: QueryClient, jobId: string | null): OpenJob | null {
 const settled = (before: ImageResponse[] | undefined, after: ImageResponse[]) =>
   before?.length === after.length && before.every(({ id }, index) => id === after[index].id) ? before : after
 
-/** No longer there for this person, as opposed to a server that does not answer. */
-const isRefusal = (error: unknown) => [403, 404].includes((error as { response?: { status?: number } } | null)?.response?.status ?? 0)
-
 /**
  * A job with its images. What is known of it is shown at once, and replaced by what the server says now.
  * Opening a job nobody has started yet starts it, and so does opening your own that a reviewer returned.
@@ -38,7 +35,7 @@ export function useJobContext(jobId: string | null) {
   const client = useQueryClient()
   const kept = useMemo(() => keptJob(client, jobId), [client, jobId])
   const [loaded, setLoaded] = useState<OpenJob | null>(null)
-  const [failed, setFailed] = useState<{ jobId: string; message: string; isRefused: boolean } | null>(null)
+  const [failed, setFailed] = useState<{ jobId: string; message: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -57,7 +54,7 @@ export function useJobContext(jobId: string | null) {
         if (!left) setLoaded(now => now?.jobId === jobId ? { ...now, job: started } : now)
       } catch (error) {
         console.error('Failed to open or start the job:', error)
-        if (!left) setFailed({ jobId, message: describeServiceError(error), isRefused: isRefusal(error) })
+        if (!left) setFailed({ jobId, message: describeServiceError(error) })
       }
     }
     void load()
@@ -73,9 +70,9 @@ export function useJobContext(jobId: string | null) {
   }, [jobId])
 
   const failure = failed?.jobId === jobId ? failed : null
-  const current = loaded?.jobId === jobId ? loaded : failure?.isRefused ? null : kept
-  // Once the job is there, a failed start is no reason to hide it
-  const error = !current && failure ? failure.message : null
+  // Once the server has sent the job, a failed start is no reason to hide it. What was only kept is not enough to work on: the job may be gone, and it was not started
+  const current = loaded?.jobId === jobId ? loaded : failure ? null : kept
+  const error = current ? null : failure?.message ?? null
   return {
     job: current?.job ?? null,
     images: current?.images ?? NO_IMAGES,

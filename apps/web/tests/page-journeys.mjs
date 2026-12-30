@@ -711,6 +711,23 @@ check('jobs are loaded ahead without starting them, and open with their small pi
   await text(page, 'Loading image...')
 })
 
+check('a job that is known already says so when it cannot be opened', ADMIN, async page => {
+  const jobs = `${base}/dashboard/projects/1/tasks/1`, link = 'main a[href^="/annotation?jobId="]'
+  // The job is not to be started: other checks look at it too
+  await answer(page, { '/start': 500 })
+  await page.goto(jobs)
+  await (await page.waitForSelector(link)).click()
+  await page.waitForSelector('[role=application]')
+  await page.goBack()
+  await page.waitForSelector(link)
+  await answer(page, { '/api/v1/jobs/': 'unreachable', '/start': 500 })
+  await page.click(link)
+  await text(page, 'This job could not be opened')
+  await answer(page, { '/start': 500 })
+  await click(page, 'Try again')
+  await page.waitForSelector('[role=application]')
+})
+
 check('on a large screen the menu folds and stays so, and lists stop growing', { ...ADMIN, width: 2250, height: 1200 }, async page => {
   const menu = () => page.$eval('aside', element => element.getBoundingClientRect().width)
   const tabs = () => page.$eval('nav[aria-label="Project"]', element => element.getBoundingClientRect().left)

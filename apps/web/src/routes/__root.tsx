@@ -21,7 +21,7 @@ import { projectOverviewQuery } from '../lib/previews'
 import { invalidateWork, jobsQuery, modelFilesQuery, modelsQuery, myWorkQuery, projectQuery, projectsQuery, reviewsQuery, storageQuery, taskQuery, tasksQuery, usersQuery } from '../lib/queries'
 import { directoryQuery } from '../features/file-explorer/hooks/useFileTree'
 import { safeRedirect } from '../lib/navigation'
-import { prefetchProjectTab } from '../pages/projectTabs'
+import { prefetchProjectTab, preloadProjectTab } from '../pages/projectTabs'
 
 // Page components are code-split per route. Each import() becomes its own chunk,
 // so the entry bundle only carries the router, auth, and shared UI.
@@ -280,7 +280,7 @@ const dashboardProjectDetailRoute = createRoute({
     void context.queryClient.prefetchQuery(tasksQuery(params.projectId))
     const { tab, view, filter } = location.search as z.infer<typeof projectDetailSearchSchema>
     // A saved view of Explore reads something else than the gallery as it opens
-    return prefetchProjectTab(context.queryClient, params.projectId, tab, !view && !filter)
+    return view || filter ? preloadProjectTab(tab) : prefetchProjectTab(context.queryClient, params.projectId, tab)
   },
   component: ProjectDetailPage,
 })

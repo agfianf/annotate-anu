@@ -74,9 +74,8 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
       leaveBar()
       toast.success('Settings saved')
       onChanged()
-      // The project list and the overview show the name and the description too.
+      // The project list, the overview and the jobs on the home page show the name too.
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      void queryClient.invalidateQueries({ queryKey: ['my-work'] })
     }
     return send(store, (err) => setError(describeError(err)))
   }

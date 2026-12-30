@@ -1,6 +1,6 @@
 """Repository layer for Job data access."""
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
@@ -9,7 +9,6 @@ from sqlalchemy import (
     ColumnElement,
     Row,
     RowMapping,
-    and_,
     case,
     delete,
     func,
@@ -26,6 +25,18 @@ from app.models.project import projects
 from app.models.task import tasks
 from app.models.user import users
 from app.repositories.project_scope import project_jobs
+
+#: The account a job is assigned to, for a query that joins `users`
+_ASSIGNEE = (users.c.email, users.c.username, users.c.full_name)
+
+
+def _with_assignee(row: RowMapping) -> dict:
+    """The job with the columns of `_ASSIGNEE` as its `assignee`, when it has one."""
+    job = dict(row)
+    account = {column.name: job.pop(column.name) for column in _ASSIGNEE}
+    if job["assignee_id"]:
+        job["assignee"] = {"id": job["assignee_id"], **account}
+    return job
 
 
 class JobRepository:
@@ -48,7 +59,7 @@ class JobRepository:
     ) -> list[dict]:
         """List all jobs for a task."""
         stmt = (
-            select(jobs, users.c.email, users.c.username, users.c.full_name)
+            select(jobs, *_ASSIGNEE)
             .outerjoin(users, jobs.c.assignee_id == users.c.id)
             .where(jobs.c.task_id == task_id)
         )
@@ -60,22 +71,7 @@ class JobRepository:
             stmt = stmt.where(jobs.c.status == status)
 
         stmt = stmt.order_by(jobs.c.sequence_number)
-        result = await connection.execute(stmt)
-
-        job_list = []
-        for row in result.fetchall():
-            row_dict = dict(row._mapping)
-            # manually construct nested user object
-            if row_dict.get("assignee_id"):
-                row_dict["assignee"] = {
-                    "id": row_dict["assignee_id"],
-                    "email": row_dict["email"],
-                    "username": row_dict["username"],
-                    "full_name": row_dict["full_name"],
-                }
-            job_list.append(row_dict)
-
-        return job_list
+        return [_with_assignee(row) for row in (await connection.execute(stmt)).mappings()]
 
     @staticmethod
     async def create(connection: AsyncConnection, task_id: int, data: dict) -> dict:
@@ -170,31 +166,20 @@ class JobRepository:
     @staticmethod
     async def list_work(
         connection: AsyncConnection,
-        memberships: Mapping[int, dict | None],
+        open_projects: Collection[int],
+        limited: Mapping[int, dict],
         condition: ColumnElement[bool],
+        first: Sequence[ColumnElement],
         limit: int,
     ) -> list[dict]:
-        """The jobs with images that meet the condition in these projects, as far as the memberships allow them, each with its assignee, `task_name`, `project_id` and `project_name`.
+        """The jobs with images that meet the condition, each with its assignee, `task_name`, `project_id` and `project_name`.
 
-        Returned work comes first, then what was begun, the job worked on last before the others, then what was handed out. Jobs alike in this follow the lists: the newest project and task first.
+        They come from the open projects, and from the limited ones as far as the membership given for each allows. The order is `first`, and for jobs alike in that the order of the lists: the newest project and task first.
         """
-        limited = {
-            project_id: membership
-            for project_id, membership in memberships.items()
-            if membership and (membership["allowed_task_ids"] or membership["allowed_job_ids"])
-        }
-        is_returned = and_(
-            func.coalesce(jobs.c.rejection_reason, "") != "",
-            jobs.c.status.not_in(["completed", "review"]),
-        )
-        is_begun = jobs.c.status == "in_progress"
-        urgency = case((is_returned, 0), (is_begun, 1), (jobs.c.status == "assigned", 2), else_=3)
         stmt = (
             select(
                 jobs,
-                users.c.email,
-                users.c.username,
-                users.c.full_name,
+                *_ASSIGNEE,
                 tasks.c.name.label("task_name"),
                 tasks.c.project_id,
                 projects.c.name.label("project_name"),
@@ -204,7 +189,7 @@ class JobRepository:
             )
             .where(
                 or_(
-                    tasks.c.project_id.in_(memberships.keys() - limited.keys()),
+                    tasks.c.project_id.in_(open_projects),
                     *(
                         jobs.c.id.in_(project_jobs(project_id, membership))
                         for project_id, membership in limited.items()
@@ -217,8 +202,7 @@ class JobRepository:
                 jobs.c.total_images > 0,
             )
             .order_by(
-                urgency,
-                case((is_begun, jobs.c.updated_at)).desc().nulls_last(),
+                *first,
                 projects.c.created_at.desc(),
                 tasks.c.created_at.desc(),
                 jobs.c.sequence_number,
@@ -226,18 +210,7 @@ class JobRepository:
             )
             .limit(limit)
         )
-        found = []
-        for row in (await connection.execute(stmt)).mappings():
-            job = dict(row)
-            if job["assignee_id"]:
-                job["assignee"] = {
-                    "id": job["assignee_id"],
-                    "email": job["email"],
-                    "username": job["username"],
-                    "full_name": job["full_name"],
-                }
-            found.append(job)
-        return found
+        return [_with_assignee(row) for row in (await connection.execute(stmt)).mappings()]
 
     @staticmethod
     async def create_bulk(connection: AsyncConnection, rows: list[dict]) -> list[dict]:
