@@ -14,7 +14,7 @@ import { useExploreVisibility } from '@/hooks/useExploreVisibility';
 import { useInfiniteExploreImages } from '@/hooks/useInfiniteExploreImages';
 import { useModelRegistry } from '@/hooks/useModelRegistry';
 import type { NewRunStart } from '@/lib/auto-label';
-import { tagCategoriesApi, tagsApi } from '@/lib/data-management-client';
+import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { plural } from '@/lib/format';
 import { projectQuery, tasksQuery } from '@/lib/queries';
 import { ImageDetailDialog } from './explore';
@@ -74,7 +74,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
 
   const {
     images, total, isLoading, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch, error, nextPageError,
-  } = useInfiniteExploreImages({ projectId, filters, pageSize: 100, enabled: !!projectId, includeBboxes, includePolygons });
+  } = useInfiniteExploreImages({ projectId, filters, enabled: !!projectId, includeBboxes, includePolygons });
 
   /**
    * A filter change is committed but its images have not arrived yet (G17). A next-page fetch sets
@@ -98,14 +98,8 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
             ? 'Loading more images.'
             : `${plural(total, 'image')} found, ${images.length.toLocaleString()} loaded.`;
 
-  const { data: allTags = [] } = useQuery({
-    queryKey: ['tags', projectId],
-    queryFn: () => tagsApi.list(Number(projectId), { include_usage_count: true }),
-  });
-  const { data: tagCategories = [] } = useQuery({
-    queryKey: ['tag-categories', projectId],
-    queryFn: () => tagCategoriesApi.list(Number(projectId), { include_tags: true }),
-  });
+  const { data: allTags = [] } = useQuery(tagsQuery(projectId));
+  const { data: tagCategories = [] } = useQuery(tagCategoriesQuery(projectId));
 
   const selection = useImageSelection({ images, total, filters, committedFilterKey, announce: setStatusMessage });
   const { selectionMode, selectedImages, excludedImageIds, gridSelectedImages, selectedCount, hasSelection } = selection;

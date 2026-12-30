@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { tasksApi, type ProjectDetail, type Task } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { PREVIEW_IDS, previewsQuery } from '@/lib/previews';
+import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
 import { invalidateWork, patchCachedTask, tasksQuery } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import ConfirmationModal from './ConfirmationModal';
@@ -61,6 +62,8 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
   // Typing stays quick while hundreds of rows follow.
   const appliedFilter = useDeferredValue(filter);
   const shown = useMemo(() => filterTasks(tasks ?? [], appliedFilter), [tasks, appliedFilter]);
+
+  useWarmUp(shown.slice(0, WARM_ROWS).map(({ id }) => ({ to: '/dashboard/projects/$projectId/tasks/$taskId', params: { projectId, taskId: String(id) } })));
 
   const canManage = project.user_role === 'owner' || project.user_role === 'maintainer';
   const isAdmin = user?.role === 'admin';

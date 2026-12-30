@@ -115,6 +115,8 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
     // The list of projects shows the labels, and the pictures everywhere have their colours.
     void queryClient.invalidateQueries({ queryKey: ['projects'] })
     void queryClient.invalidateQueries({ queryKey: ['previews'] })
+    // A job that was loaded ahead has them too.
+    void queryClient.invalidateQueries({ queryKey: ['job'] })
     // Explore and its charts
     for (const key of ['project-explore-infinite', 'sidebar-aggregations', 'annotation-analysis', 'enhanced-dataset-stats']) void queryClient.invalidateQueries({ queryKey: [key, String(project.id)] })
   }

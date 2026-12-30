@@ -41,6 +41,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import { useLeaveGuard } from '../hooks/useLeaveGuard'
 import { useMagicSelect } from '../hooks/useMagicSelect'
 import { useModelRegistry } from '../hooks/useModelRegistry'
+import { usePreview } from '../hooks/usePreview'
 import { useNewShapeLabel } from '../hooks/useNewShapeLabel'
 import { usePreparedImage } from '../hooks/usePreparedImage'
 import { useSuggestions } from '../hooks/useSuggestions'
@@ -102,6 +103,7 @@ function AnnotationApp() {
   const { upload } = useImageUpload(images, storage.addImage)
 
   const { image: canvasImage, status: imageStatus, retry: retryImage } = useCanvasImage(images, currentImageId)
+  const preview = usePreview(canvasImage ? null : currentImage ?? null)
   const { width, height } = canvasImage ? imageSize(canvasImage) : currentImage ?? { width: 1, height: 1 }
   const size = useMemo(() => ({ width, height }), [width, height])
   const [view] = useState(() => new CanvasView())
@@ -345,7 +347,7 @@ function AnnotationApp() {
           <div className="flex-1 min-h-0 overflow-hidden relative">
             {message ?? (currentImageId &&
               <Canvas
-                view={view} imageId={currentImageId} image={canvasImage} imageStatus={imageStatus} onRetryImage={retryImage} imageSize={size}
+                view={view} imageId={currentImageId} image={canvasImage} preview={preview} imageStatus={imageStatus} onRetryImage={retryImage} imageSize={size}
                 tool={tool} annotations={currentAnnotations} labels={labels} selectedLabelId={selectedLabelId} selectedIds={selectedIds}
                 promptBoxes={tools.promptBoxes} appearance={appearance} saveError={!!saveState.images.get(currentImageId)?.hasError} isReadOnly={isReadOnly}
                 suggestions={suggestions.onImage} chosenIds={suggestions.chosen} percent={suggestions.paleBelow} isDeciding={isDeciding}

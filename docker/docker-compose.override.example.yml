@@ -26,10 +26,11 @@ version: '3.8'
 #    --reload. This is the normal setup while you are writing code.
 #
 # 2. A non-localhost host address. Serving the UI from a LAN or VPN address means
-#    three things must name that same host, or the browser blocks every request:
+#    two things must name that same host, or the browser blocks every request:
 #      - the VITE_* URLs on `frontend`
 #      - CORS_ORIGINS on `api-core`
-#      - the VITE_* build args on `frontend-prod`
+#    `frontend-prod` needs no address: its page calls the host it came from, and
+#    its nginx passes the calls on.
 #    Container-to-container URLs are NOT among them: SAM3_API_URL stays
 #    http://backend:8000 and VITE_MODEL_SERVER_INTERNAL_URL stays
 #    http://model-server:8002, because those resolve on the compose network.
@@ -123,14 +124,6 @@ services:
       - VITE_CORE_API_URL=http://10.0.0.5:18711
       # Only if saving a file does not reload the page and you cannot raise the inotify limits (docs/development/getting-started.md):
       # - CHOKIDAR_USEPOLLING=1
-
-  frontend-prod:
-    build:
-      args:
-        # VITE_* values are baked into the bundle at build time, so the
-        # production image needs them as build args, not as environment.
-        - VITE_SAM3_API_URL=http://10.0.0.5:18710
-        - VITE_CORE_API_URL=http://10.0.0.5:18711
 
   # Host port already taken by another stack? Remap here. Only the left-hand side
   # may change; the container port is what the other services dial.

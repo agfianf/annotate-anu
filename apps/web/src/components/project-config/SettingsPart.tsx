@@ -4,8 +4,7 @@ import toast from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
 import { projectsApi } from '@/lib/api-client'
 import { describeError } from '@/lib/api-error'
-import { byomClient } from '@/lib/byom-client'
-import { projectQuery } from '@/lib/queries'
+import { modelsQuery, projectQuery } from '@/lib/queries'
 import type { PartProps } from './types'
 import { useEdits } from './useEdits'
 
@@ -39,10 +38,7 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
   const [error, setError] = useState<string | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
-  const registered = useQuery({
-    queryKey: ['byom-models', 'all'],
-    queryFn: () => byomClient.listModels(false).then(({ models: list }) => list),
-  })
+  const registered = useQuery(modelsQuery)
 
   const saved = { name: project.name, description: project.description ?? '', models: project.allowed_model_ids ?? [] }
   const { name, description, models } = { ...saved, ...edits }
@@ -78,9 +74,8 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
       leaveBar()
       toast.success('Settings saved')
       onChanged()
-      // The project list and the overview show the name and the description too.
+      // The project list, the overview and the jobs on the home page show the name too.
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      void queryClient.invalidateQueries({ queryKey: ['my-work'] })
     }
     return send(store, (err) => setError(describeError(err)))
   }

@@ -4,6 +4,7 @@
  */
 
 import type { SavePayload } from './annotation-payload';
+import type { MyWork } from './my-work';
 import type { PredictionItem, PredictionRow } from './suggestions';
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import axios from 'axios';
@@ -747,6 +748,12 @@ export const tasksApi = {
 // ============================================================================
 
 export const jobsApi = {
+  /** What waits for the signed-in user in all of their projects. */
+  async mine(): Promise<MyWork> {
+    const response = await apiClient.get<ApiResponse<MyWork>>('/api/v1/jobs/mine');
+    return response.data.data;
+  },
+
   async list(taskId: string, status?: string, includeArchived = false): Promise<Job[]> {
     const response = await apiClient.get<ApiResponse<Job[]>>(`/api/v1/tasks/${taskId}/jobs`, {
       params: { 
@@ -905,13 +912,10 @@ export const imagesApi = {
   async listAllForJob(jobId: string): Promise<ImageListResponse> {
     const pageSize = 200;
     const first = await imagesApi.listForJob(jobId, 1, pageSize);
-    const images = [...first.images];
-
-    const pages = Math.ceil(first.total / pageSize);
-    for (let page = 2; page <= pages; page++) {
-      const next = await imagesApi.listForJob(jobId, page, pageSize);
-      images.push(...next.images);
-    }
+    // The first page tells how many there are, and the others do not wait for each other
+    const others = Array.from({ length: Math.max(0, Math.ceil(first.total / pageSize) - 1) }, (_, index) => index + 2);
+    const next = await Promise.all(others.map((page) => imagesApi.listForJob(jobId, page, pageSize)));
+    const images = [first, ...next].flatMap((page) => page.images);
 
     return { ...first, images, page: 1, page_size: images.length };
   },

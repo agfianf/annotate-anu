@@ -62,6 +62,7 @@ cd apps/api-core && uv run --frozen pytest -q src/tests/test_x.py   # one file
 - `make core-test` runs on half of the cores and `make mcp-test` on a quarter; `WORKERS=4` sets the number. Test IDs must be the same in every process, so put no random value in `parametrize`.
 - Tests that need the database get the marker `db` by themselves. Mark a test of several seconds as `slow`, so that it starts first.
 - The browser tests write and delete. `make test-e2e` starts a stack for them with sample data (`apps/web/tests/stack.sh`); never point `annotation-page.mjs` or `annotation-ai.mjs` at the dev stack. A test that changes what others look at, such as the labels of the project, gets `alone: true`, and one that changes the state of its job `ownJob: true`.
+- `node apps/web/tests/slow-link-bench.mjs` times every page over a slow connection, on the stack of `apps/web/tests/stack.sh up`.
 - `SAM3_MOCK=true` gives invented SAM3 results without a GPU or a download (`make backend-run-mock`).
 
 ## Required configuration
@@ -79,13 +80,13 @@ Exact env var names, which are easy to get wrong:
 - It is `JWT_SECRET_KEY`, not `JWT_SECRET`.
 - `VITE_*` values are baked into the browser bundle, so they must be host-reachable URLs (`http://localhost:18711`), never container names.
 - SAM3 callers (`sam3-client.ts`, `useModelRegistry.ts`) read `VITE_SAM3_API_URL`; api-core callers read `VITE_CORE_API_URL`. Do not use `VITE_API_CORE_URL`: nothing sets it, so it silently falls through to the hardcoded fallback. Those fallbacks use the 1871x block, except `getExportDownloadUrl()` in `export-client.ts`, which falls back to a relative URL.
-- Changing a host port means updating `ports:`, `CORS_ORIGINS`, and the `frontend-prod` `VITE_*` build args in `docker/docker-compose.yml`, `apps/web/.env`, `CORS_ORIGINS` in `apps/api-core/.env`, and the URLs echoed by the `Makefile`, in lockstep. The compose `CORS_ORIGINS` overrides the `.env` value at runtime.
+- Changing a host port means updating `ports:` and `CORS_ORIGINS` in `docker/docker-compose.yml`, `apps/web/.env`, `CORS_ORIGINS` in `apps/api-core/.env`, and the URLs echoed by the `Makefile`, in lockstep. The compose `CORS_ORIGINS` overrides the `.env` value at runtime.
 
 **Committed config is generic; machine-specific config is not.** Everything tracked in git points at `localhost`. Anything specific to one host — a LAN or VPN address, remapped ports, GPU device ids — belongs in `docker/docker-compose.override.yml`, which is gitignored. Copy `docker/docker-compose.override.example.yml` to start, and never put a real host address in a tracked file.
 
 `make docker-up` folds the override in automatically. Compose only auto-loads an override when no `-f` flag is used and every Makefile target passes `-f`, so the Makefile adds a second `-f` via a `wildcard` check — present or absent, both work. Running compose by hand needs both files named explicitly.
 
-Serving the UI from a non-localhost address means three things must name that host: the `VITE_*` URLs (Vite reads `VITE_`-prefixed process env and it wins over `apps/web/.env`), `CORS_ORIGINS` on api-core, and the `VITE_*` build args for `frontend-prod`. Container-to-container URLs stay on service names — `SAM3_API_URL=http://backend:8000`, `VITE_MODEL_SERVER_INTERNAL_URL=http://model-server:8002`.
+Serving the UI from a non-localhost address means two things must name that host: the `VITE_*` URLs (Vite reads `VITE_`-prefixed process env and it wins over `apps/web/.env`) and `CORS_ORIGINS` on api-core. `frontend-prod` (port 3000) is built with empty `VITE_*` URLs: its page calls its own address and nginx passes the calls on. Use it over a VPN, where the dev server is very slow. Container-to-container URLs stay on service names — `SAM3_API_URL=http://backend:8000`, `VITE_MODEL_SERVER_INTERNAL_URL=http://model-server:8002`.
 
 ## Security boundaries
 

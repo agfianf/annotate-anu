@@ -13,7 +13,7 @@ from app.core.security import create_access_token, create_qc_crop_token, create_
 from app.models.annotation import segmentations
 from app.models.image import images
 from app.models.job import jobs
-from app.models.project import projects
+from app.models.project import project_members, projects
 from app.models.qc import qc_consolidated, qc_sessions, qc_verdicts
 from app.models.storage import storage_connections
 from app.models.user import users
@@ -367,3 +367,27 @@ async def test_verdict_tables_stay_empty_when_nobody_is_signed_in(api, world):
     assert response.status_code == 401
     assert world.count(qc_verdicts, qc_verdicts.c.session_id == session["id"]) == 0
     assert world.count(qc_consolidated, qc_consolidated.c.session_id == session["id"]) == 0
+
+
+# ---------------------------------------------------------------------------
+# Job images a browser keeps
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("kind", ["file", "thumbnail"])
+async def test_a_kept_job_image_is_asked_for_each_time(api, world, share, monkeypatch, kind):
+    """The browser may keep the picture, but the server decides on every request who gets it."""
+    monkeypatch.setattr(settings, "SHARE_THUMBNAIL_CACHE_DIR", share.parent / "thumbnails")
+    data = crop_fixture(world, share)
+    member = world.user()
+    membership = world.member(data["project"], member)
+    url = f"/api/v1/jobs/{data['job']['id']}/images/{data['images'][0]['id']}/{kind}"
+    first = await api.get(url, headers=member["headers"])
+    assert first.status_code == 200
+    assert first.headers["cache-control"] == "private, no-cache"
+
+    known = member["headers"] | {"If-None-Match": first.headers["etag"]}
+    again = await api.get(url, headers=known)
+    assert (again.status_code, again.content) == (304, b"")
+    assert again.headers["cache-control"] == "private, no-cache"
+
+    world.execute(project_members.delete().where(project_members.c.id == membership["id"]))
+    assert (await api.get(url, headers=known)).status_code == 403

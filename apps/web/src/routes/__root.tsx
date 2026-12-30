@@ -16,9 +16,12 @@ import { z } from 'zod'
 import { exploreViewSearchSchema } from '../hooks/useExploreUrlSync'
 import type { QueryClient } from '@tanstack/react-query'
 import { getAccessToken, getStoredUser, type User } from '../lib/api-client'
-import { invalidateWork, jobsQuery, projectQuery, projectsQuery, taskQuery, tasksQuery } from '../lib/queries'
+import { prefetchJob } from '../lib/prefetch-job'
+import { projectOverviewQuery } from '../lib/previews'
+import { invalidateWork, jobsQuery, modelFilesQuery, modelsQuery, myWorkQuery, projectQuery, projectsQuery, reviewsQuery, storageQuery, taskQuery, tasksQuery, usersQuery } from '../lib/queries'
+import { directoryQuery } from '../features/file-explorer/hooks/useFileTree'
 import { safeRedirect } from '../lib/navigation'
-import { preloadProjectTab } from '../pages/projectTabs'
+import { prefetchProjectTab, preloadProjectTab } from '../pages/projectTabs'
 
 // Page components are code-split per route. Each import() becomes its own chunk,
 // so the entry bundle only carries the router, auth, and shared UI.
@@ -178,6 +181,12 @@ const annotateRoute = createRoute({
       throw redirect({ to: '/login', search: { redirect: location.href } })
     }
   },
+  // The page does not wait for it, and so opens with its frame. Going from image to image changes the address too, and needs none of this again.
+  loader: ({ context, location, cause }) => {
+    if (cause === 'stay') return
+    const { jobId, imageId } = location.search as z.infer<typeof annotateSearchSchema>
+    if (jobId) void prefetchJob(context.queryClient, jobId, imageId)
+  },
   // Opening a job starts it and annotating moves its counts, so the lists left behind are out of date.
   onLeave: ({ context }) => invalidateWork(context.queryClient),
   component: AnnotationApp,
@@ -212,6 +221,13 @@ const dashboardLayoutRoute = createRoute({
 const dashboardIndexRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/',
+  loader: ({ context: { auth, queryClient } }) => {
+    // Right after signing in, the stored user is known before the context is.
+    const user = auth.user ?? getStoredUser()
+    if (user) void queryClient.prefetchQuery(myWorkQuery(user.id))
+    void queryClient.prefetchQuery(projectsQuery())
+    void queryClient.prefetchQuery(projectOverviewQuery())
+  },
   component: DashboardPage,
 })
 
@@ -232,6 +248,7 @@ const dashboardAdminRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/admin',
   beforeLoad: onlyAdmins,
+  loader: ({ context }) => void context.queryClient.prefetchQuery(usersQuery),
   component: AdminPage,
 })
 
@@ -246,7 +263,10 @@ const dashboardCvatImportRoute = createRoute({
 const dashboardProjectsRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/projects',
-  loader: ({ context }) => void context.queryClient.prefetchQuery(projectsQuery()),
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(projectsQuery())
+    void context.queryClient.prefetchQuery(projectOverviewQuery())
+  },
   component: ProjectsPage,
 })
 
@@ -258,7 +278,9 @@ const dashboardProjectDetailRoute = createRoute({
   loader: ({ context, params, location }) => {
     void context.queryClient.prefetchQuery(projectQuery(params.projectId))
     void context.queryClient.prefetchQuery(tasksQuery(params.projectId))
-    return preloadProjectTab((location.search as z.infer<typeof projectDetailSearchSchema>).tab)
+    const { tab, view, filter } = location.search as z.infer<typeof projectDetailSearchSchema>
+    // A saved view of Explore reads something else than the gallery as it opens
+    return view || filter ? preloadProjectTab(tab) : prefetchProjectTab(context.queryClient, params.projectId, tab)
   },
   component: ProjectDetailPage,
 })
@@ -294,6 +316,7 @@ const dashboardTaskJobsRoute = createRoute({
 const dashboardFilesRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/files',
+  loader: ({ context }) => void context.queryClient.prefetchQuery(directoryQuery('')),
   component: FileSharePage,
 })
 
@@ -301,18 +324,24 @@ const dashboardQCRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/qc',
   validateSearch: qcSearchSchema,
+  loader: ({ context }) => void context.queryClient.prefetchQuery(reviewsQuery),
   component: QCPage,
 })
 
 const dashboardStorageRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/storage',
+  loader: ({ context }) => void context.queryClient.prefetchQuery(storageQuery),
   component: StoragePage,
 })
 
 const dashboardModelsRoute = createRoute({
   getParentRoute: () => dashboardLayoutRoute,
   path: '/models',
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(modelsQuery)
+    void context.queryClient.prefetchQuery(modelFilesQuery)
+  },
   component: ModelConfigPage,
 })
 

@@ -1,10 +1,11 @@
-import { projectImagesApi, type SidebarAggregationResponse } from '@/lib/data-management-client';
+import type { SidebarAggregationResponse } from '@/lib/data-management-client';
 import {
   buildImageFilterContract,
-  filterContractKey,
+  DEFAULT_FILTERS,
   type ImageFilterContract,
   type ToolbarFilterState,
 } from '@/lib/explore-filter-contract';
+import { sidebarCountsQuery } from '@/lib/explore-queries';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 
@@ -56,16 +57,6 @@ export interface ExploreFiltersState {
   polygon_count_max?: number;
 }
 
-const defaultFilters: ExploreFiltersState = {
-  tagFilters: {},
-  includeMatchMode: 'OR',
-  excludeMatchMode: 'OR',
-  labelRanges: {},
-  selectedAttributes: {},
-  numericRanges: {},
-  sizeFilter: [],
-};
-
 /**
  * Facet semantics for the sidebar, decided once and applied consistently (G11).
  *
@@ -99,15 +90,8 @@ function useSidebarFacet(
 ) {
   const facetContract = useMemo(() => omitContractFields(contract, fields), [contract, fields]);
 
-  return useQuery({
-    // Keyed on the facet's own contract, so a width-relaxed request is a different entry from the
-    // gallery's — and the same entry whenever width is unconstrained.
-    queryKey: ['sidebar-aggregations', projectId, filterContractKey(facetContract)],
-    queryFn: ({ signal }) =>
-      projectImagesApi.getSidebarAggregations(projectId, facetContract, signal),
-    staleTime: 30000, // 30 seconds
-    refetchOnWindowFocus: false,
-  });
+  // The width-relaxed request is an entry of its own, and the gallery's while width is unconstrained.
+  return useQuery(sidebarCountsQuery(projectId, facetContract));
 }
 
 /**
@@ -127,12 +111,7 @@ export function useSidebarAggregations(
     [filters, toolbarFilters]
   );
 
-  const query = useQuery({
-    queryKey: ['sidebar-aggregations', projectId, filterContractKey(contract)],
-    queryFn: ({ signal }) => projectImagesApi.getSidebarAggregations(projectId, contract, signal),
-    staleTime: 30000, // 30 seconds
-    refetchOnWindowFocus: false,
-  });
+  const query = useQuery(sidebarCountsQuery(projectId, contract));
 
   // The answer to new filters takes a moment. Until then the sidebar keeps what it knew, or the section would vanish and come back with every filter.
   const [suggestedProjectId, setSuggestedProjectId] = useState<string | null>(null);
@@ -164,7 +143,7 @@ export function useSidebarAggregations(
 
 export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>) {
   const [filters, setFilters] = useState<ExploreFiltersState>({
-    ...defaultFilters,
+    ...DEFAULT_FILTERS,
     ...initialFilters,
   });
 
@@ -329,7 +308,7 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
   }, []);
 
   const clearFilters = useCallback(() => {
-    setFilters(defaultFilters);
+    setFilters(DEFAULT_FILTERS);
   }, []);
 
   // Check if any quality filter is active

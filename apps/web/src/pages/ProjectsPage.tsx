@@ -18,6 +18,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { Toolbar } from '@/components/ui/Toolbar';
 import { useAuth } from '@/contexts/AuthContext';
+import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
 import { projectsApi, type Project } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { plural } from '@/lib/format';
@@ -65,6 +66,7 @@ export default function ProjectsPage() {
   const found = projects && withTags(findProjects(projects, query), chosenTags);
   const shown = found && isInOrder ? sortProjects(found, order, numbers.data) : undefined;
   const isFiltered = !!query || chosenTags.length > 0;
+  useWarmUp((shown ?? []).slice(0, WARM_ROWS).map(({ id }) => ({ to: '/dashboard/projects/$projectId', params: { projectId: String(id) } })));
   const tagChoices = allTags.map(({ tag }) => ({ tag, count: found?.filter((project) => project.tags?.some((own) => isSameTag(own, tag))).length ?? 0 }));
 
   const overviewOf = (id: number) => numbers.data?.get(id) ?? (numbers.isFetching && !hasNoNumbers ? undefined : null);

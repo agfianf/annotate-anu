@@ -213,8 +213,9 @@ services:
       dockerfile: Dockerfile
       target: production
       args:
-        - VITE_SAM3_API_URL=http://localhost:18710
-        - VITE_CORE_API_URL=http://localhost:18711
+        # Empty: the page calls the address it came from, and its nginx passes the calls on to backend and api-core
+        - VITE_SAM3_API_URL=
+        - VITE_CORE_API_URL=
         - VITE_ENV=production
     container_name: anu-frontend-prod
     ports:

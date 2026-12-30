@@ -141,7 +141,7 @@ function migrateMetadata(
   return migrated;
 }
 
-function loadVisibility(projectId: string): VisibilityState {
+export function loadVisibility(projectId: string): VisibilityState {
   try {
     const stored = localStorage.getItem(getStorageKey(projectId));
     if (stored) {

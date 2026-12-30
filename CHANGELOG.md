@@ -4,6 +4,17 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- **All pages open faster, most of all far from the server, such as over a VPN:** while you read a page, the app loads what you are likely to open next, such as the pages of the menu, the first projects, tasks and jobs of a list, and Explore. A page you have seen shows what it knew at once and updates behind it. A browser that is set to save data loads nothing ahead.
+- **Annotation page:** a job opens with a small version of the image, which gives way to the image itself as soon as that has arrived. Images you have opened before are not downloaded again unless they changed.
+- **Home** asks for your jobs once instead of project by project, looks through all of your projects, and lists up to 100 jobs to do and 100 to review.
+- **Production web app (`frontend-prod`):** it calls the address it was opened from, so one image works under every host name. Take `VITE_SAM3_API_URL` and `VITE_CORE_API_URL` out of `frontend-prod` in your `docker-compose.override.yml`: with them, every call takes twice as long. Then run `make docker-up-prod` and open port 3000.
+
+### Fixed
+
+- **Production web app:** it finds the API again after the API's container was rebuilt, without a restart of its own.
+
 ## [0.2.1] - 2026-12-30
 
 ### Fixed

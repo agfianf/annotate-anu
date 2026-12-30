@@ -9,7 +9,7 @@ import type { ProjectDetail } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { durationText, FEW_CLASSES, LEAST_PERCENT, matchingClasses, namedLabels, repeated, rowsFor, runModels, START_PERCENT, type ClassLabels, type NameRow, type NewRunStart } from '@/lib/auto-label'
 import { autoLabelApi, runsKey, selectionQuery, trialQuery, trialsKey, type ImageChoice } from '@/lib/auto-label-client'
-import { byomClient } from '@/lib/byom-client'
+import { modelsQuery } from '@/lib/queries'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ClassList } from './ClassList'
@@ -35,7 +35,7 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
   const queryClient = useQueryClient()
   const { labels } = project
   const again = start?.again
-  const registered = useQuery({ queryKey: ['byom-models', 'all'], queryFn: () => byomClient.listModels(false).then(({ models }) => models) })
+  const registered = useQuery(modelsQuery)
   const models = useMemo(() => runModels(registered.data ?? [], project.allowed_model_ids), [registered.data, project.allowed_model_ids])
 
   const [modelId, setModelId] = useState(again?.model_id)

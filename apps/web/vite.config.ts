@@ -17,6 +17,8 @@ const vendorGroups = [
   { name: 'tanstack', test: /node_modules[\\/]@tanstack[\\/](react-router|router-core|history|react-query|query-core|react-store|store)[\\/]/, priority: 30 },
   { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/, priority: 30 },
   { name: 'icons', test: /node_modules[\\/]@hugeicons[\\/]/, priority: 30 },
+  // What at least three pages share. Without this, a page is made of some fifty files of a few kilobytes, and a browser far from the server fetches only six at a time.
+  { name: 'shared', test: /[\\/]src[\\/]|node_modules[\\/](axios|clsx|tailwind-merge|class-variance-authority|react-hot-toast|zod)[\\/]/, minShareCount: 3, priority: 20 },
 ]
 
 // https://vite.dev/config/

@@ -1,12 +1,13 @@
 """Image router with CRUD and bulk operations."""
 
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import ImagePermission, JobPermission
+from app.helpers.kept_file import ASK_EACH_TIME, kept_by_browser
 from app.helpers.response_api import JsonResponse
 from app.repositories.image import ImageRepository
 from app.schemas.image import (
@@ -159,6 +160,7 @@ def get_thumbnail_service() -> ThumbnailService:
 @router.get("/jobs/{job_id}/images/{image_id}/thumbnail")
 async def get_job_image_thumbnail(
     job_id: int,
+    request: Request,
     image: Annotated[dict, Depends(ImagePermission("viewer"))],
     connection: TransactionConn,
     thumb: Annotated[ThumbnailService, Depends(get_thumbnail_service)],
@@ -170,13 +172,7 @@ async def get_job_image_thumbnail(
 
     try:
         thumbnail_path = await thumb.get_or_create_thumbnail(image["s3_key"])
-        return FileResponse(
-            thumbnail_path,
-            media_type="image/jpeg",
-            headers={
-                "Cache-Control": "private, no-store",
-            },
-        )
+        return kept_by_browser(request, thumbnail_path, "image/jpeg", cache_control=ASK_EACH_TIME)
     except FileNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
     except RuntimeError:
@@ -190,6 +186,7 @@ async def get_job_image_thumbnail(
 @router.get("/jobs/{job_id}/images/{image_id}/file")
 async def get_job_image_file(
     job_id: int,
+    request: Request,
     image: Annotated[dict, Depends(ImagePermission("viewer"))],
     connection: TransactionConn,
 ):
@@ -220,12 +217,10 @@ async def get_job_image_file(
     if not mime_type:
         mime_type = "application/octet-stream"
 
-    return FileResponse(
+    return kept_by_browser(
+        request,
         file_path,
-        media_type=mime_type,
-        filename=image["filename"],
-        headers={
-            "Cache-Control": "private, no-store",
-            "Content-Disposition": f'inline; filename="{image["filename"]}"',
-        },
+        mime_type,
+        {"Content-Disposition": f"inline; filename*=utf-8''{quote(image['filename'])}"},
+        ASK_EACH_TIME,
     )

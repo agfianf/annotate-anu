@@ -1,7 +1,9 @@
 /** The tabs of the project page. Only one is mounted at a time, so each is its own chunk. */
 
+import type { QueryClient } from '@tanstack/react-query';
 import { lazyRouteComponent } from '@tanstack/react-router';
 import type { ProjectTabId } from '@/components/ProjectTabs';
+import { prefetchExplore } from '@/lib/explore-queries';
 
 export const ProjectReadmeTab = lazyRouteComponent(() => import('@/components/ProjectReadmeTab'));
 export const ProjectTasksTab = lazyRouteComponent(() => import('@/components/ProjectTasksTab'));
@@ -24,4 +26,10 @@ const TABS = {
  */
 export const preloadProjectTab = async (tab?: ProjectTabId) => {
   await Promise.all((tab ? [tab] : (['tasks', 'readme'] as const)).map((id) => TABS[id].preload?.()));
+};
+
+/** The same with what the tab reads. Explore asks for the most; the others start with the project and its tasks, which the page has. */
+export const prefetchProjectTab = (client: QueryClient, projectId: string, tab?: ProjectTabId) => {
+  if (tab === 'explore') prefetchExplore(client, projectId);
+  return preloadProjectTab(tab);
 };

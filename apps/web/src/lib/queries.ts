@@ -4,8 +4,11 @@
  */
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import { adminApi, authApi, jobsApi, membersApi, projectsApi, tasksApi, type Job, type Task } from './api-client';
+import { adminApi, authApi, imagesApi, jobsApi, membersApi, projectsApi, tasksApi, type Job, type Task } from './api-client';
+import { byomClient } from './byom-client';
+import { modelServerClient } from './model-server-client';
 import { qcClient } from './qc-client';
+import { retried } from './retry';
 import { storageClient } from './storage-client';
 
 /** Work moves on in other tabs and by other people: cached data is shown, then checked again. */
@@ -36,6 +39,15 @@ export const tasksQuery = (projectId: string | number, includeArchived = false) 
   queryOptions({
     queryKey: ['tasks', String(projectId), { includeArchived }],
     queryFn: () => tasksApi.list(Number(projectId), undefined, includeArchived),
+    staleTime: LIVE,
+  });
+
+/** Part of the projects, because it changes when one is archived, deleted or renamed. The key names the user, so that somebody who signs in next never sees the work of another. */
+export const myWorkQuery = (userId: string | undefined) =>
+  queryOptions({
+    queryKey: ['projects', 'my-work', userId],
+    queryFn: () => jobsApi.mine(),
+    enabled: !!userId,
     staleTime: LIVE,
   });
 
@@ -77,6 +89,38 @@ export const reviewsQuery = queryOptions({
   staleTime: LIVE,
 });
 
+/** The models that are turned on. */
+export const modelsQuery = queryOptions({
+  queryKey: ['byom-models', 'all'],
+  queryFn: async () => (await byomClient.listModels(false)).models,
+  staleTime: LIVE,
+});
+
+/** The files on the model server. */
+export const modelFilesQuery = queryOptions({
+  queryKey: ['model-files'],
+  queryFn: () => modelServerClient.listModels(),
+  staleTime: LIVE,
+  retry: false,
+});
+
+/** One job with the labels of its project, as the annotation page needs it. */
+export const jobDetailQuery = (jobId: string) =>
+  queryOptions({
+    queryKey: ['job', jobId],
+    queryFn: () => retried(() => jobsApi.get(jobId)),
+    staleTime: LIVE,
+    retry: false,
+  });
+
+export const jobImagesQuery = (jobId: string) =>
+  queryOptions({
+    queryKey: ['job-images', jobId],
+    queryFn: async () => (await retried(() => imagesApi.listAllForJob(jobId))).images,
+    staleTime: LIVE,
+    retry: false,
+  });
+
 /** Put a changed task into every cached list that holds it. */
 export function patchCachedTask(client: QueryClient, projectId: string, taskId: number, change: Partial<Task>) {
   client.setQueriesData<Task[]>({ queryKey: ['tasks', projectId] }, (tasks) =>
@@ -95,7 +139,9 @@ export function patchCachedJob(client: QueryClient, taskId: string, jobId: strin
 export function invalidateWork(client: QueryClient, projectId?: string) {
   void client.invalidateQueries({ queryKey: ['tasks'] });
   void client.invalidateQueries({ queryKey: ['jobs'] });
+  void client.invalidateQueries({ queryKey: ['job'] });
+  void client.invalidateQueries({ queryKey: ['job-images'] });
   void client.invalidateQueries({ queryKey: ['task'] });
-  void client.invalidateQueries({ queryKey: ['my-work'] });
+  void client.invalidateQueries({ queryKey: ['projects', 'my-work'] });
   if (projectId) void client.invalidateQueries({ queryKey: ['project', projectId] });
 }
