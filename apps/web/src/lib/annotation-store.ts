@@ -67,6 +67,12 @@ export class AnnotationStore {
     this.changed()
   }
 
+  /** The lists of several images, announced once. */
+  setMany(lists: ReadonlyArray<readonly [string, readonly Annotation[]]>): void {
+    for (const [imageId, annotations] of lists) this.lists.set(imageId, annotations)
+    this.changed()
+  }
+
   remove(imageId: string): void {
     this.lists.delete(imageId)
     this.changed()

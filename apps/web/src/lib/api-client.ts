@@ -885,6 +885,8 @@ export interface ImageResponse {
   sequence_number: number;
   is_annotated: boolean;
   shared_image_id: string | null;
+  /** Boxes and polygons on it. Only in the list of a job's images. */
+  annotation_count?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -1142,6 +1144,15 @@ export const annotationsApi = {
   async getForImage(imageId: string): Promise<ImageAnnotationsResponse> {
     const response = await apiClient.get<ApiResponse<ImageAnnotationsResponse>>(
       `/api/v1/images/${imageId}/annotations`
+    );
+    return response.data.data;
+  },
+
+  /** The same for up to 100 images of a job, in the order of their IDs. */
+  async getForImages(jobId: number, imageIds: string[]): Promise<ImageAnnotationsResponse[]> {
+    const response = await apiClient.post<ApiResponse<ImageAnnotationsResponse[]>>(
+      `/api/v1/jobs/${jobId}/annotations/batch`,
+      { image_ids: imageIds }
     );
     return response.data.data;
   },

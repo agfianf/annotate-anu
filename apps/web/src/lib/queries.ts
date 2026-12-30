@@ -4,7 +4,7 @@
  */
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import { adminApi, authApi, imagesApi, jobsApi, membersApi, projectsApi, tasksApi, type Job, type Task } from './api-client';
+import { adminApi, annotationsApi, authApi, imagesApi, jobsApi, membersApi, projectsApi, tasksApi, type Job, type Task } from './api-client';
 import { byomClient } from './byom-client';
 import { modelServerClient } from './model-server-client';
 import { qcClient } from './qc-client';
@@ -118,6 +118,19 @@ export const jobImagesQuery = (jobId: string) =>
     queryKey: ['job-images', jobId],
     queryFn: async () => (await retried(() => imagesApi.listAllForJob(jobId))).images,
     staleTime: LIVE,
+    retry: false,
+  });
+
+/** The annotations of one image, with the time they were asked for: what was drawn or saved since then goes over them. The annotation page takes them out as soon as it has them, because it keeps its own from there on. */
+export const imageAnnotationsQuery = (jobImageId: string) =>
+  queryOptions({
+    queryKey: ['image-annotations', jobImageId],
+    queryFn: async () => {
+      const since = Date.now();
+      return { since, annotations: await retried(() => annotationsApi.getForImage(jobImageId)) };
+    },
+    staleTime: LIVE,
+    gcTime: LIVE,
     retry: false,
   });
 

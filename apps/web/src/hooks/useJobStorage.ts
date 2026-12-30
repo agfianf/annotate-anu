@@ -9,8 +9,9 @@ import { convertBackendAnnotations } from '../lib/annotation-converter'
 import { AnnotationLoader, type LoadStatus } from '../lib/annotation-loader'
 import type { Detections, Outcome } from '../lib/detections'
 import { AnnotationStore, changedAnnotation, groupByImage, type AnnotationChange } from '../lib/annotation-store'
-import { annotationsApi, suggestionsApi, type ImageResponse, type Label as BackendLabel } from '../lib/api-client'
+import { annotationsApi, suggestionsApi, type ImageAnnotationsResponse, type ImageResponse, type Label as BackendLabel } from '../lib/api-client'
 import { inOrderMade } from '../lib/label-order'
+import { imageAnnotationsQuery } from '../lib/queries'
 import { retried } from '../lib/retry'
 import { annotationStorage } from '../lib/storage'
 import { toPredictionItem, toSuggestion } from '../lib/suggestions'
@@ -46,10 +47,8 @@ function apiImageToImageData(image: ImageResponse): ImageData {
   }
 }
 
-/** Annotations of one image as the page uses them. An ID that occurs twice is replaced, so that both can be edited. `since` is when the server was asked. */
-async function fetchAnnotations(image: ImageData): Promise<{ since: number; loaded: Annotation[]; suggested: Annotation[] }> {
-  const since = Date.now()
-  const { detections, segmentations, predictions } = await retried(() => annotationsApi.getForImage(image.jobImageId!))
+/** Annotations of one image as the page uses them. An ID that occurs twice is replaced, so that both can be edited. */
+function asOnThePage(image: ImageData, { detections, segmentations, predictions }: ImageAnnotationsResponse): { loaded: Annotation[]; suggested: Annotation[] } {
   const seen = new Set<string>()
   const loaded = convertBackendAnnotations(detections, segmentations, image.width, image.height).map(annotation => {
     const own = { ...annotation, imageId: image.id }
@@ -60,7 +59,13 @@ async function fetchAnnotations(image: ImageData): Promise<{ since: number; load
     seen.add(own.id)
     return own
   })
-  return { since, loaded, suggested: predictions.map(row => toSuggestion(row, image.id, image.width, image.height)) }
+  return { loaded, suggested: predictions.map(row => toSuggestion(row, image.id, image.width, image.height)) }
+}
+
+/** What the server has for these images, and when it was asked. */
+async function askForImages(images: readonly ImageData[]): Promise<{ since: number; answers: ImageAnnotationsResponse[] }> {
+  const since = Date.now()
+  return { since, answers: await retried(() => annotationsApi.getForImages(images[0].jobId!, images.map(image => image.jobImageId!))) }
 }
 
 export interface CommitOptions {
@@ -103,14 +108,28 @@ export function useJobStorage(jobId: string | null, projectId?: string, openImag
   const setCurrentImageId = isJobMode ? setChosenImageId : local.setCurrentImageId
   const currentImage = currentImageId ? imagesById.get(currentImageId) : undefined
 
-  const loader = useMemo(() => new AnnotationLoader(async imageId => {
-    const image = isJobMode ? imagesById.get(imageId) : undefined
-    if (!image) return
-    const { since, loaded, suggested } = await fetchAnnotations(image)
-    // The answer may be older than what was drawn or saved while waiting for it, which the saver lays over it.
-    store.set(imageId, saver ? saver.merge(imageId, loaded, since) : loaded)
-    suggestions.set(imageId, saver ? saver.mergeSuggestions(imageId, suggested, since) : suggested)
-  }), [isJobMode, imagesById, store, suggestions, saver])
+  const loader = useMemo(() => new AnnotationLoader(async imageIds => {
+    const wanted = isJobMode ? imageIds.flatMap(id => imagesById.get(id) ?? []) : []
+    if (wanted.length === 0) return
+    /** `since` is when the server was asked. The answer may be older than what was drawn or saved while waiting for it, which the saver lays over it. */
+    const keep = (since: number, answers: readonly ImageAnnotationsResponse[]) => {
+      const parts = wanted.map((image, i) => [image.id, asOnThePage(image, answers[i])] as const)
+      store.setMany(parts.map(([id, { loaded }]) => [id, saver ? saver.merge(id, loaded, since) : loaded]))
+      suggestions.setMany(parts.map(([id, { suggested }]) => [id, saver ? saver.mergeSuggestions(id, suggested, since) : suggested]))
+    }
+    if (wanted.length === 1) {
+      // Resting on the link of the job may have asked for them already
+      const query = imageAnnotationsQuery(wanted[0].jobImageId!)
+      const { since, annotations } = await queryClient.fetchQuery(query)
+      queryClient.removeQueries({ queryKey: query.queryKey, exact: true })
+      return keep(since, [annotations])
+    }
+    const { since, answers } = await askForImages(wanted)
+    keep(since, answers)
+  }), [isJobMode, imagesById, store, suggestions, saver, queryClient])
+
+  /** How many annotations are on each image, as far as the page itself has not loaded them. */
+  const storedCounts = useMemo(() => new Map(images.map(image => [image.id, job.counts.get(image.jobImageId ?? '') ?? 0])), [images, job.counts])
 
   useEffect(() => connect((imageId, id, backendId) => {
     const annotation = store.get(imageId).find(a => a.id === id)
@@ -196,6 +215,7 @@ export function useJobStorage(jobId: string | null, projectId?: string, openImag
     suggestions,
     loader,
     currentAnnotations,
+    storedCounts,
     annotationStatus,
     retryAnnotations,
     loadAllAnnotations,

@@ -134,7 +134,7 @@ function AnnotationApp() {
   }
   const drawnByModels = useMemo(() => [...currentAnnotations, ...suggestions.onImage], [currentAnnotations, suggestions.onImage])
 
-  // Have the annotations of the neighbours ready before the user goes there, then those of the thumbnails on screen, which show how many there are
+  // Have the annotations of the neighbours ready before the user goes there, then those of the thumbnails on screen, all in one request
   const [visibleImageIds, setVisibleImageIds] = useState<string[]>([])
   const index = images.findIndex(image => image.id === currentImageId)
   useEffect(() => {
@@ -371,7 +371,7 @@ function AnnotationApp() {
           </div>
 
           <ImageGallery
-            images={images} currentImageId={currentImageId} store={store} suggested={suggestions.counts} unsaved={saveState.images}
+            images={images} currentImageId={currentImageId} store={store} stored={storage.storedCounts} suggested={suggestions.counts} unsaved={saveState.images}
             isCollapsed={isGalleryCollapsed} onToggle={() => setIsGalleryCollapsed(collapsed => !collapsed)}
             onSelect={setCurrentImageId} onVisibleChange={setVisibleImageIds}
             local={isJobMode ? undefined : { onUpload: files => void upload(files), onRemove: image => setDialog({ name: 'removeImage', image }) }}

@@ -19,6 +19,8 @@ interface ImageThumbnailProps {
   position: number
   isCurrent: boolean
   store: AnnotationStore
+  /** How many annotations the server has for it, until the page has loaded them. */
+  stored?: number
   /** Open suggestions of models. */
   suggested?: number
   unsaved?: ImageSaveState
@@ -27,8 +29,8 @@ interface ImageThumbnailProps {
   onRemove?: () => void
 }
 
-export function ImageThumbnail({ image, position, isCurrent, store, suggested = 0, unsaved, onSelect, onRemove }: ImageThumbnailProps) {
-  const count = useSyncExternalStore(store.subscribe, () => store.get(image.id).length)
+export function ImageThumbnail({ image, position, isCurrent, store, stored = 0, suggested = 0, unsaved, onSelect, onRemove }: ImageThumbnailProps) {
+  const count = useSyncExternalStore(store.subscribe, () => store.has(image.id) ? store.get(image.id).length : stored)
   const url = useThumbnail(image)
   return (
     <div className="group relative w-[86px] h-[86px]">
