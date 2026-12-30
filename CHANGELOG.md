@@ -4,6 +4,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 ### Added
 
 - **Annotation page, list:** search by label, type, number, `ai`, `manual` or `tiny`. Hold Alt and click the eye of a label to see only that label, and again to see everything. Double-click a line, or press `Z`, to zoom to a shape. With a search in the suggestions, accepting and rejecting many is about those found.
@@ -18,6 +20,10 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Annotation page, far from the server:** opening a job, exporting and looking for duplicates load the annotations of up to 50 images with one request instead of one request for each image.
 - **Annotation page, copying a single shape:** the copy keeps the label of the original, instead of getting the label chosen for new shapes. On another image it goes to the same place instead of to the pointer.
 - **Saving many changed annotations of an image at once** takes the server a few statements instead of two for each of them.
+
+### Upgrading
+
+- There is no migration. Rebuild the images of `api-core` and `frontend-prod` together, because the annotation page needs a new address of `api-core`.
 
 ## [0.4.0] - 2026-12-30
 
@@ -238,7 +244,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/agfianf/annotate-anu/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/agfianf/annotate-anu/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/agfianf/annotate-anu/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/agfianf/annotate-anu/compare/v0.2.0...v0.2.1
