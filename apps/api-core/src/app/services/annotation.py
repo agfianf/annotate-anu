@@ -10,6 +10,7 @@ from app.repositories.annotation import (
     ImageTagRepository,
     KeypointRepository,
     SegmentationRepository,
+    rows_of_images,
 )
 from app.repositories.annotation_write import CREATE_KEY, AnnotationWriteRepository
 from app.repositories.image import ImageRepository
@@ -46,10 +47,22 @@ class AnnotationService:
         return image
 
     @staticmethod
-    async def list_for_image(connection, image_id: UUID) -> dict:
-        return {
-            kind: await repo.list_for_image(connection, image_id) for kind, repo in READERS.items()
-        }
+    async def list_for_images(connection, image_ids: list[UUID]) -> list[dict]:
+        """Everything on these images and what models suggest for them, in the order of the IDs. The number of statements does not depend on how many images there are."""
+        kinds = {kind: await rows_of_images(connection, kind, image_ids) for kind in READERS}
+        kinds["predictions"] = await PredictionRepository.open_of_images(connection, image_ids)
+        return [
+            {"image_id": image_id, **{kind: rows.get(image_id, []) for kind, rows in kinds.items()}}
+            for image_id in image_ids
+        ]
+
+    @staticmethod
+    async def list_for_job_images(connection, job_id: int, image_ids: list[UUID]) -> list[dict]:
+        """:meth:`list_for_images` for a caller who may read this job. One image of another job refuses them all, so that nobody reads with the rights of a job what is not in it."""
+        image_ids = list(dict.fromkeys(image_ids))
+        if len(await ImageRepository.ids_in_job(connection, job_id, image_ids)) != len(image_ids):
+            raise HTTPException(404, "Image not found")
+        return await AnnotationService.list_for_images(connection, image_ids)
 
     @staticmethod
     async def validate_labels(connection, project_id: int, items: list[dict]) -> None:
@@ -59,8 +72,14 @@ class AnnotationService:
             raise HTTPException(404, "Label not found")
 
     @staticmethod
+    async def _check_labels(connection, image: dict, items: list[dict]) -> None:
+        """A sync checks the labels of all its images at once and says so on the image."""
+        if not image.get("_labels_checked"):
+            await AnnotationService.validate_labels(connection, image["_project_id"], items)
+
+    @staticmethod
     async def create_many(connection, image: dict, kind: str, items: list[dict]) -> list[dict]:
-        await AnnotationService.validate_labels(connection, image["_project_id"], items)
+        await AnnotationService._check_labels(connection, image, items)
         if kind == "tags":
             items = [
                 {key: value for key, value in item.items() if key != "attributes"} for item in items
@@ -94,29 +113,39 @@ class AnnotationService:
         rows = await AnnotationService.create_many(
             connection, image, kind, [item for item in items if not stored_as(item)]
         )
-        for item in items:
-            if row_id := stored_as(item):
-                rows.append(await AnnotationService.update(connection, image, kind, row_id, item))
-        return rows
+        again = [(row_id, item) for item in items if (row_id := stored_as(item))]
+        return rows + await AnnotationService.update_many(connection, image, kind, again)
+
+    @staticmethod
+    def _changeable(kind: str, data: dict) -> dict:
+        # A label keeps the suggestion it was made from, whatever becomes of it
+        without = {"attributes"} if kind == "tags" else {"prediction_id"}
+        return {key: value for key, value in data.items() if key not in without}
 
     @staticmethod
     async def update(connection, image: dict, kind: str, item_id: UUID, data: dict) -> dict:
-        await AnnotationService.validate_labels(connection, image["_project_id"], [data])
-        # A label keeps the suggestion it was made from, whatever becomes of it
-        without = {"attributes"} if kind == "tags" else {"prediction_id"}
-        data = {key: value for key, value in data.items() if key not in without}
-        if not data:
-            row = await READERS[kind].get_by_id(connection, item_id)
-            if row and row["image_id"] == image["id"]:
-                return row
-        else:
-            row = await AnnotationWriteRepository.update_one(
-                connection, kind, image["id"], item_id, data
-            )
-            if row:
-                await PredictionService.settle(connection, kind, [row], image.get("_user_id"))
-                return row
-        raise HTTPException(404, "Annotation not found")
+        if data := AnnotationService._changeable(kind, data):
+            changes = [(item_id, data)]
+            return (await AnnotationService.update_many(connection, image, kind, changes))[0]
+        row = await READERS[kind].get_by_id(connection, item_id)
+        if not row or row["image_id"] != image["id"]:
+            raise HTTPException(404, "Annotation not found")
+        return row
+
+    @staticmethod
+    async def update_many(
+        connection, image: dict, kind: str, changes: list[tuple[UUID, dict]]
+    ) -> list[dict]:
+        """Change annotations of the image, all or none. Of two changes to one annotation the last one counts."""
+        if not changes:
+            return []
+        await AnnotationService._check_labels(connection, image, [data for _, data in changes])
+        wanted = {item_id: AnnotationService._changeable(kind, data) for item_id, data in changes}
+        rows = await AnnotationWriteRepository.update_many(connection, kind, image["id"], wanted)
+        if len(rows) != len(wanted):
+            raise HTTPException(404, "Annotation not found")
+        await PredictionService.settle(connection, kind, rows, image.get("_user_id"))
+        return rows
 
     @staticmethod
     async def delete_many(connection, image: dict, kind: str, ids: list[UUID]) -> int:
@@ -132,35 +161,54 @@ class AnnotationService:
         await JobRepository.refresh_annotation_counts(connection, job_id)
 
     @staticmethod
+    def _parsed(data) -> dict[str, tuple[list[dict], list[tuple[UUID, dict]], list[UUID]]]:
+        """What to create, change and delete on one image, by kind."""
+        parsed = {}
+        for kind, schema in CREATE_SCHEMAS.items():
+            changes = getattr(data, kind)
+            if changes is None:
+                continue
+            try:
+                creates = [schema.model_validate(item).model_dump() for item in changes.created]
+                updates = [
+                    (UUID(str(item["id"])), schema.model_validate(item).model_dump())
+                    for item in changes.updated
+                ]
+            except (ValidationError, ValueError, KeyError) as exc:
+                raise HTTPException(422, f"Invalid {kind} sync data") from exc
+            parsed[kind] = (creates, updates, changes.deleted)
+        return parsed
+
+    @staticmethod
     async def sync(connection, job: dict, payload, user_id: UUID | None = None) -> dict:
         total_ops = 0
         synced_images = []
         created_ids = {}
         locked = await ImageRepository.lock_many(connection, payload.images)
+        changes_of = {
+            image_id: AnnotationService._parsed(data) for image_id, data in payload.images.items()
+        }
+        await AnnotationService.validate_labels(
+            connection,
+            job["_project"]["id"],
+            [
+                item
+                for kinds in changes_of.values()
+                for creates, updates, _ in kinds.values()
+                for item in (*creates, *(values for _, values in updates))
+            ],
+        )
         for image_id, data in payload.images.items():
             image = locked.get(image_id)
             if not image or image["job_id"] != job["id"]:
                 raise HTTPException(404, "Image not found")
             image["_project_id"] = job["_project"]["id"]
             image["_user_id"] = user_id
+            image["_labels_checked"] = True
             image_ops = 0
-            for kind, schema in CREATE_SCHEMAS.items():
-                changes = getattr(data, kind)
-                if changes is None:
-                    continue
-                try:
-                    creates = [schema.model_validate(item).model_dump() for item in changes.created]
-                    updates = [
-                        (UUID(str(item["id"])), schema.model_validate(item).model_dump())
-                        for item in changes.updated
-                    ]
-                except (ValidationError, ValueError, KeyError) as exc:
-                    raise HTTPException(422, f"Invalid {kind} sync data") from exc
-
+            for kind, (creates, updates, deleted) in changes_of[image_id].items():
                 # First, because a suggestion accepted, opened and accepted again since the last save has its old label among these. Creating the new one first would find that label, and then delete it.
-                image_ops += await AnnotationService.delete_many(
-                    connection, image, kind, changes.deleted
-                )
+                image_ops += await AnnotationService.delete_many(connection, image, kind, deleted)
                 if creates:
                     rows = await AnnotationService.create_once(connection, image, kind, creates)
                     for row in rows:
@@ -168,9 +216,8 @@ class AnnotationService:
                         if frontend_id:
                             created_ids[frontend_id] = str(row["id"])
                     image_ops += len(rows)
-                for item_id, values in updates:
-                    await AnnotationService.update(connection, image, kind, item_id, values)
-                    image_ops += 1
+                await AnnotationService.update_many(connection, image, kind, updates)
+                image_ops += len(updates)
             # Last, because undoing an acceptance deletes the label and opens its suggestion in one save
             if data.predictions and data.predictions.rejected:
                 image_ops += await PredictionRepository.reject_on_image(

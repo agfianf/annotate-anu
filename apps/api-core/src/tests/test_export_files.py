@@ -198,8 +198,8 @@ async def test_the_preview_counts_what_the_file_holds(engine, world, mode, optio
         ]
         saved = await AnnotationWriteRepository.create_many(conn, "segmentations", image, outlines)
         moved = {"polygon": [[0.5, 0.5], [0.6, 0.5], [0.6, 0.7]]}
-        await AnnotationWriteRepository.update_one(
-            conn, "segmentations", image, saved[1]["id"], moved
+        await AnnotationWriteRepository.update_many(
+            conn, "segmentations", image, {saved[1]["id"]: moved}
         )
 
     config = {

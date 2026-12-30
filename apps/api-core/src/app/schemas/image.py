@@ -53,6 +53,9 @@ class ImageResponse(BaseModel):
     sequence_number: int
     is_annotated: bool
     shared_image_id: UUID | None = Field(None, description="Reference to shared image registry")
+    annotation_count: int | None = Field(
+        None, description="Boxes and polygons on the image. Only in the list of a job's images"
+    )
     created_at: datetime
     updated_at: datetime
 

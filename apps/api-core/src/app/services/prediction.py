@@ -151,9 +151,9 @@ class PredictionService:
                 new.append(item)
 
         ids = set(await PredictionRepository.create_many(connection, run_id, image_id, new))
-        rows = await PredictionRepository.open_of_image(connection, image_id) if ids else []
+        there = await PredictionRepository.open_of_images(connection, [image_id]) if ids else {}
         return {
-            "predictions": [row for row in rows if row["id"] in ids],
+            "predictions": [row for row in there.get(image_id, []) if row["id"] in ids],
             "known": known,
             "rejected_before": rejected_before,
         }

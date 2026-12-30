@@ -11,6 +11,7 @@ from app.dependencies.rbac import JobPermission, TaskPermission, allows_job, req
 from app.helpers.response_api import JsonResponse
 from app.repositories.job import JobRepository
 from app.repositories.project import ProjectMemberRepository
+from app.schemas.annotation import ImageAnnotationsResponse, ImagesAnnotationsRequest
 from app.schemas.auth import UserBase
 from app.schemas.job import (
     JobApprove,
@@ -23,6 +24,7 @@ from app.schemas.job import (
 )
 from app.schemas.job_sync import JobSyncRequest
 from app.schemas.preview import PreviewPicture
+from app.services.annotation import AnnotationService
 from app.services.my_work import list_my_work
 from app.services.preview import list_previews
 
@@ -422,6 +424,27 @@ async def unassign_job(
 # =============================================================================
 
 
+@router.post(
+    "/jobs/{job_id}/annotations/batch",
+    response_model=JsonResponse[list[ImageAnnotationsResponse], None],
+)
+async def read_annotations_of_images(
+    payload: ImagesAnnotationsRequest,
+    job: Annotated[dict, Depends(JobPermission("viewer"))],
+    connection: TransactionConn,
+):
+    """The annotations and open suggestions of up to 100 images of the job at once, in the order asked for.
+
+    It only reads. It is a POST because so many IDs make a long address, and because a browser asks for permission once per address: with the IDs in it, every request from another origin would take two trips.
+    """
+    found = await AnnotationService.list_for_job_images(connection, job["id"], payload.image_ids)
+    return JsonResponse(
+        data=[ImageAnnotationsResponse(**annotations) for annotations in found],
+        message=f"Annotations of {len(found)} image(s)",
+        status_code=status.HTTP_200_OK,
+    )
+
+
 @router.post("/jobs/{job_id}/annotations/sync", response_model=JsonResponse[dict, None])
 async def sync_annotations(
     payload: JobSyncRequest,
@@ -436,8 +459,6 @@ async def sync_annotations(
     A label created with a `prediction_id` accepts that suggestion; `predictions` rejects suggestions and opens them again.
     Updates image annotation status automatically.
     """
-    from app.services.annotation import AnnotationService
-
     result = await AnnotationService.sync(connection, require_open(job), payload, current_user.id)
     return JsonResponse(
         data=result,

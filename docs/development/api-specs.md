@@ -104,6 +104,7 @@ A program sends such a token as `Authorization: Bearer anu_pat_...`, in place of
 - `POST /jobs/{job_id}/unarchive`
 - `DELETE /jobs/{job_id}`
 - `POST /jobs/{job_id}/annotations/sync`
+- `POST /jobs/{job_id}/annotations/batch` (reads the annotations and open suggestions of up to 100 images of the job, given as `image_ids`)
 
 ### Job Images and Annotations
 
