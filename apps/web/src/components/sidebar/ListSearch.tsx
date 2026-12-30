@@ -13,7 +13,7 @@ export function ListSearch({ value, onChange, found }: ListSearchProps) {
     <div className="relative">
       <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500 pointer-events-none" />
       <input
-        type="text" value={value} onChange={event => onChange(event.target.value)} aria-label="Search the annotations" placeholder="Label, type or number"
+        type="text" value={value} onChange={event => onChange(event.target.value)} aria-label="Search the annotations" placeholder="Label, type, tiny or number"
         onKeyDown={event => {
           if (event.key !== 'Escape') return
           // Escape would clear the selection on the canvas as well

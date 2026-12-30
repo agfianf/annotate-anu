@@ -47,6 +47,7 @@ test('a search finds labels, types, sources and numbers, and every word has to m
   assert.deepEqual(found('ai car'), ['3'])
   assert.deepEqual(found('#2'), ['2'])
   assert.deepEqual(found('zebra'), [])
+  assert.deepEqual(matchingRows(toTableRows([box('1', 'car', 1), box('2', 'car', 90)], 100 * 100, tiny), labels, 'tiny car').map(row => row.id), ['1'])
 })
 
 test('showing only one label hides the others, and doing it again shows everything', () => {

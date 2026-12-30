@@ -8,7 +8,7 @@ const GROUPS: Array<{ title: string; keys: Array<[keys: string, action: string]>
   { title: 'Tools', keys: [
     ['V', 'Select'], ['R / N', 'Rectangle'], ['P', 'Polygon'], ['G', 'Magic Select'], ['1 – 9', 'Label for new shapes, or for the selected ones'],
   ] },
-  { title: 'Images', keys: [['F', 'Next image'], ['D', 'Previous image']] },
+  { title: 'Images', keys: [['F', 'Next image'], ['D', 'Previous image'], ['Shift + F', 'Next image without annotations'], ['Shift + A', 'Next image with open suggestions']] },
   { title: 'Drawing', keys: [
     ['Click', 'Add a polygon point, or set the corners of a box'], ['Drag', 'Draw a box in one go'], ['Double-click / Enter', 'Finish the polygon'],
     ['Backspace', 'Remove the last polygon point'], ['Escape', 'Give up the shape'], ['Enter', 'With the rectangle tool: add a box in the middle'],
@@ -18,10 +18,10 @@ const GROUPS: Array<{ title: string; keys: Array<[keys: string, action: string]>
   ] },
   { title: 'Selected annotations', keys: [
     ['Shift + Click', 'Add to the selection, or take out'], ['Escape', 'Clear the selection'], ['Arrow keys', 'Move by 1 pixel, with Shift by 10'], ['Alt + Arrow keys', 'Resize boxes'],
-    ['Command + C', 'Copy'], ['Command + V', 'Paste at the pointer'], ['Delete / Backspace', 'Delete'], ['Right-click', 'Change the label or attributes'],
+    ['Command + C', 'Copy all that are selected'], ['Command + V', 'Paste at the pointer, or at the same place on another image'], ['Command + D', 'Duplicate'], ['Delete / Backspace', 'Delete'], ['Right-click', 'Change the label or attributes'],
   ] },
   { title: 'Suggestions of a model', keys: [['A', 'Accept, and go to the next one'], ['X', 'Reject, and go to the next one'], ['1 – 9', 'Accept with this label']] },
-  { title: 'Points of a selected polygon', keys: [['Command + Click', 'Add a point on an edge'], ['Double-click', 'Remove a point']] },
+  { title: 'Points of a selected polygon', keys: [['Click / Drag', 'On an edge: add a point there'], ['Command + Click', 'Add a point wherever the edge is short'], ['Double-click', 'Remove a point']] },
   { title: 'History', keys: [['Command + Z', 'Undo'], ['Command + Shift + Z / Command + Y', 'Redo']] },
   { title: 'View', keys: [
     ['Wheel', 'Zoom at the pointer'], ['+', 'Zoom in'], ['-', 'Zoom out'], ['0', 'Fit the image to the screen'], ['Space + Drag', 'Move the image; the middle mouse button does it too'],

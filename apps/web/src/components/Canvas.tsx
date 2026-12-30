@@ -11,7 +11,7 @@ import { AnnotationContextMenu } from './canvas/AnnotationContextMenu'
 import { CornerCoordinates, CursorCoordinates, DrawingHint, HoverTooltip, SuggestionButtons } from './canvas/CanvasOverlays'
 import { DraftLayer, type PromptBox } from './canvas/DraftLayer'
 import type { Point, Size } from './canvas/geometry'
-import { CanvasState, type MagicPart, type NewShape } from './canvas/gestures'
+import { CanvasState, type Copy, type MagicPart, type NewShape } from './canvas/gestures'
 import { AnnotationIndex } from './canvas/hit-test'
 import { useObservablePart } from './canvas/observable'
 import { FALLBACK_COLOR, HighlightMask, onScreen, type ShapeStyle } from './canvas/paint'
@@ -21,6 +21,7 @@ import { CanvasPointer } from './canvas/pointer'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { useHover } from './canvas/useHover'
 import type { CanvasView } from './canvas/view'
+import { ZoomControls } from './canvas/ZoomControls'
 import { DIM_LEVEL_MAP, type AppearanceSettings } from '@/lib/appearance'
 import { plural } from '@/lib/plural'
 
@@ -56,6 +57,7 @@ interface CanvasProps {
   isReadOnly: boolean
   onSelect: (ids: string[]) => void
   onAdd: (shape: NewShape) => void
+  onAddCopies: (copies: Copy[]) => void
   onUpdate: (annotations: Annotation[]) => void
   onMagicClick: (point: Point, part: MagicPart) => void
   onDelete: (id: string) => void
@@ -68,7 +70,7 @@ const tooSmall = () => { toast.error('Rectangle too small (minimum 5x5 pixels)')
 const Canvas = memo(function Canvas({
   view, imageId, image, preview, imageStatus, onRetryImage, imageSize, tool, annotations, labels, selectedLabelId, selectedIds, promptBoxes, appearance, saveError, isReadOnly,
   suggestions, chosenIds, percent, isDeciding, onChoose, onAccept, onReject,
-  onSelect, onAdd, onUpdate, onMagicClick, onDelete, onLabelChange, onAttributesChange,
+  onSelect, onAdd, onAddCopies, onUpdate, onMagicClick, onDelete, onLabelChange, onAttributesChange,
 }: CanvasProps) {
   const container = useRef<HTMLDivElement>(null)
   const stage = useRef<Konva.Stage>(null)
@@ -113,11 +115,11 @@ const Canvas = memo(function Canvas({
     [view, state, hover],
   )
   useLayoutEffect(() => {
-    pointer.update({ tool, image: imageSize, resting, selected, selectedIds, suggested, chosen, isDeciding, isReadOnly, onSelect, onChoose, onAdd, onUpdate, onMagicClick, onTooSmall: tooSmall })
+    pointer.update({ tool, image: imageSize, resting, selected, selectedIds, suggested, chosen, isDeciding, isReadOnly, onSelect, onChoose, onAdd, onAddCopies, onUpdate, onMagicClick, onTooSmall: tooSmall })
   })
   useEffect(() => pointer.attach(container.current!, stage.current!), [pointer])
   useEffect(() => pointer.updateCursor(), [pointer, tool])
-  useCanvasKeys({ container, view, state, pointer })
+  useCanvasKeys({ container, imageId, view, state, pointer })
 
   // The stage fills its container
   useLayoutEffect(() => {
@@ -150,6 +152,7 @@ const Canvas = memo(function Canvas({
   useEffect(() => () => {
     pointer.cancel()
     state.draft.set(null)
+    state.edge.set(null)
     setMenu(null)
   }, [imageId, pointer, state])
 
@@ -179,6 +182,7 @@ const Canvas = memo(function Canvas({
       </div>
 
       <CursorCoordinates view={view} state={state} />
+      <ZoomControls view={view} image={image ?? preview} size={imageSize} />
       {onlySelected && <CornerCoordinates annotation={onlySelected} label={labelsById.get(onlySelected.labelId)} view={view} state={state} />}
       <DrawingHint tool={tool} view={view} state={state} />
       {chosen.length > 0 && <SuggestionButtons chosen={chosen} labels={labelsById} view={view} onAccept={isReadOnly ? undefined : onAccept} onReject={isReadOnly ? undefined : onReject} />}
@@ -207,7 +211,7 @@ const Canvas = memo(function Canvas({
       {menuFor && (
         <AnnotationContextMenu
           annotation={menuFor} label={labelsById.get(menuFor.labelId)} labels={labels} position={menu.position} onClose={() => setMenu(null)}
-          onDelete={onDelete} onLabelChange={onLabelChange} onAttributesChange={onAttributesChange}
+          onDelete={onDelete} onUpdate={onUpdate} onLabelChange={onLabelChange} onAttributesChange={onAttributesChange}
         />
       )}
     </div>

@@ -3,6 +3,8 @@ import type { Bounds, Point, Size } from './geometry.ts'
 
 export const MIN_ZOOM = 0.1
 export const MAX_ZOOM = 5
+/** Large images may be enlarged further, until one of their pixels is this wide on screen. */
+const MAX_SCALE = 4
 
 /** How the image lies on the canvas. `scale` is screen pixels per image pixel; `x` and `y` are where the image's top left corner is on the canvas. */
 export interface View extends Point {
@@ -25,6 +27,8 @@ export class CanvasView extends Observable<View> {
   constructor() { super({ zoom: 1, scale: 1, x: 0, y: 0 }) }
 
   private get fit() { return Math.min(this.canvas.width / this.image.width, this.canvas.height / this.image.height) || 1 }
+
+  private get limit() { return Math.max(MAX_ZOOM, MAX_SCALE / this.fit) }
 
   private update() {
     const { fit, zoom, pan, canvas, image } = this
@@ -51,7 +55,7 @@ export class CanvasView extends Observable<View> {
 
   /** Zoom, keeping the given point of the canvas (its centre if left out) in place. */
   zoomTo(zoom: number, around: Point = { x: this.canvas.width / 2, y: this.canvas.height / 2 }) {
-    const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
+    const next = Math.min(this.limit, Math.max(MIN_ZOOM, zoom))
     const { x, y } = this.get()
     const factor = next / this.zoom
     this.pan = { x: this.pan.x + (around.x - x) * (1 - factor), y: this.pan.y + (around.y - y) * (1 - factor) }
@@ -71,12 +75,23 @@ export class CanvasView extends Observable<View> {
     const { width, height } = this.canvas
     if (width === 0 || height === 0) return
     const scale = Math.min(width / Math.max(1, area.width), height / Math.max(1, area.height)) * 0.6
-    this.zoom = Math.min(MAX_ZOOM, Math.max(1, scale / this.fit))
-    this.pan = { x: 0, y: 0 }
-    this.update()
-    const now = this.get()
-    this.panBy(width / 2 - now.x - (area.x + area.width / 2) * now.scale, height / 2 - now.y - (area.y + area.height / 2) * now.scale)
+    // No blurred pixels as large as a hand for a tiny shape, and never smaller than the image fits
+    this.zoom = Math.min(this.limit, Math.max(1, scale / this.fit))
+    this.centre({ x: area.x + area.width / 2, y: area.y + area.height / 2 })
   }
+
+  /** Bring a point of the image to the middle. */
+  centre({ x, y }: Point) {
+    const { canvas, image, fit } = this
+    const scale = fit * this.zoom
+    this.pan = {
+      x: canvas.width / 2 - x * scale - Math.round((canvas.width - image.width * fit) / 2),
+      y: canvas.height / 2 - y * scale - Math.round((canvas.height - image.height * fit) / 2),
+    }
+    this.update()
+  }
+
+  showRealSize() { this.zoomTo(1 / this.fit) }
 
   reset() {
     this.zoom = 1

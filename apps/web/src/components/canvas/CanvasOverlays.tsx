@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Annotation, Label, Tool } from '@/types/annotations'
 import { AnnotationTooltip } from './AnnotationTooltip'
 import { annotationBounds, type Size } from './geometry'
-import { closesPolygon, withDrag, type CanvasState } from './gestures'
-import { useObservable } from './observable'
+import { closesPolygon, sizeOfDraft, withDrag, type CanvasState } from './gestures'
+import { useObservable, useObservablePart } from './observable'
 import { FALLBACK_COLOR } from './paint'
 import type { Hover } from './useHover'
 import type { CanvasView } from './view'
@@ -97,16 +97,28 @@ export function CursorCoordinates({ view, state }: { view: CanvasView; state: Ca
 
 export function DrawingHint({ tool, view, state }: { tool: Tool; view: CanvasView; state: CanvasState }) {
   const draft = useObservable(state.draft)
-  const cursor = useObservable(state.cursor)
+  const closing = useObservablePart(state.cursor, cursor => draft?.kind === 'polygon' && !!cursor && closesPolygon(draft.points, cursor, view.get().scale))
   if (!draft || draft.kind !== tool) return null
-  const closing = draft.kind === 'polygon' && cursor && closesPolygon(draft.points, cursor, view.get().scale)
   return (
-    <div role="status" className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded shadow-lg text-sm pointer-events-none whitespace-nowrap">
+    <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-24rem)] min-w-48 bg-gray-800 text-white px-4 py-2 rounded shadow-lg text-sm text-center pointer-events-none flex flex-col items-center gap-0.5">
+      <DraftSize state={state} />
       {draft.kind === 'rectangle' ? 'Click or release at the opposite corner. Escape cancels.'
         : closing ? <span className="text-green-400 font-semibold">Click to close polygon</span>
-          : 'Click to add points. Double-click or Enter finishes, Backspace removes the last, Escape cancels.'}
+          : 'Double-click or Enter finishes, Backspace removes the last point, Escape cancels.'}
     </div>
   )
+}
+
+function DraftSize({ state }: { state: CanvasState }) {
+  const element = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const show = () => { element.current!.textContent = sizeOfDraft(state.draft.get(), state.cursor.get()) }
+    show()
+    const stop = [state.draft.subscribe(show), state.cursor.subscribe(show)]
+    return () => stop.forEach(stop => stop())
+  }, [state])
+  // Not read out with every move
+  return <span ref={element} aria-hidden="true" className="font-mono text-xs tabular-nums text-gray-300 empty:hidden" />
 }
 
 interface HoverTooltipProps {

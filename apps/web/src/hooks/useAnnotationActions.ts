@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import toast from 'react-hot-toast'
-import type { NewShape } from '../components/canvas/gestures'
+import type { Copy, NewShape } from '../components/canvas/gestures'
 import { AnnotationHistory } from '../lib/annotation-history'
 import type { AnnotationChange } from '../lib/annotation-store'
 import { withoutKnown } from '../lib/annotation-dedup'
@@ -53,6 +53,14 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
     const now = Date.now()
     edit([{ before: null, after: { ...shape, imageId: currentImageId, labelId: selectedLabelId, createdAt: now, updatedAt: now } }])
     return true
+  }, [edit])
+
+  /** One step to undo, whatever the number. */
+  const addCopies = useCallback((copies: readonly Copy[]) => {
+    const { currentImageId } = live.current
+    if (!currentImageId) return
+    const now = Date.now()
+    edit(copies.map(copy => ({ before: null, after: { ...copy, imageId: currentImageId, createdAt: now, updatedAt: now } })))
   }, [edit])
 
   const updateMany = useCallback((annotations: Annotation[]) => {
@@ -147,7 +155,7 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
 
   return {
     canUndo, canRedo, undo, redo, clearHistory, edit,
-    add, update, updateMany, remove, removeMany, removeAnnotations, relabelAnnotations,
+    add, addCopies, update, updateMany, remove, removeMany, removeAnnotations, relabelAnnotations,
     changeLabel, changeLabels, changeAttributes, toggleVisibility, toggleOne, addDetections, suggest, accept, reject,
   }
 }

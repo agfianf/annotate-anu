@@ -29,10 +29,33 @@ test('the point zoomed at stays where it is', () => {
   near(v.toImage({ x: at.x + 12, y: at.y - 7 }).x, before.x)
 })
 
+test('a small image has the usual limit', () => {
+  const v = view()
+  v.setImage({ width: 100, height: 60 })
+  v.zoomTo(99)
+  assert.equal(v.get().zoom, MAX_ZOOM)
+})
+
+test('a part of the image is brought to the middle with room around it', () => {
+  const v = view()
+  v.show({ x: 1500, y: 800, width: 100, height: 60 })
+  const middle = v.toImage({ x: 500, y: 300 })
+  near(middle.x, 1550)
+  near(middle.y, 830)
+  const shown = v.toCanvas({ x: 1500, y: 800, width: 100, height: 60 })
+  assert.ok(shown.width > 300 && shown.width < 1000 && shown.height < 600, `${shown.width} wide`)
+  v.show({ x: 0, y: 0, width: 1920, height: 1080 })
+  assert.equal(v.get().zoom, 1, 'never smaller than it fits')
+  v.showRealSize()
+  near(v.get().scale, 1)
+  v.centre({ x: 10, y: 20 })
+  near(v.toImage({ x: 500, y: 300 }).x, 10)
+})
+
 test('zoom has limits, and at a limit nothing moves', () => {
   const v = view()
   v.zoomTo(99, { x: 10, y: 10 })
-  assert.equal(v.get().zoom, MAX_ZOOM)
+  assert.equal(v.get().scale, 4, 'one pixel of the image is four wide')
   const at = v.get()
   v.zoomTo(100, { x: 700, y: 300 })
   assert.equal(v.get(), at)

@@ -16,6 +16,7 @@ import { ImageBar } from '../components/annotation/ImageBar'
 import { ImageGallery } from '../components/annotation/ImageGallery'
 import { ApprovedNote, FinishDialog, ReturnedNote } from '../components/annotation/JobNotices'
 import { JobSuggestionsDialog } from '../components/annotation/JobSuggestionsDialog'
+import { JobProgress } from '../components/annotation/JobProgress'
 import { LabelManager } from '../components/annotation/LabelManager'
 import { OrphansDialog } from '../components/annotation/OrphansDialog'
 import { PageHeader } from '../components/annotation/PageHeader'
@@ -25,7 +26,7 @@ import { SaveStatus } from '../components/annotation/SaveStatus'
 import { ShortcutsHelp } from '../components/annotation/ShortcutsHelp'
 import { dialogButton } from '../components/annotation/dialog-styles'
 import { annotationBounds, union } from '../components/canvas/geometry'
-import type { NewShape } from '../components/canvas/gestures'
+import type { Copy, NewShape } from '../components/canvas/gestures'
 import { CanvasView } from '../components/canvas/view'
 import { AnnotationsSidebar } from '../components/sidebar'
 import type { FilterMode } from '../components/sidebar/types'
@@ -51,6 +52,7 @@ import { DEFAULT_APPEARANCE } from '../lib/appearance'
 import { copyText } from '../lib/clipboard'
 import type { Detections, Outcome } from '../lib/detections'
 import { isBuiltinSam3 } from '../lib/inference-client'
+import { nextWhere } from '../lib/next-image'
 import { DEFAULT_PROJECT_ID } from '../lib/storage'
 import type { Annotation, ImageData, Label, PromptMode } from '../types/annotations'
 import { plural } from '../lib/plural'
@@ -150,7 +152,11 @@ function AnnotationApp() {
     }
   }, [jobId, currentImageId, search, navigate])
 
-  const { add } = actions
+  const { add, addCopies } = actions
+  const pasteCopies = useCallback((copies: Copy[]) => {
+    addCopies(copies)
+    select(copies.map(({ id }) => id))
+  }, [addCopies, select])
   const isPrompting = panel === 'bbox-prompt'
   const latestLabel = useRef(selectedLabelId)
   useEffect(() => { latestLabel.current = selectedLabelId })
@@ -172,6 +178,14 @@ function AnnotationApp() {
   usePreparedImage(currentImage, tool === 'magic' ? 'points' : isPromptingSam3 ? 'boxes' : null)
 
   const goTo = (position: number) => { if (images[position]) setCurrentImageId(images[position].id) }
+  const isEmpty = ({ id }: ImageData) => (store.has(id) ? store.get(id).length : storage.storedCounts.get(id) ?? 0) === 0
+  const goToNext = (isWanted: (image: ImageData) => boolean, none: string) => {
+    const next = nextWhere(images, index, isWanted)
+    if (next < 0) toast(none)
+    else goTo(next)
+  }
+  const goToEmpty = () => goToNext(isEmpty, 'No other image is without annotations')
+  const goToSuggested = () => goToNext(({ id }) => suggestions.counts.has(id), 'No other image has open suggestions')
   const zoomIn = () => view.zoomBy(0.1)
   const zoomOut = () => view.zoomBy(-0.1)
   const fit = () => view.reset()
@@ -252,6 +266,8 @@ function AnnotationApp() {
         else goTo(index + 1)
       },
       previous: () => goTo(index - 1),
+      nextEmpty: goToEmpty,
+      ...(isJobMode ? { nextSuggested: goToSuggested } : {}),
       zoomIn, zoomOut, fit,
       zoomToSelection: () => zoomTo(selectedIds.length > 0 ? selectedIds : suggestions.chosen),
       highlight: () => setAppearance({ ...appearance, highlightMode: !appearance.highlightMode }),
@@ -359,7 +375,7 @@ function AnnotationApp() {
                 promptBoxes={tools.promptBoxes} appearance={appearance} saveError={!!saveState.images.get(currentImageId)?.hasError} isReadOnly={isReadOnly}
                 suggestions={suggestions.onImage} chosenIds={suggestions.chosen} percent={suggestions.paleBelow} isDeciding={isDeciding}
                 onChoose={choose} onAccept={suggestions.acceptChosen} onReject={suggestions.rejectChosen}
-                onSelect={select} onAdd={addShape} onUpdate={actions.updateMany} onMagicClick={magic.select}
+                onSelect={select} onAdd={addShape} onAddCopies={pasteCopies} onUpdate={actions.updateMany} onMagicClick={magic.select}
                 onDelete={actions.remove} onLabelChange={actions.changeLabel} onAttributesChange={actions.changeAttributes}
               />
             )}
@@ -381,6 +397,9 @@ function AnnotationApp() {
             images={images} currentImageId={currentImageId} store={store} stored={storage.storedCounts} suggested={suggestions.counts} unsaved={saveState.images}
             isCollapsed={isGalleryCollapsed} onToggle={() => setIsGalleryCollapsed(collapsed => !collapsed)}
             onSelect={setCurrentImageId} onVisibleChange={setVisibleImageIds}
+            progress={!loading && images.length > 1 && (
+              <JobProgress annotated={images.length - images.filter(isEmpty).length} total={images.length} withSuggestions={suggestions.counts.size} onNextEmpty={goToEmpty} onNextSuggested={goToSuggested} />
+            )}
             local={isJobMode ? undefined : { onUpload: files => void upload(files), onRemove: image => setDialog({ name: 'removeImage', image }) }}
           />
         </main>

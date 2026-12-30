@@ -2,9 +2,10 @@ import { useEffect, useRef, type RefObject } from 'react'
 import toast from 'react-hot-toast'
 import type { Annotation } from '@/types/annotations'
 import { newAnnotationId } from '@/lib/annotation-store'
+import { plural } from '@/lib/plural'
 import { isDialogOpen, isTyping } from '@/lib/shortcuts'
 import { annotationBounds, clipBox, moveAnnotation, type Point } from './geometry'
-import { finishPolygon, pasted, type CanvasState } from './gestures'
+import { copiesOf, finishPolygon, pasted, type CanvasState } from './gestures'
 import type { CanvasPointer } from './pointer'
 import type { CanvasView } from './view'
 
@@ -14,34 +15,38 @@ const ARROWS: Record<string, Point> = {
 
 interface CanvasKeysOptions {
   container: RefObject<HTMLDivElement | null>
+  imageId: string | null
   view: CanvasView
   state: CanvasState
   pointer: CanvasPointer
 }
 
 /** Keys that act on the canvas itself. Tools, images, undo and zoom are the page's (useKeyboardShortcuts). */
-export function useCanvasKeys({ container, view, state, pointer }: CanvasKeysOptions) {
-  const copied = useRef<Annotation | null>(null)
+export function useCanvasKeys({ container, imageId, view, state, pointer }: CanvasKeysOptions) {
+  const copied = useRef<readonly Annotation[]>([])
 
   useEffect(() => {
     /** Space presses a button that was reached with the keyboard, but pans when a button merely kept the focus after a click. */
     let focusByKeyboard = false
 
     const copy = () => {
-      const { selectedIds, selected } = pointer.model
-      const first = selected.find(a => a.id === selectedIds[0])
-      if (!first) return
-      copied.current = first
-      toast.success(selectedIds.length === 1 ? 'Annotation copied' : 'First annotation copied')
+      const { selected } = pointer.model
+      if (selected.length === 0) return
+      copied.current = selected
+      toast.success(`${plural(selected.length, 'annotation')} copied`)
     }
 
     const paste = () => {
-      if (!copied.current) return
-      const { image, onAdd } = pointer.model
-      const shape = pasted(copied.current, pointer.position && view.toImage(pointer.position), image)
-      if (!shape) return
-      onAdd(shape)
-      toast.success('Annotation pasted')
+      const { image, onAddCopies } = pointer.model
+      const copies = pasted(copied.current, imageId, pointer.position && view.toImage(pointer.position), image)
+      if (copies.length === 0) return
+      onAddCopies?.(copies)
+      toast.success(`${plural(copies.length, 'annotation')} pasted`)
+    }
+
+    const duplicate = () => {
+      const { selected, image, onAddCopies } = pointer.model
+      onAddCopies?.(copiesOf(selected, 10, image))
     }
 
     /** A box in the middle of what is visible, to be moved and sized with the arrow keys. */
@@ -89,6 +94,10 @@ export function useCanvasKeys({ container, view, state, pointer }: CanvasKeysOpt
         if (!isReadOnly) paste()
         return true
       }
+      if (command && event.key === 'd' && selected.length > 0) {
+        if (!isReadOnly) duplicate()
+        return true
+      }
       if (draft?.kind === 'polygon' && tool === 'polygon') {
         if (event.key === 'Enter') { finishPolygon(pointer.model, state, view); return true }
         if (event.key === 'Backspace' || (command && event.key === 'z' && !event.shiftKey)) {
@@ -134,5 +143,5 @@ export function useCanvasKeys({ container, view, state, pointer }: CanvasKeysOpt
       window.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('blur', releasePan)
     }
-  }, [container, view, state, pointer])
+  }, [container, imageId, view, state, pointer])
 }

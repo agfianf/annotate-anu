@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Annotation, PolygonAnnotation, RectangleAnnotation } from '../../types/annotations'
-import { CanvasState, finishPolygon, pasted, pressPolygon, pressRectangle, pressSelect, removeHandle, type CanvasModel, type NewShape } from './gestures.ts'
+import { CanvasState, copiesOf, finishPolygon, pasted, pressPolygon, pressRectangle, pressSelect, removeHandle, sizeOfDraft, type CanvasModel, type NewShape } from './gestures.ts'
 import { AnnotationIndex } from './hit-test.ts'
 import { CanvasView } from './view.ts'
 
@@ -113,9 +113,49 @@ test('a polygon closes on its first point or with a double click', () => {
 
 test('a pasted box starts at the pointer, a pasted polygon is centred on it', () => {
   const image = { width: 1000, height: 1000 }
-  assert.deepEqual({ ...pasted(box('a', 0, 0), { x: 950, y: 10 }, image), id: '' }, { id: '', type: 'rectangle', x: 950, y: 10, width: 50, height: 100 })
-  assert.deepEqual((pasted(triangle, { x: 200, y: 200 }, image) as PolygonAnnotation).points[0], { x: 100, y: 100 })
-  assert.equal((pasted(box('a', 5, 5), null, image) as RectangleAnnotation).x, 25)
+  const paste = (shape: Annotation, at: { x: number; y: number } | null) => pasted([shape], 'i', at, image)[0]
+  assert.deepEqual({ ...paste(box('a', 0, 0), { x: 950, y: 10 }), id: '' }, { id: '', labelId: 'l', type: 'rectangle', x: 950, y: 10, width: 50, height: 100 })
+  assert.deepEqual((paste(triangle, { x: 200, y: 200 }) as unknown as PolygonAnnotation).points[0], { x: 100, y: 100 })
+  assert.equal((paste(box('a', 5, 5), null) as unknown as RectangleAnnotation).x, 25)
+})
+
+test('the size of what is being drawn counts the pointer as its end', () => {
+  const p = (x: number, y: number) => ({ x, y })
+  assert.equal(sizeOfDraft({ kind: 'rectangle', start: p(1300, 10) }, p(100, 90.4)), '1,200 × 80 px')
+  assert.equal(sizeOfDraft({ kind: 'polygon', points: [p(0, 0)] }, p(5, 5)), '1 point')
+  assert.equal(sizeOfDraft({ kind: 'polygon', points: [p(0, 0), p(100, 0)] }, p(100, 50)), '2 points, 2,500 px²')
+  assert.equal(sizeOfDraft({ kind: 'polygon', points: [p(0, 0), p(100, 0)] }, null), '2 points')
+  assert.equal(sizeOfDraft(null, p(1, 1)), '')
+})
+
+test('several are pasted as a group that stays on the image, with their labels and attributes', () => {
+  const image = { width: 1000, height: 1000 }
+  const originals = [box('a', 100, 100), { ...box('b', 300, 200), labelId: 'other', attributes: { color: 'red' } }]
+  const places = (copies: ReturnType<typeof pasted>) => copies.map(copy => copy.type === 'rectangle' ? [copy.x, copy.y, copy.width, copy.height] : null)
+  const copies = pasted(originals, 'i', { x: 500, y: 500 }, image)
+  assert.deepEqual(places(copies), [[350, 400, 100, 100], [550, 500, 100, 100]])
+  assert.deepEqual(copies.map(({ labelId, attributes }) => [labelId, attributes]), [['l', undefined], ['other', { color: 'red' }]])
+  assert.equal(new Set([...copies, ...originals].map(({ id }) => id)).size, 4)
+  assert.deepEqual(places(pasted(originals, 'i', { x: 990, y: 5 }, image)), [[700, 0, 100, 100], [900, 100, 100, 100]], 'moved back from the edge')
+  assert.deepEqual(places(pasted(originals, 'next', { x: 990, y: 5 }, image)), [[100, 100, 100, 100], [300, 200, 100, 100]], 'the same place on another image')
+  assert.deepEqual(places(copiesOf(originals, 10, image)), [[110, 110, 100, 100], [310, 210, 100, 100]])
+})
+
+test('a press on the edge of a selected polygon adds a point that can be dragged at once', () => {
+  const c = setup([triangle], ['t'])
+  c.press([600, 502])
+  assert.deepEqual((c.updated[0] as PolygonAnnotation).points, [{ x: 500, y: 500 }, { x: 600, y: 500 }, { x: 700, y: 500 }, { x: 500, y: 700 }])
+  c.press([500, 600], [450, 610])
+  assert.deepEqual((c.updated[1] as PolygonAnnotation).points.at(-1), { x: 450, y: 610 })
+  c.press([560, 560], [570, 560])
+  assert.equal((c.updated[2] as PolygonAnnotation).points.length, 3, 'inside, the shape is moved')
+})
+
+test('an outline that is small on screen can still be moved by its edge', () => {
+  const small: PolygonAnnotation = { ...triangle, points: [{ x: 500, y: 500 }, { x: 530, y: 500 }, { x: 500, y: 530 }] }
+  const c = setup([small], ['t'])
+  c.press([515, 501], [525, 501])
+  assert.deepEqual((c.updated[0] as PolygonAnnotation).points[0], { x: 510, y: 500 })
 })
 
 const suggested = (id: string, x: number, y: number, size = 100): Annotation => ({ ...box(id, x, y, size, size), isSuggestion: true })

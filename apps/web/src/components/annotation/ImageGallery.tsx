@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Upload } from '@/components/ui/icons'
 import type { ImageSaveState } from '@/hooks/useAutoSave'
@@ -24,6 +24,8 @@ interface ImageGalleryProps {
   onSelect: (imageId: string) => void
   /** Called with the images whose thumbnails are on screen. */
   onVisibleChange: (imageIds: string[]) => void
+  /** How far the job is, beside the title. */
+  progress?: ReactNode
   /** Images can be added and removed only when they are stored in this browser. */
   local?: { onUpload: (files: File[]) => void; onRemove: (image: ImageData) => void }
 }
@@ -48,18 +50,19 @@ function UploadButton({ folder = false, onUpload }: { folder?: boolean; onUpload
 
 const arrowClass = 'p-2 shrink-0 bg-white hover:bg-gray-100 disabled:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed text-gray-900 rounded transition-colors border border-gray-300'
 
-export function ImageGallery({ images, currentImageId, store, stored, suggested, unsaved, isCollapsed, onToggle, onSelect, onVisibleChange, local }: ImageGalleryProps) {
+export function ImageGallery({ images, currentImageId, store, stored, suggested, unsaved, isCollapsed, onToggle, onSelect, onVisibleChange, progress, local }: ImageGalleryProps) {
   const current = images.findIndex(image => image.id === currentImageId)
   return (
     <section aria-label="Image gallery" className={`shrink-0 glass border-t border-gray-200 ${isCollapsed ? 'h-8' : 'h-32'}`}>
-      <button onClick={onToggle} aria-expanded={!isCollapsed} className="w-full h-8 px-4 flex items-center justify-between hover:bg-gray-100/50 transition-colors text-xs">
-        <span className="flex items-center gap-2">
+      <div className="h-8 pr-4 flex items-center gap-4 text-xs">
+        <button onClick={onToggle} aria-expanded={!isCollapsed} className="flex-1 min-w-0 h-full pl-4 flex items-center gap-2 whitespace-nowrap hover:bg-gray-100/50 transition-colors">
           <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${isCollapsed ? 'rotate-180' : ''}`} />
           <span className="font-medium text-gray-700">Image gallery</span>
           <span className="text-gray-600">({images.length} images)</span>
-        </span>
+        </button>
+        {progress}
         {current >= 0 && <span className="text-brand-700 font-medium tabular-nums">{current + 1} / {images.length}</span>}
-      </button>
+      </div>
       {!isCollapsed && (
         <div className="h-24 flex items-center px-4 gap-3">
           <button className={arrowClass} disabled={current <= 0} onClick={() => onSelect(images[current - 1].id)} title="Previous image (D)" aria-label="Previous image"><ChevronLeft className="w-5 h-5" /></button>

@@ -39,8 +39,10 @@ export function annotationBounds(annotation: Annotation): Bounds {
 /** Area in pixels; a point has none. */
 export function annotationArea(annotation: Annotation): number {
   if (annotation.type === 'rectangle') return annotation.width * annotation.height
-  if (annotation.type !== 'polygon') return 0
-  const { points } = annotation
+  return annotation.type === 'polygon' ? outlineArea(annotation.points) : 0
+}
+
+export function outlineArea(points: readonly Point[]): number {
   let twice = 0
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) twice += points[j].x * points[i].y - points[i].x * points[j].y
   return Math.abs(twice) / 2
@@ -69,10 +71,7 @@ export function distance(a: Point, b: Point): number {
 }
 
 export function distanceToSegment(p: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x, dy = b.y - a.y
-  const lengthSquared = dx * dx + dy * dy
-  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared))
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+  return distance(p, nearestOnSegment(p, a, b))
 }
 
 /** Where a new point belongs in a closed outline: between the two ends of the nearest edge. */
@@ -86,6 +85,48 @@ export function insertionIndex(points: readonly Point[], p: Point): number {
     }
   })
   return index
+}
+
+/** The place on a line between two points that is nearest to a point. */
+export function nearestOnSegment(p: Point, a: Point, b: Point): Point {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const lengthSquared = dx * dx + dy * dy
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared))
+  return { x: a.x + t * dx, y: a.y + t * dy }
+}
+
+/** Points between two others that are needed so that the line is nowhere farther off than the tolerance (Douglas-Peucker). */
+function neededBetween(points: readonly Point[], first: number, last: number, tolerance: number, needed: Set<number>) {
+  const open: Array<[number, number]> = [[first, last]]
+  while (open.length > 0) {
+    const [from, to] = open.pop()!
+    let farthest = tolerance, index = -1
+    for (let i = from + 1; i < to; i++) {
+      const d = distanceToSegment(points[i % points.length], points[from % points.length], points[to % points.length])
+      if (d > farthest) {
+        farthest = d
+        index = i
+      }
+    }
+    if (index < 0) continue
+    needed.add(index % points.length)
+    open.push([from, index], [index, to])
+  }
+}
+
+/** The outline with fewer points, nowhere farther from the old one than the tolerance. At least three are left. */
+export function simplified(points: readonly Point[], tolerance: number): Point[] {
+  if (points.length <= 3) return [...points]
+  // A closed line has no ends, so it is cut at the two points that are farthest apart, as far as one can tell from the first
+  const farthestFrom = (start: Point) => points.reduce((best, p, i) => distance(p, start) > distance(points[best], start) ? i : best, 0)
+  const a = farthestFrom(points[0]), b = farthestFrom(points[a])
+  const [first, second] = [Math.min(a, b), Math.max(a, b)]
+  if (first === second) return [...points]
+  const needed = new Set([first, second])
+  neededBetween(points, first, second, tolerance, needed)
+  neededBetween(points, second, first + points.length, tolerance, needed)
+  const left = points.filter((_, i) => needed.has(i))
+  return left.length >= 3 ? left : [...points]
 }
 
 export function clampPoint(p: Point, image: Size): Point {

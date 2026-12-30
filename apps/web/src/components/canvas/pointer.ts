@@ -1,8 +1,8 @@
 import type Konva from 'konva'
 import { distance, type Point } from './geometry'
 import {
-  finishPolygon, handleAt, pressPolygon, pressRectangle, pressSelect, removeHandle, shapeAt,
-  type CanvasModel, type CanvasState, type Gesture,
+  edgeAt, finishPolygon, handleAt, pressPolygon, pressRectangle, pressSelect, removeHandle, shapeAt,
+  type CanvasModel, type CanvasState, type Edge, type Gesture,
 } from './gestures'
 import type { Hover } from './useHover'
 import type { CanvasView } from './view'
@@ -91,9 +91,18 @@ export class CanvasPointer {
     const { view, state } = this.parts
     const { tool, selected, isReadOnly } = this.model
     let style = 'default'
+    let edge: Edge | null = null
     if (state.panKey.get()) style = 'grab'
     else if (tool !== 'select') style = 'crosshair'
-    else if (this.position && !isReadOnly && handleAt(selected, view.toImage(this.position), view.get().scale)) style = 'pointer'
+    else if (this.position && !isReadOnly && selected.length > 0) {
+      const p = view.toImage(this.position), { scale } = view.get()
+      if (handleAt(selected, p, scale)) style = 'pointer'
+      else {
+        edge = edgeAt(selected, p, scale) ?? null
+        if (edge) style = 'copy'
+      }
+    }
+    state.edge.set(edge)
     if (this.element.style.cursor !== style) this.element.style.cursor = style
   }
 
@@ -139,6 +148,7 @@ export class CanvasPointer {
     }, over)
     window.addEventListener('pointercancel', cancel, over)
     this.release = cancel
+    state.edge.set(null)
     hover.pause(true)
   }
 
@@ -206,6 +216,7 @@ export class CanvasPointer {
 
   private onLeave = (): void => {
     this.parts.state.cursor.set(null)
+    this.parts.state.edge.set(null)
     this.parts.hover.at(null)
   }
 
