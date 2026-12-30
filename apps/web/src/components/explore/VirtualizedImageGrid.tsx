@@ -6,11 +6,14 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { AlertCircle, Loader2, RefreshCw } from '@/components/ui/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { prefetchImages } from '../../hooks/useAuthenticatedImage';
 import type { VisibilityState } from '../../hooks/useExploreVisibility';
 import { useJustifiedRows } from '../../hooks/useJustifiedRows';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { SharedImage } from '../../lib/data-management-client';
+import { rowThumbnailUrls } from '../../lib/thumbnail-tier';
 import { JustifiedRow } from './JustifiedRow';
+import { GRID_SPACING, rememberGridWidth } from './toolbar/gridSize';
 
 interface VirtualizedImageGridProps {
   images: SharedImage[];
@@ -72,7 +75,7 @@ export function VirtualizedImageGrid({
   onImageDoubleClick,
   targetRowHeight,
   thumbnailSize,
-  spacing = 4,
+  spacing = GRID_SPACING,
   hasNextPage,
   isFetchingNextPage,
   isFetching,
@@ -97,6 +100,7 @@ export function VirtualizedImageGrid({
       if (entry) {
         // `contentRect` is the inside of the padding already.
         setContainerWidth(entry.contentRect.width);
+        rememberGridWidth(entry.contentRect.width);
       }
     });
 
@@ -176,6 +180,17 @@ export function VirtualizedImageGrid({
     nextPageError,
     fetchNextPage,
   ]);
+
+  // Warm thumbnails for the next two rows below the viewport at low priority so fast scrolling
+  // reveals decoded pictures without mounting extra DOM nodes or competing with visible tiles.
+  // Rows that were scrolled past are let go, or their requests would hold up the ones on screen.
+  useEffect(() => {
+    if (lastVisibleIndex < 0) return;
+    const urls = [lastVisibleIndex + 1, lastVisibleIndex + 2]
+      .filter((index) => index < rowImageLists.length)
+      .flatMap((index) => rowThumbnailUrls(rowImageLists[index], layout.rows[index].height));
+    return prefetchImages(urls.slice(0, 16));
+  }, [lastVisibleIndex, layout.rows, rowImageLists]);
 
   // ---------------------------------------------------------------------------
   // Keyboard navigation (enabled only alongside the explicit tile controls)
@@ -302,6 +317,7 @@ export function VirtualizedImageGrid({
   // unmounted mid-scroll, so arrow keys keep working.
   useEffect(() => {
     if (!onOpenImage) return;
+    if (!focusRequestRef.current && !focusedImageIdRef.current) return;
     const container = parentRef.current;
     if (!container) return;
 
@@ -322,7 +338,7 @@ export function VirtualizedImageGrid({
     const stillMounted = container.querySelector(`[data-image-id="${escapeAttributeValue(trackedId)}"]`);
     if (stillMounted) return;
     container.focus({ preventScroll: true });
-  });
+  }, [onOpenImage, virtualItems, effectiveActiveId]);
 
   // ---------------------------------------------------------------------------
 

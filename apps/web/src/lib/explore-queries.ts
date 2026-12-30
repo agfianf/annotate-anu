@@ -1,12 +1,25 @@
 /** What the image gallery of a project reads, shared by the gallery and by what loads it ahead of a visit. */
 
 import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query';
+import { lastGridLayout } from '@/components/explore/toolbar/gridSize';
+import { prefetchImage } from '@/hooks/useAuthenticatedImage';
 import { loadVisibility } from '@/hooks/useExploreVisibility';
-import { projectImagesApi, tagCategoriesApi, tagsApi, type ExploreFilters } from './data-management-client';
+import { projectImagesApi, tagCategoriesApi, tagsApi, type ExploreFilters, type SharedImage } from './data-management-client';
 import { buildImageFilterContract, DEFAULT_FILTERS, filterContractKey, toFilterContract, type ImageFilterContract } from './explore-filter-contract';
+import { layoutGallery } from './justified-layout';
+import { rowThumbnailUrls } from './thumbnail-tier';
 
 export const GALLERY_PAGE = 100;
 const HALF_A_MINUTE = 30_000;
+const INITIAL_THUMBNAIL_WARM = 18;
+
+/** Loads the thumbnails that the first rows will ask for. Their size follows from the last layout of the gallery, so before the first visit there is nothing to go by. */
+function warmThumbnails(images: readonly SharedImage[]): void {
+  const { rows } = layoutGallery(images, lastGridLayout());
+  let next = 0;
+  const urls = rows.flatMap((row) => rowThumbnailUrls(images.slice(next, (next += row.images.length)), row.height));
+  urls.slice(0, INITIAL_THUMBNAIL_WARM).forEach((url) => prefetchImage(url));
+}
 
 /** The shapes to send with the images. Counts come either way. */
 export interface Geometry {
@@ -48,13 +61,21 @@ export const tagCategoriesQuery = (projectId: string) =>
     queryFn: () => tagCategoriesApi.list(Number(projectId), { include_tags: true }),
   });
 
-/** Starts the reads of the gallery as it opens without filters. */
+/** Starts the reads of the gallery as it opens without filters, and warms the first screen of thumbnails. */
 export function prefetchExplore(client: QueryClient, projectId: string) {
   const everything = buildImageFilterContract(DEFAULT_FILTERS);
   const { showBboxes, showPolygons } = loadVisibility(projectId).annotationDisplay;
   const images = exploreImagesQuery(projectId, everything, { includeBboxes: showBboxes, includePolygons: showPolygons });
   // One that was scrolled through would be read again page by page. The gallery itself asks for news when it opens
-  if (!client.getQueryData(images.queryKey)) void client.prefetchInfiniteQuery(images);
+  const existing = client.getQueryData(images.queryKey);
+  if (!existing) {
+    void client.prefetchInfiniteQuery(images).then(() => {
+      const loaded = client.getQueryData(images.queryKey)?.pages[0]?.images;
+      if (loaded?.length) warmThumbnails(loaded);
+    });
+  } else if (existing.pages[0]?.images.length) {
+    warmThumbnails(existing.pages[0].images);
+  }
   void client.prefetchQuery(sidebarCountsQuery(projectId, everything));
   void client.prefetchQuery(tagsQuery(projectId));
   void client.prefetchQuery(tagCategoriesQuery(projectId));

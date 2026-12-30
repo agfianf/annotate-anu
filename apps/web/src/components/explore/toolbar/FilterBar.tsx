@@ -1,6 +1,6 @@
 /** What the gallery shows: how many images, which filters are on, and what to do with the result. */
 
-import { Bot, Link as LinkIcon, Maximize2, Minimize2, RefreshCw, X } from '@/components/ui/icons';
+import { Bot, Eye, EyeOff, Link as LinkIcon, Maximize2, Minimize2, RefreshCw, X } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { Tag } from '@/lib/data-management-client';
 import type { ExploreFilterChipKey, FilterChip } from './filterChips';
@@ -38,6 +38,9 @@ interface FilterBarProps {
   /** Without the title of the project, its tabs and the wide menu. */
   isFullView: boolean;
   onToggleFullView: () => void;
+  /** Whether bounding boxes or polygons are currently drawn on thumbnails. */
+  showOverlays?: boolean;
+  onToggleOverlays?: () => void;
   resume?: { filename: string; onResume: () => void };
 }
 
@@ -104,7 +107,7 @@ function LabelChips({ filters, labels, onRemoveLabel }: Pick<FilterBarProps, 'fi
 
 export function FilterBar({
   results, chips, filters, allTags, labels, onRemoveFilter, onRemoveTag, onRemoveLabel, onClearAll, selectedCount, isAllMatchingSelected,
-  onSelectLoaded, onSelectAllMatching, onClearSelection, onAutoLabel, onCopyViewLink, onRefresh, isFullView, onToggleFullView, resume,
+  onSelectLoaded, onSelectAllMatching, onClearSelection, onAutoLabel, onCopyViewLink, onRefresh, isFullView, onToggleFullView, showOverlays, onToggleOverlays, resume,
 }: FilterBarProps) {
   const { matching, loaded, isLoading, isPending, isRefreshing } = results;
   const hasFilters = chips.length > 0 || Object.keys(filters.tagFilters).length > 0 || Object.keys(filters.labelRanges).length > 0;
@@ -171,6 +174,18 @@ export function FilterBar({
         {resume && (
           <button type="button" className={`${textButton} max-w-52`} onClick={resume.onResume} title={`Open ${resume.filename}, where you left off`}>
             <span className="truncate">Resume at {resume.filename}</span>
+          </button>
+        )}
+        {onToggleOverlays && (
+          <button
+            type="button"
+            aria-pressed={showOverlays}
+            className={`${textButton} ${showOverlays ? '' : 'text-gray-600'}`}
+            onClick={onToggleOverlays}
+            title={showOverlays ? 'Hide annotation overlays (A)' : 'Show annotation overlays (A)'}
+          >
+            {showOverlays ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            Overlays
           </button>
         )}
         <button type="button" className={textButton} onClick={onCopyViewLink} title="Copy a link that opens the gallery with these filters">

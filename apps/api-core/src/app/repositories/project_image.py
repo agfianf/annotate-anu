@@ -434,7 +434,7 @@ class ProjectImageRepository:
             det_count = (
                 select(images.c.shared_image_id, func.count(detections.c.id).label("det_count"))
                 .select_from(detections.join(images, detections.c.image_id == images.c.id))
-                .where(images.c.shared_image_id.in_(select(shared_images.c.id)))
+                .where(images.c.shared_image_id.isnot(None))
                 .where(in_project(project_id))
                 .group_by(images.c.shared_image_id)
                 .subquery()
@@ -443,7 +443,7 @@ class ProjectImageRepository:
             seg_count = (
                 select(images.c.shared_image_id, func.count(segmentations.c.id).label("seg_count"))
                 .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
-                .where(images.c.shared_image_id.in_(select(shared_images.c.id)))
+                .where(images.c.shared_image_id.isnot(None))
                 .where(in_project(project_id))
                 .group_by(images.c.shared_image_id)
                 .subquery()
@@ -468,7 +468,7 @@ class ProjectImageRepository:
             bbox_count_subquery = (
                 select(images.c.shared_image_id, func.count(detections.c.id).label("bbox_cnt"))
                 .select_from(detections.join(images, detections.c.image_id == images.c.id))
-                .where(images.c.shared_image_id.in_(select(shared_images.c.id)))
+                .where(images.c.shared_image_id.isnot(None))
                 .where(in_project(project_id))
                 .group_by(images.c.shared_image_id)
                 .subquery()
@@ -491,7 +491,7 @@ class ProjectImageRepository:
                     images.c.shared_image_id, func.count(segmentations.c.id).label("polygon_cnt")
                 )
                 .select_from(segmentations.join(images, segmentations.c.image_id == images.c.id))
-                .where(images.c.shared_image_id.in_(select(shared_images.c.id)))
+                .where(images.c.shared_image_id.isnot(None))
                 .where(in_project(project_id))
                 .group_by(images.c.shared_image_id)
                 .subquery()
@@ -821,7 +821,7 @@ class ProjectImageRepository:
 
         base_query = ProjectImageRepository.build_filtered_query(project_id, filters)
 
-        # Count total
+        # Counted on its own: `COUNT(*) OVER ()` in the page query would make Postgres read every matching image with all of its columns before it returns the first 100, where the page alone stops early with the index on the filename
         count_stmt = select(func.count()).select_from(base_query.subquery())
         total = (await connection.execute(count_stmt)).scalar() or 0
 
@@ -846,10 +846,14 @@ class ProjectImageRepository:
 
         The limits are per image, and `None` leaves that kind of shape out. An outline is sent as its box when only boxes are wanted. Where there are more than the limit, the most confident ones are kept.
         """
+        if not shared_image_ids:
+            return {}
+        any_run = select(prediction_runs.c.id).where(prediction_runs.c.project_id == project_id)
         of_images = (
             predictions.c.state == "open",
             images.c.shared_image_id.in_(shared_image_ids),
             in_project(project_id),
+            any_run.exists(),
         )
         counts = (
             select(images.c.shared_image_id, func.count())

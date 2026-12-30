@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import logging
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -13,6 +14,23 @@ from app.helpers.images import colours, on_its_side, upright, upright_size
 from app.services.image_file import resolve_image_path
 
 logger = logging.getLogger(__name__)
+
+# Single-flight locks keyed by cache path so concurrent requests for the same uncached thumbnail
+# decode and resize the image once instead of racing in parallel threads.
+_in_flight_locks: dict[str, asyncio.Lock] = {}
+
+
+def _check_thumbnail_fresh(source_path: Path, cache_path: Path) -> bool:
+    """Blocking stat check; raises FileNotFoundError when source is missing."""
+    try:
+        source_mtime = os.stat(source_path).st_mtime
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(f"Source image not found: {source_path}") from exc
+    try:
+        cache_mtime = os.stat(cache_path).st_mtime
+    except FileNotFoundError:
+        return False
+    return cache_mtime >= source_mtime
 
 
 class ThumbnailService:
@@ -76,20 +94,26 @@ class ThumbnailService:
         cache_path = self._get_cache_path(relative_path, size_key)
         source_path = resolve_image_path(relative_path, self.base_path)
 
-        # Check if source exists
-        if not source_path.exists():
-            raise FileNotFoundError(f"Source image not found: {relative_path}")
+        # Offload stat calls off the event loop so disk latency never stalls concurrent requests.
+        if await asyncio.to_thread(_check_thumbnail_fresh, source_path, cache_path):
+            return cache_path
 
-        # Check if cache exists and is newer than source
-        if cache_path.exists():
-            source_mtime = source_path.stat().st_mtime
-            cache_mtime = cache_path.stat().st_mtime
-            if cache_mtime >= source_mtime:
+        lock_key = str(cache_path)
+        lock = _in_flight_locks.get(lock_key)
+        if lock is None:
+            lock = asyncio.Lock()
+            _in_flight_locks[lock_key] = lock
+
+        try:
+            async with lock:
+                # Re-check after acquiring the lock: another coroutine may have just built it.
+                if await asyncio.to_thread(_check_thumbnail_fresh, source_path, cache_path):
+                    return cache_path
+                await self._generate_thumbnail(source_path, cache_path, self.sizes[size_key])
                 return cache_path
-
-        # Generate thumbnail with specified size
-        await self._generate_thumbnail(source_path, cache_path, self.sizes[size_key])
-        return cache_path
+        finally:
+            if not lock.locked() and _in_flight_locks.get(lock_key) is lock:
+                _in_flight_locks.pop(lock_key, None)
 
     async def _generate_thumbnail(self, source: Path, target: Path, size: tuple[int, int]) -> None:
         """Generate thumbnail image.
@@ -134,7 +158,7 @@ class ThumbnailService:
             target.parent.mkdir(parents=True, exist_ok=True)
             partial = target.with_name(f"{target.stem}.{uuid4().hex}.part")
             try:
-                img.save(partial, "JPEG", quality=self.quality, optimize=True)
+                img.save(partial, "JPEG", quality=self.quality)
                 partial.replace(target)
             finally:
                 partial.unlink(missing_ok=True)

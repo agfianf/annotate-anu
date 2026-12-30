@@ -1,15 +1,16 @@
 /** The images on the server: folders on the left, the images of the open one as a gallery. Tasks are made from these files. */
 
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import ConfirmationModal from '@/components/ConfirmationModal'
 import { Button } from '@/components/ui/button'
-import { CheckSquare, Folder, FolderOpen, FolderPlus, RefreshCw, Square, UploadCloud } from '@/components/ui/icons'
+import { CheckSquare, Folder, FolderOpen, FolderPlus, RefreshCw, Search, Square, UploadCloud } from '@/components/ui/icons'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { Toolbar } from '@/components/ui/Toolbar'
 import { BreadcrumbNav, FileGallery, fileTreeKeys, FolderTree, isChosen, NewFolderModal, removeFromListings, SelectionBar, shareApi, UploadModal, useDirectoryContents, useFileSelectionStore, useSelectionActions } from '@/features/file-explorer'
+import { useSearchKey } from '@/hooks/useSearchKey'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -22,16 +23,24 @@ export default function FileSharePage() {
   const [pathsToDelete, setPathsToDelete] = useState<string[]>([])
   // Only below 1024 px, where the folders have no place next to the images.
   const [isFoldersOpen, setIsFoldersOpen] = useState(false)
+  const [filterText, setFilterText] = useState('')
+  const deferredFilter = useDeferredValue(filterText).trim().toLowerCase()
+  const searchInput = useSearchKey()
   const foldersButton = useRef<HTMLButtonElement>(null)
   const gallery = useRef<HTMLElement>(null)
 
   const { data, error, isFetching, refetch } = useDirectoryContents(currentPath)
-  const images = useMemo(() => (data?.items ?? []).filter(({ type }) => type !== 'directory'), [data])
-  const hasFolders = data !== undefined && data.items.length > images.length
+  const allImages = useMemo(() => (data?.items ?? []).filter(({ type }) => type !== 'directory'), [data])
+  const images = useMemo(
+    () => (deferredFilter ? allImages.filter(({ name }) => name.toLowerCase().includes(deferredFilter)) : allImages),
+    [allImages, deferredFilter]
+  )
+  const hasFolders = data !== undefined && data.items.length > allImages.length
   const areAllSelected = useMemo(() => images.length > 0 && images.every(({ path }) => isChosen(selection, path)), [images, selection])
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: fileTreeKeys.all })
   const open = (path: string) => {
+    setFilterText('')
     openFolder(path)
     // The list goes away, and the focus would go with it.
     if (isFoldersOpen) foldersButton.current?.focus()
@@ -83,8 +92,26 @@ export default function FileSharePage() {
             Folders
           </Button>
           <BreadcrumbNav currentPath={currentPath} onNavigate={open} className={cn('max-lg:order-last max-lg:w-full', !currentPath && 'max-lg:hidden')} />
-          {data && <span className="shrink-0 px-1 text-sm tabular-nums text-gray-600">{plural(images.length, 'image')}</span>}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          {data && (
+            <span className="shrink-0 px-1 text-sm tabular-nums text-gray-600">
+              {deferredFilter ? `${images.length.toLocaleString()} of ${plural(allImages.length, 'image')}` : plural(allImages.length, 'image')}
+            </span>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {allImages.length > 0 && (
+              <label className="relative hidden sm:block sm:w-44 lg:w-56">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-gray-500" />
+                <input
+                  ref={searchInput}
+                  type="search"
+                  value={filterText}
+                  onChange={(event) => setFilterText(event.target.value)}
+                  placeholder="Filter images (/)"
+                  aria-label="Filter images in this folder"
+                  className="field h-8 !py-0 !pl-8 text-xs"
+                />
+              </label>
+            )}
             <Button type="button" variant="outline" size="sm" className="h-8 text-[13px]" disabled={images.length === 0} onClick={() => (areAllSelected ? unchoose(images) : choose(images))}>
               {areAllSelected ? <CheckSquare /> : <Square />}
               {areAllSelected ? 'Select none' : 'Select all'}
@@ -106,7 +133,17 @@ export default function FileSharePage() {
 
           <section ref={gallery} aria-label="Images" className="relative min-w-0 flex-1 overflow-hidden rounded-xl bg-white">
             {images.length > 0 ? (
-              <FileGallery key={currentPath} items={images} label={`Images in ${currentPath || 'All files'}`} hasBar={selection.size > 0} onDelete={setPathsToDelete} />
+              <FileGallery key={`${currentPath}:${deferredFilter}`} items={images} label={`Images in ${currentPath || 'All files'}`} hasBar={selection.size > 0} onDelete={setPathsToDelete} />
+            ) : deferredFilter ? (
+              <EmptyState
+                icon={Search}
+                title={`No image matches “${filterText.trim()}”`}
+                action={
+                  <Button type="button" variant="outline" onClick={() => setFilterText('')}>
+                    Clear filter
+                  </Button>
+                }
+              />
             ) : data ? (
               <EmptyState
                 icon={FolderOpen}

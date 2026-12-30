@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useDebouncedPersist } from './useDebouncedPersist';
-import { DEFAULT_CHIP_COLOR } from '@/lib/colors';
+import { DEFAULT_CHIP_COLOR } from '../lib/colors';
 
 /**
  * Metadata field visibility with color support
@@ -48,6 +48,8 @@ export interface AnnotationDisplayState {
   fillOpacity: FillOpacityLevel;
   highlightMode: boolean;
   dimLevel: DimLevel;
+  /** What was shown before both were hidden together, to be shown again. */
+  hiddenOverlays?: { showBboxes: boolean; showPolygons: boolean };
 }
 
 /**
@@ -101,6 +103,14 @@ const defaultVisibility: VisibilityState = {
   labels: {},
   annotationDisplay: { ...defaultAnnotationDisplay },
 };
+
+/** Hides boxes and polygons, or shows the ones again that were hidden this way. */
+export function withOverlaysToggled(display: AnnotationDisplayState): AnnotationDisplayState {
+  const { showBboxes, showPolygons } = display;
+  return showBboxes || showPolygons
+    ? { ...display, showBboxes: false, showPolygons: false, hiddenOverlays: { showBboxes, showPolygons } }
+    : { ...display, ...(display.hiddenOverlays ?? { showBboxes: true, showPolygons: true }) };
+}
 
 const STORAGE_KEY_PREFIX = 'explore-visibility-';
 
@@ -469,6 +479,13 @@ export function useExploreVisibility(projectId: string) {
   }, []);
 
   /**
+   * Hide boxes and polygons in one click or keystroke, and bring back the ones that were shown.
+   */
+  const toggleOverlays = useCallback(() => {
+    setVisibility((prev) => ({ ...prev, annotationDisplay: withOverlaysToggled(prev.annotationDisplay) }));
+  }, []);
+
+  /**
    * Set fill opacity level
    */
   const setFillOpacity = useCallback((level: FillOpacityLevel) => {
@@ -691,6 +708,7 @@ export function useExploreVisibility(projectId: string) {
     toggleShowConfidence,
     toggleShowBboxes,
     toggleShowPolygons,
+    toggleOverlays,
     setFillOpacity,
     toggleHighlightMode,
     setDimLevel,

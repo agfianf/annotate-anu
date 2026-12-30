@@ -8,6 +8,8 @@ import type { AnnotationVisibilityPredicate } from '../../hooks/useDrawnAnnotati
 
 interface FullscreenImageProps {
   src: string | null;
+  /** Already-cached lower-resolution blob URL shown immediately while `src` loads. */
+  placeholderSrc?: string | null;
   alt: string;
   className?: string;
   /** Bounding boxes to overlay */
@@ -128,6 +130,7 @@ export function FullscreenImage(props: FullscreenImageProps) {
 
 function FullscreenImageContent({
   src,
+  placeholderSrc,
   alt,
   className = '',
   bboxes,
@@ -140,6 +143,8 @@ function FullscreenImageContent({
   onRetry,
 }: FullscreenImageProps & { onRetry: () => void }) {
   const { blobUrl, isLoading, error } = useAuthenticatedImage(src);
+  const displayUrl = blobUrl ?? (isLoading ? placeholderSrc ?? null : null);
+  const isShowingPlaceholder = !blobUrl && Boolean(displayUrl);
   // The container and the image are held in state, not refs: the component
   // renders a spinner before either exists, so an effect that only watched
   // refs never saw the real nodes mount and left the container unobserved.
@@ -152,7 +157,7 @@ function FullscreenImageContent({
   const shouldShowOverlay = hasAnnotations || displayOptions?.highlightMode;
 
   const updateBounds = useCallback(() => {
-    if (!containerEl || !imgEl || !blobUrl) return;
+    if (!containerEl || !imgEl || !displayUrl) return;
     if (imgEl.naturalWidth === 0 || imgEl.naturalHeight === 0) return;
     // A container measured at zero (still opening, or hidden) would produce NaN
     // bounds; the observer fires again once it has a size.
@@ -167,7 +172,7 @@ function FullscreenImageContent({
 
     setBounds((previous) =>
       previous &&
-      previous.src === blobUrl &&
+      previous.src === displayUrl &&
       previous.left === next.left &&
       previous.top === next.top &&
       previous.width === next.width &&
@@ -177,10 +182,10 @@ function FullscreenImageContent({
             ...next,
             naturalWidth: imgEl.naturalWidth,
             naturalHeight: imgEl.naturalHeight,
-            src: blobUrl,
+            src: displayUrl,
           }
     );
-  }, [containerEl, imgEl, blobUrl]);
+  }, [containerEl, imgEl, displayUrl]);
 
   // Observe the container for as long as it exists. The node arrives through a
   // state setter, so this effect re-runs the moment the spinner is replaced by
@@ -205,7 +210,7 @@ function FullscreenImageContent({
 
   // Bounds measured for a previous source would misplace this image's overlay,
   // so they count as absent until the new image has been measured.
-  const imageBounds = bounds && bounds.src === blobUrl ? bounds : null;
+  const imageBounds = bounds && bounds.src === displayUrl ? bounds : null;
 
   // The server says only that a preview hit its per-image cap, never by how much, and no
   // denominator for what arrived is derivable here: `bboxes` mixes detection boxes with the
@@ -235,7 +240,7 @@ function FullscreenImageContent({
     sourceHeight != null &&
     (imageBounds.naturalWidth < sourceWidth || imageBounds.naturalHeight < sourceHeight);
 
-  if (isLoading) {
+  if (isLoading && !displayUrl) {
     return (
       <div className={`flex items-center justify-center ${className}`}>
         <Loader2 className="w-8 h-8 text-brand-600 animate-spin" />
@@ -252,7 +257,7 @@ function FullscreenImageContent({
     );
   }
 
-  if (error || !blobUrl) {
+  if ((error || !blobUrl) && !displayUrl) {
     return (
       <div className={`flex flex-col items-center justify-center text-gray-400 ${className}`}>
         <ImageOff className="w-8 h-8 mb-2" />
@@ -276,11 +281,17 @@ function FullscreenImageContent({
     <div ref={setContainerEl} className={`relative ${className}`}>
       <img
         ref={setImgEl}
-        src={blobUrl}
+        src={displayUrl!}
         alt={alt}
         className="w-full h-full object-contain"
         onLoad={handleImageLoad}
       />
+      {isShowingPlaceholder && (
+        <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1.5 rounded bg-black/60 px-2 py-1 text-[11px] text-white">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          Loading full preview
+        </span>
+      )}
       {shouldShowOverlay && imageBounds && (
         <div
           className="absolute pointer-events-none"

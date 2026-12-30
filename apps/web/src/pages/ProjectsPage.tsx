@@ -18,6 +18,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { Toolbar } from '@/components/ui/Toolbar';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSearchKey } from '@/hooks/useSearchKey';
 import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
 import { projectsApi, type Project } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
@@ -40,6 +41,7 @@ export default function ProjectsPage() {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { order?: string; tags?: unknown };
   const list = useRef<HTMLDivElement>(null);
+  const searchInput = useSearchKey();
   const [includeArchived, setIncludeArchived] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -133,9 +135,10 @@ export default function ProjectsPage() {
                 <div className="relative w-full sm:w-[330px]">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                   <input
+                    ref={searchInput}
                     type="search"
                     className="field h-9 pl-9 text-sm"
-                    placeholder="Find a project"
+                    placeholder="Find a project (/)"
                     aria-label="Find a project"
                     value={searchText}
                     onChange={(event) => {

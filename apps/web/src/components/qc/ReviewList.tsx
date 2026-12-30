@@ -15,6 +15,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProjectRoles } from '@/hooks/useProjectRoles'
+import { useWarmUp } from '@/hooks/useWarmUp'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { plural } from '@/lib/format'
 import { PREVIEW_IDS } from '@/lib/previews'
@@ -77,6 +78,7 @@ export function ReviewList() {
     { id: 'open', title: 'To judge', reviews: shown.filter(({ id }) => !progress.get(id)!.isFinished) },
     { id: 'finished', title: 'Finished', reviews: shown.filter(({ id }) => progress.get(id)!.isFinished) },
   ]
+  useWarmUp(groups[0].reviews.slice(0, 4).map(({ id }) => ({ to: '/dashboard/qc', search: { sessionId: id } })))
   const chosen = reviews.find(({ id }) => id === search.review)
   const withReviews = useMemo(() => {
     const ids = new Set([...reviews.map((review) => review.project_id), ...(projectId === undefined ? [] : [projectId])])

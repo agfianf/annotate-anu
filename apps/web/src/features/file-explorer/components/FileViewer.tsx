@@ -2,7 +2,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { Check, ChevronLeft, ChevronRight, ImageOff, RefreshCw, Trash2, X } from '@/components/ui/icons'
-import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage'
+import { getCachedImageUrl, useAuthenticatedImage } from '@/hooks/useAuthenticatedImage'
 import { useDialog } from '@/hooks/useDialog'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -20,8 +20,12 @@ function Stage({ item }: { item: FileItem }) {
   const [isUnreadable, setIsUnreadable] = useState(false)
   const original = useAuthenticatedImage(shareApi.originalUrl(item, attempt))
   const thumbnail = useAuthenticatedImage(shareApi.thumbnailUrl(item, '4x', attempt))
+  // Immediately reuse whichever thumbnail tier the grid tile already decoded so opening a file has zero spinner flash.
+  const gridCached =
+    getCachedImageUrl(shareApi.thumbnailUrl(item, window.devicePixelRatio > 1 ? '3x' : '2x', attempt)) ??
+    getCachedImageUrl(shareApi.thumbnailUrl(item, '2x', attempt))
   const isMissing = original.error !== null || isUnreadable
-  const url = isMissing ? thumbnail.blobUrl : (original.blobUrl ?? thumbnail.blobUrl)
+  const url = isMissing ? (thumbnail.blobUrl ?? gridCached) : (original.blobUrl ?? thumbnail.blobUrl ?? gridCached)
 
   if (isMissing && thumbnail.error) {
     return (

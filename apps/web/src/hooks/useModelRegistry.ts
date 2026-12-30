@@ -43,9 +43,10 @@ const SAM3_BUILTIN: AvailableModel = {
 
 /**
  * @param allowedModelIds - Models the project is limited to; none named means that every model may be used, as the project's settings say
+ * @param enabled - Defer fetching registered models until a caller actually needs them
  */
-export function useModelRegistry(allowedModelIds?: string[] | null) {
-  const { data: registeredModels = NO_MODELS, error, isPending, refetch } = useQuery(modelsQuery)
+export function useModelRegistry(allowedModelIds?: string[] | null, enabled = true) {
+  const { data: registeredModels = NO_MODELS, error, isPending, refetch } = useQuery({ ...modelsQuery, enabled })
   const [selectedModelId, setSelectedModelId] = useState<string>(() => {
     // Load from localStorage
     return localStorage.getItem(STORAGE_KEY) || 'sam3'

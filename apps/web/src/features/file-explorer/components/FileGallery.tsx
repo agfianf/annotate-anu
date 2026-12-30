@@ -1,6 +1,8 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { flushSync } from 'react-dom'
+import { prefetchImages } from '@/hooks/useAuthenticatedImage'
+import { shareApi } from '../api/share'
 import { rangeWith } from '../hooks/rangeWith'
 import { useDragSelect } from '../hooks/useDragSelect'
 import { useSelectionActions } from '../hooks/useSelectionActions'
@@ -103,6 +105,16 @@ export function FileGallery({ items, label, hasBar, onDelete }: FileGalleryProps
     useFlushSync: false,
   })
   useLayoutEffect(() => virtualizer.measure(), [virtualizer, rowHeight])
+
+  // Prefetch the next two rows of thumbnails at low priority so scrolling through large folders stays instant.
+  const virtualRows = virtualizer.getVirtualItems()
+  const lastRow = virtualRows.length > 0 ? virtualRows[virtualRows.length - 1].index : -1
+  useEffect(() => {
+    if (lastRow < 0) return
+    const tier = window.devicePixelRatio > 1 ? '3x' : '2x'
+    const ahead = rows.slice(lastRow + 1, lastRow + 3).flat().slice(0, 16)
+    return prefetchImages(ahead.map((item) => shareApi.thumbnailUrl(item, tier)))
+  }, [lastRow, rows])
 
   const focus = (index: number) => {
     flushSync(() => setActive(index))

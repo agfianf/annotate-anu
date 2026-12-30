@@ -2,7 +2,7 @@ import { SidebarConfirmDialog } from './SidebarConfirmDialog';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { ChevronLeft, Database, Layers, Lightbulb, Paintbrush, RefreshCw, Shapes, Tag, Trash2 } from '@/components/ui/icons';
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 import type { UseExploreVisibilityReturn } from '@/hooks/useExploreVisibility';
@@ -10,6 +10,7 @@ import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { UseDrawnAnnotationsReturn } from '@/hooks/useDrawnAnnotations';
 import type { Label } from '@/types/annotations';
 import { tagsApi, tagCategoriesApi, type NumericAggregation, type ExploreResponse, type TagCount } from '@/lib/data-management-client';
+import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { FoldedSidebar, type FoldedSection } from './FoldedSidebar';
 import { UnifiedSidebarRow } from './UnifiedSidebarRow';
 import { UnifiedSidebarSection } from './UnifiedSidebarSection';
@@ -200,32 +201,31 @@ export function UnifiedExploreSidebar({
     }
   }, [isResizing, resize, stopResizing]);
 
-  // Fetch uncategorized tags
   const {
-    data: uncategorizedTags,
+    data: allTags,
     isLoading: tagsLoading,
     refetch: refetchTags,
     isRefetching: tagsRefetching,
   } = useQuery({
-    queryKey: ['tags', projectId, 'uncategorized'],
-    queryFn: () => tagsApi.listUncategorized(Number(projectId)),
+    ...tagsQuery(projectId),
     staleTime: 30000,
   });
 
-  // Fetch categories with nested tags
+  // Fetch categories with nested tags (shares the same query key & fetcher as prefetchExplore).
   const {
     data: categories,
     isLoading: categoriesLoading,
     refetch: refetchCategories,
     isRefetching: categoriesRefetching,
   } = useQuery({
-    queryKey: ['tag-categories', projectId],
-    queryFn: () => tagCategoriesApi.listWithTags(Number(projectId)),
+    ...tagCategoriesQuery(projectId),
     staleTime: 30000,
   });
 
   // The API lists the tags outside of a group as one more group
   const groups = categories?.filter(({ id, name }) => id && name !== 'uncategorized');
+  const ungroupedId = categories?.find(({ name }) => name === 'uncategorized')?.id;
+  const uncategorizedTags = useMemo(() => (ungroupedId ? allTags?.filter(({ category_id }) => category_id === ungroupedId) : undefined), [allTags, ungroupedId]);
   const isLoading = tagsLoading || categoriesLoading;
   const isRefetching = tagsRefetching || categoriesRefetching;
 

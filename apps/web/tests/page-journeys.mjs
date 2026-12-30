@@ -20,7 +20,7 @@ const click = async (page, name) => {
   await handle.asElement().click()
 }
 
-/** Answer the requests whose address contains one of the keys: with a status, or with { status, body }. */
+/** Answer the requests whose address contains one of the keys: with a status, with { status, body }, or never while that is 'waiting'. */
 async function answer(page, replies) {
   page.removeAllListeners('request')
   await page.setRequestInterception(true)
@@ -29,6 +29,7 @@ async function answer(page, replies) {
     if (!key || request.method() === 'OPTIONS') return request.continue()
     const reply = replies[key]
     if (reply === 'unreachable') return request.abort('connectionrefused')
+    if (reply === 'waiting') return undefined
     return request.respond({
       status: reply.status ?? reply,
       headers: { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' },
@@ -726,6 +727,116 @@ check('a job that is known already says so when it cannot be opened', ADMIN, asy
   await answer(page, { '/start': 500 })
   await click(page, 'Try again')
   await page.waitForSelector('[role=application]')
+})
+
+check('tags without a group are listed in Explore', ADMIN, async page => {
+  const tag = (id, name, category_id) => ({ id, name, category_id, project_id: 1, color: '#ff0000', usage_count: 3 })
+  const [alone, grouped] = [tag('a', 'lonely tag', 'none'), tag('b', 'grouped tag', 'group')]
+  const group = (id, name, tags) => ({ id, name, display_name: name, project_id: 1, color: '#ff0000', tags, tag_count: 1 })
+  await answer(page, {
+    '/tag-categories': { status: 200, body: { data: [group('none', 'uncategorized', [alone]), group('group', 'weather', [grouped])] } },
+    '/projects/1/tags': { status: 200, body: { data: [alone, grouped] } },
+  })
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-image-id]')
+  await click(page, 'Filters')
+  await text(page, 'lonely tag')
+  assert(!(await page.evaluate(() => document.body.innerText.includes('No tags outside of a group'))), 'The section says that it is empty')
+})
+
+check('Home tells numbers it could not read apart from zero', ADMIN, async page => {
+  await answer(page, { '/jobs/mine': 500, '/projects/overview': 500, '/qc/sessions': 500 })
+  await page.goto(`${base}/dashboard`)
+  await text(page, 'Could not load your jobs')
+  await until(page, () => (document.querySelector('[aria-label="Workspace overview"]').innerText.match(/Could not be loaded/g) ?? []).length === 3, 'A card does not say that it could not be loaded')
+  const cards = await page.$eval('[aria-label="Workspace overview"]', element => element.innerText)
+  assert(!/All caught up|No images yet|\b0\b/.test(cards), `The cards read "${cards.replace(/\s+/g, ' ')}"`)
+})
+
+check('Home waits for the projects before it says that none matches', ADMIN, async page => {
+  await answer(page, {
+    '/jobs/mine': { status: 200, body: { data: { next: [], has_more_next: false, to_review: [], has_more_to_review: false } } },
+    '/projects/overview': 'waiting',
+    '/api/v1/projects': 'waiting',
+  })
+  await page.goto(`${base}/dashboard`)
+  await text(page, 'No open job is assigned to you')
+  await wait(300)
+  assert(!(await page.evaluate(() => document.body.innerText.includes('No project matches'))), 'It says that no project matches')
+})
+
+check('/ goes to the search field, but not out of a dialog', ADMIN, async page => {
+  const inSearch = () => page.evaluate(() => document.activeElement?.matches('main input[type=search]') ?? false)
+  await page.goto(`${base}/dashboard/projects`)
+  await text(page, 'Project 20')
+  await page.keyboard.press('/')
+  assert(await inSearch(), 'The search field has no focus')
+  await click(page, 'New project')
+  await page.waitForSelector('[role=dialog]')
+  await page.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].at(-1).focus())
+  await page.keyboard.press('/')
+  assert(!(await inSearch()), 'The focus left the dialog')
+})
+
+check('the keys of Explore work after an image was ticked, and a model that is loading is not missing', ADMIN, async page => {
+  const overlays = () => page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.innerText.trim() === 'Overlays')?.getAttribute('aria-pressed'))
+  await answer(page, { '/api/v1/models': 'waiting' })
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-image-id]')
+  const before = await overlays()
+  await page.click('[data-image-id] label')
+  await text(page, '1 image selected')
+  await page.keyboard.press('a')
+  await until(page, value => [...document.querySelectorAll('button')].find(button => button.innerText.trim() === 'Overlays').getAttribute('aria-pressed') !== value, 'The key A did nothing', before)
+  await click(page, 'Classify')
+  await wait(500)
+  assert(!(await page.evaluate(() => document.body.innerText.includes('No model can classify images'))), 'It says that there is no model')
+})
+
+for (const size of ['m', 'l']) check(`thumbnails that Explore loads ahead have the size of its tiles, in grid ${size}`, ADMIN, async page => {
+  await page.evaluate(value => localStorage.setItem('explore-grid-size', value), size)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-image-id] img')
+  const sizes = new Map()
+  page.on('request', request => {
+    const { pathname, searchParams } = new URL(request.url())
+    // The small previews of a project use 1x, which no tile of these grids does
+    if (/thumbnail/.test(pathname) && !['1x', null].includes(searchParams.get('size')) && request.method() === 'GET') sizes.set(pathname, (sizes.get(pathname) ?? new Set()).add(searchParams.get('size')))
+  })
+  await page.goto(`${base}/dashboard/projects/1?tab=tasks`, { waitUntil: 'networkidle0' })
+  for (let tries = 0; sizes.size === 0; tries++) {
+    assert(tries < 100, 'No thumbnail was loaded ahead')
+    await wait(100)
+  }
+  await click(page, 'Explore')
+  await page.waitForSelector('[data-image-id] img')
+  await wait(1000)
+  const twice = [...sizes].filter(([, all]) => all.size > 1).map(([path, all]) => `${path.split('/').at(-1)} (${[...all].join(', ')})`)
+  assert(twice.length === 0, `${twice.length} of ${sizes.size} thumbnails were loaded in two sizes: ${twice.slice(0, 5).join(', ')}`)
+})
+
+check('Explore stops loading the thumbnails that were scrolled past', ADMIN, async page => {
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-image-id] img')
+  const open = new Set()
+  await page.setRequestInterception(true)
+  // The thumbnails stay on their way
+  page.on('request', request => {
+    if (!/thumbnail/.test(request.url()) || request.method() !== 'GET') return request.continue()
+    open.add(request)
+  })
+  page.on('requestfailed', request => open.delete(request))
+  await page.evaluate(async () => {
+    const list = [...document.querySelectorAll('main *')].find(element => element.querySelector('[data-image-id]') && element.scrollHeight > element.clientHeight + 500 && /auto|scroll/.test(getComputedStyle(element).overflowY))
+    for (let step = 0; step < 12; step++) {
+      list.scrollTop += 900
+      await new Promise(resolve => setTimeout(resolve, 120))
+    }
+  })
+  await wait(500)
+  const tiles = await page.$$eval('[data-image-id]', all => all.length)
+  assert(open.size > 0, 'Nothing was asked for')
+  assert(open.size <= tiles + 16, `${open.size} thumbnails are on their way for ${tiles} tiles`)
 })
 
 check('on a large screen the menu folds and stays so, and lists stop growing', { ...ADMIN, width: 2250, height: 1200 }, async page => {

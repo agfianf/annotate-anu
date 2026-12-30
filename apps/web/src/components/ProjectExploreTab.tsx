@@ -17,6 +17,7 @@ import type { NewRunStart } from '@/lib/auto-label';
 import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { plural } from '@/lib/format';
 import { projectQuery, tasksQuery } from '@/lib/queries';
+import { isTyping } from '@/lib/shortcuts';
 import { ImageDetailDialog } from './explore';
 import { AiTagDialog } from './explore/ai/AiTagDialog';
 import { ClassifyDialog } from './explore/ai/ClassifyDialog';
@@ -33,7 +34,7 @@ import { useImageViewer } from './explore/gallery/useImageViewer';
 import { useSavedView } from './explore/gallery/useSavedView';
 import { useTagActions } from './explore/gallery/useTagActions';
 import { UnifiedExploreSidebar } from './explore/sidebar/unified';
-import { ExploreToolbar, useGridSize } from './explore/toolbar';
+import { ExploreToolbar, GRID_SIZES, useGridSize } from './explore/toolbar';
 import { ExportDialog } from './export';
 import { PickImagesBar } from './versions/PickImagesBar';
 
@@ -61,8 +62,6 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const { data: tasks = [] } = useQuery(tasksQuery(projectId));
   const projectLabels = useMemo(() => (project?.labels ?? []).map((label) => ({ ...label, createdAt: 0 })), [project?.labels]);
   const drawnAnnotations = useDrawnAnnotations(projectId);
-  // No task here, so every active model may be used.
-  const { allModels } = useModelRegistry();
 
   // Facet counts describe the same images as the gallery (G11), so the toolbar's filters count too.
   const { labelCounts, hasSuggestions, suggestionCount, widthAggregation, heightAggregation, sizeAggregation } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
@@ -104,6 +103,8 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const selection = useImageSelection({ images, total, filters, committedFilterKey, announce: setStatusMessage });
   const { selectionMode, selectedImages, excludedImageIds, gridSelectedImages, selectedCount, hasSelection } = selection;
   const selectedImageIds = useMemo(() => Array.from(selectedImages), [selectedImages]);
+  // The AI dialogs work on selected images, so a visit without a selection asks for no models. They open once the models are known, or they would say that there are none.
+  const { allModels, loading: areModelsLoading } = useModelRegistry(undefined, hasSelection);
 
   const navigate = useNavigate();
   const canManage = project?.user_role === 'owner' || project?.user_role === 'maintainer';
@@ -137,17 +138,38 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     if (result.isError) toast.error('The images could not be refreshed');
   };
 
-  // Escape closes the filter panel, then the full view, unless a dialog is open that wants the key for itself (G06).
+  // Keyboard shortcuts for fast Explore navigation: Escape closes panels, `/` searches, `f` toggles filters, `a` toggles overlays, `[`/`]` steps zoom.
   useEffect(() => {
-    if (!isPanelOpen && !isFullView) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || isDialogOpen() || viewerImage) return;
-      if (isPanelOpen) setIsPanelOpen(false);
-      else exitFullView();
+      if (event.defaultPrevented || isDialogOpen() || viewerImage) return;
+      if (event.key === 'Escape') {
+        if (isPanelOpen) setIsPanelOpen(false);
+        else if (isFullView) exitFullView();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
+
+      if (event.key === '/') {
+        event.preventDefault();
+        document.querySelector<HTMLInputElement>('main input[type="search"]')?.focus();
+      } else if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault();
+        setIsPanelOpen((open) => !open);
+      } else if (event.key === 'a' || event.key === 'A') {
+        event.preventDefault();
+        visibilityState.toggleOverlays();
+      } else if (event.key === '[' || event.key === ']') {
+        const index = GRID_SIZES.indexOf(gridSize);
+        const nextIndex = event.key === '[' ? Math.max(0, index - 1) : Math.min(GRID_SIZES.length - 1, index + 1);
+        if (nextIndex !== index) {
+          event.preventDefault();
+          setGridSize(GRID_SIZES[nextIndex]);
+        }
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPanelOpen, isFullView, exitFullView, viewerImage]);
+  }, [isPanelOpen, isFullView, exitFullView, viewerImage, visibilityState, gridSize, setGridSize]);
 
   const scope = selectionMode === 'matching'
     ? `About ${plural(selectedCount, 'image')}. Which images match is looked up again when the tags change.`
@@ -167,6 +189,8 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onTogglePanel={() => setIsPanelOpen(!isPanelOpen)}
           isFullView={isFullView}
           onToggleFullView={toggleFullView}
+          showOverlays={includeBboxes || includePolygons}
+          onToggleOverlays={visibilityState.toggleOverlays}
           onExport={() => setDialog('export')}
           allTags={allTags}
           labels={projectLabels}
@@ -321,14 +345,14 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onCancel={tagActions.handleCancelBulkTag}
         />
         <ClassifyDialog
-          isOpen={dialog === 'classify'}
+          isOpen={dialog === 'classify' && !areModelsLoading}
           onClose={closeDialog}
           projectId={Number(projectId)}
           selectedImageIds={selectedImageIds}
           availableModels={allModels}
         />
         <AiTagDialog
-          isOpen={dialog === 'autoTag'}
+          isOpen={dialog === 'autoTag' && !areModelsLoading}
           onClose={closeDialog}
           projectId={Number(projectId)}
           selectedImageIds={selectedImageIds}

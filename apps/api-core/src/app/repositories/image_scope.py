@@ -318,3 +318,97 @@ class ImageScopeRepository:
                 for bucket in range(num_buckets)
             ]
         return stats
+
+    @staticmethod
+    async def computed_field_stats(
+        connection: AsyncConnection,
+        project_id: int,
+        ids_query: Select | None = None,
+        num_buckets: int = 20,
+    ) -> tuple[dict, dict, dict, dict]:
+        """Size distribution plus width, height and file-size histograms in two SQL passes instead of three."""
+        columns = (shared_images.c.width, shared_images.c.height, shared_images.c.file_size_bytes)
+        scope = (
+            select(*(column.label(f"value_{index}") for index, column in enumerate(columns)))
+            .select_from(project_images)
+            .join(shared_images, project_images.c.shared_image_id == shared_images.c.id)
+            .where(project_images.c.project_id == project_id)
+        )
+        if ids_query is not None:
+            scope = scope.where(project_images.c.shared_image_id.in_(scope_ids(ids_query)))
+        scope = scope.subquery()
+
+        megapixels = scope.c.value_0 * scope.c.value_1
+        aggregates = [
+            func.sum(case((megapixels < 500000, 1), else_=0)).label("size_small"),
+            func.sum(
+                case((megapixels >= 500000, 1), else_=0) * case((megapixels < 2000000, 1), else_=0)
+            ).label("size_medium"),
+            func.sum(case((megapixels >= 2000000, 1), else_=0)).label("size_large"),
+        ]
+        for index, value in enumerate(scope.c):
+            aggregates += [
+                func.min(value).label(f"min_{index}"),
+                func.max(value).label(f"max_{index}"),
+                func.avg(value).label(f"mean_{index}"),
+                func.count(value).label(f"total_{index}"),
+            ]
+        bounds = (await connection.execute(select(*aggregates))).mappings().one()
+        size_dist = {
+            "small": int(bounds["size_small"] or 0),
+            "medium": int(bounds["size_medium"] or 0),
+            "large": int(bounds["size_large"] or 0),
+        }
+
+        stats: list[dict] = []
+        buckets = {}
+        for index, value in enumerate(scope.c):
+            total = bounds[f"total_{index}"]
+            if total == 0:
+                stats.append(dict(EMPTY_NUMERIC_STATS))
+                continue
+            low, high = float(bounds[f"min_{index}"]), float(bounds[f"max_{index}"])
+            stats.append(
+                {
+                    "min_value": low,
+                    "max_value": high,
+                    "mean": float(bounds[f"mean_{index}"]),
+                    "histogram": [{"bucket_start": low, "bucket_end": high, "count": total}],
+                }
+            )
+            if low < high:
+                width = (high - low) / num_buckets
+                bucket = func.least(
+                    num_buckets - 1, func.floor((value - literal(low)) / literal(width))
+                )
+                buckets[index] = case((value.isnot(None), bucket)).label(f"bucket_{index}")
+
+        if buckets:
+            placed = select(*buckets.values()).select_from(scope).subquery()
+            counted = select(
+                *placed.c,
+                *(func.grouping(bucket).label(f"other_{bucket.name}") for bucket in placed.c),
+                func.count().label("images"),
+            ).group_by(func.grouping_sets(*(tuple_(bucket) for bucket in placed.c)))
+            counts: dict[int, dict[int, int]] = {index: {} for index in buckets}
+            for row in (await connection.execute(counted)).mappings():
+                for index in buckets:
+                    bucket = row[f"bucket_{index}"]
+                    if row[f"other_bucket_{index}"] == 0 and bucket is not None:
+                        counts[index][int(bucket)] = row["images"]
+
+            for index, count in counts.items():
+                low, high = stats[index]["min_value"], stats[index]["max_value"]
+                width = (high - low) / num_buckets
+                stats[index]["histogram"] = [
+                    {
+                        "bucket_start": low + bucket * width,
+                        "bucket_end": (
+                            high if bucket == num_buckets - 1 else low + (bucket + 1) * width
+                        ),
+                        "count": count.get(bucket, 0),
+                    }
+                    for bucket in range(num_buckets)
+                ]
+
+        return size_dist, stats[0], stats[1], stats[2]
