@@ -4,6 +4,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
 ### Fixed
 
 - **Project tags:** a click on a suggested tag no longer also saves the letters typed before it, the capitals of a tag can be corrected, and saving keeps the tags that somebody else added to the project in the meantime. A long list of tags above the projects scrolls instead of covering them.
@@ -184,6 +186,7 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/agfianf/annotate-anu/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/agfianf/annotate-anu/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/agfianf/annotate-anu/releases/tag/v0.1.0
