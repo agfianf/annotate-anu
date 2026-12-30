@@ -66,7 +66,7 @@ export const ProjectCard = memo(function ProjectCard({ project, overview, onActi
             <Link
               to="/dashboard/projects/$projectId"
               params={{ projectId: String(id) }}
-              title={[name, description, created].filter(Boolean).join('\n')}
+              title={[name, description, created, project.tags?.length && `Tags: ${project.tags.join(', ')}`].filter(Boolean).join('\n')}
               aria-label={name}
               className="line-clamp-2 scroll-mt-20 [overflow-wrap:anywhere] after:absolute after:inset-0 after:z-[1] focus-visible:outline-none lg:scroll-mt-40"
             >
@@ -107,8 +107,10 @@ function ProjectTags({ tags, onTag }: { tags: string[]; onTag?: (tag: string) =>
         </li>
       ))}
       {hidden.length > 0 && (
-        <li title={hidden.join(', ')} className="shrink-0 text-xs text-gray-600">
-          +{hidden.length}
+        // The title of the card names them all
+        <li className="shrink-0 text-xs text-gray-600">
+          <span aria-hidden="true">+{hidden.length}</span>
+          <span className="sr-only">{hidden.join(', ')}</span>
         </li>
       )}
     </ul>

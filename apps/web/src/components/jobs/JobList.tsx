@@ -72,7 +72,8 @@ function JobRow({ job, projectId, userId, canManage, onAssigneeChange, onComplet
           <Link
             to="/annotation"
             search={{ jobId: String(job.id) }}
-            title={`Updated ${formatRelativeTime(job.updated_at)}, created ${new Date(job.created_at).toLocaleString()}`}
+            // The link covers the row, so its title is the only one that shows
+            title={[isBack && job.rejection_reason, `Updated ${formatRelativeTime(job.updated_at)}, created ${new Date(job.created_at).toLocaleString()}`].filter(Boolean).join('\n')}
             className="whitespace-nowrap text-sm font-semibold leading-5 text-gray-900 after:absolute after:inset-0 after:z-[1] focus-visible:outline-none"
           >
             Job #{job.id}
@@ -80,9 +81,7 @@ function JobRow({ job, projectId, userId, canManage, onAssigneeChange, onComplet
           {job.is_archived && <span className="rounded bg-gray-200 px-1.5 text-xs leading-5 text-gray-700">Archived</span>}
         </p>
         {isBack && (
-          <p className="line-clamp-2 text-[13px] leading-[18px] text-red-700" title={job.rejection_reason ?? undefined}>
-            {job.rejection_reason}
-          </p>
+          <p className="line-clamp-2 text-[13px] leading-[18px] text-red-700">{job.rejection_reason}</p>
         )}
       </div>
       <StatusDot status={isBack ? 'rejected' : job.status} />

@@ -597,8 +597,9 @@ check('projects are filtered by tags, and their labels show when asked for', ADM
   const saved = []
   await answer(page, {
     '/projects/overview': { status: 200, body: { data: [1, 2, 3].map(numbers) } },
-    '/projects/1': { status: 200, body: { data: project(1, ['Night']) } },
-    '/api/v1/projects': { status: 200, body: { data: [project(1, ['Night', 'Rain']), project(2, ['Night']), project(3, [])] } },
+    // Somebody else added Urgent after the list was loaded
+    '/projects/1': { status: 200, body: { data: project(1, ['Night', 'Rain', 'Urgent']) } },
+    '/api/v1/projects': { status: 200, body: { data: [project(1, ['Night', 'Rain']), project(2, ['Night']), project(3, ['Snow'])] } },
   })
   page.on('request', request => { if (request.method() === 'PATCH') saved.push(JSON.parse(request.postData())) })
   const names = () => page.$$eval('main h2 a', links => links.map(link => link.innerText).join())
@@ -627,11 +628,33 @@ check('projects are filtered by tags, and their labels show when asked for', ADM
   await click(page, 'Actions for Set 1')
   await click(page, 'Edit tags')
   await page.waitForSelector('[role=dialog] input')
+  await page.type('[role=dialog] input', 'Sn')
+  // The only suggestion is Snow, and what was typed of it is not a tag
+  await (await page.waitForSelector('[role=dialog] ul button')).click()
   await page.type('[role=dialog] input', 'Fog')
+  await page.keyboard.press('Enter')
+  // Only this project has it, so its capitals are free to change
+  await click(page, 'Remove Rain')
+  await page.type('[role=dialog] input', 'RAIN')
   await page.keyboard.press('Enter')
   await click(page, 'Save tags')
   await until(page, () => !document.querySelector('[role=dialog]'), 'The dialog stayed open')
-  assert(JSON.stringify(saved) === JSON.stringify([{ tags: ['Night', 'Rain', 'Fog'] }]), `Sent: ${JSON.stringify(saved)}`)
+  assert(JSON.stringify(saved) === JSON.stringify([{ tags: ['Night', 'RAIN', 'Urgent', 'Snow', 'Fog'] }]), `Sent: ${JSON.stringify(saved)}`)
+})
+
+check('many tags do not cover the projects', { ...ADMIN, width: 1440, height: 800 }, async page => {
+  const tags = id => Array.from({ length: 10 }, (_, index) => `Tag number ${id}-${index}`)
+  const project = id => ({ id, name: `Set ${id}`, description: null, readme: null, owner_id: 'u', is_archived: false, tags: tags(id), created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' })
+  await answer(page, {
+    '/projects/overview': { status: 200, body: { data: [] } },
+    '/api/v1/projects': { status: 200, body: { data: Array.from({ length: 30 }, (_, index) => project(index + 1)) } },
+  })
+  await page.goto(`${base}/dashboard/projects`)
+  await click(page, '288 more')
+  const bar = await page.$eval('[role=group][aria-label="Filter by tag"]', element => ({ height: element.getBoundingClientRect().height, scrolls: element.scrollHeight > element.clientHeight }))
+  assert(bar.height < 200 && bar.scrolls, `The tags take ${bar.height} px`)
+  const title = await page.$eval('main h2 a', link => link.title)
+  assert(/Tags: Tag number \d+-0, .*-9$/.test(title), `The title of a card reads "${title}"`)
 })
 
 check('a project can be renamed, but not to nothing', ADMIN, async page => {

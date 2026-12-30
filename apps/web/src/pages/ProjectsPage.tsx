@@ -8,7 +8,7 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { EditTagsDialog } from '@/components/projects/EditTagsDialog';
 import { PROJECT_GRID, ProjectCard, ProjectCardLoading, type ProjectAction } from '@/components/projects/ProjectCard';
-import { findProjects, isSameTag, PROJECT_ORDERS, readTags, sortProjects, tagsOf, toProjectOrder, withTags } from '@/components/projects/projectList';
+import { applyTagChanges, findProjects, isSameTag, PROJECT_ORDERS, readTags, sortProjects, tagsOf, toProjectOrder, withTags } from '@/components/projects/projectList';
 import { TagFilter } from '@/components/projects/TagFilter';
 import Toggle from '@/components/Toggle';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,12 @@ import { projectsQuery } from '@/lib/queries';
 
 /** Somebody who changes what the list shows wants to see its start. */
 const toTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
+
+/** The list can be older than what others changed since, so the project is read again first. */
+async function saveTags({ id, tags: before = [] }: Project, after: string[]) {
+  const { tags: now = [] } = await projectsApi.get(id);
+  return projectsApi.update(id, { tags: applyTagChanges(before, after, now) });
+}
 
 export default function ProjectsPage() {
   const { user } = useAuth();
@@ -227,9 +233,9 @@ export default function ProjectsPage() {
 
       <EditTagsDialog
         project={tagging}
-        known={allTags.map(({ tag }) => tag)}
+        projects={projects ?? []}
         onClose={() => setTagging(null)}
-        onSave={(project, tags) => run(projectsApi.update(project.id, { tags }), 'Tags saved', 'The tags could not be saved')}
+        onSave={(project, tags) => run(saveTags(project, tags), 'Tags saved', 'The tags could not be saved')}
       />
       <NewProjectDialog isOpen={isCreating} onClose={() => setIsCreating(false)} />
       <ConfirmationModal

@@ -60,6 +60,15 @@ export function withTags(projects: Project[], tags: string[]): Project[] {
   return projects.filter((project) => tags.every((tag) => project.tags?.some((own) => isSameTag(own, tag))))
 }
 
+/** What somebody changed from `before` to `after`, applied to the tags the project has by now, so that those others gave or took away meanwhile stay as they are. */
+export function applyTagChanges(before: string[], after: string[], now: string[]): string[] {
+  const holds = (tags: string[], tag: string) => tags.some((other) => isSameTag(other, tag))
+  // Also a tag that was only written in another way
+  const written = after.filter((tag) => !before.includes(tag))
+  const kept = now.filter((tag) => holds(after, tag) || !holds(before, tag)).map((tag) => written.find((other) => isSameTag(other, tag)) ?? tag)
+  return [...kept, ...written.filter((tag) => !holds(before, tag) && !holds(kept, tag))]
+}
+
 /** The tags named in the address. A tag that is a number arrives as one. */
 export const readTags = (value: unknown): string[] => (Array.isArray(value) ? value : [value]).filter((tag) => typeof tag === 'string' || typeof tag === 'number').map(String)
 

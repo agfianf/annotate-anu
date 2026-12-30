@@ -66,9 +66,7 @@ const TaskRow = memo(function TaskRow({ task, batch, isChosen, projectId, canMan
           <p className="mt-0.5 line-clamp-2 @min-[760px]:line-clamp-1">
             #{task.id}, {assigneesOf(task)}
           </p>
-          <p className="mt-0.5 truncate" title={`Updated ${new Date(task.updated_at).toLocaleString()}, created ${new Date(task.created_at).toLocaleString()}`}>
-            Updated {formatRelativeTime(task.updated_at)}
-          </p>
+          <p className="mt-0.5 truncate">Updated {formatRelativeTime(task.updated_at)}</p>
         </div>
       </div>
 

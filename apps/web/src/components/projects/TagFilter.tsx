@@ -20,7 +20,8 @@ export function TagFilter({ tags, chosen, onChange }: TagFilterProps) {
   // A chosen one stays in sight, wherever it stands
   const shown = showsAll ? tags : tags.filter(({ tag }, index) => index < AT_FIRST || isChosen(tag))
   return (
-    <div role="group" aria-label="Filter by tag" className="flex basis-full flex-wrap items-center gap-1.5 px-1 pb-0.5">
+    // The bar around it stays in sight, so many tags scroll in here instead of covering the projects
+    <div role="group" aria-label="Filter by tag" className={cn('flex basis-full flex-wrap items-center gap-1.5 px-1 pb-0.5', showsAll && 'max-h-[min(11rem,30dvh)] overflow-y-auto overscroll-contain py-1')}>
       {shown.map(({ tag, count }) => (
         <button
           key={tag}
