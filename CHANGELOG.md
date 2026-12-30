@@ -4,6 +4,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
 ### Added
 
 - **Home:** shows workspace KPIs (overall annotation progress, open jobs with returned-work alerts, pending reviews, and active workspace summary), interactive charts (project completion and dataset volume bar chart with Progress % / Volume toggle, overall coverage donut, job queue status breakdown, and quality review verdict distribution), a priority spotlight card for your next job, filterable/searchable job queue, open quality reviews, and recently active projects with one-click jumps to Tasks and Explore.
@@ -16,6 +18,10 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Explore:** rows below the screen load ahead at low priority, so fewer tiles are grey while you scroll. An image you open shows its small picture at once, until the sharp one is there. Annotations are drawn with fewer elements, and filters by number of objects answer sooner.
 - **Files:** rows below the screen load ahead, and an image you open shows its small picture at once. The browser keeps up to 1,200 thumbnails, and the server makes a new thumbnail only once when several people ask for it together.
 - **Quality:** open reviews load ahead while you read the list.
+
+### Upgrading
+
+- There is no migration. Rebuild the images of `api-core` and `frontend-prod`.
 
 ## [0.3.0] - 2026-12-30
 
@@ -217,7 +223,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/agfianf/annotate-anu/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/agfianf/annotate-anu/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/agfianf/annotate-anu/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/agfianf/annotate-anu/compare/v0.1.0...v0.2.0
