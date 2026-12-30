@@ -4,16 +4,23 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Changed
 
 - **All pages open faster, most of all far from the server, such as over a VPN:** while you read a page, the app loads what you are likely to open next, such as the pages of the menu, the first projects, tasks and jobs of a list, and Explore. A page you have seen shows what it knew at once and updates behind it. A browser that is set to save data loads nothing ahead.
 - **Annotation page:** a job opens with a small version of the image, which gives way to the image itself as soon as that has arrived. Images you have opened before are not downloaded again unless they changed.
 - **Home** asks for your jobs once instead of project by project, looks through all of your projects, and lists up to 100 jobs to do and 100 to review.
-- **Production web app (`frontend-prod`):** it calls the address it was opened from, so one image works under every host name. Take `VITE_SAM3_API_URL` and `VITE_CORE_API_URL` out of `frontend-prod` in your `docker-compose.override.yml`: with them, every call takes twice as long. Then run `make docker-up-prod` and open port 3000.
+- **Production web app (`frontend-prod`):** it calls the address it was opened from, so one image works under every host name.
 
 ### Fixed
 
 - **Production web app:** it finds the API again after the API's container was rebuilt, without a restart of its own.
+
+### Upgrading
+
+- There is no migration. Rebuild the images of `api-core` and `frontend-prod`.
+- Take `VITE_SAM3_API_URL` and `VITE_CORE_API_URL` out of `frontend-prod` in your `docker-compose.override.yml`: with them, every call takes twice as long. Then run `make docker-up-prod` and open port 3000.
 
 ## [0.2.1] - 2026-12-30
 
@@ -197,7 +204,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/agfianf/annotate-anu/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/agfianf/annotate-anu/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/agfianf/annotate-anu/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/agfianf/annotate-anu/releases/tag/v0.1.0
