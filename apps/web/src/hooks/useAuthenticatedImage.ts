@@ -178,10 +178,10 @@ function evictIfNeeded(): void {
   }
 }
 
-/** Loads an image before anything shows it, at low priority so it never stalls visible images. Returns how to let go of it: a request that nobody waits for any more is stopped. */
-export function prefetchImage(url: string): () => void {
+/** Loads an image before anything shows it. Returns how to let go of it: a request that nobody waits for any more is stopped. A request keeps its priority when a picture on screen joins it, so ask for `low` only where nobody waits for the image yet. */
+export function prefetchImage(url: string, priority?: FetchPriority): () => void {
   const key = keyOf(getAccessToken(), url)
-  const entry = acquire(key, url, 'low')
+  const entry = acquire(key, url, priority)
   let isHeld = true
   const letGo = () => {
     if (isHeld) release(key, entry)
@@ -191,9 +191,9 @@ export function prefetchImage(url: string): () => void {
   return letGo
 }
 
-/** The same for several, as an effect: what it returns lets go of them all. */
+/** Loads several that may come on screen later, behind everything that is on it. Made for an effect: what it returns lets go of them all. */
 export function prefetchImages(urls: readonly string[]): () => void {
-  const holds = urls.map(prefetchImage)
+  const holds = urls.map((url) => prefetchImage(url, 'low'))
   return () => holds.forEach((letGo) => letGo())
 }
 

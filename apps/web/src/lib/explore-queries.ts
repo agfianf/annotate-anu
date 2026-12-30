@@ -18,7 +18,7 @@ function warmThumbnails(images: readonly SharedImage[]): void {
   const { rows } = layoutGallery(images, lastGridLayout());
   let next = 0;
   const urls = rows.flatMap((row) => rowThumbnailUrls(images.slice(next, (next += row.images.length)), row.height));
-  urls.slice(0, INITIAL_THUMBNAIL_WARM).forEach(prefetchImage);
+  urls.slice(0, INITIAL_THUMBNAIL_WARM).forEach((url) => prefetchImage(url));
 }
 
 /** The shapes to send with the images. Counts come either way. */

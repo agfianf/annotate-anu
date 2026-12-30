@@ -13,9 +13,9 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Changed
 
-- **Explore loads and scrolls much faster:** page reads skip shape queries for images without annotations, batch annotation shapes by color into fewer SVG elements, warm the first viewport of thumbnails ahead of a visit, prefetch upcoming rows and adjacent viewer images at low priority, reuse cached thumbnails immediately when opening an image, and skip duplicate tag and eager model fetches.
-- **Thumbnails and Files:** concurrent requests for an uncached thumbnail generate it once without blocking the server's event loop, the browser keeps up to 1,200 decoded thumbnails cached, and Files prefetches upcoming gallery rows and reuses cached thumbnails when opening an image.
-- **Quality:** open reviews warm ahead while you read the list.
+- **Explore:** rows below the screen load ahead at low priority, so fewer tiles are grey while you scroll. An image you open shows its small picture at once, until the sharp one is there. Annotations are drawn with fewer elements, and filters by number of objects answer sooner.
+- **Files:** rows below the screen load ahead, and an image you open shows its small picture at once. The browser keeps up to 1,200 thumbnails, and the server makes a new thumbnail only once when several people ask for it together.
+- **Quality:** open reviews load ahead while you read the list.
 
 ## [0.3.0] - 2026-12-30
 
