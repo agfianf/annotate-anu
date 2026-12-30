@@ -3,13 +3,14 @@ import type { Tool } from '../types/annotations'
 export type Shortcut =
   | Exclude<Tool, 'point'>
   | 'newShape' | 'delete' | 'next' | 'previous' | 'undo' | 'redo' | 'zoomIn' | 'zoomOut' | 'fit' | 'help' | 'sidebar'
-  | 'accept' | 'reject'
+  | 'accept' | 'reject' | 'highlight' | 'zoomToSelection' | 'nextEmpty' | 'nextSuggested'
 
 const PLAIN: Record<string, Shortcut | undefined> = {
   v: 'select', r: 'rectangle', p: 'polygon', g: 'magic',
   n: 'newShape', delete: 'delete', backspace: 'delete', f: 'next', d: 'previous',
-  a: 'accept', x: 'reject',
+  a: 'accept', x: 'reject', h: 'highlight', z: 'zoomToSelection',
 }
+const WITH_SHIFT: Record<string, Shortcut | undefined> = { f: 'nextEmpty', a: 'nextSuggested' }
 /** Whatever else is held: on many keyboards these need Shift, and with Ctrl they would zoom the whole page. */
 const ANYHOW: Record<string, Shortcut | undefined> = { '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', '?': 'help' }
 const WITH_CTRL: Record<string, Shortcut | undefined> = { z: 'undo', y: 'redo', b: 'sidebar', '0': 'fit' }
@@ -23,7 +24,7 @@ export function shortcutFor({ key, ctrlKey, metaKey, shiftKey, altKey }: Pick<Ke
     if (shiftKey) return name === 'z' ? 'redo' : null
     return WITH_CTRL[name] ?? null
   }
-  if (shiftKey) return null
+  if (shiftKey) return WITH_SHIFT[name] ?? null
   if (name === '0') return 'fit'
   if (/^[1-9]$/.test(name)) return Number(name) - 1
   return PLAIN[name] ?? null

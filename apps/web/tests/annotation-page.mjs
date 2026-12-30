@@ -901,9 +901,12 @@ test('browser Back with edits that cannot be saved asks like the arrow of the pa
   await staysLoaded(p)
 }, { start: { autosaveMs: 30000 } })
 
+/** An image gets its annotations by itself, or ahead of time in one answer with its neighbours. */
+const annotationRequests = image => ({ patterns: [{ urlPattern: `*/images/${image.id}/annotations*` }, { urlPattern: '*/annotations/batch' }] })
+
 test('a shape drawn before the stored ones arrive survives', async ({ p, image, next, stored }) => {
   const cdp = await p.page.createCDPSession()
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: `*/images/${image.id}/annotations*` }] })
+  await cdp.send('Fetch.enable', annotationRequests(image))
   cdp.on('Fetch.requestPaused', async e => { await wait(4000); await cdp.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {}) })
   await p.open(next.job_id, next)
   await p.page.keyboard.press('d')
@@ -917,7 +920,7 @@ test('a shape drawn before the stored ones arrive survives', async ({ p, image, 
 test('annotations that fail to load are not shown as an empty image', async ({ p, image, next }) => {
   const cdp = await p.page.createCDPSession()
   let broken = true
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: `*/images/${image.id}/annotations*` }] })
+  await cdp.send('Fetch.enable', annotationRequests(image))
   cdp.on('Fetch.requestPaused', e => void (broken && e.request.method !== 'OPTIONS'
     ? cdp.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 500, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }] })
     : cdp.send('Fetch.continueRequest', { requestId: e.requestId })).catch(() => {}))
@@ -928,6 +931,175 @@ test('annotations that fail to load are not shown as an empty image', async ({ p
   await p.clickButton('Try again')
   await until(() => p.header(), h => h?.annotations === 4, 'loaded after trying again')
 })
+
+/* ---------- finding, copying and shaping faster ---------- */
+
+const isPressed = (p, name) => p.page.evaluate(name => document.querySelector(`button[aria-label="${name}"]`)?.getAttribute('aria-pressed'), name)
+/** How large the image is shown, in percent of its real size. */
+const percent = async p => +(await p.page.evaluate(() => document.querySelector('[role=group][aria-label=Zoom]').innerText)).match(/(\d+)%/)[1]
+const listed = p => p.page.evaluate(() => [...document.querySelectorAll('aside tr[data-line]')].map(row => row.innerText.trim().split(/\s+/)[0]))
+
+test('highlight mode is one click or key away, also beside the closed list', async ({ p }) => {
+  assert.equal(await isPressed(p, 'Highlight mode'), 'false')
+  await p.clickButton('Highlight mode')
+  assert.equal(await isPressed(p, 'Highlight mode'), 'true')
+  await p.clickButton('Very strong')
+  assert.equal(await isPressed(p, 'Very strong'), 'true')
+  const stored = await until(() => p.page.evaluate(() => JSON.parse(localStorage.getItem('annotationAppearanceSettings') ?? '{}')), s => s.dimLevel === 'very-strong', 'kept for the next visit')
+  assert.equal(stored.highlightMode, true)
+  await p.key('h')
+  assert.equal(await isPressed(p, 'Highlight mode'), 'false')
+  assert.equal(await isPressed(p, 'Very strong'), undefined, 'levels are there only while it is on')
+  await p.key('b', 'Control')
+  await p.clickButton('Highlight mode')
+  assert.equal(await isPressed(p, 'Highlight mode'), 'true')
+}, { writes: false })
+
+test('the list can be searched, and only the list', async ({ p }) => {
+  const field = 'input[aria-label="Search the annotations"]'
+  const all = await listed(p)
+  await p.page.type(field, 'polygon')
+  await until(() => listed(p), rows => rows.length < all.length, 'fewer lines')
+  assert.equal((await p.header()).annotations, 4)
+  await p.page.keyboard.press('Escape')
+  await until(() => listed(p), rows => rows.length === all.length, 'all lines again')
+  await p.page.type(field, 'h')
+  assert.equal(await isPressed(p, 'Highlight mode'), 'false', 'what is typed is no shortcut')
+})
+
+test('with a search in the suggestions, only those found are accepted, and the next one is one of them', async ({ p, image }) => {
+  // An earlier run on the same stack may have left some open, and what it rejected at a place is not brought up there again
+  await api.call(`/jobs/${image.job_id}/predictions/decide`, { method: 'POST', body: JSON.stringify({ action: 'reject', image_ids: [image.id] }) })
+  const x = Math.random() * 0.06, y = 0.62 + Math.random() * 0.3
+  const found = (label_id, i, confidence) => ({ label_id, confidence, x_min: 0.02 + i * 0.1 + x, y_min: y, x_max: 0.04 + i * 0.1 + x, y_max: y + 0.03 })
+  await api.call(`/images/${image.id}/predictions`, { method: 'POST', body: JSON.stringify({
+    run: { id: crypto.randomUUID(), model_id: 'test', model_name: 'Test' },
+    items: [found(red, 0, 0.95), found(red, 1, 0.9), found(red, 2, 0.3), found(blue, 3, 0.95), found(blue, 4, 0.9), found(green, 5, 0.9)],
+  }) })
+  const open = async () => (await api.call(`/images/${image.id}/annotations`)).predictions
+  const field = 'input[aria-label="Search the annotations"]'
+  await reloaded(p, image)
+  await until(() => p.text(), t => t.includes('Accept 5'), 'all that are sure enough')
+  await p.page.type(field, labelName(red))
+  await until(() => p.text(), t => t.includes('Accept 2') && t.includes('Reject the other 1'), 'only those of the label')
+  await p.clickButton('Accept 2')
+  await until(open, left => left.length === 4, 'two accepted')
+  assert.equal((await api.stored(image)).filter(s => s.labelId === red).length, 3)
+  await p.page.click(field, { count: 3 })
+  await p.page.type(field, labelName(blue))
+  await until(() => listed(p), rows => rows.length === 3, 'the two of the other label below its name')
+  await p.page.evaluate(() => document.activeElement.blur())
+  for (const _ of [1, 2, 3, 4]) { await p.key('x'); await wait(150) }
+  const left = await until(open, left => left.length === 2, 'only the two found are rejected')
+  assert.deepEqual(left.map(row => row.label_id).sort(), [red, green].sort())
+})
+
+test('Alt and the eye of a label show only that label, and then all again', async ({ p, image, stored }) => {
+  const solo = () => p.page.evaluate(name => document.querySelector(`button[aria-label="Hide all ${name}"], button[aria-label="Show all ${name}"]`)
+    .dispatchEvent(new MouseEvent('click', { bubbles: true, altKey: true })), labelName(green))
+  await solo()
+  await wait(200)
+  await p.drag([50, 100], [1600, 750])
+  assert.equal(await p.selected(), 1, 'only the polygon is there')
+  await p.click(1000, 900)
+  await solo()
+  await wait(200)
+  await p.drag([50, 100], [1600, 750])
+  assert.equal(await p.selected(), 4)
+  await p.saved()
+  assert.ok(same(await api.stored(image), stored), 'nothing is stored')
+})
+
+test('a double-click in the list and Z bring a shape close', async ({ p }) => {
+  const before = await percent(p)
+  const row = await p.page.evaluate(() => {
+    const { x, y, height } = [...document.querySelectorAll('aside tr[aria-selected]')].find(row => row.offsetParent !== null).getBoundingClientRect()
+    return [x + 40, y + height / 2]
+  })
+  await p.page.mouse.click(...row, { count: 2 })
+  await until(() => percent(p), now => now > before * 1.5, 'zoomed in')
+  assert.equal(await p.selected(), 1)
+  await p.page.waitForSelector('[data-minimap]')
+  await p.key('0')
+  await until(() => percent(p), now => now === before, 'fits again')
+  assert.equal(await p.page.$('[data-minimap]'), null)
+  await p.key('z')
+  await until(() => percent(p), now => now > before * 1.5, 'zoomed in with the key')
+})
+
+test('the small map goes where it is pressed', async ({ p, image }) => {
+  for (let i = 0; i < 4; i++) await p.clickButton('Show the image larger')
+  const map = await (await p.page.waitForSelector('[data-minimap]')).boundingBox()
+  await p.page.mouse.click(map.x + map.width * 880 / image.width, map.y + map.height * 410 / image.height)
+  await wait(300)
+  const canvas = await p.page.evaluate(() => { const { x, y, width, height } = document.querySelector('[role=application]').getBoundingClientRect(); return [x + width / 2, y + height / 2] })
+  await p.page.mouse.click(...canvas)
+  await wait(200)
+  const corners = await p.corners()
+  near(corners, [760, 320, 1000, 500], 1, 'the box at that place is in the middle')
+})
+
+test('several shapes are copied with their labels to the same place on the next image, in one step', async ({ p, image, next, stored }) => {
+  await p.click(880, 400)
+  await p.click(1300, 450, { shift: true })
+  await p.key('c', 'Control')
+  const rest = await api.stored(next)
+  await p.key('f')
+  await p.ready(next)
+  await p.move(200, 900)
+  await p.key('v', 'Control')
+  const now = await until(() => api.stored(next), s => s.length === rest.length + 2, 'both stored on the next image')
+  const added = now.filter(s => !rest.some(o => o.id === s.id))
+  const box = added.find(s => s.type === 'rectangle'), polygon = added.find(s => s.type === 'polygon')
+  near(rect(box), rect(B), 0.1, 'box')
+  near(polygon.points.flat(), C.points.flat(), 0.1, 'polygon')
+  assert.deepEqual([box.labelId, polygon.labelId], [blue, green])
+  assert.equal(await p.selected(), 2)
+  await p.key('z', 'Control')
+  await until(() => api.stored(next), s => s.length === rest.length, 'both gone')
+  assert.ok(same(await api.stored(image), stored), 'the first image is as it was')
+})
+
+test('duplicate puts a copy beside the selection', async ({ p, image, stored }) => {
+  await p.click(880, 400)
+  await p.key('d', 'Control')
+  const now = await until(() => api.stored(image), s => s.length === stored.length + 1, 'copy stored')
+  const copy = now.find(s => !stored.some(o => o.id === s.id))
+  near(rect(copy), [770, 330, 240, 180], 0.1, 'copy')
+  assert.equal(copy.labelId, blue)
+})
+
+test('a press on the edge of a selected polygon makes a point, which can be dragged', async ({ p, image }) => {
+  await p.click(1300, 450)
+  await p.drag([1350, 310], [1350, 200])
+  let now = await until(() => api.stored(image), s => byKey(s, 'fixture-2').points.length === 5, 'point stored')
+  near(byKey(now, 'fixture-2').points[1], [1350, 200], 2 * px(p), 'new point')
+  await p.key('z', 'Control')
+  now = await until(() => api.stored(image), s => byKey(s, 'fixture-2').points.length === 4, 'undone')
+  near(byKey(now, 'fixture-2').points.flat(), C.points.flat(), 0.1, 'as before')
+})
+
+test('an outline can be simplified from the menu', async ({ p, image }) => {
+  const circle = Array.from({ length: 200 }, (_, i) => [960 + 300 * Math.cos(i * Math.PI / 100), 540 + 300 * Math.sin(i * Math.PI / 100)])
+  await api.reset(image.job_id, image, [{ type: 'polygon', labelId: green, points: circle }])
+  await reloaded(p, image)
+  await p.click(960, 540, { button: 'right' })
+  await until(() => p.text(), t => /simplify more/i.test(t), 'menu')
+  await p.page.evaluate(() => [...document.querySelectorAll('[role=menuitem]')].find(b => /simplify more/i.test(b.innerText)).click())
+  const [{ points }] = await until(() => api.stored(image), ([s]) => s.points.length < 40, 'fewer points stored')
+  assert.ok(points.length >= 8, `${points.length} points`)
+  for (const [x, y] of points) assert.ok(Math.abs(Math.hypot(x - 960, y - 540) - 300) < 1, 'on the old outline')
+})
+
+test('Shift and F go to the next image without annotations, and the gallery says how many have some', async ({ p, list }) => {
+  const annotated = list.filter(image => image.annotation_count > 0).length
+  assert.ok((await p.text()).includes(`${annotated} of ${list.length} annotated`), 'progress')
+  const at = list.findIndex(({ id }) => id === p.image.id)
+  const empty = [...list.slice(at + 1), ...list.slice(0, at)].find(image => image.annotation_count === 0)
+  assert.ok(empty, 'there is an image without annotations')
+  await p.key('F', 'Shift')
+  await until(() => p.header(), h => h?.number === empty.sequence_number + 1 && h.annotations === 0, 'the empty image')
+}, { writes: false })
 
 /* ---------- the job as a whole ---------- */
 

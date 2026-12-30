@@ -45,11 +45,15 @@ export function SelectionLayer({ view, state, image, selected, chosen, labels, s
     transformer.current?.nodes(nodes)
   }, [boxes])
 
-  useEffect(() => state.drag.subscribe(() => {
-    const drag = state.drag.get()
-    frames.current?.position(drag?.kind === 'move' ? { x: drag.dx, y: drag.dy } : { x: 0, y: 0 })
-    layer.current?.batchDraw()
-  }), [state])
+  useEffect(() => {
+    const draw = () => {
+      const drag = state.drag.get()
+      frames.current?.position(drag?.kind === 'move' ? { x: drag.dx, y: drag.dy } : { x: 0, y: 0 })
+      layer.current?.batchDraw()
+    }
+    const stop = [state.drag.subscribe(draw), state.edge.subscribe(draw)]
+    return () => stop.forEach(stop => stop())
+  }, [state])
 
   const resized = () => {
     const sizes = new Map<string, Bounds>()
@@ -62,7 +66,8 @@ export function SelectionLayer({ view, state, image, selected, chosen, labels, s
   }
 
   return (
-    <Layer ref={layer}>
+    // Only the frame with the handles takes part in finding what the pointer is on, which costs a read of pixels with every move
+    <Layer ref={layer} listening={boxes.length > 0}>
       {chosen.length > 0 && (
         <Shape
           listening={false}
@@ -96,6 +101,16 @@ export function SelectionLayer({ view, state, image, selected, chosen, labels, s
               ctx.fill()
               ctx.stroke()
             }
+          }
+          const edge = state.edge.get()
+          if (edge && !drag && selected.includes(edge.polygon)) {
+            // The other way round, because this point does not exist yet
+            ctx.fillStyle = 'white'
+            ctx.strokeStyle = labels.get(edge.polygon.labelId)?.color || FALLBACK_COLOR
+            ctx.beginPath()
+            ctx.arc(edge.point.x * now.scale, edge.point.y * now.scale, onScreen(5, now.zoom), 0, 2 * Math.PI)
+            ctx.fill()
+            ctx.stroke()
           }
           ctx.restore()
         }}

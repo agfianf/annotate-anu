@@ -8,6 +8,8 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.image import images
+from app.repositories.annotation import AnnotationSummaryRepository
+from app.repositories.prediction import among
 
 
 class ImageRepository:
@@ -20,6 +22,14 @@ class ImageRepository:
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None
+
+    @staticmethod
+    async def ids_in_job(
+        connection: AsyncConnection, job_id: int, image_ids: list[UUID]
+    ) -> set[UUID]:
+        """Those of these images that are in the job."""
+        stmt = select(images.c.id).where(images.c.job_id == job_id, among(images.c.id, image_ids))
+        return set((await connection.execute(stmt)).scalars())
 
     @staticmethod
     async def lock_many(connection: AsyncConnection, image_ids: Iterable[UUID]) -> dict[UUID, dict]:
@@ -43,7 +53,7 @@ class ImageRepository:
         page_size: int = 50,
         annotated_only: bool | None = None,
     ) -> tuple[list[dict], int]:
-        """List images for a job with pagination."""
+        """List images for a job with pagination, each with how many boxes and polygons are on it."""
         # Base query
         base_query = select(images).where(images.c.job_id == job_id)
 
@@ -62,6 +72,11 @@ class ImageRepository:
         )
         result = await connection.execute(stmt)
         items = [dict(row._mapping) for row in result.fetchall()]
+        counts = await AnnotationSummaryRepository.get_counts_for_images(
+            connection, None, [item["id"] for item in items]
+        )
+        for item in items:
+            item["annotation_count"] = sum(counts[item["id"]].values())
 
         return items, total
 

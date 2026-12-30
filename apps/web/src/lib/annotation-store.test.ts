@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Annotation } from '../types/annotations'
 import { AnnotationHistory } from './annotation-history.ts'
-import { AnnotationStore, invert, newAnnotationId } from './annotation-store.ts'
+import { AnnotationStore, invert, newAnnotationId, withKnownLabels } from './annotation-store.ts'
 
 const shape = (id: string, imageId = 'a', x = 0): Annotation => ({
   id, imageId, type: 'rectangle', labelId: 'label', x, y: 0, width: 1, height: 1, createdAt: 0, updatedAt: 0,
@@ -59,6 +59,12 @@ test('a new edit clears redo, and old images are forgotten first', () => {
   history.record([{ before: null, after: shape('1', 'b') }])
   history.record([{ before: null, after: shape('1', 'c') }])
   assert.deepEqual([history.canUndo('a'), history.canUndo('b'), history.canUndo('c')], [false, true, true])
+})
+
+test('a shape whose label is gone gets another, or is left out', () => {
+  const shapes: Array<Pick<Annotation, 'labelId' | 'attributes'>> = [{ labelId: 'car', attributes: { color: 'red' } }, { labelId: 'gone', attributes: { age: 3 } }]
+  assert.deepEqual(withKnownLabels(shapes, [{ id: 'car' }, { id: 'dog' }], 'dog'), [shapes[0], { labelId: 'dog', attributes: undefined }])
+  assert.deepEqual(withKnownLabels(shapes, [{ id: 'car' }], null), [shapes[0]])
 })
 
 test('new IDs differ within the same millisecond and do not look like server IDs', () => {

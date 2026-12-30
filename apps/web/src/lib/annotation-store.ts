@@ -67,6 +67,12 @@ export class AnnotationStore {
     this.changed()
   }
 
+  /** The lists of several images, announced once. */
+  setMany(lists: ReadonlyArray<readonly [string, readonly Annotation[]]>): void {
+    for (const [imageId, annotations] of lists) this.lists.set(imageId, annotations)
+    this.changed()
+  }
+
   remove(imageId: string): void {
     this.lists.delete(imageId)
     this.changed()
@@ -113,4 +119,10 @@ export class AnnotationStore {
     this.everything = null
     this.listeners.forEach(listener => listener())
   }
+}
+
+/** The same with labels that exist: where the label is gone, the given one takes its place, without the attributes, which belonged to the old one. Without one to give, such shapes are left out. */
+export function withKnownLabels<T extends Pick<Annotation, 'labelId' | 'attributes'>>(shapes: readonly T[], labels: ReadonlyArray<{ id: string }>, instead: string | null): T[] {
+  const known = new Set(labels.map(({ id }) => id))
+  return shapes.flatMap(shape => known.has(shape.labelId) ? shape : instead ? { ...shape, labelId: instead, attributes: undefined } : [])
 }

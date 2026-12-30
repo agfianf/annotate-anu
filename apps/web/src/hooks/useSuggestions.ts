@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FilterMode } from '../components/sidebar/types'
 import { suggestionsApi, type SuggestionDecision } from '../lib/api-client'
@@ -59,18 +59,24 @@ export function useSuggestions(storage: JobStorage, { accept, reject }: Pick<Ret
     return { above, below }
   }, [current, percent])
 
+  /** Those that a search has left in the list. Null when there is none. */
+  const listed = useRef<ReadonlySet<string> | null>(null)
+  const setListed = useCallback((ids: ReadonlySet<string> | null) => { listed.current = ids }, [])
+  const inList = () => list.filter(({ id }) => listed.current?.has(id) ?? true)
+
   /** Decides, and goes on to the next one when it was about a single one that was chosen. */
   const decide = (ids: readonly string[], how: (ids: readonly string[]) => void) => {
     if (ids.length === 0 || isReadOnly) return
-    const next = ids.length === 1 && ids[0] === chosen[0] ? nextAfter(list, ids) : undefined
+    const next = ids.length === 1 && ids[0] === chosen[0] ? nextAfter(inList(), ids) : undefined
     how(ids)
     if (ids.some(id => chosen.includes(id))) setChoice({ imageId: currentImageId, ids: next ? [next] : NONE })
   }
 
   /** Keys work on the chosen ones, and choose the first when there is none. */
   const decideChosen = (how: (ids: readonly string[]) => void) => {
-    if (chosen.length > 0) decide(chosen, how)
-    else if (list.length > 0) choose([list[0].id])
+    if (chosen.length > 0) return decide(chosen, how)
+    const [first] = inList()
+    if (first) choose([first.id])
   }
 
   const { data: summary } = useQuery({
@@ -126,7 +132,7 @@ export function useSuggestions(storage: JobStorage, { accept, reject }: Pick<Ret
 
   return {
     /** Those of the image on screen. */
-    onImage: current, chosen, choose,
+    onImage: current, chosen, choose, setListed,
     tab: shownTab,
     /** With suggestions on the image their tab opens by itself, so asking for it is no choice to remember. */
     setTab: (mode: FilterMode) => setTab(mode === 'suggested' && current.length > 0 ? null : mode),

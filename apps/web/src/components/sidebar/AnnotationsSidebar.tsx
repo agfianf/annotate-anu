@@ -8,15 +8,18 @@ import { BulkActionsPanel } from './BulkActionsPanel'
 import { DeleteAllModal, LowConfidenceModal } from './CleanupModals'
 import { DuplicatesModal } from './DuplicatesModal'
 import { FilterTabs } from './FilterTabs'
+import { DimLevels, HighlightToggle } from './HighlightControl'
+import { ListSearch } from './ListSearch'
 import { JobSuggestionsLine, SuggestionControls } from './SuggestionControls'
-import { isBelowConfidence, toTableRows } from './table-rows'
-import { SIDEBAR_SECTIONS_KEY, type AnnotationsSidebarProps, type FilterMode } from './types'
+import { isBelowConfidence, matchingRows, soloChanges, toTableRows } from './table-rows'
+import { SIDEBAR_SECTIONS_KEY, type AnnotationTableRow, type AnnotationsSidebarProps, type FilterMode } from './types'
 import { useSidebarWidth } from './useSidebarWidth'
 import { plural } from '@/lib/plural'
 
 type Section = 'objects' | 'appearance'
 
 const DEFAULT_CONFIDENCE = 0.5
+const NO_ROWS: AnnotationTableRow[] = []
 
 function savedSections(): Record<Section, boolean> {
   const closed = { objects: false, appearance: true }
@@ -46,7 +49,7 @@ function QuickAction({ title, danger = false, onClick, children }: { title: stri
 
 export function AnnotationsSidebar({
   annotations, suggestions, filterMode, onFilterChange, onDecideOnJob, status, labels, loadAllAnnotations, isReadOnly, selectedAnnotations, onSelectAnnotations, onDeleteAnnotation, onBulkDeleteAnnotations,
-  onDeleteAnnotationsAnywhere, onBulkChangeLabel, onToggleAnnotationVisibility, onBulkToggleVisibility, onUpdateAnnotationAttributes,
+  onDeleteAnnotationsAnywhere, onBulkChangeLabel, onToggleAnnotationVisibility, onBulkToggleVisibility, onZoomTo, onUpdateAnnotationAttributes,
   isCollapsed, onToggleCollapse, imageWidth, imageHeight, appearanceSettings, onAppearanceChange, appearanceDefaults,
 }: AnnotationsSidebarProps) {
   const { width, handle } = useSidebarWidth()
@@ -62,12 +65,23 @@ export function AnnotationsSidebar({
   const { tinyThresholdSettings } = appearanceSettings
   const imageArea = imageWidth * imageHeight
   const suggested = suggestions?.onImage
+  const isListed = !isCollapsed && !closed.objects
   const rows = useMemo(
-    () => toTableRows(filterMode === 'suggested' ? suggested ?? [] : annotations.filter(FILTERS[filterMode]), imageArea, tinyThresholdSettings),
-    [annotations, suggested, filterMode, imageArea, tinyThresholdSettings],
+    () => isListed ? toTableRows(filterMode === 'suggested' ? suggested ?? [] : annotations.filter(FILTERS[filterMode]), imageArea, tinyThresholdSettings) : NO_ROWS,
+    [annotations, suggested, filterMode, imageArea, tinyThresholdSettings, isListed],
   )
+  const [search, setSearch] = useState('')
+  const found = useMemo(() => matchingRows(rows, labels, search), [rows, labels, search])
   const chosenIds = useMemo(() => new Set(suggestions?.chosen), [suggestions?.chosen])
   const isDeciding = filterMode === 'suggested' && !!suggestions
+  // Whatever decides on many or goes on to the next one keeps to what the search has left
+  const isSearched = isListed && isDeciding && search.trim() !== ''
+  const listedIds = useMemo(() => isSearched ? new Set(found.map(({ id }) => id)) : null, [isSearched, found])
+  const setListed = suggestions?.setListed
+  useEffect(() => {
+    setListed?.(listedIds)
+    return () => setListed?.(null)
+  }, [setListed, listedIds])
   const hasSuggestions = !!suggestions && (suggestions.total > 0 || isDeciding)
   const auto = useMemo(() => annotations.filter(FILTERS.auto).length, [annotations])
   const lowConfidence = useMemo(() => annotations.filter(a => isBelowConfidence(a, confidenceThreshold)).length, [annotations, confidenceThreshold])
@@ -79,6 +93,7 @@ export function AnnotationsSidebar({
         <button onClick={onToggleCollapse} className="p-2 hover:bg-gray-100 rounded transition-colors text-gray-600 hover:text-gray-900" title="Expand Sidebar (Ctrl+B)" aria-label="Expand sidebar" aria-expanded={false}>
           <ChevronLeft className="w-5 h-5" />
         </button>
+        <HighlightToggle compact settings={appearanceSettings} onChange={onAppearanceChange} />
         <div className="flex flex-col items-center gap-0.5" title={plural(annotations.length, 'annotation')}>
           <Shapes className="w-5 h-5 text-gray-600" />
           <span className="text-xs text-gray-700 font-medium tabular-nums">{annotations.length}</span>
@@ -94,7 +109,8 @@ export function AnnotationsSidebar({
     )
   }
 
-  const emptyText = status === 'loading' ? 'Loading annotations...'
+  const listed = { all: annotations.length, manual: annotations.length - auto, auto, suggested: suggested?.length ?? 0 }[filterMode]
+  const emptyText = search && rows.length > 0 ? `Nothing in this list matches “${search}”.` : status === 'loading' ? 'Loading annotations...'
     : status === 'error' ? 'The annotations could not be loaded.'
       : imageArea === 0 ? 'No image is open.'
         : isDeciding ? 'No suggestions on this image.'
@@ -107,15 +123,18 @@ export function AnnotationsSidebar({
       <aside aria-label="Annotations" className="glass-strong border-l border-gray-200 flex flex-col shrink-0 relative max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-20 max-md:max-w-full max-md:bg-white max-md:shadow-xl" style={{ width }}>
         <div {...handle} title="Drag to resize" className="absolute left-0 top-0 bottom-0 w-1 cursor-ew-resize touch-none hover:bg-brand-500/50 focus-visible:bg-brand-500 focus-visible:outline-none transition-colors z-30" />
 
-        <div className="px-4 py-3 border-b border-gray-200 shrink-0 flex items-center justify-between">
+        <div className="@container px-4 py-3 border-b border-gray-200 shrink-0 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2"><Shapes className="w-5 h-5" />Annotations</h2>
           <div className="flex items-center gap-2">
+            <HighlightToggle settings={appearanceSettings} onChange={onAppearanceChange} />
             <span className="text-sm tabular-nums text-gray-600">{annotations.length}</span>
             <button onClick={onToggleCollapse} className="p-1 hover:bg-gray-100 rounded transition-colors text-gray-600 hover:text-gray-900" title="Collapse Sidebar (Ctrl+B)" aria-label="Collapse sidebar" aria-expanded>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
+
+        <DimLevels settings={appearanceSettings} onChange={onAppearanceChange} />
 
         <section className="flex-1 min-h-0 flex flex-col">
           <button
@@ -125,7 +144,7 @@ export function AnnotationsSidebar({
             <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
               <Shapes className="w-4 h-4" />
               Objects
-              <span className="px-1.5 py-0.5 bg-brand-100 text-brand-800 text-xs rounded-full">{isDeciding ? annotations.length : rows.length}</span>
+              <span className="px-1.5 py-0.5 bg-brand-100 text-brand-800 text-xs rounded-full">{isDeciding ? annotations.length : listed}</span>
               {selectedIds.size > 0 && <span className="px-1.5 py-0.5 bg-brand-700 text-white text-xs rounded-full">{selectedIds.size} sel</span>}
             </span>
             <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${closed.objects ? '-rotate-90' : ''}`} />
@@ -136,7 +155,7 @@ export function AnnotationsSidebar({
               {(annotations.length > 0 || hasSuggestions || suggestions?.lastDecision) && (
                 <div className="px-3 py-2 border-b border-gray-100 space-y-2 shrink-0">
                   <FilterTabs filterMode={filterMode} onFilterChange={onFilterChange} counts={{ all: annotations.length, manual: annotations.length - auto, auto, suggested: hasSuggestions ? suggestions.onImage.length : undefined }} />
-                  {isDeciding && !isReadOnly && suggestions.onImage.length > 0 && <SuggestionControls suggestions={suggestions} />}
+                  {isDeciding && !isReadOnly && suggestions.onImage.length > 0 && <SuggestionControls suggestions={suggestions} listed={listedIds} />}
                   {suggestions && (isDeciding || suggestions.lastDecision) && <JobSuggestionsLine suggestions={suggestions} isReadOnly={isReadOnly} onDecide={onDecideOnJob} />}
                   {!isReadOnly && !isDeciding && annotations.length > 0 && <div className="flex gap-1.5">
                     {lowConfidence > 0 && (
@@ -145,11 +164,12 @@ export function AnnotationsSidebar({
                     <QuickAction danger title="Delete all annotations of this image" onClick={() => setDialog('delete-all')}><Trash2 className="w-3 h-3" />Clear all</QuickAction>
                     <QuickAction title="Find and remove overlapping or duplicate annotations" onClick={() => setDialog('duplicates')}><Copy className="w-3 h-3" />Duplicates</QuickAction>
                   </div>}
+                  {(rows.length > 0 || search) && <ListSearch value={search} onChange={setSearch} found={found.length} />}
                 </div>
               )}
               <AnnotationsTable
                 key={isDeciding ? 'suggestions' : 'annotations'}
-                data={rows}
+                data={found}
                 labels={labels}
                 suggested={isDeciding ? { percent: suggestions.percent, onAccept: suggestions.acceptThese, onReject: suggestions.rejectThese } : undefined}
                 selectedIds={isDeciding ? chosenIds : selectedIds}
@@ -159,6 +179,8 @@ export function AnnotationsSidebar({
                 onSelectionChange={isDeciding ? suggestions.choose : onSelectAnnotations}
                 onToggleVisibility={onToggleAnnotationVisibility}
                 onBulkToggleVisibility={onBulkToggleVisibility}
+                onSolo={ids => onBulkToggleVisibility(soloChanges(isDeciding ? suggested ?? [] : annotations, new Set(ids)))}
+                onZoomTo={onZoomTo}
                 onDelete={onDeleteAnnotation}
                 onEditAttributes={(id, anchor) => setEditing({ id, anchor })}
               />

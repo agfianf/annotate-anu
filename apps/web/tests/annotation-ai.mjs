@@ -245,6 +245,23 @@ const tests = {
     ;[x1, y1, x2, y2].forEach((v, i) => assert.ok(Math.abs(v - [50, 60, 200, 180][i]) <= 2, `${[x1, y1, x2, y2]}`))
     assert.equal(positive, 1)
   },
+  async 'bbox prompt: a pasted box is a prompt too'(p) {
+    await withPictures(p, { '/inference/bbox': FOUND })
+    await p.key('r')
+    await p.drag([300, 300], [400, 380])
+    await until(() => kept(p), list => list.length === 1, 'the shape')
+    await p.key('v')
+    await p.click(350, 340)
+    if (await p.selected() === 0) await p.click(350, 340)
+    await p.key('c', 'Control')
+    await p.clickButton('Bbox Prompt')
+    await wait(400)
+    await p.move(100, 100)
+    await p.key('v', 'Control')
+    await until(() => p.text(), t => t.includes('Drawn Bounding Boxes (1)'), 'the pasted box in the panel')
+    await wait(500)
+    assert.equal((await kept(p)).length, 1, 'no annotation was added')
+  },
   async 'auto-detect: labels follow the classes of the model'(p) {
     const requests = await withPictures(p, { '/inference/auto': { ...FOUND, num_objects: 2, boxes: [[10, 20, 60, 80], [100, 100, 200, 150]], scores: [0.8, 0.7], masks: [], labels: ['dog', 'car'] } })
     await p.clickButton('Auto-Detect')

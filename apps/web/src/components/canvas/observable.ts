@@ -21,6 +21,11 @@ export class Observable<T> {
   }
 }
 
+/** A part of the value. Only a change of that part renders again, so `pick` has to return a number, a string or something that stays the same object. */
+export function useObservablePart<T, P>(source: Observable<T>, pick: (value: T) => P): P {
+  return useSyncExternalStore(source.subscribe, () => pick(source.get()))
+}
+
 export function useObservable<T>(source: Observable<T>): T {
   return useSyncExternalStore(source.subscribe, source.get)
 }

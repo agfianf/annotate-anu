@@ -7,7 +7,9 @@
 `Canvas.tsx` holds one Konva stage with four layers: the image, every shape that is not selected (`ShapesLayer`), the selected shapes with their handles (`SelectionLayer`), and what is being drawn with the crosshair (`DraftLayer`). Text over the canvas is plain HTML (`CanvasOverlays`, `AnnotationTooltip`, `AnnotationContextMenu`).
 
 - `ShapesLayer` is a single Konva node that shows one picture, `shape-bitmap.ts`. The picture is kept between frames: a change repaints its surroundings, panning shifts it, zooming stretches it when painting anew takes longer than 8 ms. `paint.ts` knows how shapes and labels look.
-- Konva does not find out what the pointer is on. `hit-test.ts` does, with a grid over the shapes. Only the resize handles of selected boxes are Konva nodes that listen.
+- Konva does not find out what the pointer is on. `hit-test.ts` does, with a grid over the shapes. Only the resize handles of selected boxes are Konva nodes that listen. The grid is made once for all shapes; what is selected is only left out of it (`ShownAnnotations`), so selecting does not make it again.
+- `DraftLayer` and the coordinates at the pointer are drawn without React, since they change with every move.
+- `ZoomControls.tsx` has the zoom buttons and the small map.
 - `observable.ts` holds values that change with the pointer. `view.ts` (zoom and offset), `useHover.ts` and the `CanvasState` of `gestures.ts` are made of them, so only what shows such a value is updated.
 - `pointer.ts` turns mouse, pen and touch into gestures, `gestures.ts` says what a press, drag or click does to the annotations, `useCanvasKeys.ts` does the same for keys. Keys of the page itself are in `lib/shortcuts.ts`; the list a user sees is `components/annotation/ShortcutsHelp.tsx`.
 
@@ -16,7 +18,7 @@
 1. An edit is a list of `{ before, after }`, made in `hooks/useAnnotationActions.ts`. It is applied to the store (`lib/annotation-store.ts`), noted in the history of its image (`annotation-history.ts`) and given to the saver.
 2. In a job, `lib/annotation-saver.ts` keeps for every edited annotation what the user wants stored and which version the server has. It sends the difference to `POST /api/v1/jobs/{id}/annotations/sync` after the chosen interval, on leaving the page, and again after a failure. Edits made while a request is on its way go with the next one. When an answer is lost, it first asks which rows exist, so nothing is created twice. An edit the server refuses does not hold up the others.
 3. A shape has a front-end ID from the moment it is drawn. The server stores it as the attribute `frontendId` and answers with the ID of its row, which later updates and deletes need. The saver outlives the page, so leaving does not lose anything.
-4. `lib/annotation-loader.ts` loads annotations per image, the one on screen first. Loaded rows never replace an edit that is not stored yet.
+4. `lib/annotation-loader.ts` loads the annotations of the image on screen by itself and first, and those of others up to 50 images at a time (`POST /api/v1/jobs/{id}/annotations/batch`). How many annotations an image has comes with the list of images, so the thumbnails need no annotations for their numbers. Loaded rows never replace an edit that is not stored yet.
 
 ## Suggestions
 
@@ -39,6 +41,7 @@ Without a job there are no suggestions, and models make annotations right away. 
 - `node tests/annotation-page.mjs` checks in a browser what the page does and what is stored afterwards, also with a slow or failing API.
 - `node tests/annotation-ai.mjs` checks the AI tools with faked models.
 - `node tests/annotation-look.mjs --against <other build>` compares how two builds draw the same annotations.
+- `node tests/annotation-bench.mjs` counts requests and times loading, saving, drawing, panning and selecting. Timings depend on what else the computer does, so run two builds at the same time to compare them.
 - `node tests/journey-bench.mjs` measures. With 2,000 shapes on an image, hovering, panning, zooming and drawing keep up with the screen.
 
 All but the first need a stack with the data of `apps/api-core/bench/seed_realistic.py`, which `tests/stack.sh up` starts. `make test-e2e` does that and runs the first two browser scripts.

@@ -113,7 +113,10 @@ class PredictionRepository:
         return ids
 
     @staticmethod
-    async def open_of_image(connection: AsyncConnection, image_id: UUID) -> list[dict]:
+    async def open_of_images(
+        connection: AsyncConnection, image_ids: list[UUID]
+    ) -> dict[UUID, list[dict]]:
+        """What is still open on these images, by image, the surest first. Images without any are left out."""
         stmt = (
             select(
                 predictions,
@@ -122,10 +125,13 @@ class PredictionRepository:
                 prediction_runs.c.created_at,
             )
             .join(prediction_runs, prediction_runs.c.id == predictions.c.run_id)
-            .where(predictions.c.image_id == image_id, predictions.c.state == "open")
+            .where(among(predictions.c.image_id, image_ids), predictions.c.state == "open")
             .order_by(predictions.c.confidence.desc().nullslast(), predictions.c.id)
         )
-        return [dict(row) for row in (await connection.execute(stmt)).mappings()]
+        rows: dict[UUID, list[dict]] = {}
+        for row in (await connection.execute(stmt)).mappings():
+            rows.setdefault(row["image_id"], []).append(dict(row))
+        return rows
 
     @staticmethod
     async def shapes_of_image(

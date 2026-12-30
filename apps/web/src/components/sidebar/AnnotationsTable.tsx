@@ -11,6 +11,15 @@ import type { AnnotationsTableProps, AnnotationTableRow } from './types'
 /** Height of every line in pixels. The table works out which lines are on screen from it. */
 const LINE = 28
 
+/** Scrolls no further than needed. Every line has the same height, so nothing has to be measured, which `scrollToIndex` does in several frames. */
+function bringIntoView(list: HTMLElement, index: number) {
+  // Below the head of the table and the line of the label, which stay in place
+  const top = LINE + index * LINE, covered = 2 * LINE
+  const { scrollTop, clientHeight } = list
+  if (top < scrollTop + covered) list.scrollTop = top - covered
+  else if (top + LINE > scrollTop + clientHeight) list.scrollTop = top + LINE - clientHeight
+}
+
 const COLUMNS: Array<{ key: SortKey; title: string; name: string; width: number }> = [
   { key: 'index', title: '#', name: 'Row number', width: 38 },
   { key: 'type', title: 'Type', name: 'Annotation type (rectangle, polygon, point)', width: 38 },
@@ -40,8 +49,10 @@ function Checkbox({ checked }: { checked: boolean | 'some' }) {
 }
 
 /** Buttons of a line can be reached with Tab only from the line the keyboard is on, so that Tab does not have to pass all of them. */
-function LineButton({ label, active, className = '', onClick, children, ...rest }: {
+function LineButton({ label, hint, active, className = '', onClick, children, ...rest }: {
   label: string
+  /** What else a click can do. */
+  hint?: string
   active: boolean
   className?: string
   onClick: (event: MouseEvent<HTMLButtonElement>) => void
@@ -51,10 +62,12 @@ function LineButton({ label, active, className = '', onClick, children, ...rest 
   return (
     <button
       type="button"
-      title={label}
+      title={hint ? `${label}. ${hint}` : label}
       aria-label={label}
+      aria-description={hint}
       tabIndex={active ? 0 : -1}
       onClick={event => { event.stopPropagation(); onClick(event) }}
+      onDoubleClick={event => event.stopPropagation()}
       className={`p-1 rounded transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${className}`}
       {...rest}
     >
@@ -77,7 +90,7 @@ function AreaShare({ row, tiny }: { row: AnnotationTableRow; tiny: TinyThreshold
 }
 
 export function AnnotationsTable({
-  data, labels, selectedIds, isReadOnly, tinyThresholdSettings, emptyText, suggested, onSelectionChange, onToggleVisibility, onBulkToggleVisibility, onDelete, onEditAttributes,
+  data, labels, selectedIds, isReadOnly, tinyThresholdSettings, emptyText, suggested, onSelectionChange, onToggleVisibility, onBulkToggleVisibility, onSolo, onZoomTo, onDelete, onEditAttributes,
 }: AnnotationsTableProps) {
   const [sorting, setSorting] = useState<Sorting>(suggested ? { key: 'confidence', descending: true } : null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
@@ -94,7 +107,6 @@ export function AnnotationsTable({
     estimateSize: () => LINE,
     getItemKey: index => lines[index].key,
     scrollMargin: LINE,
-    scrollPaddingStart: 2 * LINE,
     overscan: 6,
   })
 
@@ -105,9 +117,9 @@ export function AnnotationsTable({
     const labelId = data.find(row => row.id === firstSelected)?.labelId
     if (labelId && collapsed.has(labelId)) setCollapsed(new Set([...collapsed].filter(id => id !== labelId)))
   }
-  const live = useRef({ lines, virtualizer })
+  const live = useRef(lines)
   useEffect(() => {
-    live.current = { lines, virtualizer }
+    live.current = lines
     if (!focusActive.current || !activeKey) return
     const line = container.current?.querySelector<HTMLElement>(`[data-line="${CSS.escape(activeKey)}"]`)
     if (!line) return
@@ -116,8 +128,8 @@ export function AnnotationsTable({
   })
   useEffect(() => {
     if (!firstSelected) return
-    const index = live.current.lines.findIndex(line => line.key === firstSelected)
-    if (index >= 0) live.current.virtualizer.scrollToIndex(index, { align: 'auto' })
+    const index = live.current.findIndex(line => line.key === firstSelected)
+    if (index >= 0 && container.current) bringIntoView(container.current, index)
   }, [firstSelected])
 
   if (data.length === 0) return <div className="p-4 text-center text-gray-600 text-xs">{emptyText}</div>
@@ -155,11 +167,17 @@ export function AnnotationsTable({
     onSelectionChange([...next])
   }
 
+  /** The two clicks before a double click have selected the shape and let it go again. */
+  const zoomTo = (id: string) => {
+    if (!selectedIds.has(id)) onSelectionChange(suggested ? [id] : [...selectedIds, id])
+    onZoomTo([id])
+  }
+
   const goTo = (index: number) => {
     const target = Math.max(0, Math.min(lines.length - 1, index))
     setActiveKey(lines[target].key)
     focusActive.current = true
-    virtualizer.scrollToIndex(target, { align: 'auto' })
+    if (container.current) bringIntoView(container.current, target)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLTableSectionElement>) => {
     const element = event.target as HTMLElement
@@ -207,7 +225,10 @@ export function AnnotationsTable({
               <span className="truncate" title={name}>{name}</span>
             </button>
             <span className="px-1.5 bg-brand-100 text-brand-800 text-xs font-medium rounded-full">{group.rows.length}</span>
-            <LineButton label={visible ? `Hide all ${name}` : `Show all ${name}`} active={active} onClick={() => onBulkToggleVisibility(group.rows.map(row => row.id))} className="hover:bg-gray-200">
+            <LineButton
+              label={visible ? `Hide all ${name}` : `Show all ${name}`} hint="Alt + click shows only these, or everything again" active={active} className="hover:bg-gray-200"
+              onClick={event => (event.altKey ? onSolo : onBulkToggleVisibility)(group.rows.map(row => row.id))}
+            >
               {visible ? <Eye className="w-4 h-4 text-gray-600" /> : <EyeOff className="w-4 h-4 text-gray-500" />}
             </LineButton>
           </div>
@@ -228,6 +249,8 @@ export function AnnotationsTable({
         key={row.id} data-line={row.id} aria-rowindex={index + 2} aria-selected={selected} tabIndex={active ? 0 : -1} onFocus={() => setActiveKey(row.id)}
         // Suggestions are decided on one after the other, so there a click chooses this one and only its box adds it
         onClick={event => toggleShape(row.id, event.shiftKey, !!suggested && !(event.target as HTMLElement).closest('[data-box]'))}
+        onDoubleClick={() => zoomTo(row.id)}
+        title="Double-click to zoom to it"
         className={`cursor-pointer select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 ${color} ${isPale ? '[&>td:not(:first-child):not(:last-child)]:opacity-70' : ''}`}
       >
         <td data-box className={cell}><Checkbox checked={selected} /></td>

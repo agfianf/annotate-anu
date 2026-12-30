@@ -15,7 +15,11 @@ test('plain keys choose tools, images and actions, also with caps lock on', () =
 })
 
 test('suggestions are accepted and rejected with one key', () => {
-  assert.deepEqual(['a', 'X', 'Shift A'].map(press), ['accept', 'reject', null])
+  assert.deepEqual(['a', 'X', 'Shift A'].map(press), ['accept', 'reject', 'nextSuggested'])
+})
+
+test('highlight mode, zooming to the selection and jumping to the next image with work have keys', () => {
+  assert.deepEqual(['h', 'z', 'Shift F', 'Shift f', 'Ctrl h', 'Shift Z'].map(press), ['highlight', 'zoomToSelection', 'nextEmpty', 'nextEmpty', null, null])
 })
 
 test('digits choose a label, 0 fits the image', () => {

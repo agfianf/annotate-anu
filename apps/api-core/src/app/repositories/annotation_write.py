@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from itertools import groupby
 from uuid import UUID
 
-from sqlalchemy import delete, insert, or_, select, update
+from sqlalchemy import cast, column, delete, insert, or_, select, update, values
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.annotation import detections, image_tags, keypoints, segmentations
@@ -82,19 +82,33 @@ class AnnotationWriteRepository:
         return {row[0]: row[1] for row in await connection.execute(stmt)}
 
     @staticmethod
-    async def update_one(connection, kind: str, image_id: UUID, item_id: UUID, data: dict):
+    async def update_many(
+        connection, kind: str, image_id: UUID, changes: dict[UUID, dict]
+    ) -> list[dict]:
+        """Write these values to the annotations with these IDs, in one statement for all that change the same columns. Returns the rows found on the image, in no particular order."""
         table = TABLES[kind]
-        values = dict(with_box(kind, data))
-        if "updated_at" in table.c:
-            values["updated_at"] = datetime.now(timezone.utc)
-        result = await connection.execute(
-            update(table)
-            .where(table.c.id == item_id, table.c.image_id == image_id)
-            .values(**values)
-            .returning(table)
-        )
-        row = result.mappings().first()
-        return dict(row) if row else None
+        now = {"updated_at": datetime.now(timezone.utc)} if "updated_at" in table.c else {}
+        alike: dict[tuple[str, ...], list[tuple]] = {}
+        for item_id, data in changes.items():
+            data = with_box(kind, data)
+            names = tuple(sorted(data))
+            alike.setdefault(names, []).append((item_id, *(data[name] for name in names)))
+        updated = []
+        for names, rows in alike.items():
+            # A statement takes at most 32,767 parameters
+            for start in range(0, len(rows), 500):
+                new = values(
+                    *(column(name, table.c[name].type) for name in ("id", *names)), name="new"
+                ).data(rows[start : start + 500])
+                result = await connection.execute(
+                    update(table)
+                    .where(table.c.id == new.c.id, table.c.image_id == image_id)
+                    # A column that is NULL in every row counts as text without the cast
+                    .values({name: cast(new.c[name], table.c[name].type) for name in names} | now)
+                    .returning(table)
+                )
+                updated.extend(dict(row) for row in result.mappings())
+        return updated
 
     @staticmethod
     async def delete_many(connection, kind: str, image_id: UUID, ids: list[UUID]) -> int:

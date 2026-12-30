@@ -1,8 +1,8 @@
 import type Konva from 'konva'
 import { distance, type Point } from './geometry'
 import {
-  finishPolygon, handleAt, pressPolygon, pressRectangle, pressSelect, removeHandle, shapeAt,
-  type CanvasModel, type CanvasState, type Gesture,
+  edgeAt, finishPolygon, handleAt, pressPolygon, pressRectangle, pressSelect, removeHandle, shapeAt,
+  type CanvasModel, type CanvasState, type Edge, type Gesture,
 } from './gestures'
 import type { Hover } from './useHover'
 import type { CanvasView } from './view'
@@ -33,6 +33,8 @@ export class CanvasPointer {
   private current: CanvasModel | null = null
   private release: (() => void) | null = null
   private wheel = { steps: 0, frame: 0 }
+  /** Top left corner of the canvas in the window. Asking for it makes the browser lay out the page, so it is kept until it may have changed. */
+  private corner: Point | null = null
 
   constructor(parts: CanvasPointerParts) {
     this.parts = parts
@@ -52,6 +54,13 @@ export class CanvasPointer {
     this.stage = stage
     const detached = new AbortController()
     const { signal } = detached
+    const forget = () => { this.corner = null }
+    element.addEventListener('pointerenter', forget, { signal })
+    window.addEventListener('resize', forget, { signal })
+    window.addEventListener('scroll', forget, { signal, capture: true, passive: true })
+    // Panels and notes that open beside or above the canvas change its size
+    const observer = new ResizeObserver(forget)
+    observer.observe(element)
     element.addEventListener('pointerdown', this.onDown, { signal })
     element.addEventListener('pointermove', this.onMove, { signal })
     element.addEventListener('pointerleave', this.onLeave, { signal })
@@ -61,6 +70,8 @@ export class CanvasPointer {
     element.addEventListener('wheel', this.onWheel, { signal, passive: false })
     return () => {
       detached.abort()
+      observer.disconnect()
+      this.corner = null
       cancelAnimationFrame(this.wheel.frame)
       this.wheel = { steps: 0, frame: 0 }
       this.cancel()
@@ -80,16 +91,27 @@ export class CanvasPointer {
     const { view, state } = this.parts
     const { tool, selected, isReadOnly } = this.model
     let style = 'default'
+    let edge: Edge | null = null
     if (state.panKey.get()) style = 'grab'
     else if (tool !== 'select') style = 'crosshair'
-    else if (this.position && !isReadOnly && handleAt(selected, view.toImage(this.position), view.get().scale)) style = 'pointer'
+    else if (this.position && !isReadOnly && selected.length > 0) {
+      const p = view.toImage(this.position), { scale } = view.get()
+      if (handleAt(selected, p, scale)) style = 'pointer'
+      else {
+        edge = edgeAt(selected, p, scale) ?? null
+        if (edge) style = 'copy'
+      }
+    }
+    state.edge.set(edge)
     if (this.element.style.cursor !== style) this.element.style.cursor = style
   }
 
   private track(event: MouseEvent): Point {
-    const { left, top } = this.element!.getBoundingClientRect()
-    this.parts.view.origin = { x: left, y: top }
-    this.position = { x: event.clientX - left, y: event.clientY - top }
+    if (!this.corner) {
+      const { left, top } = this.element!.getBoundingClientRect()
+      this.corner = this.parts.view.origin = { x: left, y: top }
+    }
+    this.position = { x: event.clientX - this.corner.x, y: event.clientY - this.corner.y }
     return this.position
   }
 
@@ -126,6 +148,7 @@ export class CanvasPointer {
     }, over)
     window.addEventListener('pointercancel', cancel, over)
     this.release = cancel
+    state.edge.set(null)
     hover.pause(true)
   }
 
@@ -147,6 +170,7 @@ export class CanvasPointer {
   private onDown = (event: PointerEvent): void => {
     if (this.release) return
     const { view, state, hover } = this.parts
+    this.corner = null
     const at = this.track(event)
     if (event.button === 1 || (event.button === 0 && state.panKey.get())) {
       event.preventDefault()
@@ -186,11 +210,13 @@ export class CanvasPointer {
     const { tool } = this.model
     state.cursor.set((tool === 'rectangle' || tool === 'polygon') && !state.panKey.get() ? p : null)
     this.updateCursor()
-    hover.at(shapeAt(this.model, p, view.get().scale) ?? null)
+    // Nothing is explained while drawing
+    if (tool === 'select') hover.at(shapeAt(this.model, p, view.get().scale) ?? null)
   }
 
   private onLeave = (): void => {
     this.parts.state.cursor.set(null)
+    this.parts.state.edge.set(null)
     this.parts.hover.at(null)
   }
 

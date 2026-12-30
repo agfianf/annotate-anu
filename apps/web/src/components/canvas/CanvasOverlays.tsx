@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Annotation, Label, Tool } from '@/types/annotations'
 import { AnnotationTooltip } from './AnnotationTooltip'
 import { annotationBounds, type Size } from './geometry'
-import { closesPolygon, withDrag, type CanvasState } from './gestures'
-import { useObservable } from './observable'
+import { closesPolygon, sizeOfDraft, withDrag, type CanvasState } from './gestures'
+import { useObservable, useObservablePart } from './observable'
 import { FALLBACK_COLOR } from './paint'
 import type { Hover } from './useHover'
 import type { CanvasView } from './view'
@@ -76,45 +76,66 @@ export function SuggestionButtons({ chosen, labels, view, onAccept, onReject }: 
 
 /** Image position under the pointer while drawing. */
 export function CursorCoordinates({ view, state }: { view: CanvasView; state: CanvasState }) {
-  const { x, y, scale } = useObservable(view)
-  const cursor = useObservable(state.cursor)
-  if (!cursor) return null
-  return (
-    <div className={`${chip} bg-gray-800/95 text-white`} style={{ left: x + cursor.x * scale + 8, top: y + cursor.y * scale - 20 }}>
-      x={Math.round(cursor.x)}, y={Math.round(cursor.y)}
-    </div>
-  )
+  const element = useRef<HTMLDivElement>(null)
+  // Written straight to the element, because it changes with every move of the pointer
+  useLayoutEffect(() => {
+    const place = () => {
+      const { style } = element.current!
+      const cursor = state.cursor.get()
+      style.display = cursor ? '' : 'none'
+      if (!cursor) return
+      const { x, y, scale } = view.get()
+      style.transform = `translate(${x + cursor.x * scale + 8}px, ${y + cursor.y * scale - 20}px)`
+      element.current!.textContent = `x=${Math.round(cursor.x)}, y=${Math.round(cursor.y)}`
+    }
+    place()
+    const stop = [view.subscribe(place), state.cursor.subscribe(place)]
+    return () => stop.forEach(stop => stop())
+  }, [view, state])
+  return <div ref={element} className={`${chip} left-0 top-0 bg-gray-800/95 text-white`} />
 }
 
 export function DrawingHint({ tool, view, state }: { tool: Tool; view: CanvasView; state: CanvasState }) {
   const draft = useObservable(state.draft)
-  const cursor = useObservable(state.cursor)
+  const closing = useObservablePart(state.cursor, cursor => draft?.kind === 'polygon' && !!cursor && closesPolygon(draft.points, cursor, view.get().scale))
   if (!draft || draft.kind !== tool) return null
-  const closing = draft.kind === 'polygon' && cursor && closesPolygon(draft.points, cursor, view.get().scale)
   return (
-    <div role="status" className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded shadow-lg text-sm pointer-events-none whitespace-nowrap">
+    <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-24rem)] min-w-48 bg-gray-800 text-white px-4 py-2 rounded shadow-lg text-sm text-center pointer-events-none flex flex-col items-center gap-0.5">
+      <DraftSize state={state} />
       {draft.kind === 'rectangle' ? 'Click or release at the opposite corner. Escape cancels.'
         : closing ? <span className="text-green-400 font-semibold">Click to close polygon</span>
-          : 'Click to add points. Double-click or Enter finishes, Backspace removes the last, Escape cancels.'}
+          : 'Double-click or Enter finishes, Backspace removes the last point, Escape cancels.'}
     </div>
   )
 }
 
+function DraftSize({ state }: { state: CanvasState }) {
+  const element = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const show = () => { element.current!.textContent = sizeOfDraft(state.draft.get(), state.cursor.get()) }
+    show()
+    const stop = [state.draft.subscribe(show), state.cursor.subscribe(show)]
+    return () => stop.forEach(stop => stop())
+  }, [state])
+  // Not read out with every move
+  return <span ref={element} aria-hidden="true" className="font-mono text-xs tabular-nums text-gray-300 empty:hidden" />
+}
+
 interface HoverTooltipProps {
   hover: Hover
-  annotations: readonly Annotation[]
+  find: (id: string) => Annotation | undefined
   labels: ReadonlyMap<string, Label>
   image: Size
   view: CanvasView
 }
 
-export function HoverTooltip({ hover, annotations, ...rest }: HoverTooltipProps) {
+export function HoverTooltip({ hover, find, ...rest }: HoverTooltipProps) {
   const id = useObservable(hover.shown)
-  const annotation = id === null ? undefined : annotations.find(a => a.id === id)
+  const annotation = id === null ? undefined : find(id)
   return annotation ? <PlacedTooltip key={annotation.id} {...{ hover, annotation, ...rest }} /> : null
 }
 
-function PlacedTooltip({ hover, annotation, labels, image, view }: Omit<HoverTooltipProps, 'annotations'> & { annotation: Annotation }) {
+function PlacedTooltip({ hover, annotation, labels, image, view }: Omit<HoverTooltipProps, 'find'> & { annotation: Annotation }) {
   // The view does not change while a tooltip is open
   const box = view.toCanvas(annotationBounds(annotation))
   return (

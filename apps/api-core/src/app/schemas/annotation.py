@@ -207,3 +207,9 @@ class ImageAnnotationsResponse(BaseModel):
     segmentations: list[SegmentationResponse] = []
     keypoints: list[KeypointResponse] = []
     predictions: list[PredictionResponse] = []
+
+
+class ImagesAnnotationsRequest(BaseModel):
+    """The images of a job whose annotations are wanted."""
+
+    image_ids: list[UUID] = Field(..., min_length=1, max_length=100)

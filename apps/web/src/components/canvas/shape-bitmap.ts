@@ -1,6 +1,6 @@
 import type { Annotation, Label } from '../../types/annotations'
 import { annotationBounds, type Bounds, type Size } from './geometry.ts'
-import type { AnnotationIndex } from './hit-test.ts'
+import { shownInOne, type ShownAnnotations } from './hit-test.ts'
 import { labelAnchor, LABEL_HEIGHT, onScreen, outlineReach, outlineWidth, paintShapes, wholePixels, widestLabel, type ShapeStyle } from './paint.ts'
 import type { View } from './view.ts'
 
@@ -14,7 +14,7 @@ const REFRESH_MS = 250
 const MAX_PATCHES = 60
 
 interface Contents {
-  index: AnnotationIndex
+  shapes: ShownAnnotations
   labels: ReadonlyMap<string, Label>
   style: ShapeStyle
 }
@@ -44,12 +44,7 @@ export class ShapeBitmap {
       this.painted = null
       return
     }
-    if (before.index === contents.index) return
-    const old = new Set(before.index.annotations)
-    for (const annotation of contents.index.annotations) {
-      if (!old.delete(annotation)) this.changed.add(annotation)
-    }
-    for (const annotation of old) this.changed.add(annotation)
+    for (const annotation of shownInOne(before.shapes, contents.shapes)) this.changed.add(annotation)
   }
 
   setHovered(annotation: Annotation | null) {
@@ -161,7 +156,7 @@ export class ShapeBitmap {
 
   private paintArea(view: View, area: Bounds) {
     const { ctx, pixelRatio, contents, hovered } = this
-    const { index, labels, style } = contents!
+    const { shapes, labels, style } = contents!
     const part = wholePixels(area, pixelRatio)
     ctx.save()
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
@@ -172,13 +167,13 @@ export class ShapeBitmap {
     // Everything that reaches into this part, also with its outline or label.
     const reach = outlineReach(outlineWidth(style.strokeWidth, view.zoom))
     const left = part.x - reach - this.labelReach, top = part.y - reach
-    const touching = index.touching({
+    const touching = shapes.touching({
       x: (left - view.x) / view.scale,
       y: (top - view.y) / view.scale,
       width: (part.x + part.width + reach - left) / view.scale,
       height: (part.y + part.height + reach + (this.labelReach > 0 ? LABEL_HEIGHT : 0) - top) / view.scale,
     })
-    paintShapes(ctx, touching.map(position => index.annotations[position]), {
+    paintShapes(ctx, touching, {
       view, pixelRatio, labels, style, isActive: annotation => annotation === hovered, labelsFrom: RESTING_LABELS_FROM,
     })
     ctx.restore()

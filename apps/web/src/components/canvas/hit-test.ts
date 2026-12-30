@@ -31,11 +31,13 @@ const CELLS = 32
 
 /** Finds annotations by place. Positions in the list are the drawing order: the last one is on top. */
 export class AnnotationIndex {
+  /** All of them, also those left out by `without`. */
   readonly annotations: readonly Annotation[]
   private readonly cells = new Map<number, number[]>()
   private readonly seen: Uint32Array
   private query = 0
   private readonly area: Bounds
+  private positions: Map<string, number> | null = null
 
   constructor(annotations: readonly Annotation[]) {
     this.annotations = annotations
@@ -57,6 +59,26 @@ export class AnnotationIndex {
         else this.cells.set(cell, [position])
       })
     })
+  }
+
+  private positionOf(id: string): number | undefined {
+    this.positions ??= new Map(this.annotations.map((annotation, position) => [annotation.id, position]))
+    return this.positions.get(id)
+  }
+
+  get(id: string): Annotation | undefined {
+    const position = this.positionOf(id)
+    return position === undefined ? undefined : this.annotations[position]
+  }
+
+  /** Those of these that are in the index, in drawing order. */
+  pick(ids: readonly string[]): Annotation[] {
+    return [...new Set(ids)].flatMap(id => this.positionOf(id) ?? []).sort((a, b) => a - b).map(position => this.annotations[position])
+  }
+
+  /** The same without these. It costs next to nothing, however many annotations there are. */
+  without(left: readonly Annotation[]): ShownAnnotations {
+    return new ShownAnnotations(this, new Set(left))
   }
 
   private forCells(b: Bounds, visit: (cell: number) => void) {
@@ -82,14 +104,49 @@ export class AnnotationIndex {
     })
     return found.sort((a, b) => a - b)
   }
+}
+
+/** The annotations that are shown in one of the two and not in the other. What is left out of both does not count, even when it changed. */
+export function shownInOne(before: ShownAnnotations, after: ShownAnnotations): Set<Annotation> {
+  const different = new Set<Annotation>()
+  if (before.index === after.index) {
+    for (const annotation of before.left) if (!after.left.has(annotation)) different.add(annotation)
+    for (const annotation of after.left) if (!before.left.has(annotation)) different.add(annotation)
+    return different
+  }
+  for (const annotation of before.index.annotations) if (!before.left.has(annotation)) different.add(annotation)
+  for (const annotation of after.index.annotations) {
+    if (!after.left.has(annotation) && !different.delete(annotation)) different.add(annotation)
+  }
+  return different
+}
+
+/** What of an index is drawn and reacts to the pointer here, because the rest of it is selected and drawn elsewhere. */
+export class ShownAnnotations {
+  readonly index: AnnotationIndex
+  readonly left: ReadonlySet<Annotation>
+
+  constructor(index: AnnotationIndex, left: ReadonlySet<Annotation>) {
+    this.index = index
+    this.left = left
+  }
+
+  get isEmpty(): boolean {
+    return this.left.size >= this.index.annotations.length
+  }
+
+  get(id: string): Annotation | undefined {
+    const annotation = this.index.get(id)
+    return annotation && !this.left.has(annotation) ? annotation : undefined
+  }
+
+  /** The annotations whose bounds touch the area, in drawing order. */
+  touching(area: Bounds): Annotation[] {
+    return this.index.touching(area).map(position => this.index.annotations[position]).filter(annotation => !this.left.has(annotation))
+  }
 
   /** The topmost annotation at a point. */
   at(p: Point, tolerance: number): Annotation | undefined {
-    const candidates = this.touching(expand({ ...p, width: 0, height: 0 }, tolerance))
-    for (let i = candidates.length - 1; i >= 0; i--) {
-      const annotation = this.annotations[candidates[i]]
-      if (hitsAnnotation(annotation, p, tolerance)) return annotation
-    }
-    return undefined
+    return this.touching(expand({ ...p, width: 0, height: 0 }, tolerance)).reverse().find(annotation => hitsAnnotation(annotation, p, tolerance))
   }
 }

@@ -1,19 +1,23 @@
 import { newAnnotationId } from '../../lib/annotation-store.ts'
 import type { Annotation, PolygonAnnotation, RectangleAnnotation, Tool } from '../../types/annotations'
 import {
-  annotationArea, annotationBounds, boxBetween, clampPoint, clipBox, distance, insertionIndex, moveAnnotation, overlaps, withoutRepeats,
+  annotationArea, annotationBounds, boxBetween, clampPoint, clipBox, distance, insertionIndex, moveAnnotation, nearestOnSegment, outlineArea, overlaps, union, withoutRepeats,
   type Bounds, type Point, type Size,
 } from './geometry.ts'
-import { hitsAnnotation, type AnnotationIndex } from './hit-test.ts'
+import { hitsAnnotation, type ShownAnnotations } from './hit-test.ts'
 import { Observable } from './observable.ts'
 import type { CanvasView } from './view.ts'
 
 export type NewShape = Pick<RectangleAnnotation, 'id' | 'type' | 'x' | 'y' | 'width' | 'height'> | Pick<PolygonAnnotation, 'id' | 'type' | 'points'>
 
+/** A new shape that takes its label and attributes from another. */
+export type Copy = NewShape & Pick<Annotation, 'labelId' | 'attributes'>
+
 /** A change of selected shapes that is shown but not made yet. */
 export type Drag =
   | { kind: 'move'; dx: number; dy: number }
   | { kind: 'point'; id: string; index: number; point: Point }
+  | { kind: 'newPoint'; id: string; index: number; point: Point }
   | { kind: 'resize'; boxes: ReadonlyMap<string, Bounds> }
 
 /** Something being drawn. */
@@ -22,12 +26,17 @@ export type Draft =
   | { kind: 'polygon'; points: Point[] }
   | { kind: 'band'; start: Point; end: Point }
 
+/** A place on an outline, between two of its points. */
+export interface Edge { polygon: PolygonAnnotation; index: number; point: Point }
+
 /** What changes on every pointer move, kept apart from React so that only the parts showing it are drawn again. */
 export class CanvasState {
   readonly drag = new Observable<Drag | null>(null)
   readonly draft = new Observable<Draft | null>(null)
   /** Pointer position in the image while a drawing tool is in use. */
   readonly cursor = new Observable<Point | null>(null)
+  /** Where a press would add a point to a selected polygon. */
+  readonly edge = new Observable<Edge | null>(null)
   /** Space is held, so dragging moves the image with any tool. */
   readonly panKey = new Observable(false)
 }
@@ -37,12 +46,12 @@ export interface CanvasModel {
   tool: Tool
   image: Size
   /** Visible shapes that are not selected. */
-  resting: AnnotationIndex
+  resting: ShownAnnotations
   /** Visible shapes that are selected, in drawing order. */
   selected: readonly Annotation[]
   selectedIds: readonly string[]
   /** Visible suggestions that are not chosen. */
-  suggested: AnnotationIndex
+  suggested: ShownAnnotations
   /** Visible suggestions that are chosen. */
   chosen: readonly Annotation[]
   /** The list beside the image shows the suggestions, so a frame drawn around shapes is meant for them. */
@@ -52,6 +61,8 @@ export interface CanvasModel {
   isReadOnly?: boolean
   onSelect: (ids: string[]) => void
   onAdd: (shape: NewShape) => void
+  /** Returns how many were added. */
+  onAddCopies?: (copies: Copy[]) => number
   onUpdate: (annotations: Annotation[]) => void
   onTooSmall: () => void
   onMagicClick?: (p: Point, part: MagicPart) => void
@@ -72,6 +83,11 @@ export interface Modifiers { shift: boolean; ctrl: boolean }
 /** Screen pixels around an outline that still count as touching it. */
 const OUTLINE_TOLERANCE = 5
 const HANDLE_RADIUS = 7
+/** Screen pixels around the outline of a selected polygon where a press adds a point. */
+const EDGE_RADIUS = 5
+/** Shorter edges on screen get no new points, or there would be no place left to take hold of the shape. */
+const MIN_EDGE = 28
+const MIN_WITH_EDGES = 36
 /** Screen pixels around the first point of a polygon where a click closes it. */
 const CLOSE_RADIUS = 10
 /** Image pixels. */
@@ -102,6 +118,28 @@ export function handleAt(selected: readonly Annotation[], p: Point, scale: numbe
   return found
 }
 
+/** The edge of a selected polygon under the pointer, if it is long enough for another point. */
+export function edgeAt(selected: readonly Annotation[], p: Point, scale: number): Edge | undefined {
+  let nearest = EDGE_RADIUS / scale
+  let found: Edge | undefined
+  for (const polygon of selectedPolygons(selected)) {
+    const { width, height } = annotationBounds(polygon)
+    if (Math.min(width, height) * scale < MIN_WITH_EDGES) continue
+    const { points } = polygon
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length]
+      if (distance(a, b) * scale < MIN_EDGE) continue
+      const point = nearestOnSegment(p, a, b)
+      const d = distance(p, point)
+      if (d <= nearest) {
+        nearest = d
+        found = { polygon, index: i + 1, point }
+      }
+    }
+  }
+  return found
+}
+
 /** The shape the pointer is on. Selected and chosen shapes lie in front of all others, but react only inside. */
 export function shapeAt({ selected, chosen, resting, suggested }: Pick<CanvasModel, 'selected' | 'resting' | 'suggested' | 'chosen'>, p: Point, scale: number): Annotation | undefined {
   for (const shapes of [selected, chosen]) {
@@ -120,15 +158,35 @@ export function closesPolygon(points: readonly Point[], p: Point, scale: number)
   return points.length >= 3 && distance(p, points[0]) <= CLOSE_RADIUS / scale
 }
 
+const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+
+/** How large the shape would be if it ended at the pointer. */
+export function sizeOfDraft(draft: Draft | null, cursor: Point | null): string {
+  if (draft?.kind === 'rectangle' && cursor) {
+    const { width, height } = boxBetween(draft.start, cursor)
+    return `${whole.format(width)} × ${whole.format(height)} px`
+  }
+  if (draft?.kind !== 'polygon') return ''
+  const { points } = draft
+  const count = `${points.length} point${points.length === 1 ? '' : 's'}`
+  const outline = cursor ? [...points, cursor] : points
+  return outline.length < 3 ? count : `${count}, ${whole.format(outlineArea(outline))} px²`
+}
+
 /** The annotation as it will be when the drag ends, except that a moved shape is not cut off at the edges yet. */
 export function withDrag(annotation: Annotation, drag: Drag | null): Annotation {
   if (drag?.kind === 'point' && drag.id === annotation.id) return movePoint(annotation as PolygonAnnotation, drag.index, drag.point)
+  if (drag?.kind === 'newPoint' && drag.id === annotation.id) return addPoint(annotation as PolygonAnnotation, drag.index, drag.point)
   if (drag?.kind === 'resize' && drag.boxes.has(annotation.id)) return { ...annotation, ...drag.boxes.get(annotation.id) } as RectangleAnnotation
   return annotation
 }
 
 function movePoint(polygon: PolygonAnnotation, index: number, point: Point): PolygonAnnotation {
   return { ...polygon, points: polygon.points.map((old, i) => i === index ? point : old) }
+}
+
+function addPoint(polygon: PolygonAnnotation, index: number, point: Point): PolygonAnnotation {
+  return { ...polygon, points: [...polygon.points.slice(0, index), point, ...polygon.points.slice(index)] }
 }
 
 export function pressSelect(model: () => CanvasModel, state: CanvasState, view: CanvasView, start: Point, { shift, ctrl }: Modifiers): Gesture {
@@ -146,6 +204,16 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
     }
   }
 
+  const edge = isReadOnly || shift || ctrl ? undefined : edgeAt(selected, start, scale)
+  if (edge) {
+    const { polygon, index, point } = edge
+    const at = (p: Point) => ({ x: point.x + p.x - start.x, y: point.y + p.y - start.y })
+    return {
+      move: p => state.drag.set({ kind: 'newPoint', id: polygon.id, index, point: at(p) }),
+      end: p => model().onUpdate([addPoint(polygon, index, clampPoint(at(p), model().image))]),
+    }
+  }
+
   const hit = shapeAt(model(), start, scale)
   if (!hit) {
     if (!shift && (selectedIds.length > 0 || chosen.length > 0)) onSelect([])
@@ -156,10 +224,10 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
         if (!moved || (band.width <= MIN_BAND && band.height <= MIN_BAND)) return
         const { resting, selected, selectedIds, suggested, chosen, isDeciding, onSelect, onChoose } = model()
         const ids = [
-          ...resting.touching(band).map(position => resting.annotations[position].id),
+          ...resting.touching(band).map(({ id }) => id),
           ...selected.filter(a => overlaps(annotationBounds(a), band)).map(a => a.id),
         ]
-        const suggestions = suggested.touching(band).map(position => suggested.annotations[position].id)
+        const suggestions = suggested.touching(band).map(({ id }) => id)
         if (suggestions.length > 0 && (isDeciding || ids.length === 0)) onChoose(shift ? [...chosen.map(a => a.id), ...suggestions] : suggestions)
         else if (ids.length > 0) onSelect(shift ? [...new Set([...selectedIds, ...ids])] : ids)
       },
@@ -175,9 +243,8 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
   const isSelected = selectedIds.includes(hit.id)
   const click = () => {
     if (isSelected && ctrl && hit.type === 'polygon' && !isReadOnly) {
-      const { points } = hit as PolygonAnnotation
-      const index = insertionIndex(points, start)
-      model().onUpdate([{ ...hit, points: [...points.slice(0, index), start, ...points.slice(index)] } as PolygonAnnotation])
+      const polygon = hit as PolygonAnnotation
+      model().onUpdate([addPoint(polygon, insertionIndex(polygon.points, start), start)])
     } else if (shift) {
       onSelect(isSelected ? selectedIds.filter(id => id !== hit.id) : [...selectedIds, hit.id])
     } else {
@@ -238,16 +305,47 @@ export function removeHandle(model: CanvasModel, view: CanvasView, p: Point) {
   }
 }
 
-/** A copy of a shape with its top left corner (boxes) or centre (polygons) at a point, or a little beside the original. */
-export function pasted(original: Annotation, at: Point | null, image: Size): NewShape | undefined {
-  const id = newAnnotationId()
-  const bounds = annotationBounds(original)
-  if (original.type === 'rectangle') {
-    const corner = at ?? { x: bounds.x + 20, y: bounds.y + 20 }
-    return { id, type: 'rectangle', ...clipBox({ ...bounds, ...corner }, image) }
-  }
-  if (original.type !== 'polygon') return undefined
-  const dx = at ? at.x - bounds.x - bounds.width / 2 : 20
-  const dy = at ? at.y - bounds.y - bounds.height / 2 : 20
-  return { id, type: 'polygon', points: moveAnnotation(original as PolygonAnnotation, dx, dy, image).points }
+/** How far copies lie beside what they were made from, in image pixels. */
+const BESIDE = 20
+
+/**
+ * Copies that keep their labels, attributes and places to each other. A single box is put with its top left corner at the point, anything else with its middle. Without a point they are moved by the given distance. What does not fit on the image is left out.
+ */
+export function copiesOf(originals: readonly Annotation[], to: Point | number, image: Size): Copy[] {
+  const shapes = originals.filter(({ type }) => type !== 'point')
+  if (shapes.length === 0) return []
+  const all = shapes.map(annotationBounds).reduce(union)
+  const isBox = shapes.length === 1 && shapes[0].type === 'rectangle'
+  let dx = typeof to === 'number' ? to : to.x - all.x - (isBox ? 0 : all.width / 2)
+  let dy = typeof to === 'number' ? to : to.y - all.y - (isBox ? 0 : all.height / 2)
+  const back = (dx: number, dy: number) => ({ dx: within(dx, -all.x, image.width - all.x - all.width), dy: within(dy, -all.y, image.height - all.y - all.height) })
+  // At the pointer a single one may be cut off at the edge, as long as there is something left of it. Otherwise they are moved back onto the image
+  const isCutOff = shapes.length === 1 && typeof to !== 'number' && isOnImage(all, dx, dy, image, MIN_BOX)
+  if (!isCutOff) ({ dx, dy } = back(dx, dy))
+  // In the corner there is no room on this side, and a copy right on top of its original would not be seen
+  if (typeof to === 'number' && to !== 0 && dx === 0 && dy === 0) ({ dx, dy } = back(-to, -to))
+  return shapes.filter(shape => isOnImage(annotationBounds(shape), dx, dy, image, 1)).map(original => {
+    const { labelId, attributes } = original
+    const more = { id: newAnnotationId(), labelId, ...(attributes && { attributes: { ...attributes } }) }
+    const moved = moveAnnotation(original, dx, dy, image)
+    if (moved.type === 'polygon') return { ...more, type: 'polygon', points: (moved as PolygonAnnotation).points }
+    const { x, y, width, height } = moved as RectangleAnnotation
+    return { ...more, type: 'rectangle', x, y, width, height }
+  })
+}
+
+/** Whether at least so many pixels of something are on the image after it has moved, or all of it when it is smaller. */
+function isOnImage({ x, y, width, height }: Bounds, dx: number, dy: number, image: Size, least: number): boolean {
+  const inside = (from: number, size: number, end: number) => Math.min(from + size, end) - Math.max(from, 0) >= Math.min(least, size) - 1e-6
+  return inside(x + dx, width, image.width) && inside(y + dy, height, image.height)
+}
+
+const within = (value: number, least: number, most: number) => least > most ? value : Math.max(least, Math.min(most, value))
+
+/**
+ * What pasting makes: on the image it was copied from at the pointer, or beside the originals. On another image it goes to the same place, because the images of a video or a series show the same thing there.
+ */
+export function pasted(originals: readonly Annotation[], imageId: string | null, at: Point | null, image: Size): Copy[] {
+  const isElsewhere = originals.some(original => original.imageId !== imageId)
+  return copiesOf(originals, isElsewhere ? 0 : at ?? BESIDE, image)
 }

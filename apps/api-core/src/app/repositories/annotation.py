@@ -20,7 +20,21 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.models.annotation import detections, image_tags, keypoints, segmentations
 from app.models.image import images
 from app.models.project import labels
+from app.repositories.annotation_write import TABLES
+from app.repositories.prediction import among
 from app.repositories.project_scope import in_project
+
+
+async def rows_of_images(
+    connection: AsyncConnection, kind: str, image_ids: list[UUID]
+) -> dict[UUID, list[dict]]:
+    """The annotations of one kind on these images, by image. Images without any are left out."""
+    table = TABLES[kind]
+    rows: dict[UUID, list[dict]] = {}
+    stmt = select(table).where(among(table.c.image_id, image_ids))
+    for row in (await connection.execute(stmt)).mappings():
+        rows.setdefault(row["image_id"], []).append(dict(row))
+    return rows
 
 
 class ImageTagRepository:
@@ -32,12 +46,6 @@ class ImageTagRepository:
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None
-
-    @staticmethod
-    async def list_for_image(connection: AsyncConnection, image_id: UUID) -> list[dict]:
-        stmt = select(image_tags).where(image_tags.c.image_id == image_id)
-        result = await connection.execute(stmt)
-        return [dict(row._mapping) for row in result.fetchall()]
 
     @staticmethod
     async def create(connection: AsyncConnection, image_id: UUID, data: dict) -> dict:
@@ -82,12 +90,6 @@ class DetectionRepository:
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None
-
-    @staticmethod
-    async def list_for_image(connection: AsyncConnection, image_id: UUID) -> list[dict]:
-        stmt = select(detections).where(detections.c.image_id == image_id)
-        result = await connection.execute(stmt)
-        return [dict(row._mapping) for row in result.fetchall()]
 
     @staticmethod
     async def create(connection: AsyncConnection, image_id: UUID, data: dict) -> dict:
@@ -151,12 +153,6 @@ class SegmentationRepository:
         return dict(row._mapping) if row else None
 
     @staticmethod
-    async def list_for_image(connection: AsyncConnection, image_id: UUID) -> list[dict]:
-        stmt = select(segmentations).where(segmentations.c.image_id == image_id)
-        result = await connection.execute(stmt)
-        return [dict(row._mapping) for row in result.fetchall()]
-
-    @staticmethod
     async def create(connection: AsyncConnection, image_id: UUID, data: dict) -> dict:
         data["image_id"] = image_id
         stmt = insert(segmentations).values(**data).returning(segmentations)
@@ -216,12 +212,6 @@ class KeypointRepository:
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None
-
-    @staticmethod
-    async def list_for_image(connection: AsyncConnection, image_id: UUID) -> list[dict]:
-        stmt = select(keypoints).where(keypoints.c.image_id == image_id)
-        result = await connection.execute(stmt)
-        return [dict(row._mapping) for row in result.fetchall()]
 
     @staticmethod
     async def create(connection: AsyncConnection, image_id: UUID, data: dict) -> dict:

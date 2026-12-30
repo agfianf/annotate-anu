@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import toast from 'react-hot-toast'
-import type { NewShape } from '../components/canvas/gestures'
+import type { Copy, NewShape } from '../components/canvas/gestures'
 import { AnnotationHistory } from '../lib/annotation-history'
-import type { AnnotationChange } from '../lib/annotation-store'
+import { withKnownLabels, type AnnotationChange } from '../lib/annotation-store'
 import { withoutKnown } from '../lib/annotation-dedup'
 import { fromDetections, type Detections, type Outcome } from '../lib/detections'
 import { accepting } from '../lib/suggestions'
@@ -15,14 +15,14 @@ import type { JobStorage } from './useJobStorage'
  * With `isReadOnly` nothing is changed, whatever asks for it. Hiding still works.
  */
 export function useAnnotationActions(storage: JobStorage, selectedLabelId: string | null, isReadOnly: boolean) {
-  const { store, suggestions, loader, isJobMode, commit, addSuggestions, currentImageId } = storage
+  const { store, suggestions, loader, isJobMode, labels, commit, addSuggestions, currentImageId } = storage
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the history belongs to the annotations in the store
   const history = useMemo(() => new AnnotationHistory(), [store])
   const canUndo = useSyncExternalStore(history.subscribe, () => history.canUndo(currentImageId))
   const canRedo = useSyncExternalStore(history.subscribe, () => history.canRedo(currentImageId))
 
-  const live = useRef({ commit, addSuggestions, currentImageId, selectedLabelId, isReadOnly })
-  useEffect(() => { live.current = { commit, addSuggestions, currentImageId, selectedLabelId, isReadOnly } })
+  const live = useRef({ commit, addSuggestions, currentImageId, labels, selectedLabelId, isReadOnly })
+  useEffect(() => { live.current = { commit, addSuggestions, currentImageId, labels, selectedLabelId, isReadOnly } })
 
   const edit = useCallback((changes: AnnotationChange[]) => {
     if (changes.length > 0 && !live.current.isReadOnly) history.record(live.current.commit(changes))
@@ -53,6 +53,17 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
     const now = Date.now()
     edit([{ before: null, after: { ...shape, imageId: currentImageId, labelId: selectedLabelId, createdAt: now, updatedAt: now } }])
     return true
+  }, [edit])
+
+  /** One step to undo, whatever the number. Copies whose label is gone get the label for new shapes. Returns the IDs of those that were added. */
+  const addCopies = useCallback((copies: readonly Copy[]): string[] => {
+    const { currentImageId, labels, selectedLabelId, isReadOnly } = live.current
+    if (!currentImageId || isReadOnly) return []
+    const known = withKnownLabels(copies, labels, selectedLabelId)
+    if (known.length < copies.length) toast.error('Please select a label: the one of the copied annotation does not exist here')
+    const now = Date.now()
+    edit(known.map(copy => ({ before: null, after: { ...copy, imageId: currentImageId, createdAt: now, updatedAt: now } })))
+    return known.map(({ id }) => id)
   }, [edit])
 
   const updateMany = useCallback((annotations: Annotation[]) => {
@@ -147,7 +158,7 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
 
   return {
     canUndo, canRedo, undo, redo, clearHistory, edit,
-    add, update, updateMany, remove, removeMany, removeAnnotations, relabelAnnotations,
+    add, addCopies, update, updateMany, remove, removeMany, removeAnnotations, relabelAnnotations,
     changeLabel, changeLabels, changeAttributes, toggleVisibility, toggleOne, addDetections, suggest, accept, reject,
   }
 }

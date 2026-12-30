@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Edit3, Trash2 } from '@/components/ui/icons'
+import { Check, Edit3, Pentagon, Trash2 } from '@/components/ui/icons'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
 import { shortcutFor } from '@/lib/shortcuts'
-import type { Annotation, AttributeValue, Label, LabelAttributeDefinition } from '@/types/annotations'
-import type { Point } from './geometry'
+import type { Annotation, AttributeValue, Label, LabelAttributeDefinition, PolygonAnnotation } from '@/types/annotations'
+import { annotationBounds, simplified, type Point } from './geometry'
 import { FALLBACK_COLOR } from './paint'
 import { keepInside } from './placement'
 
@@ -18,6 +18,7 @@ interface AnnotationContextMenuProps {
   position: Point
   onClose: () => void
   onDelete: (id: string) => void
+  onUpdate: (annotations: Annotation[]) => void
   onLabelChange: (id: string, labelId: string) => void
   onAttributesChange: (id: string, attributes: Attributes) => void
 }
@@ -26,8 +27,25 @@ const itemClass = 'w-full px-3 py-1.5 flex items-center gap-2 text-xs text-left 
 
 const Swatch = ({ color }: { color: string }) => <span className="w-3 h-3 rounded-sm shrink-0 border border-gray-400/50" style={{ backgroundColor: color }} />
 
+/** How far the outline may move, as a share of the diagonal of the shape. */
+const SIMPLER: Array<[name: string, tolerance: number]> = [['Simplify', 0.002], ['Simplify more', 0.01]]
+
+/** The outline with fewer points, where that makes a difference. */
+function simplerOutlines(annotation: Annotation) {
+  if (annotation.type !== 'polygon') return []
+  const { points } = annotation as PolygonAnnotation
+  const { width, height } = annotationBounds(annotation)
+  let fewest = points.length
+  return SIMPLER.flatMap(([name, tolerance]) => {
+    const fewer = simplified(points, Math.hypot(width, height) * tolerance)
+    if (fewer.length >= fewest) return []
+    fewest = fewer.length
+    return [{ name, points: fewer }]
+  })
+}
+
 /** What the right mouse button offers for an annotation. */
-export function AnnotationContextMenu({ annotation, label, labels, position, onClose, onDelete, onLabelChange, onAttributesChange }: AnnotationContextMenuProps) {
+export function AnnotationContextMenu({ annotation, label, labels, position, onClose, onDelete, onUpdate, onLabelChange, onAttributesChange }: AnnotationContextMenuProps) {
   const [isEditing, setIsEditing] = useState(false)
   const element = usePopover(isEditing ? () => setIsEditing(false) : onClose)
   useLayoutEffect(() => {
@@ -52,6 +70,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
     onDelete(annotation.id)
     onClose()
   }
+  const simpler = useMemo(() => simplerOutlines(annotation), [annotation])
   const definitions = label?.attributeDefinitions ?? []
   const attributeCount = Object.keys(annotation.attributes ?? {}).length
   return createPortal(
@@ -105,6 +124,20 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
               )
             })}
           </div>
+          {simpler.length > 0 && (
+            <div className="mt-1 border-t border-gray-200">
+              {simpler.map(({ name, points }) => (
+                <button
+                  key={name} role="menuitem" className={`${itemClass} text-gray-700 hover:bg-gray-100`} title="Leave out points that hardly change the outline"
+                  onClick={() => { onUpdate([{ ...annotation, points } as PolygonAnnotation]); onClose() }}
+                >
+                  <Pentagon className="w-3.5 h-3.5" />
+                  {name}
+                  <span className="ml-auto text-gray-600 tabular-nums whitespace-nowrap">{(annotation as PolygonAnnotation).points.length} → {points.length} points</span>
+                </button>
+              ))}
+            </div>
+          )}
           <button role="menuitem" onClick={remove} className={`${itemClass} mt-1 border-t border-gray-200 text-red-700 hover:bg-red-50`}>
             <Trash2 className="w-3.5 h-3.5" />
             Delete

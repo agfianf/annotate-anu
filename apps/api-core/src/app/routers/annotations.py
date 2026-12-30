@@ -8,7 +8,6 @@ from fastapi import APIRouter, Depends, status
 from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import annotation_image_permission
 from app.helpers.response_api import JsonResponse
-from app.repositories.prediction import PredictionRepository
 from app.schemas.annotation import (
     BulkAnnotationDelete,
     BulkDetectionCreate,
@@ -41,20 +40,9 @@ async def get_all_annotations(
     connection: TransactionConn,
 ):
     """Get all annotations for an image."""
-
-    annotations = await AnnotationService.list_for_image(connection, image["id"])
-
-    response = ImageAnnotationsResponse(
-        image_id=image["id"],
-        tags=[ImageTagResponse(**t) for t in annotations["tags"]],
-        detections=[DetectionResponse(**d) for d in annotations["detections"]],
-        segmentations=[SegmentationResponse(**s) for s in annotations["segmentations"]],
-        keypoints=[KeypointResponse(**k) for k in annotations["keypoints"]],
-        predictions=await PredictionRepository.open_of_image(connection, image["id"]),
-    )
-
+    [annotations] = await AnnotationService.list_for_images(connection, [image["id"]])
     return JsonResponse(
-        data=response,
+        data=ImageAnnotationsResponse(**annotations),
         message="Annotations retrieved",
         status_code=status.HTTP_200_OK,
     )

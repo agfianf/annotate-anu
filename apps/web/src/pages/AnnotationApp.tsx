@@ -16,6 +16,7 @@ import { ImageBar } from '../components/annotation/ImageBar'
 import { ImageGallery } from '../components/annotation/ImageGallery'
 import { ApprovedNote, FinishDialog, ReturnedNote } from '../components/annotation/JobNotices'
 import { JobSuggestionsDialog } from '../components/annotation/JobSuggestionsDialog'
+import { JobProgress } from '../components/annotation/JobProgress'
 import { LabelManager } from '../components/annotation/LabelManager'
 import { OrphansDialog } from '../components/annotation/OrphansDialog'
 import { PageHeader } from '../components/annotation/PageHeader'
@@ -24,7 +25,8 @@ import { ResetDialog, type ResetOptions } from '../components/annotation/ResetDi
 import { SaveStatus } from '../components/annotation/SaveStatus'
 import { ShortcutsHelp } from '../components/annotation/ShortcutsHelp'
 import { dialogButton } from '../components/annotation/dialog-styles'
-import type { NewShape } from '../components/canvas/gestures'
+import { annotationBounds, union } from '../components/canvas/geometry'
+import type { Copy, NewShape } from '../components/canvas/gestures'
 import { CanvasView } from '../components/canvas/view'
 import { AnnotationsSidebar } from '../components/sidebar'
 import type { FilterMode } from '../components/sidebar/types'
@@ -50,6 +52,7 @@ import { DEFAULT_APPEARANCE } from '../lib/appearance'
 import { copyText } from '../lib/clipboard'
 import type { Detections, Outcome } from '../lib/detections'
 import { isBuiltinSam3 } from '../lib/inference-client'
+import { nextWhere } from '../lib/next-image'
 import { DEFAULT_PROJECT_ID } from '../lib/storage'
 import type { Annotation, ImageData, Label, PromptMode } from '../types/annotations'
 import { plural } from '../lib/plural'
@@ -134,7 +137,7 @@ function AnnotationApp() {
   }
   const drawnByModels = useMemo(() => [...currentAnnotations, ...suggestions.onImage], [currentAnnotations, suggestions.onImage])
 
-  // Have the annotations of the neighbours ready before the user goes there, then those of the thumbnails on screen, which show how many there are
+  // Have the annotations of the neighbours ready before the user goes there, then those of the thumbnails on screen, all in one request
   const [visibleImageIds, setVisibleImageIds] = useState<string[]>([])
   const index = images.findIndex(image => image.id === currentImageId)
   useEffect(() => {
@@ -149,7 +152,7 @@ function AnnotationApp() {
     }
   }, [jobId, currentImageId, search, navigate])
 
-  const { add } = actions
+  const { add, addCopies } = actions
   const isPrompting = panel === 'bbox-prompt'
   const latestLabel = useRef(selectedLabelId)
   useEffect(() => { latestLabel.current = selectedLabelId })
@@ -162,6 +165,13 @@ function AnnotationApp() {
     // Selected, so that a digit gives it another label and the arrow keys move it
     if (add(shape)) select([shape.id])
   }, [add, isPrompting, setPromptBoxes, select])
+  const pasteCopies = useCallback((copies: Copy[]) => {
+    const prompts = isPrompting ? copies.filter(({ type }) => type === 'rectangle') : []
+    prompts.forEach(addShape)
+    const added = addCopies(copies.filter(copy => !prompts.includes(copy)))
+    if (added.length > 0) select(added)
+    return prompts.length + added.length
+  }, [addCopies, addShape, isPrompting, select])
 
   const magic = useMagicSelect({
     image: currentImage, annotations: currentAnnotations, labelId: selectedLabelId, modelId: selectedModel?.id, onFound: actions.addDetections, onUpdate: actions.update,
@@ -171,9 +181,21 @@ function AnnotationApp() {
   usePreparedImage(currentImage, tool === 'magic' ? 'points' : isPromptingSam3 ? 'boxes' : null)
 
   const goTo = (position: number) => { if (images[position]) setCurrentImageId(images[position].id) }
+  const isEmpty = ({ id }: ImageData) => (store.has(id) ? store.get(id).length : storage.storedCounts.get(id) ?? 0) === 0
+  const goToNext = (isWanted: (image: ImageData) => boolean, none: string) => {
+    const next = nextWhere(images, index, isWanted)
+    if (next < 0) toast(none)
+    else goTo(next)
+  }
+  const goToEmpty = () => goToNext(isEmpty, 'No other image is without annotations')
+  const goToSuggested = () => goToNext(({ id }) => suggestions.counts.has(id), 'No other image has open suggestions')
   const zoomIn = () => view.zoomBy(0.1)
   const zoomOut = () => view.zoomBy(-0.1)
   const fit = () => view.reset()
+  const zoomTo = (ids: readonly string[]) => {
+    const boxes = [...currentAnnotations, ...suggestions.onImage].filter(({ id }) => ids.includes(id)).map(annotationBounds)
+    if (boxes.length > 0) view.show(boxes.reduce(union))
+  }
 
   const copyLink = async () => {
     // The router reads quoted values as text, also when they look like a number
@@ -247,7 +269,11 @@ function AnnotationApp() {
         else goTo(index + 1)
       },
       previous: () => goTo(index - 1),
+      nextEmpty: goToEmpty,
+      ...(isJobMode ? { nextSuggested: goToSuggested } : {}),
       zoomIn, zoomOut, fit,
+      zoomToSelection: () => zoomTo(selectedIds.length > 0 ? selectedIds : suggestions.chosen),
+      highlight: () => setAppearance({ ...appearance, highlightMode: !appearance.highlightMode }),
       sidebar: () => setIsSidebarCollapsed(collapsed => !collapsed),
     }),
     ...(isBlocked || isReadOnly ? {} : {
@@ -352,7 +378,7 @@ function AnnotationApp() {
                 promptBoxes={tools.promptBoxes} appearance={appearance} saveError={!!saveState.images.get(currentImageId)?.hasError} isReadOnly={isReadOnly}
                 suggestions={suggestions.onImage} chosenIds={suggestions.chosen} percent={suggestions.paleBelow} isDeciding={isDeciding}
                 onChoose={choose} onAccept={suggestions.acceptChosen} onReject={suggestions.rejectChosen}
-                onSelect={select} onAdd={addShape} onUpdate={actions.updateMany} onMagicClick={magic.select}
+                onSelect={select} onAdd={addShape} onAddCopies={pasteCopies} onUpdate={actions.updateMany} onMagicClick={magic.select}
                 onDelete={actions.remove} onLabelChange={actions.changeLabel} onAttributesChange={actions.changeAttributes}
               />
             )}
@@ -371,9 +397,12 @@ function AnnotationApp() {
           </div>
 
           <ImageGallery
-            images={images} currentImageId={currentImageId} store={store} suggested={suggestions.counts} unsaved={saveState.images}
+            images={images} currentImageId={currentImageId} store={store} stored={storage.storedCounts} suggested={suggestions.counts} unsaved={saveState.images}
             isCollapsed={isGalleryCollapsed} onToggle={() => setIsGalleryCollapsed(collapsed => !collapsed)}
             onSelect={setCurrentImageId} onVisibleChange={setVisibleImageIds}
+            progress={!loading && images.length > 1 && (
+              <JobProgress annotated={images.length - images.filter(isEmpty).length} total={images.length} withSuggestions={suggestions.counts.size} onNextEmpty={goToEmpty} onNextSuggested={goToSuggested} />
+            )}
             local={isJobMode ? undefined : { onUpload: files => void upload(files), onRemove: image => setDialog({ name: 'removeImage', image }) }}
           />
         </main>
@@ -394,7 +423,7 @@ function AnnotationApp() {
           annotations={currentAnnotations} status={currentImage ? annotationStatus : loading ? 'loading' : 'ready'} loadAllAnnotations={loadAllAnnotations} labels={labels}
           selectedAnnotations={selectedIds} onSelectAnnotations={select}
           onDeleteAnnotation={actions.remove} onBulkDeleteAnnotations={actions.removeMany} onDeleteAnnotationsAnywhere={actions.removeAnnotations}
-          onBulkChangeLabel={actions.changeLabels} onToggleAnnotationVisibility={actions.toggleOne} onBulkToggleVisibility={actions.toggleVisibility}
+          onBulkChangeLabel={actions.changeLabels} onToggleAnnotationVisibility={actions.toggleOne} onBulkToggleVisibility={actions.toggleVisibility} onZoomTo={zoomTo}
           onUpdateAnnotationAttributes={actions.changeAttributes}
           isCollapsed={isSidebarCollapsed} onToggleCollapse={() => setIsSidebarCollapsed(collapsed => !collapsed)}
           appearanceSettings={appearance} onAppearanceChange={setAppearance} appearanceDefaults={DEFAULT_APPEARANCE}

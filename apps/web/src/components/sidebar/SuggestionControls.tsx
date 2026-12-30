@@ -9,12 +9,14 @@ import { countByPercent, percentOf } from '@/lib/suggestions'
 
 const button = 'flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 tabular-nums'
 
-/** Accept or reject many suggestions of the image at once. */
-export function SuggestionControls({ suggestions }: { suggestions: Suggestions }) {
-  const { onImage: current, percent, setPercent, above, below, acceptThese, rejectThese } = suggestions
+/** Accept or reject many suggestions of the image at once: all of them, or those that a search has left in the list. */
+export function SuggestionControls({ suggestions, listed }: { suggestions: Suggestions; listed: ReadonlySet<string> | null }) {
+  const { onImage, percent, setPercent, acceptThese, rejectThese } = suggestions
+  const current = useMemo(() => listed ? onImage.filter(({ id }) => listed.has(id)) : onImage, [onImage, listed])
+  const [above, below] = [suggestions.above, suggestions.below].map(ids => listed ? ids.filter(id => listed.has(id)) : ids)
   const byPercent = useMemo(() => countByPercent(current), [current])
   // Some models do not say how sure they are, so there is nothing to choose by
-  const all = useMemo(() => current.every(a => percentOf(a) === null) ? current.map(a => a.id) : null, [current])
+  const all = useMemo(() => current.length > 0 && current.every(a => percentOf(a) === null) ? current.map(a => a.id) : null, [current])
   return (
     <div role="group" aria-label="Accept or reject many" className="space-y-1 text-xs text-gray-700">
       {!all && <ConfidenceSlider height={34} byPercent={byPercent} percent={percent} onChange={setPercent} />}
