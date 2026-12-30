@@ -74,6 +74,14 @@ export function AnnotationsSidebar({
   const found = useMemo(() => matchingRows(rows, labels, search), [rows, labels, search])
   const chosenIds = useMemo(() => new Set(suggestions?.chosen), [suggestions?.chosen])
   const isDeciding = filterMode === 'suggested' && !!suggestions
+  // Whatever decides on many or goes on to the next one keeps to what the search has left
+  const isSearched = isListed && isDeciding && search.trim() !== ''
+  const listedIds = useMemo(() => isSearched ? new Set(found.map(({ id }) => id)) : null, [isSearched, found])
+  const setListed = suggestions?.setListed
+  useEffect(() => {
+    setListed?.(listedIds)
+    return () => setListed?.(null)
+  }, [setListed, listedIds])
   const hasSuggestions = !!suggestions && (suggestions.total > 0 || isDeciding)
   const auto = useMemo(() => annotations.filter(FILTERS.auto).length, [annotations])
   const lowConfidence = useMemo(() => annotations.filter(a => isBelowConfidence(a, confidenceThreshold)).length, [annotations, confidenceThreshold])
@@ -147,7 +155,7 @@ export function AnnotationsSidebar({
               {(annotations.length > 0 || hasSuggestions || suggestions?.lastDecision) && (
                 <div className="px-3 py-2 border-b border-gray-100 space-y-2 shrink-0">
                   <FilterTabs filterMode={filterMode} onFilterChange={onFilterChange} counts={{ all: annotations.length, manual: annotations.length - auto, auto, suggested: hasSuggestions ? suggestions.onImage.length : undefined }} />
-                  {isDeciding && !isReadOnly && suggestions.onImage.length > 0 && <SuggestionControls suggestions={suggestions} />}
+                  {isDeciding && !isReadOnly && suggestions.onImage.length > 0 && <SuggestionControls suggestions={suggestions} listed={listedIds} />}
                   {suggestions && (isDeciding || suggestions.lastDecision) && <JobSuggestionsLine suggestions={suggestions} isReadOnly={isReadOnly} onDecide={onDecideOnJob} />}
                   {!isReadOnly && !isDeciding && annotations.length > 0 && <div className="flex gap-1.5">
                     {lowConfidence > 0 && (

@@ -105,3 +105,18 @@ test('a reload fetches what was loaded before, the image on screen by itself', a
   await again
   assert.equal(loader.status('4'), 'loading', 'an image nobody loaded is left alone')
 })
+
+test('whoever asks for an image right after a reload waits for the new answer', async () => {
+  const { loader, started, finish } = setup()
+  const first = loader.load('1')
+  await finish('1')
+  await first
+  const again = loader.reload(['1'], '1')
+  let isThere = false
+  const asked = loader.load('1').then(() => { isThere = true })
+  await new Promise(resolve => setTimeout(resolve))
+  assert.equal(isThere, false)
+  await finish('1')
+  await Promise.all([again, asked])
+  assert.deepEqual(started, ['1', '1'])
+})

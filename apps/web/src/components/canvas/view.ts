@@ -45,12 +45,18 @@ export class CanvasView extends Observable<View> {
 
   setCanvas(size: Size) {
     this.canvas = size
-    this.update()
+    this.keepLimit()
   }
 
   setImage(size: Size) {
     this.image = size
+    this.keepLimit()
+  }
+
+  /** The limit depends on both sizes, so what was allowed before may be too much now. */
+  private keepLimit() {
     this.update()
+    if (this.canvas.width > 0 && this.canvas.height > 0 && this.zoom > this.limit) this.zoomTo(this.limit)
   }
 
   /** Zoom, keeping the given point of the canvas (its centre if left out) in place. */

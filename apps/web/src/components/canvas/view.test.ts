@@ -36,6 +36,22 @@ test('a small image has the usual limit', () => {
   assert.equal(v.get().zoom, MAX_ZOOM)
 })
 
+test('zoomed far into a large image, a smaller one opens within its own limit', () => {
+  const v = view()
+  v.setImage({ width: 12000, height: 7200 })
+  v.zoomTo(48)
+  assert.equal(v.get().zoom, 48)
+  const middle = v.toImage({ x: 500, y: 300 })
+  v.setImage({ width: 500, height: 300 })
+  assert.equal(v.get().zoom, MAX_ZOOM)
+  near(v.toImage({ x: 500, y: 300 }).x, middle.x / 24)
+  v.setImage({ width: 12000, height: 7200 })
+  v.zoomTo(48)
+  v.setCanvas({ width: 0, height: 0 })
+  v.setCanvas({ width: 1000, height: 600 })
+  assert.equal(v.get().zoom, 48, 'a canvas without a size says nothing about the limit')
+})
+
 test('a part of the image is brought to the middle with room around it', () => {
   const v = view()
   v.show({ x: 1500, y: 800, width: 100, height: 60 })

@@ -39,9 +39,12 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
     const paste = () => {
       const { image, onAddCopies } = pointer.model
       const copies = pasted(copied.current, imageId, pointer.position && view.toImage(pointer.position), image)
-      if (copies.length === 0) return
-      onAddCopies?.(copies)
-      toast.success(`${plural(copies.length, 'annotation')} pasted`)
+      if (copies.length === 0) {
+        if (copied.current.length > 0) toast.error('Nothing pasted: that place is outside this image')
+        return
+      }
+      const added = onAddCopies?.(copies) ?? 0
+      if (added > 0) toast.success(`${plural(added, 'annotation')} pasted`)
     }
 
     const duplicate = () => {

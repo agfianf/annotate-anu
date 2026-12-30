@@ -6,8 +6,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Added
 
-- **Annotation page, list:** search by label, type, number, `ai`, `manual` or `tiny`. Hold Alt and click the eye of a label to see only that label, and again to see everything. Double-click a line, or press `Z`, to zoom to a shape.
-- **Annotation page, copying:** `Ctrl+C` copies everything that is selected, `Ctrl+V` pastes it at the pointer, or at the same place when you have gone to another image, and `Ctrl+D` duplicates. Copies keep their labels and attributes.
+- **Annotation page, list:** search by label, type, number, `ai`, `manual` or `tiny`. Hold Alt and click the eye of a label to see only that label, and again to see everything. Double-click a line, or press `Z`, to zoom to a shape. With a search in the suggestions, accepting and rejecting many is about those found.
+- **Annotation page, copying:** `Ctrl+C` copies everything that is selected, `Ctrl+V` pastes it at the pointer, or at the same place when you have gone to another image, and `Ctrl+D` duplicates. Copies keep their labels and attributes; where the label no longer exists, they get the label chosen for new shapes. They stay on the image, also when it is smaller than the one they come from.
 - **Annotation page, finding work:** the bar above the thumbnails says how many images have annotations. `Shift+F` goes to the next image without any, and `Shift+A` to the next one with open suggestions.
 - **Annotation page, polygons:** click or drag an edge of a selected polygon to add a point there. The menu of the right mouse button makes an outline simpler, a little or a lot. While you draw, the number of points and the size are shown.
 - **Annotation page, zoom:** buttons at the bottom left of the image show its size and fit it to the screen or show it at its real size. Zoomed in, a small map shows where you are; press or drag on it to move. Large images can be zoomed in further than before.

@@ -967,6 +967,33 @@ test('the list can be searched, and only the list', async ({ p }) => {
   assert.equal(await isPressed(p, 'Highlight mode'), 'false', 'what is typed is no shortcut')
 })
 
+test('with a search in the suggestions, only those found are accepted, and the next one is one of them', async ({ p, image }) => {
+  // An earlier run on the same stack may have left some open, and what it rejected at a place is not brought up there again
+  await api.call(`/jobs/${image.job_id}/predictions/decide`, { method: 'POST', body: JSON.stringify({ action: 'reject', image_ids: [image.id] }) })
+  const x = Math.random() * 0.06, y = 0.62 + Math.random() * 0.3
+  const found = (label_id, i, confidence) => ({ label_id, confidence, x_min: 0.02 + i * 0.1 + x, y_min: y, x_max: 0.04 + i * 0.1 + x, y_max: y + 0.03 })
+  await api.call(`/images/${image.id}/predictions`, { method: 'POST', body: JSON.stringify({
+    run: { id: crypto.randomUUID(), model_id: 'test', model_name: 'Test' },
+    items: [found(red, 0, 0.95), found(red, 1, 0.9), found(red, 2, 0.3), found(blue, 3, 0.95), found(blue, 4, 0.9), found(green, 5, 0.9)],
+  }) })
+  const open = async () => (await api.call(`/images/${image.id}/annotations`)).predictions
+  const field = 'input[aria-label="Search the annotations"]'
+  await reloaded(p, image)
+  await until(() => p.text(), t => t.includes('Accept 5'), 'all that are sure enough')
+  await p.page.type(field, labelName(red))
+  await until(() => p.text(), t => t.includes('Accept 2') && t.includes('Reject the other 1'), 'only those of the label')
+  await p.clickButton('Accept 2')
+  await until(open, left => left.length === 4, 'two accepted')
+  assert.equal((await api.stored(image)).filter(s => s.labelId === red).length, 3)
+  await p.page.click(field, { count: 3 })
+  await p.page.type(field, labelName(blue))
+  await until(() => listed(p), rows => rows.length === 3, 'the two of the other label below its name')
+  await p.page.evaluate(() => document.activeElement.blur())
+  for (const _ of [1, 2, 3, 4]) { await p.key('x'); await wait(150) }
+  const left = await until(open, left => left.length === 2, 'only the two found are rejected')
+  assert.deepEqual(left.map(row => row.label_id).sort(), [red, green].sort())
+})
+
 test('Alt and the eye of a label show only that label, and then all again', async ({ p, image, stored }) => {
   const solo = () => p.page.evaluate(name => document.querySelector(`button[aria-label="Hide all ${name}"], button[aria-label="Show all ${name}"]`)
     .dispatchEvent(new MouseEvent('click', { bubbles: true, altKey: true })), labelName(green))

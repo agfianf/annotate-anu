@@ -71,11 +71,18 @@ export class AnnotationLoader {
   /** Fetch images again that were loaded already, because they changed on the server. Others are left for when they are needed. */
   async reload(imageIds: readonly string[], first?: string | null): Promise<void> {
     const again = async (ids: readonly string[], load: (ids: string[]) => Promise<unknown>) => {
-      // What is on its way may be from before the change
-      await Promise.all(ids.map(id => this.states.get(id) === 'loading' ? this.wait(id).catch(() => {}) : undefined))
-      const loaded = ids.filter(id => this.states.get(id) === 'ready')
-      loaded.forEach(id => this.states.delete(id))
-      await load(loaded)
+      const loadedAgain = (ids: readonly string[]) => {
+        const loaded = ids.filter(id => this.states.get(id) === 'ready')
+        loaded.forEach(id => this.states.delete(id))
+        return load(loaded)
+      }
+      const onTheWay = ids.filter(id => this.states.get(id) === 'loading')
+      await Promise.all([
+        // At once, so that whoever asks for one of these right after this waits for the new answer
+        loadedAgain(ids),
+        // What is on its way may be from before the change
+        Promise.all(onTheWay.map(id => this.wait(id).catch(() => {}))).then(() => loadedAgain(onTheWay)),
+      ])
     }
     await Promise.all([
       again(imageIds.filter(id => id === first), ids => Promise.all(ids.map(id => this.load(id)))),

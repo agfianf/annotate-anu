@@ -153,10 +153,6 @@ function AnnotationApp() {
   }, [jobId, currentImageId, search, navigate])
 
   const { add, addCopies } = actions
-  const pasteCopies = useCallback((copies: Copy[]) => {
-    addCopies(copies)
-    select(copies.map(({ id }) => id))
-  }, [addCopies, select])
   const isPrompting = panel === 'bbox-prompt'
   const latestLabel = useRef(selectedLabelId)
   useEffect(() => { latestLabel.current = selectedLabelId })
@@ -169,6 +165,13 @@ function AnnotationApp() {
     // Selected, so that a digit gives it another label and the arrow keys move it
     if (add(shape)) select([shape.id])
   }, [add, isPrompting, setPromptBoxes, select])
+  const pasteCopies = useCallback((copies: Copy[]) => {
+    const prompts = isPrompting ? copies.filter(({ type }) => type === 'rectangle') : []
+    prompts.forEach(addShape)
+    const added = addCopies(copies.filter(copy => !prompts.includes(copy)))
+    if (added.length > 0) select(added)
+    return prompts.length + added.length
+  }, [addCopies, addShape, isPrompting, select])
 
   const magic = useMagicSelect({
     image: currentImage, annotations: currentAnnotations, labelId: selectedLabelId, modelId: selectedModel?.id, onFound: actions.addDetections, onUpdate: actions.update,

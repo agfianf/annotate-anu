@@ -141,6 +141,18 @@ test('several are pasted as a group that stays on the image, with their labels a
   assert.deepEqual(places(copiesOf(originals, 10, image)), [[110, 110, 100, 100], [310, 210, 100, 100]])
 })
 
+test('copies end up on the image, whatever its size, or are left out', () => {
+  const small = { width: 1000, height: 1000 }
+  const places = (copies: ReturnType<typeof pasted>) => copies.map(copy => copy.type === 'rectangle' ? [copy.x, copy.y, copy.width, copy.height] : copy.points.map(({ x, y }) => [x, y]))
+  assert.deepEqual(places(pasted([box('a', 1800, 10)], 'next', null, small)), [[900, 10, 100, 100]], 'moved back')
+  const far: PolygonAnnotation = { ...triangle, points: [{ x: 1500, y: 0 }, { x: 1700, y: 0 }, { x: 1500, y: 200 }] }
+  assert.deepEqual(places(pasted([far], 'next', null, small)), [[[800, 0], [1000, 0], [800, 200]]])
+  assert.deepEqual(places(pasted([box('a', 100, 0), box('b', 1500, 0)], 'next', null, small)), [[100, 0, 100, 100]], 'a group too wide for the image leaves out what lies beside it')
+  assert.deepEqual(places(pasted([box('a', 0, 0)], 'i', { x: 1200, y: 400 }, small)), [[900, 400, 100, 100]], 'with the pointer beside the image')
+  assert.deepEqual(places(copiesOf([box('a', 995, 500, 5, 5)], 10, small)), [[995, 510, 5, 5]])
+  assert.deepEqual(places(copiesOf([box('a', 900, 900)], 10, small)), [[890, 890, 100, 100]], 'in the corner to the other side')
+})
+
 test('a press on the edge of a selected polygon adds a point that can be dragged at once', () => {
   const c = setup([triangle], ['t'])
   c.press([600, 502])

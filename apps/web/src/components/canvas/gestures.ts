@@ -61,7 +61,8 @@ export interface CanvasModel {
   isReadOnly?: boolean
   onSelect: (ids: string[]) => void
   onAdd: (shape: NewShape) => void
-  onAddCopies?: (copies: Copy[]) => void
+  /** Returns how many were added. */
+  onAddCopies?: (copies: Copy[]) => number
   onUpdate: (annotations: Annotation[]) => void
   onTooSmall: () => void
   onMagicClick?: (p: Point, part: MagicPart) => void
@@ -308,7 +309,7 @@ export function removeHandle(model: CanvasModel, view: CanvasView, p: Point) {
 const BESIDE = 20
 
 /**
- * Copies that keep their labels, attributes and places to each other. A single box is put with its top left corner at the point, anything else with its middle. Without a point they are moved by the given distance.
+ * Copies that keep their labels, attributes and places to each other. A single box is put with its top left corner at the point, anything else with its middle. Without a point they are moved by the given distance. What does not fit on the image is left out.
  */
 export function copiesOf(originals: readonly Annotation[], to: Point | number, image: Size): Copy[] {
   const shapes = originals.filter(({ type }) => type !== 'point')
@@ -317,12 +318,13 @@ export function copiesOf(originals: readonly Annotation[], to: Point | number, i
   const isBox = shapes.length === 1 && shapes[0].type === 'rectangle'
   let dx = typeof to === 'number' ? to : to.x - all.x - (isBox ? 0 : all.width / 2)
   let dy = typeof to === 'number' ? to : to.y - all.y - (isBox ? 0 : all.height / 2)
-  if (shapes.length > 1) {
-    // Several stay as they are, instead of being cut off at the edge one by one
-    dx = within(dx, -all.x, image.width - all.x - all.width)
-    dy = within(dy, -all.y, image.height - all.y - all.height)
-  }
-  return shapes.map(original => {
+  const back = (dx: number, dy: number) => ({ dx: within(dx, -all.x, image.width - all.x - all.width), dy: within(dy, -all.y, image.height - all.y - all.height) })
+  // At the pointer a single one may be cut off at the edge, as long as there is something left of it. Otherwise they are moved back onto the image
+  const isCutOff = shapes.length === 1 && typeof to !== 'number' && isOnImage(all, dx, dy, image, MIN_BOX)
+  if (!isCutOff) ({ dx, dy } = back(dx, dy))
+  // In the corner there is no room on this side, and a copy right on top of its original would not be seen
+  if (typeof to === 'number' && to !== 0 && dx === 0 && dy === 0) ({ dx, dy } = back(-to, -to))
+  return shapes.filter(shape => isOnImage(annotationBounds(shape), dx, dy, image, 1)).map(original => {
     const { labelId, attributes } = original
     const more = { id: newAnnotationId(), labelId, ...(attributes && { attributes: { ...attributes } }) }
     const moved = moveAnnotation(original, dx, dy, image)
@@ -330,6 +332,12 @@ export function copiesOf(originals: readonly Annotation[], to: Point | number, i
     const { x, y, width, height } = moved as RectangleAnnotation
     return { ...more, type: 'rectangle', x, y, width, height }
   })
+}
+
+/** Whether at least so many pixels of something are on the image after it has moved, or all of it when it is smaller. */
+function isOnImage({ x, y, width, height }: Bounds, dx: number, dy: number, image: Size, least: number): boolean {
+  const inside = (from: number, size: number, end: number) => Math.min(from + size, end) - Math.max(from, 0) >= Math.min(least, size) - 1e-6
+  return inside(x + dx, width, image.width) && inside(y + dy, height, image.height)
 }
 
 const within = (value: number, least: number, most: number) => least > most ? value : Math.max(least, Math.min(most, value))

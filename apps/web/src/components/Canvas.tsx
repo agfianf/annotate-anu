@@ -57,7 +57,7 @@ interface CanvasProps {
   isReadOnly: boolean
   onSelect: (ids: string[]) => void
   onAdd: (shape: NewShape) => void
-  onAddCopies: (copies: Copy[]) => void
+  onAddCopies: (copies: Copy[]) => number
   onUpdate: (annotations: Annotation[]) => void
   onMagicClick: (point: Point, part: MagicPart) => void
   onDelete: (id: string) => void
