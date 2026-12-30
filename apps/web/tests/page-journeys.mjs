@@ -681,6 +681,36 @@ check('a project can be renamed, but not to nothing', ADMIN, async page => {
   assert(sent[0]?.name === 'Night streets' && !('annotation_types' in sent[0]), `Sent: ${JSON.stringify(sent)}`)
 })
 
+check('jobs are loaded ahead without starting them, and open with their small picture', ADMIN, async page => {
+  const written = [], asked = []
+  await page.setRequestInterception(true)
+  page.on('request', request => {
+    const { pathname } = new URL(request.url())
+    if (!['GET', 'OPTIONS'].includes(request.method())) {
+      written.push(pathname)
+      return request.respond({ status: 503, headers: { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }, body: '' })
+    }
+    asked.push(pathname)
+    // The image itself stays on its way
+    if (!/\/images\/[^/]+\/file$/.test(pathname)) return request.continue()
+  })
+  await page.goto(`${base}/dashboard/projects/1/tasks/1`)
+  const link = await page.waitForSelector('main a[href^="/annotation?jobId="]')
+  await link.hover()
+  for (let tries = 0; !asked.some(path => /^\/api\/v1\/jobs\/\d+\/images\/[^/]+\/thumbnail$/.test(path)); tries++) {
+    assert(tries < 100, 'No job was loaded ahead')
+    await wait(100)
+  }
+  assert(written.length === 0, `Loading ahead wrote to ${written}`)
+  await link.click()
+  await until(page, () => [...document.querySelectorAll('canvas')].some(canvas => {
+    if (canvas.width < 300 || canvas.height < 300) return false
+    const { data } = canvas.getContext('2d').getImageData(canvas.width / 2 - 20, canvas.height / 2 - 20, 40, 40)
+    return data.some((value, i) => i % 4 === 3 && value > 0)
+  }), 'The small picture does not stand in for the image')
+  await text(page, 'Loading image...')
+})
+
 check('on a large screen the menu folds and stays so, and lists stop growing', { ...ADMIN, width: 2250, height: 1200 }, async page => {
   const menu = () => page.$eval('aside', element => element.getBoundingClientRect().width)
   const tabs = () => page.$eval('nav[aria-label="Project"]', element => element.getBoundingClientRect().left)

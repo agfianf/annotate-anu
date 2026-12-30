@@ -1,11 +1,23 @@
 """Repository layer for Job data access."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import Row, RowMapping, case, delete, func, insert, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Row,
+    RowMapping,
+    and_,
+    case,
+    delete,
+    func,
+    insert,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.image import images
@@ -154,6 +166,78 @@ class JobRepository:
             .order_by(ranked.c.assignee_id, ranked.c.position)
         )
         return list((await connection.execute(stmt)).mappings())
+
+    @staticmethod
+    async def list_work(
+        connection: AsyncConnection,
+        memberships: Mapping[int, dict | None],
+        condition: ColumnElement[bool],
+        limit: int,
+    ) -> list[dict]:
+        """The jobs with images that meet the condition in these projects, as far as the memberships allow them, each with its assignee, `task_name`, `project_id` and `project_name`.
+
+        Returned work comes first, then what was begun, the job worked on last before the others, then what was handed out. Jobs alike in this follow the lists: the newest project and task first.
+        """
+        limited = {
+            project_id: membership
+            for project_id, membership in memberships.items()
+            if membership and (membership["allowed_task_ids"] or membership["allowed_job_ids"])
+        }
+        is_returned = and_(
+            func.coalesce(jobs.c.rejection_reason, "") != "",
+            jobs.c.status.not_in(["completed", "review"]),
+        )
+        is_begun = jobs.c.status == "in_progress"
+        urgency = case((is_returned, 0), (is_begun, 1), (jobs.c.status == "assigned", 2), else_=3)
+        stmt = (
+            select(
+                jobs,
+                users.c.email,
+                users.c.username,
+                users.c.full_name,
+                tasks.c.name.label("task_name"),
+                tasks.c.project_id,
+                projects.c.name.label("project_name"),
+            )
+            .select_from(
+                jobs.join(tasks).join(projects).outerjoin(users, jobs.c.assignee_id == users.c.id)
+            )
+            .where(
+                or_(
+                    tasks.c.project_id.in_(memberships.keys() - limited.keys()),
+                    *(
+                        jobs.c.id.in_(project_jobs(project_id, membership))
+                        for project_id, membership in limited.items()
+                    ),
+                ),
+                condition,
+                jobs.c.is_archived.is_(False),
+                tasks.c.is_archived.is_(False),
+                tasks.c.status != "approved",
+                jobs.c.total_images > 0,
+            )
+            .order_by(
+                urgency,
+                case((is_begun, jobs.c.updated_at)).desc().nulls_last(),
+                projects.c.created_at.desc(),
+                tasks.c.created_at.desc(),
+                jobs.c.sequence_number,
+                jobs.c.id,
+            )
+            .limit(limit)
+        )
+        found = []
+        for row in (await connection.execute(stmt)).mappings():
+            job = dict(row)
+            if job["assignee_id"]:
+                job["assignee"] = {
+                    "id": job["assignee_id"],
+                    "email": job["email"],
+                    "username": job["username"],
+                    "full_name": job["full_name"],
+                }
+            found.append(job)
+        return found
 
     @staticmethod
     async def create_bulk(connection: AsyncConnection, rows: list[dict]) -> list[dict]:

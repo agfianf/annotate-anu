@@ -1,10 +1,9 @@
 /** Home: the job to go on with, the other work that waits for this person, and the newest projects. */
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { JobRow, ProjectRow, ReviewRow, RowSkeletons, SectionTitle } from '@/components/home/HomeRows';
-import { myWorkQuery } from '@/components/home/queries';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { PROJECT_GRID, ProjectCard } from '@/components/projects/ProjectCard';
 import { Button } from '@/components/ui/button';
@@ -13,9 +12,10 @@ import { Boxes, CheckCircle2, Play, Plus } from '@/components/ui/icons';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useAuth } from '@/contexts/AuthContext';
+import { useWarmUp } from '@/hooks/useWarmUp';
 import { nextStep, type MyWork, type WorkItem } from '@/lib/my-work';
 import { projectOverviewQuery } from '@/lib/previews';
-import { projectsQuery } from '@/lib/queries';
+import { myWorkQuery, projectsQuery } from '@/lib/queries';
 import { isReturned } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
@@ -25,7 +25,7 @@ const REVIEWS = 4;
 const PROJECT_ROWS = 5;
 const PROJECT_CARDS = 12;
 
-const countOf = (items: WorkItem[], mayHaveMore: boolean) => `${items.length.toLocaleString()}${mayHaveMore ? '+' : ''}`;
+const countOf = (items: WorkItem[], hasMore: boolean) => `${items.length.toLocaleString()}${hasMore ? '+' : ''}`;
 
 function ShowMore({ hidden, showsAll, onToggle }: { hidden: number; showsAll: boolean; onToggle: () => void }) {
   if (hidden === 0 && !showsAll) return null;
@@ -38,12 +38,12 @@ function ShowMore({ hidden, showsAll, onToggle }: { hidden: number; showsAll: bo
   );
 }
 
-function NextJobs({ work: { next, mayHaveMore } }: { work: MyWork }) {
+function NextJobs({ work: { next, has_more_next } }: { work: MyWork }) {
   const [showsAll, setShowsAll] = useState(false);
   const shown = showsAll ? next : next.slice(0, JOBS);
   return (
     <section aria-labelledby="work-heading">
-      <SectionTitle id="work-heading" title="Your next jobs" count={countOf(next, mayHaveMore.next)}>
+      <SectionTitle id="work-heading" title="Your next jobs" count={countOf(next, has_more_next)}>
         {next.length > 1 && isReturned(next[0].job) && 'Returned work first'}
       </SectionTitle>
       <ul>
@@ -58,40 +58,42 @@ function NextJobs({ work: { next, mayHaveMore } }: { work: MyWork }) {
 
 function Reviews({ work }: { work: MyWork }) {
   const [showsAll, setShowsAll] = useState(false);
-  const rows = showsAll ? work.toReview : work.toReview.slice(0, REVIEWS);
+  const { to_review: all } = work;
+  const rows = showsAll ? all : all.slice(0, REVIEWS);
   return (
     <section aria-labelledby="review-heading">
-      <SectionTitle id="review-heading" title="Waiting for your review" count={countOf(work.toReview, work.mayHaveMore.toReview)} />
+      <SectionTitle id="review-heading" title="Waiting for your review" count={countOf(all, work.has_more_to_review)} />
       <ul>
         {rows.map((item) => (
           <ReviewRow key={item.job.id} item={item} />
         ))}
       </ul>
-      <ShowMore hidden={work.toReview.length - rows.length} showsAll={showsAll} onToggle={() => setShowsAll(!showsAll)} />
+      <ShowMore hidden={all.length - rows.length} showsAll={showsAll} onToggle={() => setShowsAll(!showsAll)} />
     </section>
   );
 }
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
   const [isCreating, setIsCreating] = useState(false);
   const projects = useQuery(projectsQuery());
-  const work = useQuery(myWorkQuery(queryClient, user?.id, projects.data));
+  const work = useQuery(myWorkQuery(user?.id));
   const overviews = useQuery(projectOverviewQuery());
 
   const canCreate = user?.role === 'admin' || user?.role === 'member';
   const lead = work.data?.next[0]?.job;
   const isWorkLoading = !work.data && !work.isError;
-  const hasReviews = !!work.data && work.data.toReview.length > 0;
+  const hasReviews = !!work.data && work.data.to_review.length > 0;
   /** With nothing to annotate, the projects take the room of the jobs. */
   const isIdle = !!work.data && !lead;
 
   const newest = projects.data?.slice(0, PROJECT_CARDS) ?? [];
   const recent = isIdle ? newest : newest.slice(0, PROJECT_ROWS);
 
-  const scanned = work.data?.scannedProjects;
-  const scope = scanned && projects.data && scanned < projects.data.length ? ` in your ${scanned} newest projects` : '';
+  useWarmUp([
+    ...(work.data?.next.slice(0, 3) ?? []).map(({ job }) => ({ to: '/annotation', search: { jobId: String(job.id) } })),
+    ...recent.map(({ id }) => ({ to: '/dashboard/projects/$projectId', params: { projectId: String(id) } })),
+  ]);
 
   const projectsTitle = (
     <SectionTitle id="projects-heading" title="Projects" count={projects.data?.length.toLocaleString()}>
@@ -150,7 +152,7 @@ export default function DashboardPage() {
               <>
                 <p className="flex items-center gap-2 border-b border-gray-200 bg-white px-4 py-4 text-sm text-gray-600">
                   <CheckCircle2 className="size-5 shrink-0 text-success-600" />
-                  No open job is assigned to you{scope || (work.data?.mayHaveMore.next ? ' in the tasks that were looked through' : '')}. Pick one in a project below.
+                  No open job is assigned to you. Pick one in a project below.
                 </p>
                 <section aria-labelledby="projects-heading">
                   {projectsTitle}

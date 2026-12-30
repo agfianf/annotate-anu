@@ -30,9 +30,9 @@ CMD ["bun", "run", "dev", "--host", "0.0.0.0"]
 # Typecheck and build the application
 FROM deps AS builder
 
-# These defaults can be overridden via docker-compose build args
-ARG VITE_SAM3_API_URL=http://localhost:18710
-ARG VITE_CORE_API_URL=http://localhost:18711
+# Empty: the page calls the address it came from, and nginx passes the calls on. So the image works under any host name, and the browser need not ask before every call whether another address allows it, which doubles the wait. Build args can name other addresses.
+ARG VITE_SAM3_API_URL=
+ARG VITE_CORE_API_URL=
 ARG VITE_ENV=production
 
 ENV VITE_SAM3_API_URL=$VITE_SAM3_API_URL

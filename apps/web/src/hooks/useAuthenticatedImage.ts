@@ -177,6 +177,16 @@ function evictIfNeeded(): void {
   }
 }
 
+/** Loads an image before anything shows it. */
+export function prefetchImage(url: string): void {
+  const key = keyOf(getAccessToken(), url)
+  const entry = acquire(key, url)
+  const done = () => release(key, entry)
+  entry.promise.then(done, done)
+}
+
+const keyOf = (token: string | null, url: string | null) => `${token ?? ''}:${url ?? ''}`
+
 let cacheToken = getAccessToken()
 
 function clearImageCache(): void {
@@ -210,7 +220,7 @@ function subscribeToken(listener: () => void): () => void {
 
 export function useAuthenticatedImage(imageUrl: string | null): AuthenticatedImageState {
   const token = useSyncExternalStore(subscribeToken, getAccessToken, () => null)
-  const cacheKey = `${token ?? ''}:${imageUrl ?? ''}`
+  const cacheKey = keyOf(token, imageUrl)
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
       if (!imageUrl) return () => {};

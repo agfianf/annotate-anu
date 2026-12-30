@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { byomClient } from '@/lib/byom-client'
 import { modelEndpointUrl, modelServerClient, type ServerModel } from '@/lib/model-server-client'
+import { modelFilesQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import type { OutputType, RegisteredModel } from '@/types/byom'
 
@@ -84,7 +85,7 @@ interface ModelFilesProps {
 export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
   // All projects share the files and the registered models
   const isAdmin = useAuth().user?.role === 'admin'
-  const files = useQuery({ queryKey: ['model-files'], queryFn: () => modelServerClient.listModels(), retry: false })
+  const files = useQuery(modelFilesQuery)
   const [percent, setPercent] = useState<number | null>(null)
   const [adding, setAdding] = useState<string | null>(null)
   const [toDelete, setToDelete] = useState<string | null>(null)

@@ -19,9 +19,11 @@ from app.schemas.job import (
     JobDetailResponse,
     JobResponse,
     JobUpdate,
+    MyWork,
 )
 from app.schemas.job_sync import JobSyncRequest
 from app.schemas.preview import PreviewPicture
+from app.services.my_work import list_my_work
 from app.services.preview import list_previews
 
 router = APIRouter(prefix="/api/v1", tags=["Jobs"])
@@ -84,7 +86,21 @@ async def create_jobs_bulk(
     )
 
 
-# Before /jobs/{job_id}, which would take the word for an id
+# These two come before /jobs/{job_id}, which would take the word for an id
+@router.get("/jobs/mine", response_model=JsonResponse[MyWork, None])
+async def get_my_work(
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
+):
+    """The open jobs assigned to the caller, most urgent first, and the finished ones in the caller's own projects that wait for a decision."""
+    work = await list_my_work(connection, current_user)
+    return JsonResponse(
+        data=work,
+        message=f"Found {len(work.next)} job(s) to do and {len(work.to_review)} to review",
+        status_code=status.HTTP_200_OK,
+    )
+
+
 @router.get("/jobs/previews", response_model=JsonResponse[dict[int, list[PreviewPicture]], None])
 async def list_job_previews(
     ids: PreviewIds,

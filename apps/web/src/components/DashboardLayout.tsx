@@ -15,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useExploreView } from '@/contexts/ExploreViewContext';
 import { useMainNav } from '@/hooks/useMainNav';
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover';
+import { useWarmUp } from '@/hooks/useWarmUp';
 import type { User as Account } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { CrystalLogo } from './crystal/CrystalLogo';
@@ -113,6 +114,8 @@ export default function DashboardLayout() {
   };
 
   const items = navItems.filter((item) => !item.adminOnly || user?.role === 'admin');
+  // The annotation page is the largest, and without a job only its code is loaded
+  useWarmUp([...items.map(({ path }) => ({ to: path })), { to: '/annotation' }]);
   const isActive = (path: string) => (path === '/dashboard' ? pathname.replace(/\/$/, '') === path : pathname.startsWith(path));
 
   // The menu covers the page, so Escape has to close it.

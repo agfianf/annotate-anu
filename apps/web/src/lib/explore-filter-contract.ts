@@ -10,6 +10,17 @@ import type { ExploreFilters } from './data-management-client';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { FilterSnapshot } from '@/types/export';
 
+/** The filters of the sidebar as the gallery opens. */
+export const DEFAULT_FILTERS: ExploreFiltersState = {
+  tagFilters: {},
+  includeMatchMode: 'OR',
+  excludeMatchMode: 'OR',
+  labelRanges: {},
+  selectedAttributes: {},
+  numericRanges: {},
+  sizeFilter: [],
+};
+
 /** Filter fields that define which images match — excludes paging and display-only fields. */
 export type ImageFilterContract = Omit<ExploreFilters, 'page' | 'page_size' | 'include_annotations'>;
 

@@ -83,6 +83,20 @@ interface LiveProps extends Required<Pick<CrystalLogoProps, 'turning' | 'hidden'
   onFail: () => void
 }
 
+/** The small one is decoration, and what draws it is larger than the page around it: it comes after the page has its data. */
+const LATER_MS = 3000
+let isDrawerHere = false
+
+function afterThePage(run: () => void, signal: AbortSignal) {
+  if (isDrawerHere) return run()
+  const wait = () => {
+    const timer = setTimeout(run, LATER_MS)
+    signal.addEventListener('abort', () => clearTimeout(timer))
+  }
+  if (document.readyState === 'complete') wait()
+  else window.addEventListener('load', wait, { once: true, signal })
+}
+
 function Live({ isSmall, ground, turning, hidden, shineOn, onMoving, onFail }: LiveProps) {
   const host = useRef<HTMLElement>(null)
   const scene = useRef<CrystalScene>(null)
@@ -114,6 +128,7 @@ function Live({ isSmall, ground, turning, hidden, shineOn, onMoving, onFail }: L
 
     let isOnScreen = false
     const load = () => import('./CrystalScene').then(({ CrystalScene }) => {
+      isDrawerHere = true
       if (signal.aborted) return
       // Its own canvas each time: one that has lost its context never gets another.
       const canvas = button.appendChild(document.createElement('canvas'))
@@ -176,7 +191,8 @@ function Live({ isSmall, ground, turning, hidden, shineOn, onMoving, onFail }: L
       if (isOnScreen && !hasTaken && taken < MOST) {
         hasTaken = true
         taken++
-        void load()
+        if (isSmall) afterThePage(() => void load(), signal)
+        else void load()
       }
       now.current.seen()
     })

@@ -21,6 +21,7 @@ import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { JOB_STATUSES, statusLabel } from '@/lib/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { useJobChange } from '@/hooks/useJobChange';
+import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
 import { jobsApi, type Job } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { nextStep, openJobs } from '@/lib/my-work';
@@ -67,6 +68,8 @@ export default function JobsPage() {
   const next =
     open?.find((job) => job.assignee_id === user?.id) ??
     (role && role !== 'viewer' ? open?.find((job) => !job.assignee_id) : undefined);
+
+  useWarmUp([...(next ? [next] : []), ...(shown ?? []).slice(0, WARM_ROWS)].map(({ id }) => ({ to: '/annotation', search: { jobId: String(id) } })));
 
   const setFilter = (change: { status?: string; assignee?: string }) =>
     navigate({ to: '.', search: { ...search, ...change } as never, replace: true });

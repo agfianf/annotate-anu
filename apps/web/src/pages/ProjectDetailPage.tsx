@@ -1,6 +1,6 @@
 /** One project: its README, tasks, configuration, versions, image explorer and auto-label runs. */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Suspense, type ReactNode } from 'react';
 import ProjectTabs, { type ProjectTabId } from '@/components/ProjectTabs';
@@ -11,6 +11,7 @@ import { Boxes } from '@/components/ui/icons';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useExploreView } from '@/contexts/ExploreViewContext';
+import { useWarmExplore } from '@/hooks/useWarmUp';
 import type { ProjectDetail } from '@/lib/api-client';
 import { formatDate, plural } from '@/lib/format';
 import { projectQuery } from '@/lib/queries';
@@ -18,7 +19,7 @@ import { TasksSkeleton } from '@/components/tasks/TasksSkeleton';
 import { cn } from '@/lib/utils';
 import { PROJECT_ACTIONS_ID, PROJECT_PLACE_ID, PROJECT_TITLE_ID } from '@/components/projectActions';
 import {
-  preloadProjectTab,
+  prefetchProjectTab,
   ProjectAutoLabelTab,
   ProjectConfigurationTab,
   ProjectExploreTab,
@@ -59,11 +60,13 @@ export default function ProjectDetailPage() {
   const { projectId } = useParams({ strict: false }) as { projectId: string };
   const search = useSearch({ strict: false }) as { tab?: ProjectTabId; run?: string; version?: string; from?: string };
   const { isFullView } = useExploreView();
+  const queryClient = useQueryClient();
   const { data: project, error, isFetching, refetch } = useQuery(projectQuery(projectId));
 
   // Until the project is known, the tasks are the best guess: most projects have no README.
   const activeTab: ProjectTabId = search.tab ?? (project?.readme?.trim() ? 'readme' : 'tasks');
   const isExplore = activeTab === 'explore';
+  useWarmExplore(projectId, !isExplore);
   // Others who open the address of a form get the list
   const canManage = !project || project.user_role === 'owner' || project.user_role === 'maintainer';
   /** A page below a section, with a way back to it instead of the sections. */
@@ -138,7 +141,7 @@ export default function ProjectDetailPage() {
           }
           small={project ? `Project #${project.id}` : <span className="skeleton block h-3 w-16" />}
           title={project ? project.name : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}
-          tabs={<ProjectTabs projectId={projectId} activeTab={activeTab} onIntent={(tab) => void preloadProjectTab(tab)} />}
+          tabs={<ProjectTabs projectId={projectId} activeTab={activeTab} onIntent={(tab) => void prefetchProjectTab(queryClient, projectId, tab)} />}
         >
           {/* The tasks, the labels, the members, the versions and the runs have their own action in this place. */}
           <div id={PROJECT_ACTIONS_ID} className="flex items-center gap-2 empty:hidden" />

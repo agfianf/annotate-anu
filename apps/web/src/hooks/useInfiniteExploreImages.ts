@@ -5,13 +5,8 @@
 
 import { useInfiniteQuery, keepPreviousData } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
-import {
-  projectImagesApi,
-  type ExploreFilters,
-  type SharedImage,
-  type ExploreResponse,
-} from '../lib/data-management-client';
-import { filterContractKey, toFilterContract } from '../lib/explore-filter-contract';
+import type { ExploreFilters, SharedImage } from '../lib/data-management-client';
+import { exploreImagesQuery, GALLERY_PAGE } from '../lib/explore-queries';
 
 interface UseInfiniteExploreImagesOptions {
   projectId: string;
@@ -56,51 +51,14 @@ interface UseInfiniteExploreImagesResult {
 export function useInfiniteExploreImages({
   projectId,
   filters,
-  pageSize = 100,
+  pageSize = GALLERY_PAGE,
   enabled = true,
   includeBboxes = true,
   includePolygons = true,
 }: UseInfiniteExploreImagesOptions): UseInfiniteExploreImagesResult {
-  // Membership filters are keyed through the canonical contract, so paging and
-  // display fields cannot leak into the key and a re-ordered tag list reuses
-  // its cached result.
-  //
-  // The geometry flags are deliberately **not** in the key. They are a display preference, and a
-  // preference must not reset pagination: keying on them started a fresh cache entry at page 1, so
-  // a reviewer 30 pages deep who hid the boxes lost 2,900 loaded images and their scroll position.
-  // Keeping them out costs nothing for C10's purpose — the flags are still read at fetch time, so
-  // every page fetched while overlays are hidden is still fetched without geometry. What is given
-  // up is only the ability to *shed* geometry already downloaded, which was never the saving C10
-  // was after. The opposite direction does need work: turning overlays back on refetches the pages
-  // already loaded (see the effect below) so their annotations actually appear, and a refetch keeps
-  // the page count and the scroll position that a key change would have thrown away.
-  const filterKey = filterContractKey(toFilterContract(filters));
-
   const query = useInfiniteQuery({
-    queryKey: ['project-explore-infinite', projectId, filterKey, pageSize],
-    queryFn: async ({ pageParam, signal }): Promise<ExploreResponse> => {
-      const response = await projectImagesApi.explore(
-        projectId,
-        {
-          ...filters,
-          page: pageParam,
-          page_size: pageSize,
-          include_bboxes: includeBboxes,
-          include_polygons: includePolygons,
-        },
-        signal
-      );
-      return response;
-    },
-    getNextPageParam: (lastPage) => {
-      const { page, page_size, total } = lastPage;
-      const hasMore = page * page_size < total;
-      return hasMore ? page + 1 : undefined;
-    },
-    initialPageParam: 1,
+    ...exploreImagesQuery(projectId, filters, { includeBboxes, includePolygons }, pageSize),
     enabled: enabled && !!projectId,
-    staleTime: 30000, // 30 seconds before refetch
-    gcTime: 5 * 60 * 1000, // 5 minutes garbage collection
     placeholderData: keepPreviousData, // Keep showing old images while filtering
   });
 

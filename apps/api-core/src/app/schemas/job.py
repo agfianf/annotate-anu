@@ -77,3 +77,29 @@ class JobAssign(BaseModel):
     """Schema for assigning a job to a user."""
 
     assignee_id: UUID = Field(..., description="User ID to assign the job to")
+
+
+class WorkPlace(BaseModel):
+    """The task or project a job is in, as a list names it."""
+
+    id: int
+    name: str
+
+
+class WorkItem(BaseModel):
+    """A job with where it belongs."""
+
+    job: JobResponse
+    task: WorkPlace
+    project: WorkPlace
+
+
+class MyWork(BaseModel):
+    """What waits for one person."""
+
+    next: list[WorkItem] = Field(description="Open jobs assigned to the person, most urgent first")
+    to_review: list[WorkItem] = Field(
+        description="Finished jobs in the person's own projects that wait for a decision"
+    )
+    has_more_next: bool = Field(description="Whether `next` was cut off")
+    has_more_to_review: bool = Field(description="Whether `to_review` was cut off")

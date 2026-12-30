@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Plus, Search, Tag as TagIcon } from '@/components/ui/icons';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
-import { tagCategoriesApi, type Tag } from '@/lib/data-management-client';
+import type { Tag } from '@/lib/data-management-client';
+import { tagCategoriesQuery } from '@/lib/explore-queries';
 import { filterCategoriesBySearch } from '@/lib/tag-utils';
 import { plural } from '@/lib/format';
 
@@ -27,10 +28,7 @@ interface TagPickerDialogProps {
 export function TagPickerDialog({ projectId, mode, scope, presentTags, isPending, onSubmit, onCreateTag, onClose }: TagPickerDialogProps) {
   const [search, setSearch] = useState('');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const { data: allCategories, isPending: isLoading, error, refetch, isFetching } = useQuery({
-    queryKey: ['tag-categories', projectId],
-    queryFn: () => tagCategoriesApi.list(Number(projectId), { include_tags: true }),
-  });
+  const { data: allCategories, isPending: isLoading, error, refetch, isFetching } = useQuery(tagCategoriesQuery(projectId));
 
   const categories = useMemo(() => {
     if (!allCategories) return [];

@@ -15,7 +15,7 @@
 | Service | Port on the host | Notes |
 | --- | --- | --- |
 | `frontend` | 18712 | Vite dev server |
-| `frontend-prod` | 3000 | nginx; profile `prod` only |
+| `frontend-prod` | 3000 | nginx with the built app; profile `prod` only. The one to use from far away, see below |
 | `api-core` | 18711 | API reference at `/docs` |
 | `backend` | 18710 | SAM3; API reference at `/docs` |
 | `mcp-server` | 18714, only from this machine | For AI agents; profile `mcp` only. Every request needs the token of its user |
@@ -60,11 +60,16 @@ One gotcha if you run compose by hand: it only auto-loads `docker-compose.overri
 docker compose -f docker/docker-compose.yml -f docker/docker-compose.override.yml up -d
 ```
 
-Serving the UI from anything other than `localhost` means three things have to name that same host, or the browser blocks the requests:
+Serving the UI of `frontend` from anything other than `localhost` means two things have to name that same host, or the browser blocks the requests:
 
 1. the `VITE_*` URLs for the `frontend` service — Vite reads `VITE_`-prefixed process env and it takes precedence over `apps/web/.env`
 2. `CORS_ORIGINS` on `api-core`
-3. the `VITE_*` **build args** for `frontend-prod`, since those are baked into the bundle at build time
+
+`frontend-prod` needs neither: its `VITE_*` build args are empty, so the page calls the address it came from, and nginx passes the calls on. An override that still names addresses there works, but doubles the wait for every call.
+
+### From far away, such as over a VPN
+
+Open `frontend-prod` (`make docker-up-prod`, port 3000) instead of `frontend`. The development server sends every source file by itself, some hundred for a page, and asks the browser to check each of them again on every load, which takes many seconds when a round trip takes a quarter of one. `apps/web/tests/slow-link-bench.mjs` measures the difference on a disposable stack.
 
 Container-to-container URLs are not among them. `SAM3_API_URL=http://backend:8000` and `VITE_MODEL_SERVER_INTERNAL_URL=http://model-server:8002` resolve on the compose network and keep their internal ports.
 

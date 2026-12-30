@@ -1,8 +1,6 @@
 """File Share router with file browsing, upload, and thumbnail endpoints."""
 
 import asyncio
-import os
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import (
@@ -12,18 +10,16 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
-    Response,
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncConnection
-from starlette.staticfiles import NotModifiedResponse
 
 from app.config import settings
 from app.dependencies.auth import get_current_active_user, only_reads
 from app.dependencies.database import get_async_conn
 from app.helpers.errors import unexpected_message
+from app.helpers.kept_file import kept_by_browser
 from app.helpers.logger import logger
 from app.helpers.response_api import JsonResponse
 from app.schemas.auth import UserBase
@@ -206,24 +202,6 @@ async def upload_files(
 # ============================================================================
 # Thumbnails and originals
 # ============================================================================
-def _kept_by_browser(
-    request: Request, path: Path, media_type: str, headers: dict[str, str] | None = None
-) -> Response:
-    """The file, or just a 304 when the browser already has this version of it."""
-    # Passing the stat makes Starlette send an ETag, but only its StaticFiles answers a request that already has that version
-    response = FileResponse(
-        path,
-        media_type=media_type,
-        # Kept for a day by the browser, and by nothing in between: the image needs a sign-in
-        headers={"Cache-Control": "private, max-age=86400"} | (headers or {}),
-        stat_result=os.stat(path),
-    )
-    known = request.headers.get("if-none-match", "")
-    if response.headers["etag"] in [tag.strip().removeprefix("W/") for tag in known.split(",")]:
-        return NotModifiedResponse(response.headers)
-    return response
-
-
 @router.get("/thumbnail/{path:path}")
 async def get_thumbnail(
     path: str,
@@ -239,7 +217,7 @@ async def get_thumbnail(
     """Get thumbnail for an image with specified size. Generates on-demand if not cached."""
     try:
         thumbnail_path = await thumb.get_or_create_thumbnail(path, size)
-        return _kept_by_browser(request, thumbnail_path, "image/jpeg")
+        return kept_by_browser(request, thumbnail_path, "image/jpeg")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except FileNotFoundError:
@@ -258,7 +236,7 @@ async def get_original(
     """The image file itself, for a full-size view. Anything but a picture that browsers show counts as missing."""
     try:
         source, media_type = await asyncio.to_thread(find_picture, path)
-        return _kept_by_browser(request, source, media_type, {"X-Content-Type-Options": "nosniff"})
+        return kept_by_browser(request, source, media_type, {"X-Content-Type-Options": "nosniff"})
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Image not found")
 

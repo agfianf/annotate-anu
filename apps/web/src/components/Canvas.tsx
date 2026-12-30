@@ -29,6 +29,8 @@ interface CanvasProps {
   view: CanvasView
   imageId: string
   image: CanvasImage | undefined
+  /** Stands in for the image until that has arrived. */
+  preview: CanvasImage | undefined
   imageStatus: ImageStatus
   onRetryImage: () => void
   /** Known before the image itself has arrived. */
@@ -64,7 +66,7 @@ interface CanvasProps {
 const tooSmall = () => { toast.error('Rectangle too small (minimum 5x5 pixels)') }
 
 const Canvas = memo(function Canvas({
-  view, imageId, image, imageStatus, onRetryImage, imageSize, tool, annotations, labels, selectedLabelId, selectedIds, promptBoxes, appearance, saveError, isReadOnly,
+  view, imageId, image, preview, imageStatus, onRetryImage, imageSize, tool, annotations, labels, selectedLabelId, selectedIds, promptBoxes, appearance, saveError, isReadOnly,
   suggestions, chosenIds, percent, isDeciding, onChoose, onAccept, onReject,
   onSelect, onAdd, onUpdate, onMagicClick, onDelete, onLabelChange, onAttributesChange,
 }: CanvasProps) {
@@ -169,7 +171,7 @@ const Canvas = memo(function Canvas({
         className="absolute inset-0 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
       >
         <Stage ref={stage} width={size.width} height={size.height} className="absolute inset-0">
-          <ImageLayer view={view} image={image} size={imageSize} highlight={highlightMode ? DIM_LEVEL_MAP[dimLevel] : 0} shown={inLight} />
+          <ImageLayer view={view} image={image ?? preview} size={imageSize} highlight={highlightMode ? DIM_LEVEL_MAP[dimLevel] : 0} shown={inLight} />
           <ShapesLayer view={view} index={resting} labels={labelsById} style={style} hovered={hover.shown} suggested={suggested} suggestedStyle={suggestedStyle} />
           <SelectionLayer view={view} state={state} image={imageSize} selected={selected} chosen={chosen} labels={labelsById} style={style} canEdit={tool === 'select' && !isReadOnly} onUpdate={onUpdate} />
           <DraftLayer

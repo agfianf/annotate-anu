@@ -2,14 +2,16 @@
  * Hook for managing model registry state
  */
 
-import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { describeError } from '../lib/api-error'
-import { byomClient } from '../lib/byom-client'
+import { modelsQuery } from '../lib/queries'
 import { detectProvider } from '../lib/vision-models'
 import type { AvailableModel, RegisteredModel } from '../types/byom'
 
 const STORAGE_KEY = 'selected_model_id'
+const NO_MODELS: RegisteredModel[] = []
 const API_URL = import.meta.env.VITE_SAM3_API_URL !== undefined
   ? import.meta.env.VITE_SAM3_API_URL
   : 'http://localhost:18710'
@@ -43,37 +45,11 @@ const SAM3_BUILTIN: AvailableModel = {
  * @param allowedModelIds - Models the project is limited to; none named means that every model may be used, as the project's settings say
  */
 export function useModelRegistry(allowedModelIds?: string[] | null) {
-  const [registeredModels, setRegisteredModels] = useState<RegisteredModel[]>([])
+  const { data: registeredModels = NO_MODELS, error, isPending, refetch } = useQuery(modelsQuery)
   const [selectedModelId, setSelectedModelId] = useState<string>(() => {
     // Load from localStorage
     return localStorage.getItem(STORAGE_KEY) || 'sam3'
   })
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  // Whether a list is on screen already; a failure to load the first one stays quiet.
-  const hasModels = useRef(false)
-
-  /**
-   * Load registered models from API. The caller shows the loading state; on mount it already is.
-   */
-  const loadModels = useCallback(() => byomClient.listModels(false) // Only active models
-    .then((response) => {
-      setRegisteredModels(response.models)
-      hasModels.current = response.models.length > 0
-      console.log(`[useModelRegistry] Loaded ${response.models.length} registered models`)
-    })
-    .catch((err: unknown) => {
-      const errorMessage = describeError(err)
-      setError(errorMessage)
-      console.error('[useModelRegistry] Error loading models:', err)
-      // Don't show toast on initial load failure (API might not be running)
-      if (hasModels.current) {
-        toast.error(errorMessage)
-      }
-    })
-    .finally(() => setLoading(false)), [])
-
   /**
    * Compute all available models (SAM3 + BYOM + Moondream), filtered by project if applicable
    */
@@ -135,15 +111,10 @@ export function useModelRegistry(allowedModelIds?: string[] | null) {
    * Refresh models list
    */
   const refreshModels = async () => {
-    setLoading(true)
-    setError(null)
-    await loadModels()
+    const answer = await refetch()
+    // Without a list, the page itself says that it failed
+    if (answer.error && answer.data) toast.error(describeError(answer.error))
   }
-
-  // Load models on mount
-  useEffect(() => {
-    void loadModels()
-  }, [loadModels])
 
   return {
     allModels,
@@ -151,7 +122,7 @@ export function useModelRegistry(allowedModelIds?: string[] | null) {
     selectModel,
     registeredModels,
     refreshModels,
-    loading,
-    error,
+    loading: isPending,
+    error: error && registeredModels === NO_MODELS ? describeError(error) : null,
   }
 }
