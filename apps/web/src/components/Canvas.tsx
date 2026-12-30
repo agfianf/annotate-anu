@@ -13,7 +13,7 @@ import { DraftLayer, type PromptBox } from './canvas/DraftLayer'
 import type { Point, Size } from './canvas/geometry'
 import { CanvasState, type MagicPart, type NewShape } from './canvas/gestures'
 import { AnnotationIndex } from './canvas/hit-test'
-import { useObservable } from './canvas/observable'
+import { useObservablePart } from './canvas/observable'
 import { FALLBACK_COLOR, HighlightMask, onScreen, type ShapeStyle } from './canvas/paint'
 import { SelectionLayer } from './canvas/SelectionLayer'
 import { ShapesLayer } from './canvas/ShapesLayer'
@@ -98,16 +98,14 @@ const Canvas = memo(function Canvas({
     () => suggestions.filter(a => isShown(a) && labelsById.has(a.labelId)).sort((a, b) => (a.confidence ?? 0) - (b.confidence ?? 0)),
     [suggestions, isShown, labelsById],
   )
-  const { chosen, suggested } = useMemo(() => {
-    const ids = new Set(chosenIds)
-    return { chosen: shownSuggestions.filter(a => ids.has(a.id)), suggested: new AnnotationIndex(shownSuggestions.filter(a => !ids.has(a.id))) }
-  }, [shownSuggestions, chosenIds])
+  // Where everything is does not change with the selection, which only leaves something out
+  const suggestionIndex = useMemo(() => new AnnotationIndex(shownSuggestions), [shownSuggestions])
+  const chosen = useMemo(() => suggestionIndex.pick(chosenIds), [suggestionIndex, chosenIds])
+  const suggested = useMemo(() => suggestionIndex.without(chosen), [suggestionIndex, chosen])
   const inLight = useMemo(() => shownSuggestions.length > 0 ? [...shown, ...shownSuggestions] : shown, [shown, shownSuggestions])
-  const { selected, resting } = useMemo(() => {
-    const ids = new Set(selectedIds)
-    const visible = shown.filter(a => labelsById.has(a.labelId))
-    return { selected: visible.filter(a => ids.has(a.id)), resting: new AnnotationIndex(visible.filter(a => !ids.has(a.id))) }
-  }, [shown, labelsById, selectedIds])
+  const index = useMemo(() => new AnnotationIndex(shown.filter(a => labelsById.has(a.labelId))), [shown, labelsById])
+  const selected = useMemo(() => index.pick(selectedIds), [index, selectedIds])
+  const resting = useMemo(() => index.without(selected), [index, selected])
 
   const hover = useHover(appearance.showHoverTooltips && tool === 'select', imageId)
   const pointer = useMemo(
@@ -156,8 +154,6 @@ const Canvas = memo(function Canvas({
   }, [imageId, pointer, state])
 
   const onlySelected = selected.length === 1 && selectedIds.length === 1 ? selected[0] : undefined
-  // The buttons of a chosen suggestion say what it is
-  const describable = useMemo(() => [...annotations, ...suggested.annotations], [annotations, suggested])
   const menuFor = menu && annotations.find(a => a.id === menu.id)
 
   return (
@@ -172,7 +168,7 @@ const Canvas = memo(function Canvas({
       >
         <Stage ref={stage} width={size.width} height={size.height} className="absolute inset-0">
           <ImageLayer view={view} image={image ?? preview} size={imageSize} highlight={highlightMode ? DIM_LEVEL_MAP[dimLevel] : 0} shown={inLight} />
-          <ShapesLayer view={view} index={resting} labels={labelsById} style={style} hovered={hover.shown} suggested={suggested} suggestedStyle={suggestedStyle} />
+          <ShapesLayer view={view} shapes={resting} labels={labelsById} style={style} hovered={hover.shown} suggested={suggested} suggestedStyle={suggestedStyle} />
           <SelectionLayer view={view} state={state} image={imageSize} selected={selected} chosen={chosen} labels={labelsById} style={style} canEdit={tool === 'select' && !isReadOnly} onUpdate={onUpdate} />
           <DraftLayer
             view={view} state={state} tool={tool} image={imageSize} labels={labelsById} promptBoxes={promptBoxes}
@@ -186,7 +182,8 @@ const Canvas = memo(function Canvas({
       {onlySelected && <CornerCoordinates annotation={onlySelected} label={labelsById.get(onlySelected.labelId)} view={view} state={state} />}
       <DrawingHint tool={tool} view={view} state={state} />
       {chosen.length > 0 && <SuggestionButtons chosen={chosen} labels={labelsById} view={view} onAccept={isReadOnly ? undefined : onAccept} onReject={isReadOnly ? undefined : onReject} />}
-      <HoverTooltip hover={hover} annotations={describable} labels={labelsById} image={imageSize} view={view} />
+      {/* The buttons of a chosen suggestion say what it is */}
+      <HoverTooltip hover={hover} find={id => index.get(id) ?? suggested.get(id)} labels={labelsById} image={imageSize} view={view} />
 
       {!image && imageStatus === 'loading' && (
         <div role="status" className="absolute bottom-4 right-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-800/90 text-white text-sm pointer-events-none">
@@ -229,7 +226,9 @@ interface ImageLayerProps {
 }
 
 function ImageLayer({ view, image, size, highlight, shown }: ImageLayerProps) {
-  const { zoom, scale } = useObservable(view)
+  // Not where the image is: the stage moves by itself, and this would render with every step of a pan
+  const zoom = useObservablePart(view, now => now.zoom)
+  const scale = useObservablePart(view, now => now.scale)
   const mask = useMemo(() => new HighlightMask(), [])
   return (
     <Layer listening={false}>

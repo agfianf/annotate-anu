@@ -76,14 +76,23 @@ export function SuggestionButtons({ chosen, labels, view, onAccept, onReject }: 
 
 /** Image position under the pointer while drawing. */
 export function CursorCoordinates({ view, state }: { view: CanvasView; state: CanvasState }) {
-  const { x, y, scale } = useObservable(view)
-  const cursor = useObservable(state.cursor)
-  if (!cursor) return null
-  return (
-    <div className={`${chip} bg-gray-800/95 text-white`} style={{ left: x + cursor.x * scale + 8, top: y + cursor.y * scale - 20 }}>
-      x={Math.round(cursor.x)}, y={Math.round(cursor.y)}
-    </div>
-  )
+  const element = useRef<HTMLDivElement>(null)
+  // Written straight to the element, because it changes with every move of the pointer
+  useLayoutEffect(() => {
+    const place = () => {
+      const { style } = element.current!
+      const cursor = state.cursor.get()
+      style.display = cursor ? '' : 'none'
+      if (!cursor) return
+      const { x, y, scale } = view.get()
+      style.transform = `translate(${x + cursor.x * scale + 8}px, ${y + cursor.y * scale - 20}px)`
+      element.current!.textContent = `x=${Math.round(cursor.x)}, y=${Math.round(cursor.y)}`
+    }
+    place()
+    const stop = [view.subscribe(place), state.cursor.subscribe(place)]
+    return () => stop.forEach(stop => stop())
+  }, [view, state])
+  return <div ref={element} className={`${chip} left-0 top-0 bg-gray-800/95 text-white`} />
 }
 
 export function DrawingHint({ tool, view, state }: { tool: Tool; view: CanvasView; state: CanvasState }) {
@@ -102,19 +111,19 @@ export function DrawingHint({ tool, view, state }: { tool: Tool; view: CanvasVie
 
 interface HoverTooltipProps {
   hover: Hover
-  annotations: readonly Annotation[]
+  find: (id: string) => Annotation | undefined
   labels: ReadonlyMap<string, Label>
   image: Size
   view: CanvasView
 }
 
-export function HoverTooltip({ hover, annotations, ...rest }: HoverTooltipProps) {
+export function HoverTooltip({ hover, find, ...rest }: HoverTooltipProps) {
   const id = useObservable(hover.shown)
-  const annotation = id === null ? undefined : annotations.find(a => a.id === id)
+  const annotation = id === null ? undefined : find(id)
   return annotation ? <PlacedTooltip key={annotation.id} {...{ hover, annotation, ...rest }} /> : null
 }
 
-function PlacedTooltip({ hover, annotation, labels, image, view }: Omit<HoverTooltipProps, 'annotations'> & { annotation: Annotation }) {
+function PlacedTooltip({ hover, annotation, labels, image, view }: Omit<HoverTooltipProps, 'find'> & { annotation: Annotation }) {
   // The view does not change while a tooltip is open
   const box = view.toCanvas(annotationBounds(annotation))
   return (

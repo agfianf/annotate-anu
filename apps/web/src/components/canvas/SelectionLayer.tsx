@@ -62,7 +62,8 @@ export function SelectionLayer({ view, state, image, selected, chosen, labels, s
   }
 
   return (
-    <Layer ref={layer}>
+    // Only the frame with the handles takes part in finding what the pointer is on, which costs a read of pixels with every move
+    <Layer ref={layer} listening={boxes.length > 0}>
       {chosen.length > 0 && (
         <Shape
           listening={false}

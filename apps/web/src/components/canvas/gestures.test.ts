@@ -23,8 +23,8 @@ function setup(annotations: Annotation[], selectedIds: string[] = [], { suggesti
   let chosenIds: string[] = []
   const model = (): CanvasModel => ({
     tool: 'select', image: { width: 1000, height: 1000 }, selectedIds: ids,
-    selected: annotations.filter(a => ids.includes(a.id)), resting: new AnnotationIndex(annotations.filter(a => !ids.includes(a.id))),
-    suggested: new AnnotationIndex(suggestions.filter(a => !chosenIds.includes(a.id))), chosen: suggestions.filter(a => chosenIds.includes(a.id)), isDeciding,
+    selected: annotations.filter(a => ids.includes(a.id)), resting: new AnnotationIndex(annotations).without(annotations.filter(a => ids.includes(a.id))),
+    suggested: new AnnotationIndex(suggestions).without(suggestions.filter(a => chosenIds.includes(a.id))), chosen: suggestions.filter(a => chosenIds.includes(a.id)), isDeciding,
     // As on the page, where only one of the two can be
     onChoose: next => { chosenIds = next; if (next.length > 0) ids = [] },
     onSelect: next => { ids = next; chosenIds = [] }, onAdd: shape => added.push(shape), onUpdate: list => updated.push(...list), onTooSmall: () => { tooSmall++ },

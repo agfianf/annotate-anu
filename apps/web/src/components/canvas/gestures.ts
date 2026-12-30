@@ -4,7 +4,7 @@ import {
   annotationArea, annotationBounds, boxBetween, clampPoint, clipBox, distance, insertionIndex, moveAnnotation, overlaps, withoutRepeats,
   type Bounds, type Point, type Size,
 } from './geometry.ts'
-import { hitsAnnotation, type AnnotationIndex } from './hit-test.ts'
+import { hitsAnnotation, type ShownAnnotations } from './hit-test.ts'
 import { Observable } from './observable.ts'
 import type { CanvasView } from './view.ts'
 
@@ -37,12 +37,12 @@ export interface CanvasModel {
   tool: Tool
   image: Size
   /** Visible shapes that are not selected. */
-  resting: AnnotationIndex
+  resting: ShownAnnotations
   /** Visible shapes that are selected, in drawing order. */
   selected: readonly Annotation[]
   selectedIds: readonly string[]
   /** Visible suggestions that are not chosen. */
-  suggested: AnnotationIndex
+  suggested: ShownAnnotations
   /** Visible suggestions that are chosen. */
   chosen: readonly Annotation[]
   /** The list beside the image shows the suggestions, so a frame drawn around shapes is meant for them. */
@@ -156,10 +156,10 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
         if (!moved || (band.width <= MIN_BAND && band.height <= MIN_BAND)) return
         const { resting, selected, selectedIds, suggested, chosen, isDeciding, onSelect, onChoose } = model()
         const ids = [
-          ...resting.touching(band).map(position => resting.annotations[position].id),
+          ...resting.touching(band).map(({ id }) => id),
           ...selected.filter(a => overlaps(annotationBounds(a), band)).map(a => a.id),
         ]
-        const suggestions = suggested.touching(band).map(position => suggested.annotations[position].id)
+        const suggestions = suggested.touching(band).map(({ id }) => id)
         if (suggestions.length > 0 && (isDeciding || ids.length === 0)) onChoose(shift ? [...chosen.map(a => a.id), ...suggestions] : suggestions)
         else if (ids.length > 0) onSelect(shift ? [...new Set([...selectedIds, ...ids])] : ids)
       },

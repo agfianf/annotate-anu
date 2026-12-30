@@ -11,6 +11,15 @@ import type { AnnotationsTableProps, AnnotationTableRow } from './types'
 /** Height of every line in pixels. The table works out which lines are on screen from it. */
 const LINE = 28
 
+/** Scrolls no further than needed. Every line has the same height, so nothing has to be measured, which `scrollToIndex` does in several frames. */
+function bringIntoView(list: HTMLElement, index: number) {
+  // Below the head of the table and the line of the label, which stay in place
+  const top = LINE + index * LINE, covered = 2 * LINE
+  const { scrollTop, clientHeight } = list
+  if (top < scrollTop + covered) list.scrollTop = top - covered
+  else if (top + LINE > scrollTop + clientHeight) list.scrollTop = top + LINE - clientHeight
+}
+
 const COLUMNS: Array<{ key: SortKey; title: string; name: string; width: number }> = [
   { key: 'index', title: '#', name: 'Row number', width: 38 },
   { key: 'type', title: 'Type', name: 'Annotation type (rectangle, polygon, point)', width: 38 },
@@ -98,7 +107,6 @@ export function AnnotationsTable({
     estimateSize: () => LINE,
     getItemKey: index => lines[index].key,
     scrollMargin: LINE,
-    scrollPaddingStart: 2 * LINE,
     overscan: 6,
   })
 
@@ -109,9 +117,9 @@ export function AnnotationsTable({
     const labelId = data.find(row => row.id === firstSelected)?.labelId
     if (labelId && collapsed.has(labelId)) setCollapsed(new Set([...collapsed].filter(id => id !== labelId)))
   }
-  const live = useRef({ lines, virtualizer })
+  const live = useRef(lines)
   useEffect(() => {
-    live.current = { lines, virtualizer }
+    live.current = lines
     if (!focusActive.current || !activeKey) return
     const line = container.current?.querySelector<HTMLElement>(`[data-line="${CSS.escape(activeKey)}"]`)
     if (!line) return
@@ -120,8 +128,8 @@ export function AnnotationsTable({
   })
   useEffect(() => {
     if (!firstSelected) return
-    const index = live.current.lines.findIndex(line => line.key === firstSelected)
-    if (index >= 0) live.current.virtualizer.scrollToIndex(index, { align: 'auto' })
+    const index = live.current.findIndex(line => line.key === firstSelected)
+    if (index >= 0 && container.current) bringIntoView(container.current, index)
   }, [firstSelected])
 
   if (data.length === 0) return <div className="p-4 text-center text-gray-600 text-xs">{emptyText}</div>
@@ -169,7 +177,7 @@ export function AnnotationsTable({
     const target = Math.max(0, Math.min(lines.length - 1, index))
     setActiveKey(lines[target].key)
     focusActive.current = true
-    virtualizer.scrollToIndex(target, { align: 'auto' })
+    if (container.current) bringIntoView(container.current, target)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLTableSectionElement>) => {
     const element = event.target as HTMLElement
