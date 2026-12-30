@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { findJobs, JOB_ORDERS, ofAssignee, sortJobs, type JobOrder } from '@/components/jobs/job-list';
@@ -40,7 +40,23 @@ export default function JobsPage() {
   const { user } = useAuth();
   const [includeArchived, setIncludeArchived] = useState(false);
   const [searchText, setSearchText] = useState('');
+  const deferredSearch = useDeferredValue(searchText);
+  const searchInput = useRef<HTMLInputElement>(null);
   const [order, setOrder] = useState<JobOrder>('first');
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
+      if (searchInput.current) {
+        event.preventDefault();
+        searchInput.current.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [pending, setPending] = useState<Pending | null>(null);
   const [returning, setReturning] = useState<Job | null>(null);
 
@@ -58,7 +74,7 @@ export default function JobsPage() {
   const isFiltered = statuses.length > 0 || !!search.assignee || !!searchText.trim();
 
   const theirs = jobs && ofAssignee(jobs, search.assignee);
-  const shown = theirs && sortJobs(findJobs(theirs, searchText).filter((job) => statuses.length === 0 || statuses.includes(job.status)), order);
+  const shown = theirs && sortJobs(findJobs(theirs, deferredSearch).filter((job) => statuses.length === 0 || statuses.includes(job.status)), order);
   const presentStatuses = JOB_STATUSES.filter((status) => statuses.includes(status) || theirs?.some((job) => job.status === status));
   const people = new Map((jobs ?? []).flatMap((job) => (job.assignee_id ? [[job.assignee_id, personName(job.assignee) || 'Somebody']] : [])));
   // The address can name somebody who has no job here
@@ -172,7 +188,7 @@ export default function JobsPage() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="relative min-w-36 flex-1 max-sm:basis-full sm:max-w-80">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
-          <input type="search" aria-label="Find a job" placeholder="Find a job or a person" value={searchText} onChange={(event) => setSearchText(event.target.value)} className="field h-9 !py-0 !pl-9 text-sm" />
+          <input ref={searchInput} type="search" aria-label="Find a job" placeholder="Find a job or a person (/)" value={searchText} onChange={(event) => setSearchText(event.target.value)} className="field h-9 !py-0 !pl-9 text-sm" />
         </label>
         <FilterMenu
           count={statuses.length + Number(!!search.assignee) + Number(includeArchived)}

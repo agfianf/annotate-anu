@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
-import { fetchImageAsBlob } from '../lib/image-fetch';
+import { fetchImageAsBlob, type FetchPriority } from '../lib/image-fetch';
 import { getAccessToken } from '../lib/api-client';
 
 export interface AuthenticatedImageState {
@@ -36,7 +36,7 @@ interface CacheEntry {
 }
 
 /** Evict least-recently-used idle entries once the cache exceeds this many URLs */
-const MAX_ENTRIES = 300;
+const MAX_ENTRIES = 1200;
 /** Also evict when idle blobs exceed this many bytes (full-size images are large) */
 const MAX_BYTES = 256 * 1024 * 1024;
 
@@ -60,20 +60,21 @@ function touch(url: string, entry: CacheEntry): void {
 
 async function fetchBlobUrl(
   url: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  priority?: FetchPriority
 ): Promise<{ blobUrl: string; size: number }> {
-  const blob = await fetchImageAsBlob(url, signal);
+  const blob = await fetchImageAsBlob(url, signal, priority);
   return { blobUrl: URL.createObjectURL(blob), size: blob.size };
 }
 
-function startFetch(key: string, url: string, entry: CacheEntry): void {
+function startFetch(key: string, url: string, entry: CacheEntry, priority?: FetchPriority): void {
   entry.error = undefined;
   entry.blobUrl = undefined;
   entry.snapshot = LOADING_STATE;
   const controller = new AbortController();
   entry.controller = controller;
 
-  const promise = fetchBlobUrl(url, controller.signal).then(
+  const promise = fetchBlobUrl(url, controller.signal, priority).then(
     ({ blobUrl, size }) => {
       // The entry may have been evicted and replaced while the fetch was in
       // flight; only adopt the result if this entry is still the live one.
@@ -108,7 +109,7 @@ function startFetch(key: string, url: string, entry: CacheEntry): void {
   entry.promise = promise;
 }
 
-function acquire(key: string, url: string): CacheEntry {
+function acquire(key: string, url: string, priority?: FetchPriority): CacheEntry {
   let entry = cache.get(key);
   if (!entry) {
     entry = {
@@ -120,11 +121,11 @@ function acquire(key: string, url: string): CacheEntry {
       listeners: new Set(),
     };
     cache.set(key, entry);
-    startFetch(key, url, entry);
+    startFetch(key, url, entry, priority);
   } else if (entry.error && entry.refCount === 0) {
     // A previous attempt failed (expired token, transient network error):
     // retry on the next mount, matching the old refetch-on-mount behaviour.
-    startFetch(key, url, entry);
+    startFetch(key, url, entry, priority);
   }
   entry.refCount += 1;
   touch(key, entry);
@@ -177,12 +178,34 @@ function evictIfNeeded(): void {
   }
 }
 
-/** Loads an image before anything shows it. */
+/** Loads an image before anything shows it, at low priority so it never stalls visible images. */
 export function prefetchImage(url: string): void {
   const key = keyOf(getAccessToken(), url)
-  const entry = acquire(key, url)
+  const existing = cache.get(key)
+  if (existing && (existing.blobUrl || existing.controller)) return
+  const entry = acquire(key, url, 'low')
   const done = () => release(key, entry)
   entry.promise.then(done, done)
+}
+
+/** Returns the already-decoded blob URL if present in the cache, without starting a fetch. */
+export function getCachedImageUrl(url: string | null): string | null {
+  if (!url) return null
+  const entry = cache.get(keyOf(getAccessToken(), url))
+  return entry?.blobUrl ?? null
+}
+
+/** Returns the highest-resolution cached thumbnail blob URL for a base thumbnail endpoint, if any. */
+export function getBestCachedThumbnail(baseThumbnailUrl: string | null): string | null {
+  if (!baseThumbnailUrl || typeof window === 'undefined') return null
+  const token = getAccessToken()
+  for (const tier of ['4x', '3x', '2x', '1x'] as const) {
+    const url = new URL(baseThumbnailUrl, window.location.origin)
+    url.searchParams.set('size', tier)
+    const entry = cache.get(keyOf(token, url.toString()))
+    if (entry?.blobUrl) return entry.blobUrl
+  }
+  return null
 }
 
 const keyOf = (token: string | null, url: string | null) => `${token ?? ''}:${url ?? ''}`

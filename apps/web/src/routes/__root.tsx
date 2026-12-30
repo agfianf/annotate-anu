@@ -227,6 +227,7 @@ const dashboardIndexRoute = createRoute({
     if (user) void queryClient.prefetchQuery(myWorkQuery(user.id))
     void queryClient.prefetchQuery(projectsQuery())
     void queryClient.prefetchQuery(projectOverviewQuery())
+    void queryClient.prefetchQuery(reviewsQuery)
   },
   component: DashboardPage,
 })

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
@@ -40,7 +40,22 @@ export default function ProjectsPage() {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { order?: string; tags?: unknown };
   const list = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
+      if (searchInput.current) {
+        event.preventDefault();
+        searchInput.current.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [isCreating, setIsCreating] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [pending, setPending] = useState<{ action: 'archive' | 'delete'; project: Project } | null>(null);
@@ -133,9 +148,10 @@ export default function ProjectsPage() {
                 <div className="relative w-full sm:w-[330px]">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                   <input
+                    ref={searchInput}
                     type="search"
                     className="field h-9 pl-9 text-sm"
-                    placeholder="Find a project"
+                    placeholder="Find a project (/)"
                     aria-label="Find a project"
                     value={searchText}
                     onChange={(event) => {

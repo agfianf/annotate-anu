@@ -4,6 +4,19 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Home:** shows workspace KPIs (overall annotation progress, open jobs with returned-work alerts, pending reviews, and active workspace summary), interactive charts (project completion and dataset volume bar chart with Progress % / Volume toggle, overall coverage donut, job queue status breakdown, and quality review verdict distribution), a priority spotlight card for your next job, filterable/searchable job queue, open quality reviews, and recently active projects with one-click jumps to Tasks and Explore.
+- **Explore:** one-click **Overlays** toggle in the gallery bar and keyboard shortcuts (`/` to search, `F` to toggle filters, `A` to toggle annotation overlays, `[` and `]` to step thumbnail size).
+- **Files:** instant inline filename filter (`/` to focus) to search within large folders without extra server requests.
+- **Projects and Jobs:** `/` focuses the search field right away.
+
+### Changed
+
+- **Explore loads and scrolls much faster:** page reads combine counting and paging in one query, skip shape queries for images without annotations, batch annotation shapes by color into fewer SVG elements, warm the first viewport of thumbnails ahead of a visit, prefetch upcoming rows and adjacent viewer images at low priority, reuse cached thumbnails immediately when opening an image, and skip duplicate tag and eager model fetches.
+- **Thumbnails and Files:** concurrent requests for an uncached thumbnail generate it once without blocking the server's event loop, the browser keeps up to 1,200 decoded thumbnails cached, and Files prefetches upcoming gallery rows and reuses cached thumbnails when opening an image.
+- **Quality:** open reviews warm ahead while you read the list.
+
 ## [0.3.0] - 2026-12-30
 
 ### Changed

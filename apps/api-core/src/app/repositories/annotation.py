@@ -587,30 +587,43 @@ class AnnotationSummaryRepository:
             connection, project_id, shared_image_ids, membership
         )
 
-        # Get bboxes if requested
+        # Get bboxes only for images that actually carry detections or segmentations
         bboxes = {}
         if include_bboxes:
-            bboxes = await AnnotationSummaryRepository.get_bboxes_for_images(
-                connection,
-                project_id,
-                shared_image_ids,
-                max_bboxes_per_image,
-                membership=membership,
-                largest_first=largest_first,
-            )
+            bbox_image_ids = [
+                sid
+                for sid in shared_image_ids
+                if (c := counts.get(sid))
+                and (c["detection_count"] > 0 or c["segmentation_count"] > 0)
+            ]
+            if bbox_image_ids:
+                bboxes = await AnnotationSummaryRepository.get_bboxes_for_images(
+                    connection,
+                    project_id,
+                    bbox_image_ids,
+                    max_bboxes_per_image,
+                    membership=membership,
+                    largest_first=largest_first,
+                )
 
-        # Get polygons if requested
+        # Get polygons only for images that actually carry segmentations
         polygons = {}
         if include_polygons:
-            polygons = await AnnotationSummaryRepository.get_polygons_for_images(
-                connection,
-                project_id,
-                shared_image_ids,
-                max_polygons_per_image,
-                max_points_per_polygon,
-                membership=membership,
-                largest_first=largest_first,
-            )
+            polygon_image_ids = [
+                sid
+                for sid in shared_image_ids
+                if (c := counts.get(sid)) and c["segmentation_count"] > 0
+            ]
+            if polygon_image_ids:
+                polygons = await AnnotationSummaryRepository.get_polygons_for_images(
+                    connection,
+                    project_id,
+                    polygon_image_ids,
+                    max_polygons_per_image,
+                    max_points_per_polygon,
+                    membership=membership,
+                    largest_first=largest_first,
+                )
 
         # Combine into summary
         result = {}

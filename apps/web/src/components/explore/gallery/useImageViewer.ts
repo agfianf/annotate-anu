@@ -144,10 +144,10 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetching, nex
     [resumeImageId, images]
   );
 
-  /** Neighbouring images, prefetched through the shared authenticated-image cache so stepping is instant. */
+  /** Neighbouring images (previous 1 and next 2), prefetched through the shared authenticated-image cache so stepping is instant. */
   const viewerPrefetchUrls = useMemo(() => {
     if (currentImageIndex < 0) return [];
-    return [images[currentImageIndex - 1], images[currentImageIndex + 1]]
+    return [images[currentImageIndex - 1], images[currentImageIndex + 1], images[currentImageIndex + 2]]
       .filter((img): img is SharedImage => !!img)
       .map((img) => getFullSizeThumbnailUrl(img.thumbnail_url));
   }, [currentImageIndex, images]);

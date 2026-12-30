@@ -7,11 +7,15 @@ from fastapi import HTTPException, status
 from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.models.data_management import shared_images
 from app.repositories.annotation import AnnotationSummaryRepository
 from app.repositories.attribute import AttributeSchemaRepository, ImageAttributeRepository
 from app.repositories.image_quality import ImageQualityRepository
-from app.repositories.image_scope import ImageScopeRepository
+from app.repositories.image_scope import (
+    EMPTY_NUMERIC_STATS,
+    EMPTY_SIZE_DISTRIBUTION,
+    ImageScopeRepository,
+)
+from app.repositories.project import LabelRepository
 from app.repositories.project_image import ProjectImageRepository
 from app.repositories.shared_image import SharedImageRepository
 from app.repositories.shared_image_tag import SharedImageTagRepository
@@ -316,6 +320,36 @@ async def sidebar(
         )
         filtered_images_count = await ImageScopeRepository.count_scope(connection, filtered_ids)
 
+    # Fast path when no images match: avoid scanning tags, annotations, attributes and histograms
+    if filtered_images_count == 0:
+        project_tags = await TagRepository.list_for_project(connection, project_id)
+        project_labels = await LabelRepository.list_for_project(connection, project_id)
+        return SidebarAggregationResponse(
+            total_images=total_images,
+            filtered_images=0,
+            tags=[
+                TagCount(id=t["id"], name=t["name"], color=t["color"], count=0)
+                for t in project_tags
+            ],
+            labels=[
+                LabelCount(id=lb["id"], name=lb["name"], color=lb["color"], count=0)
+                for lb in project_labels
+            ],
+            images_with_suggestions=0,
+            has_suggestions=total_images > 0
+            and await ImageScopeRepository.any_suggestion(connection, project_id),
+            categorical_attributes=[],
+            numeric_attributes=[],
+            computed=ComputedFieldsAggregation(
+                size_distribution=SizeDistribution(**EMPTY_SIZE_DISTRIBUTION),
+                width_stats=_built_in_histogram(EMPTY_NUMERIC_STATS, "width", "Width"),
+                height_stats=_built_in_histogram(EMPTY_NUMERIC_STATS, "height", "Height"),
+                file_size_stats=_built_in_histogram(
+                    EMPTY_NUMERIC_STATS, "file_size_bytes", "File Size"
+                ),
+            ),
+        )
+
     # Tag counts over the results, not over the project: a sidebar reporting 412 images carrying
     # `red` beside `filtered_images: 3` was describing a different image set from the gallery.
     # Every project tag stays in the list so the client can still offer it as a filter to add;
@@ -382,15 +416,9 @@ async def sidebar(
                     )
                 )
 
-    # Size distribution over the results too: it sits in the same panel as the width and height
-    # histograms, which have been filter-scoped all along.
-    size_dist = await ImageScopeRepository.size_distribution(connection, project_id, filtered_ids)
-
-    widths, heights, file_sizes = await ImageScopeRepository.numeric_column_stats(
-        connection,
-        project_id,
-        (shared_images.c.width, shared_images.c.height, shared_images.c.file_size_bytes),
-        filtered_ids,
+    # Size distribution and numeric column histograms in a single combined scan.
+    size_dist, widths, heights, file_sizes = await ImageScopeRepository.computed_field_stats(
+        connection, project_id, filtered_ids
     )
     width_stats = _built_in_histogram(widths, "width", "Width")
     height_stats = _built_in_histogram(heights, "height", "Height")

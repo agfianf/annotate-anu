@@ -10,6 +10,7 @@ import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { UseDrawnAnnotationsReturn } from '@/hooks/useDrawnAnnotations';
 import type { Label } from '@/types/annotations';
 import { tagsApi, tagCategoriesApi, type NumericAggregation, type ExploreResponse, type TagCount } from '@/lib/data-management-client';
+import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { FoldedSidebar, type FoldedSection } from './FoldedSidebar';
 import { UnifiedSidebarRow } from './UnifiedSidebarRow';
 import { UnifiedSidebarSection } from './UnifiedSidebarSection';
@@ -200,27 +201,26 @@ export function UnifiedExploreSidebar({
     }
   }, [isResizing, resize, stopResizing]);
 
-  // Fetch uncategorized tags
+  // Reuse the project's shared tags query (filtering to uncategorized) instead of firing a duplicate request.
   const {
     data: uncategorizedTags,
     isLoading: tagsLoading,
     refetch: refetchTags,
     isRefetching: tagsRefetching,
   } = useQuery({
-    queryKey: ['tags', projectId, 'uncategorized'],
-    queryFn: () => tagsApi.listUncategorized(Number(projectId)),
+    ...tagsQuery(projectId),
+    select: (tags) => tags.filter((tag) => tag.category_id === null),
     staleTime: 30000,
   });
 
-  // Fetch categories with nested tags
+  // Fetch categories with nested tags (shares the same query key & fetcher as prefetchExplore).
   const {
     data: categories,
     isLoading: categoriesLoading,
     refetch: refetchCategories,
     isRefetching: categoriesRefetching,
   } = useQuery({
-    queryKey: ['tag-categories', projectId],
-    queryFn: () => tagCategoriesApi.listWithTags(Number(projectId)),
+    ...tagCategoriesQuery(projectId),
     staleTime: 30000,
   });
 

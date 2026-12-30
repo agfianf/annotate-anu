@@ -6,7 +6,7 @@ import {
   type ToolbarFilterState,
 } from '@/lib/explore-filter-contract';
 import { sidebarCountsQuery } from '@/lib/explore-queries';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 
 export interface ExploreFiltersState {
@@ -91,7 +91,7 @@ function useSidebarFacet(
   const facetContract = useMemo(() => omitContractFields(contract, fields), [contract, fields]);
 
   // The width-relaxed request is an entry of its own, and the gallery's while width is unconstrained.
-  return useQuery(sidebarCountsQuery(projectId, facetContract));
+  return useQuery({ ...sidebarCountsQuery(projectId, facetContract), placeholderData: keepPreviousData });
 }
 
 /**
@@ -111,7 +111,7 @@ export function useSidebarAggregations(
     [filters, toolbarFilters]
   );
 
-  const query = useQuery(sidebarCountsQuery(projectId, contract));
+  const query = useQuery({ ...sidebarCountsQuery(projectId, contract), placeholderData: keepPreviousData });
 
   // The answer to new filters takes a moment. Until then the sidebar keeps what it knew, or the section would vanish and come back with every filter.
   const [suggestedProjectId, setSuggestedProjectId] = useState<string | null>(null);

@@ -27,12 +27,14 @@ function abortReason(signal: AbortSignal): Error {
     : new DOMException('Image request aborted', 'AbortError')
 }
 
+export type FetchPriority = 'high' | 'low' | 'auto'
+
 /**
  * Fetch protected job images for canvas rendering and model prompts.
  *
  * Concurrent callers for the same image share one request. Cancellation is reference counted: `signal` only detaches the caller that passed it, and the underlying fetch is aborted only once every caller has detached. An unmounting thumbnail therefore never cancels an image another mounted component is still waiting for.
  */
-export async function fetchImageAsBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+export async function fetchImageAsBlob(url: string, signal?: AbortSignal, priority?: FetchPriority): Promise<Blob> {
   const token = getAccessToken()
   const key = JSON.stringify([token ?? '', url])
 
@@ -43,10 +45,12 @@ export async function fetchImageAsBlob(url: string, signal?: AbortSignal): Promi
       controller,
       refCount: 0,
       promise: (async () => {
-        const response = await fetch(url, {
+        const init: RequestInit & { priority?: FetchPriority } = {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           signal: controller.signal,
-        })
+        }
+        if (priority) init.priority = priority
+        const response = await fetch(url, init)
         if (!response.ok) throw imageFetchError(response.status)
         return response.blob()
       })(),

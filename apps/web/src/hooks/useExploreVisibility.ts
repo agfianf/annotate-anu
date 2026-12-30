@@ -469,6 +469,23 @@ export function useExploreVisibility(projectId: string) {
   }, []);
 
   /**
+   * Toggle both bounding boxes and polygons together in one click or keystroke.
+   */
+  const toggleOverlays = useCallback(() => {
+    setVisibility((prev) => {
+      const next = !(prev.annotationDisplay.showBboxes || prev.annotationDisplay.showPolygons);
+      return {
+        ...prev,
+        annotationDisplay: {
+          ...prev.annotationDisplay,
+          showBboxes: next,
+          showPolygons: next,
+        },
+      };
+    });
+  }, []);
+
+  /**
    * Set fill opacity level
    */
   const setFillOpacity = useCallback((level: FillOpacityLevel) => {
@@ -691,6 +708,7 @@ export function useExploreVisibility(projectId: string) {
     toggleShowConfidence,
     toggleShowBboxes,
     toggleShowPolygons,
+    toggleOverlays,
     setFillOpacity,
     toggleHighlightMode,
     setDimLevel,

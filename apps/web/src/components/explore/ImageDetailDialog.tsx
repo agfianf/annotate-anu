@@ -21,10 +21,11 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Loader2, X } from '@/components/ui/icons';
 import { DEFAULT_TAG_COLOR, softColors } from '@/lib/colors';
-import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
+import { getBestCachedThumbnail, useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import type { AnnotationVisibilityPredicate } from '@/hooks/useDrawnAnnotations';
 import type { AnnotationDisplayState } from '@/hooks/useExploreVisibility';
 import {
+  getAbsoluteThumbnailUrl,
   getFullSizeThumbnailUrl,
   sharedImagesApi,
   type SharedImage,
@@ -409,6 +410,7 @@ export function ImageDetailDialog({
             <div className="lg:col-span-3 bg-gray-900 rounded-xl overflow-hidden flex items-center justify-center">
               <FullscreenImage
                 src={getFullSizeThumbnailUrl(image.thumbnail_url)}
+                placeholderSrc={getBestCachedThumbnail(getAbsoluteThumbnailUrl(image.thumbnail_url))}
                 alt={image.filename}
                 className="w-full h-full object-contain"
                 bboxes={image.annotation_summary?.bboxes}

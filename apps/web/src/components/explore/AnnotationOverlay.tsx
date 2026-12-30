@@ -147,6 +147,33 @@ interface PolygonGeometry {
   centroid: [number, number];
 }
 
+/** Combine bounding boxes by label color into single SVG paths when labels are hidden (10x-30x fewer DOM nodes). */
+function groupBboxesByColor(bboxes: BboxPreview[]): [string, string][] {
+  const byColor = new Map<string, string[]>();
+  for (const bbox of bboxes) {
+    const color = bbox.label_color;
+    const part = `M${bbox.x_min} ${bbox.y_min}H${bbox.x_max}V${bbox.y_max}H${bbox.x_min}Z`;
+    const list = byColor.get(color);
+    if (list) list.push(part);
+    else byColor.set(color, [part]);
+  }
+  return [...byColor.entries()].map(([color, parts]) => [color, parts.join(' ')]);
+}
+
+/** Combine polygons by label color into single SVG paths when labels are hidden. */
+function groupPolygonsByColor(polygons: PolygonPreview[], geometries: PolygonGeometry[]): [string, string][] {
+  const byColor = new Map<string, string[]>();
+  for (let i = 0; i < polygons.length; i++) {
+    const path = geometries[i]?.path;
+    if (!path) continue;
+    const color = polygons[i].label_color;
+    const list = byColor.get(color);
+    if (list) list.push(path);
+    else byColor.set(color, [path]);
+  }
+  return [...byColor.entries()].map(([color, parts]) => [color, parts.join(' ')]);
+}
+
 export const AnnotationOverlay = memo(function AnnotationOverlay({
   bboxes,
   polygons,
@@ -190,11 +217,42 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
   const showBboxes = displayOptions.showBboxes && filteredBboxes && filteredBboxes.length > 0;
   const showPolygons = displayOptions.showPolygons && filteredPolygons && filteredPolygons.length > 0;
   const highlightMode = displayOptions.highlightMode ?? false;
+  const showLabels = displayOptions.showLabels;
   const { showBboxes: boxes, showPolygons: outlines } = displayOptions;
   const suggested = useMemo(
     () => drawnSuggestions(suggestions, { boxes, outlines, isShown: shouldShowAnnotation }),
     [suggestions, boxes, outlines, shouldShowAnnotation]
   );
+
+  // Batch shapes by color into one <path> per color whenever labels are not drawn, slashing SVG
+  // DOM nodes per tile during scroll.
+  const batchedBboxes = useMemo(
+    () => (showBboxes && !showLabels && filteredBboxes ? groupBboxesByColor(filteredBboxes) : null),
+    [showBboxes, showLabels, filteredBboxes]
+  );
+  const batchedPolygons = useMemo(
+    () =>
+      showPolygons && !showLabels && filteredPolygons && polygonGeometry
+        ? groupPolygonsByColor(filteredPolygons, polygonGeometry)
+        : null,
+    [showPolygons, showLabels, filteredPolygons, polygonGeometry]
+  );
+  const maskPath = useMemo(() => {
+    if (!highlightMode) return '';
+    const parts: string[] = [];
+    if (showBboxes && filteredBboxes) {
+      for (const bbox of filteredBboxes) {
+        parts.push(`M${bbox.x_min} ${bbox.y_min}H${bbox.x_max}V${bbox.y_max}H${bbox.x_min}Z`);
+      }
+    }
+    if (showPolygons && polygonGeometry) {
+      for (const geom of polygonGeometry) {
+        if (geom.path) parts.push(geom.path);
+      }
+    }
+    if (suggested?.outline) parts.push(suggested.outline);
+    return parts.join(' ');
+  }, [highlightMode, showBboxes, filteredBboxes, showPolygons, polygonGeometry, suggested]);
 
   // Return null only if no annotations AND highlight mode is off
   // (highlight mode should dim all images even without annotations)
@@ -203,7 +261,6 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
   const strokeWidth = STROKE_WIDTH_MAP[displayOptions.strokeWidth];
   const strokeOpacity = STROKE_OPACITY_MAP[displayOptions.strokeOpacity ?? 'solid'];
   const fillOpacity = FILL_OPACITY_MAP[displayOptions.fillOpacity];
-  const showLabels = displayOptions.showLabels;
   const dimLevel = DIM_LEVEL_MAP[displayOptions.dimLevel ?? 'medium'];
 
   return (
@@ -222,31 +279,7 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
             <mask id={maskId}>
               {/* White background = fully visible (dimmed area) */}
               <rect x="0" y="0" width="1" height="1" fill="white" />
-
-              {/* Black cutouts for bboxes = fully transparent (spotlight) */}
-              {showBboxes && filteredBboxes?.map((bbox, idx) => (
-                <rect
-                  key={`mask-bbox-${idx}`}
-                  x={bbox.x_min}
-                  y={bbox.y_min}
-                  width={bbox.x_max - bbox.x_min}
-                  height={bbox.y_max - bbox.y_min}
-                  fill="black"
-                />
-              ))}
-
-              {/* Black cutouts for polygons = fully transparent (spotlight) */}
-              {showPolygons && polygonGeometry?.map((geom, idx) => {
-                if (!geom.path) return null;
-                return (
-                  <path
-                    key={`mask-poly-${idx}`}
-                    d={geom.path}
-                    fill="black"
-                  />
-                );
-              })}
-              {suggested && <path d={suggested.outline} fill="black" />}
+              {maskPath && <path d={maskPath} fill="black" />}
             </mask>
           </defs>
 
@@ -263,104 +296,127 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
         </>
       )}
 
-      {/* Render bboxes (detections) */}
-      {showBboxes && filteredBboxes?.map((bbox, idx) => {
-        const labelPos = getBboxLabelPosition(bbox);
-        // Show confidence for non-manual annotations (format: "Label 85" - no % sign)
-        const confidenceText = bbox.source !== 'manual' && bbox.confidence != null
-          ? ` ${Math.round(bbox.confidence * 100)}`
-          : '';
-        const labelText = `${bbox.label_name}${confidenceText}`;
+      {/* Render bboxes (detections): batched by color when labels are hidden */}
+      {batchedBboxes
+        ? batchedBboxes.map(([color, d]) => (
+            <path
+              key={`bbox-group-${color}`}
+              d={d}
+              fill={color}
+              fillOpacity={fillOpacity}
+              stroke={color}
+              strokeWidth={strokeWidth}
+              strokeOpacity={strokeOpacity}
+            />
+          ))
+        : showBboxes &&
+          filteredBboxes?.map((bbox, idx) => {
+            const labelPos = getBboxLabelPosition(bbox);
+            const confidenceText =
+              bbox.source !== 'manual' && bbox.confidence != null
+                ? ` ${Math.round(bbox.confidence * 100)}`
+                : '';
+            const labelText = `${bbox.label_name}${confidenceText}`;
 
-        const shape = (
-          <rect
-            key={`bbox-${idx}`}
-            x={bbox.x_min}
-            y={bbox.y_min}
-            width={bbox.x_max - bbox.x_min}
-            height={bbox.y_max - bbox.y_min}
-            fill={bbox.label_color}
-            fillOpacity={fillOpacity}
-            stroke={bbox.label_color}
-            strokeWidth={strokeWidth}
-            strokeOpacity={strokeOpacity}
-          />
-        );
-        // A group is only needed to hold the name beside the shape. A page can show 20,000 shapes.
-        if (!showLabels || !bbox.label_name) return shape;
+            const shape = (
+              <rect
+                key={`bbox-${idx}`}
+                x={bbox.x_min}
+                y={bbox.y_min}
+                width={bbox.x_max - bbox.x_min}
+                height={bbox.y_max - bbox.y_min}
+                fill={bbox.label_color}
+                fillOpacity={fillOpacity}
+                stroke={bbox.label_color}
+                strokeWidth={strokeWidth}
+                strokeOpacity={strokeOpacity}
+              />
+            );
+            if (!bbox.label_name) return shape;
 
-        return (
-          <g key={`bbox-${idx}`}>
-            {shape}
-            <NameTag x={labelPos[0]} y={labelPos[1]} text={labelText} color={bbox.label_color} />
-          </g>
-        );
-      })}
+            return (
+              <g key={`bbox-${idx}`}>
+                {shape}
+                <NameTag x={labelPos[0]} y={labelPos[1]} text={labelText} color={bbox.label_color} />
+              </g>
+            );
+          })}
 
-      {/* Render polygons (segmentations) */}
-      {showPolygons && filteredPolygons?.map((poly, idx) => {
-        const geom = polygonGeometry?.[idx];
-        if (!geom || !geom.path) return null;
-        const { path: pathD, centroid } = geom;
+      {/* Render polygons (segmentations): batched by color when labels are hidden */}
+      {batchedPolygons
+        ? batchedPolygons.map(([color, d]) => (
+            <path
+              key={`poly-group-${color}`}
+              d={d}
+              fill={color}
+              fillOpacity={fillOpacity}
+              stroke={color}
+              strokeWidth={strokeWidth}
+              strokeOpacity={strokeOpacity}
+              strokeLinejoin="round"
+            />
+          ))
+        : showPolygons &&
+          filteredPolygons?.map((poly, idx) => {
+            const geom = polygonGeometry?.[idx];
+            if (!geom || !geom.path) return null;
+            const { path: pathD, centroid } = geom;
 
-        // Show confidence for non-manual annotations (format: "Label 85" - no % sign)
-        const confidenceText = poly.source !== 'manual' && poly.confidence != null
-          ? ` ${Math.round(poly.confidence * 100)}`
-          : '';
-        const labelText = `${poly.label_name}${confidenceText}`;
-        const textColor = getTextColorForBackground(poly.label_color);
+            const confidenceText =
+              poly.source !== 'manual' && poly.confidence != null
+                ? ` ${Math.round(poly.confidence * 100)}`
+                : '';
+            const labelText = `${poly.label_name}${confidenceText}`;
+            const textColor = getTextColorForBackground(poly.label_color);
 
-        const shape = (
-          <path
-            key={`poly-${idx}`}
-            d={pathD}
-            fill={poly.label_color}
-            fillOpacity={fillOpacity}
-            stroke={poly.label_color}
-            strokeWidth={strokeWidth}
-            strokeOpacity={strokeOpacity}
-            strokeLinejoin="round"
-          />
-        );
-        if (!showLabels || !poly.label_name) return shape;
+            const shape = (
+              <path
+                key={`poly-${idx}`}
+                d={pathD}
+                fill={poly.label_color}
+                fillOpacity={fillOpacity}
+                stroke={poly.label_color}
+                strokeWidth={strokeWidth}
+                strokeOpacity={strokeOpacity}
+                strokeLinejoin="round"
+              />
+            );
+            if (!poly.label_name) return shape;
 
-        return (
-          <g key={`poly-${idx}`}>
-            {shape}
-            {(() => {
-              // Calculate dynamic width based on text length
-              const textWidth = labelText.length * LABEL_CHAR_WIDTH + LABEL_PADDING_X * 2;
-              const textHeight = LABEL_FONT_SIZE + LABEL_PADDING_Y * 2;
-              return (
-                <g>
-                  {/* Background rect for label - centered on polygon */}
-                  <rect
-                    x={centroid[0] - textWidth / 2}
-                    y={centroid[1] - textHeight / 2}
-                    width={textWidth}
-                    height={textHeight}
-                    fill={poly.label_color}
-                    fillOpacity={0.95}
-                  />
-                  {/* Label text - centered */}
-                  <text
-                    x={centroid[0]}
-                    y={centroid[1]}
-                    fill={textColor}
-                    fontFamily={LABEL_FONT_FAMILY}
-                    fontSize={LABEL_FONT_SIZE}
-                    fontWeight={LABEL_FONT_WEIGHT}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                  >
-                    {labelText}
-                  </text>
-                </g>
-              );
-            })()}
-          </g>
-        );
-      })}
+            return (
+              <g key={`poly-${idx}`}>
+                {shape}
+                {(() => {
+                  const textWidth = labelText.length * LABEL_CHAR_WIDTH + LABEL_PADDING_X * 2;
+                  const textHeight = LABEL_FONT_SIZE + LABEL_PADDING_Y * 2;
+                  return (
+                    <g>
+                      <rect
+                        x={centroid[0] - textWidth / 2}
+                        y={centroid[1] - textHeight / 2}
+                        width={textWidth}
+                        height={textHeight}
+                        fill={poly.label_color}
+                        fillOpacity={0.95}
+                      />
+                      <text
+                        x={centroid[0]}
+                        y={centroid[1]}
+                        fill={textColor}
+                        fontFamily={LABEL_FONT_FAMILY}
+                        fontSize={LABEL_FONT_SIZE}
+                        fontWeight={LABEL_FONT_WEIGHT}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                      >
+                        {labelText}
+                      </text>
+                    </g>
+                  );
+                })()}
+              </g>
+            );
+          })}
 
       {/* Suggestions: the colour of the label in dashes on a white line, so that they show on any image */}
       {suggested && (
