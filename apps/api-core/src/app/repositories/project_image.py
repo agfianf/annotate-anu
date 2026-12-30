@@ -821,28 +821,14 @@ class ProjectImageRepository:
 
         base_query = ProjectImageRepository.build_filtered_query(project_id, filters)
 
-        # Fetch the page and the total match count in a single SQL pass via window count.
-        # Only fall back to a separate count when an out-of-range page > 1 returns zero rows.
-        stmt = (
-            base_query.add_columns(func.count().over().label("_total_count"))
-            .order_by(*IMAGE_ORDER_BY)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        )
-        rows = (await connection.execute(stmt)).fetchall()
-        if rows:
-            total = int(rows[0]._mapping["_total_count"])
-            items = [
-                {key: value for key, value in row._mapping.items() if key != "_total_count"}
-                for row in rows
-            ]
-        elif page == 1:
-            total = 0
-            items = []
-        else:
-            count_stmt = select(func.count()).select_from(base_query.subquery())
-            total = (await connection.execute(count_stmt)).scalar() or 0
-            items = []
+        # Counted on its own: `COUNT(*) OVER ()` in the page query would make Postgres read every matching image with all of its columns before it returns the first 100, where the page alone stops early with the index on the filename
+        count_stmt = select(func.count()).select_from(base_query.subquery())
+        total = (await connection.execute(count_stmt)).scalar() or 0
+
+        # Get page
+        stmt = base_query.order_by(*IMAGE_ORDER_BY).offset((page - 1) * page_size).limit(page_size)
+        result = await connection.execute(stmt)
+        items = [dict(row._mapping) for row in result.fetchall()]
 
         return items, total
 

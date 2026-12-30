@@ -1,6 +1,7 @@
 /** What of a model's open suggestions is drawn on an image of the gallery. */
 
 import type { OpenSuggestions } from './data-management-client';
+import { boxPath, outlinePath } from './shape-paths';
 
 interface SuggestionTag {
   x: number;
@@ -30,14 +31,14 @@ export function drawnSuggestions(
     shapes.push({ x, y, path, name: shape.label_name ?? '', confidence: shape.confidence, color: shape.label_color });
   };
   if (boxes) {
-    for (const box of suggestions.bboxes) add(box, box.x_min, box.y_min, `M${box.x_min} ${box.y_min}H${box.x_max}V${box.y_max}H${box.x_min}Z`);
+    for (const box of suggestions.bboxes) add(box, box.x_min, box.y_min, boxPath(box));
   }
   if (outlines) {
     for (const outline of suggestions.polygons) {
       if (outline.points.length === 0) continue;
       const left = Math.min(...outline.points.map(([x]) => x));
       const top = Math.min(...outline.points.map(([, y]) => y));
-      add(outline, left, top, `M${outline.points.map(([x, y]) => `${x} ${y}`).join('L')}Z`);
+      add(outline, left, top, outlinePath(outline.points));
     }
   }
   if (shapes.length === 0) return null;

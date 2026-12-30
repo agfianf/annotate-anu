@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useDeferredValue, useEffect, useRef, useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { findJobs, JOB_ORDERS, ofAssignee, sortJobs, type JobOrder } from '@/components/jobs/job-list';
@@ -21,6 +21,7 @@ import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { JOB_STATUSES, statusLabel } from '@/lib/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { useJobChange } from '@/hooks/useJobChange';
+import { useSearchKey } from '@/hooks/useSearchKey';
 import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
 import { jobsApi, type Job } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
@@ -41,22 +42,8 @@ export default function JobsPage() {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [searchText, setSearchText] = useState('');
   const deferredSearch = useDeferredValue(searchText);
-  const searchInput = useRef<HTMLInputElement>(null);
+  const searchInput = useSearchKey();
   const [order, setOrder] = useState<JobOrder>('first');
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
-      if (searchInput.current) {
-        event.preventDefault();
-        searchInput.current.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
   const [pending, setPending] = useState<Pending | null>(null);
   const [returning, setReturning] = useState<Job | null>(null);
 

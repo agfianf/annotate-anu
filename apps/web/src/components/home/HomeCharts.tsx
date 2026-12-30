@@ -222,7 +222,8 @@ export function HomeCharts({ projects, overviews, overviewsLoading, work, review
     );
   }
 
-  // Nothing to chart yet (brand-new projects with zero images and zero queue/QC data)
+  // Nothing to chart: the progress of the projects could not be read, or they are brand-new, with zero images and zero queue/QC data
+  if (!overviews) return null;
   if (totalImages === 0 && queueTotal === 0 && qcVerdicts.total === 0) return null;
 
   const remainingTotal = Math.max(0, totalImages - totalAnnotated);

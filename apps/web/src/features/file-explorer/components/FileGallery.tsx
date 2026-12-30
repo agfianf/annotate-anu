@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { flushSync } from 'react-dom'
-import { prefetchImage } from '@/hooks/useAuthenticatedImage'
+import { prefetchImages } from '@/hooks/useAuthenticatedImage'
 import { shareApi } from '../api/share'
 import { rangeWith } from '../hooks/rangeWith'
 import { useDragSelect } from '../hooks/useDragSelect'
@@ -110,16 +110,10 @@ export function FileGallery({ items, label, hasBar, onDelete }: FileGalleryProps
   const virtualRows = virtualizer.getVirtualItems()
   const lastRow = virtualRows.length > 0 ? virtualRows[virtualRows.length - 1].index : -1
   useEffect(() => {
-    if (lastRow < 0 || rows.length === 0) return
+    if (lastRow < 0) return
     const tier = window.devicePixelRatio > 1 ? '3x' : '2x'
-    let queued = 0
-    for (let r = lastRow + 1; r <= Math.min(lastRow + 2, rows.length - 1); r++) {
-      for (const item of rows[r]) {
-        if (queued >= 16) return
-        prefetchImage(shareApi.thumbnailUrl(item, tier))
-        queued++
-      }
-    }
+    const ahead = rows.slice(lastRow + 1, lastRow + 3).flat().slice(0, 16)
+    return prefetchImages(ahead.map((item) => shareApi.thumbnailUrl(item, tier)))
   }, [lastRow, rows])
 
   const focus = (index: number) => {

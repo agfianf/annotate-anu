@@ -113,3 +113,21 @@ export function calculateJustifiedLayout(
 
   return { rows, totalHeight };
 }
+
+interface SourceImage {
+  id: string;
+  width?: number | null;
+  height?: number | null;
+}
+
+/** Width of a tile for each pixel of its height. */
+export const aspectRatioOf = ({ width, height }: Pick<SourceImage, 'width' | 'height'>) => (width && height ? width / height : 1.33);
+
+/** The rows of the Explore gallery. */
+export const layoutGallery = (images: readonly SourceImage[], options: Pick<JustifiedLayoutOptions, 'containerWidth' | 'targetRowHeight' | 'spacing'>): JustifiedLayoutResult =>
+  options.containerWidth === 0
+    ? { rows: [], totalHeight: 0 }
+    : calculateJustifiedLayout(
+        images.map((image) => ({ id: image.id, width: image.width || 800, height: image.height || 600, aspectRatio: aspectRatioOf(image) })),
+        options
+      );

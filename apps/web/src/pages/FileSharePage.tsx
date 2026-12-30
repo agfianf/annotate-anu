@@ -1,7 +1,7 @@
 /** The images on the server: folders on the left, the images of the open one as a gallery. Tasks are made from these files. */
 
 import { useQueryClient } from '@tanstack/react-query'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import ConfirmationModal from '@/components/ConfirmationModal'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { Toolbar } from '@/components/ui/Toolbar'
 import { BreadcrumbNav, FileGallery, fileTreeKeys, FolderTree, isChosen, NewFolderModal, removeFromListings, SelectionBar, shareApi, UploadModal, useDirectoryContents, useFileSelectionStore, useSelectionActions } from '@/features/file-explorer'
+import { useSearchKey } from '@/hooks/useSearchKey'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -24,7 +25,7 @@ export default function FileSharePage() {
   const [isFoldersOpen, setIsFoldersOpen] = useState(false)
   const [filterText, setFilterText] = useState('')
   const deferredFilter = useDeferredValue(filterText).trim().toLowerCase()
-  const searchInput = useRef<HTMLInputElement>(null)
+  const searchInput = useSearchKey()
   const foldersButton = useRef<HTMLButtonElement>(null)
   const gallery = useRef<HTMLElement>(null)
 
@@ -36,20 +37,6 @@ export default function FileSharePage() {
   )
   const hasFolders = data !== undefined && data.items.length > allImages.length
   const areAllSelected = useMemo(() => images.length > 0 && images.every(({ path }) => isChosen(selection, path)), [images, selection])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return
-      const target = event.target as HTMLElement | null
-      if (target && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return
-      if (searchInput.current) {
-        event.preventDefault()
-        searchInput.current.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: fileTreeKeys.all })
   const open = (path: string) => {

@@ -13,7 +13,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Changed
 
-- **Explore loads and scrolls much faster:** page reads combine counting and paging in one query, skip shape queries for images without annotations, batch annotation shapes by color into fewer SVG elements, warm the first viewport of thumbnails ahead of a visit, prefetch upcoming rows and adjacent viewer images at low priority, reuse cached thumbnails immediately when opening an image, and skip duplicate tag and eager model fetches.
+- **Explore loads and scrolls much faster:** page reads skip shape queries for images without annotations, batch annotation shapes by color into fewer SVG elements, warm the first viewport of thumbnails ahead of a visit, prefetch upcoming rows and adjacent viewer images at low priority, reuse cached thumbnails immediately when opening an image, and skip duplicate tag and eager model fetches.
 - **Thumbnails and Files:** concurrent requests for an uncached thumbnail generate it once without blocking the server's event loop, the browser keeps up to 1,200 decoded thumbnails cached, and Files prefetches upcoming gallery rows and reuses cached thumbnails when opening an image.
 - **Quality:** open reviews warm ahead while you read the list.
 

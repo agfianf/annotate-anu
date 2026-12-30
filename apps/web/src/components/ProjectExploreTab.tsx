@@ -17,6 +17,7 @@ import type { NewRunStart } from '@/lib/auto-label';
 import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { plural } from '@/lib/format';
 import { projectQuery, tasksQuery } from '@/lib/queries';
+import { isTyping } from '@/lib/shortcuts';
 import { ImageDetailDialog } from './explore';
 import { AiTagDialog } from './explore/ai/AiTagDialog';
 import { ClassifyDialog } from './explore/ai/ClassifyDialog';
@@ -61,8 +62,6 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const { data: tasks = [] } = useQuery(tasksQuery(projectId));
   const projectLabels = useMemo(() => (project?.labels ?? []).map((label) => ({ ...label, createdAt: 0 })), [project?.labels]);
   const drawnAnnotations = useDrawnAnnotations(projectId);
-  // Load registered models only when an AI dialog is opened, saving an API call on every Explore visit.
-  const { allModels } = useModelRegistry(undefined, dialog === 'classify' || dialog === 'autoTag');
 
   // Facet counts describe the same images as the gallery (G11), so the toolbar's filters count too.
   const { labelCounts, hasSuggestions, suggestionCount, widthAggregation, heightAggregation, sizeAggregation } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
@@ -104,6 +103,8 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const selection = useImageSelection({ images, total, filters, committedFilterKey, announce: setStatusMessage });
   const { selectionMode, selectedImages, excludedImageIds, gridSelectedImages, selectedCount, hasSelection } = selection;
   const selectedImageIds = useMemo(() => Array.from(selectedImages), [selectedImages]);
+  // The AI dialogs work on selected images, so a visit without a selection asks for no models. They open once the models are known, or they would say that there are none.
+  const { allModels, loading: areModelsLoading } = useModelRegistry(undefined, hasSelection);
 
   const navigate = useNavigate();
   const canManage = project?.user_role === 'owner' || project?.user_role === 'maintainer';
@@ -146,9 +147,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
         else if (isFullView) exitFullView();
         return;
       }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
 
       if (event.key === '/') {
         event.preventDefault();
@@ -346,14 +345,14 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onCancel={tagActions.handleCancelBulkTag}
         />
         <ClassifyDialog
-          isOpen={dialog === 'classify'}
+          isOpen={dialog === 'classify' && !areModelsLoading}
           onClose={closeDialog}
           projectId={Number(projectId)}
           selectedImageIds={selectedImageIds}
           availableModels={allModels}
         />
         <AiTagDialog
-          isOpen={dialog === 'autoTag'}
+          isOpen={dialog === 'autoTag' && !areModelsLoading}
           onClose={closeDialog}
           projectId={Number(projectId)}
           selectedImageIds={selectedImageIds}

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
@@ -18,6 +18,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { Toolbar } from '@/components/ui/Toolbar';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSearchKey } from '@/hooks/useSearchKey';
 import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
 import { projectsApi, type Project } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
@@ -40,22 +41,8 @@ export default function ProjectsPage() {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { order?: string; tags?: unknown };
   const list = useRef<HTMLDivElement>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
+  const searchInput = useSearchKey();
   const [includeArchived, setIncludeArchived] = useState(false);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
-      if (searchInput.current) {
-        event.preventDefault();
-        searchInput.current.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
   const [isCreating, setIsCreating] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [pending, setPending] = useState<{ action: 'archive' | 'delete'; project: Project } | null>(null);

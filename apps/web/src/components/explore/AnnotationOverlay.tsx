@@ -11,6 +11,7 @@ import type { AnnotationDisplayState, DimLevel, StrokeOpacityLevel } from '../..
 import type { AnnotationVisibilityPredicate } from '../../hooks/useDrawnAnnotations';
 import { getTextColorForBackground } from '../../lib/colors';
 import { drawnSuggestions } from '../../lib/explore-suggestions';
+import { boxPath, outlinePath } from '../../lib/shape-paths';
 
 // Stroke width mapping (relative to viewBox 0-1)
 const STROKE_WIDTH_MAP: Record<AnnotationDisplayState['strokeWidth'], number> = {
@@ -63,17 +64,6 @@ interface AnnotationOverlayProps {
    * annotation is drawn. It never affects which images match a query or any reported count.
    */
   shouldShowAnnotation?: AnnotationVisibilityPredicate;
-}
-
-/**
- * Convert polygon points to SVG path string
- */
-function pointsToPath(points: [number, number][]): string {
-  if (!points || points.length === 0) return '';
-  const [first, ...rest] = points;
-  return `M ${first[0]},${first[1]} ` +
-         rest.map((p) => `L ${p[0]},${p[1]}`).join(' ') +
-         ' Z';
 }
 
 /**
@@ -152,7 +142,7 @@ function groupBboxesByColor(bboxes: BboxPreview[]): [string, string][] {
   const byColor = new Map<string, string[]>();
   for (const bbox of bboxes) {
     const color = bbox.label_color;
-    const part = `M${bbox.x_min} ${bbox.y_min}H${bbox.x_max}V${bbox.y_max}H${bbox.x_min}Z`;
+    const part = boxPath(bbox);
     const list = byColor.get(color);
     if (list) list.push(part);
     else byColor.set(color, [part]);
@@ -208,7 +198,7 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
   const polygonGeometry = useMemo<PolygonGeometry[] | undefined>(
     () =>
       filteredPolygons?.map((poly) => ({
-        path: pointsToPath(poly.points),
+        path: outlinePath(poly.points),
         centroid: getCentroid(poly.points),
       })),
     [filteredPolygons]
@@ -237,21 +227,14 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
         : null,
     [showPolygons, showLabels, filteredPolygons, polygonGeometry]
   );
-  const maskPath = useMemo(() => {
-    if (!highlightMode) return '';
-    const parts: string[] = [];
-    if (showBboxes && filteredBboxes) {
-      for (const bbox of filteredBboxes) {
-        parts.push(`M${bbox.x_min} ${bbox.y_min}H${bbox.x_max}V${bbox.y_max}H${bbox.x_min}Z`);
-      }
-    }
-    if (showPolygons && polygonGeometry) {
-      for (const geom of polygonGeometry) {
-        if (geom.path) parts.push(geom.path);
-      }
-    }
-    if (suggested?.outline) parts.push(suggested.outline);
-    return parts.join(' ');
+  // One path for each kind of shape: within a path, shapes that are drawn in opposite directions cancel each other out where they overlap.
+  const maskPaths = useMemo(() => {
+    if (!highlightMode) return [];
+    return [
+      showBboxes ? filteredBboxes.map(boxPath).join('') : '',
+      showPolygons ? (polygonGeometry ?? []).map(({ path }) => path).join('') : '',
+      suggested?.outline ?? '',
+    ].filter(Boolean);
   }, [highlightMode, showBboxes, filteredBboxes, showPolygons, polygonGeometry, suggested]);
 
   // Return null only if no annotations AND highlight mode is off
@@ -279,7 +262,9 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({
             <mask id={maskId}>
               {/* White background = fully visible (dimmed area) */}
               <rect x="0" y="0" width="1" height="1" fill="white" />
-              {maskPath && <path d={maskPath} fill="black" />}
+              {maskPaths.map((path, index) => (
+                <path key={index} d={path} fill="black" />
+              ))}
             </mask>
           </defs>
 

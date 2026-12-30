@@ -51,17 +51,34 @@ export const GRID_SIZE_CONFIGS: Record<GridSize, GridSizeConfig> = {
 
 export const GRID_SIZES: GridSize[] = ['xs', 's', 'm', 'l', 'xl'];
 
-// Hook to manage grid size with localStorage persistence
+/** Between the tiles, in px. */
+export const GRID_SPACING = 4;
+
 const GRID_SIZE_STORAGE_KEY = 'explore-grid-size';
+const GRID_WIDTH_STORAGE_KEY = 'explore-grid-width';
+
+function savedGridSize(): GridSize | undefined {
+  const stored = localStorage.getItem(GRID_SIZE_STORAGE_KEY);
+  return GRID_SIZES.find((size) => size === stored);
+}
+
+/** Kept for the next visit: how large a tile gets, and so which thumbnail it asks for, depends on the width of the gallery. */
+export function rememberGridWidth(width: number) {
+  // A gallery that is hidden measures 0
+  if (width > 0) localStorage.setItem(GRID_WIDTH_STORAGE_KEY, String(Math.round(width)));
+}
+
+/** How the gallery was laid out last. The width is 0 before the first visit. */
+export const lastGridLayout = () => ({
+  containerWidth: Number(localStorage.getItem(GRID_WIDTH_STORAGE_KEY)) || 0,
+  targetRowHeight: GRID_SIZE_CONFIGS[savedGridSize() ?? 'm'].targetRowHeight,
+  spacing: GRID_SPACING,
+});
+
+// Hook to manage grid size with localStorage persistence
 
 export function useGridSize(defaultSize: GridSize = 'm') {
-  const [size, setSizeState] = useState<GridSize>(() => {
-    const stored = localStorage.getItem(GRID_SIZE_STORAGE_KEY);
-    if (stored && GRID_SIZES.includes(stored as GridSize)) {
-      return stored as GridSize;
-    }
-    return defaultSize;
-  });
+  const [size, setSizeState] = useState<GridSize>(() => savedGridSize() ?? defaultSize);
 
   const setSize = useCallback((newSize: GridSize) => {
     setSizeState(newSize);

@@ -4,7 +4,7 @@
  */
 
 import { memo, useCallback, useMemo } from 'react';
-import type { LayoutRow } from '../../lib/justified-layout';
+import { aspectRatioOf, type LayoutRow } from '../../lib/justified-layout';
 import type { ImageWithRowInfo } from '../../hooks/useJustifiedRows';
 import type { VisibilityState } from '../../hooks/useExploreVisibility';
 import type { SharedImage } from '../../lib/data-management-client';
@@ -142,10 +142,7 @@ export const JustifiedRow = memo(function JustifiedRow({
   return (
     <div style={rowStyle}>
       {images.map((image) => {
-        const aspectRatio = image.width && image.height
-          ? image.width / image.height
-          : 1.33;
-        const width = row.height * aspectRatio;
+        const width = row.height * aspectRatioOf(image);
 
         return (
           <RowThumbnail

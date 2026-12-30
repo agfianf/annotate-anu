@@ -178,14 +178,23 @@ function evictIfNeeded(): void {
   }
 }
 
-/** Loads an image before anything shows it, at low priority so it never stalls visible images. */
-export function prefetchImage(url: string): void {
+/** Loads an image before anything shows it, at low priority so it never stalls visible images. Returns how to let go of it: a request that nobody waits for any more is stopped. */
+export function prefetchImage(url: string): () => void {
   const key = keyOf(getAccessToken(), url)
-  const existing = cache.get(key)
-  if (existing && (existing.blobUrl || existing.controller)) return
   const entry = acquire(key, url, 'low')
-  const done = () => release(key, entry)
-  entry.promise.then(done, done)
+  let isHeld = true
+  const letGo = () => {
+    if (isHeld) release(key, entry)
+    isHeld = false
+  }
+  entry.promise.then(letGo, letGo)
+  return letGo
+}
+
+/** The same for several, as an effect: what it returns lets go of them all. */
+export function prefetchImages(urls: readonly string[]): () => void {
+  const holds = urls.map(prefetchImage)
+  return () => holds.forEach((letGo) => letGo())
 }
 
 /** Returns the already-decoded blob URL if present in the cache, without starting a fetch. */

@@ -6,12 +6,14 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { AlertCircle, Loader2, RefreshCw } from '@/components/ui/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { prefetchImage } from '../../hooks/useAuthenticatedImage';
+import { prefetchImages } from '../../hooks/useAuthenticatedImage';
 import type { VisibilityState } from '../../hooks/useExploreVisibility';
 import { useJustifiedRows } from '../../hooks/useJustifiedRows';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { getAbsoluteThumbnailUrl, type SharedImage } from '../../lib/data-management-client';
+import type { SharedImage } from '../../lib/data-management-client';
+import { rowThumbnailUrls } from '../../lib/thumbnail-tier';
 import { JustifiedRow } from './JustifiedRow';
+import { GRID_SPACING, rememberGridWidth } from './toolbar/gridSize';
 
 interface VirtualizedImageGridProps {
   images: SharedImage[];
@@ -73,7 +75,7 @@ export function VirtualizedImageGrid({
   onImageDoubleClick,
   targetRowHeight,
   thumbnailSize,
-  spacing = 4,
+  spacing = GRID_SPACING,
   hasNextPage,
   isFetchingNextPage,
   isFetching,
@@ -98,6 +100,7 @@ export function VirtualizedImageGrid({
       if (entry) {
         // `contentRect` is the inside of the padding already.
         setContainerWidth(entry.contentRect.width);
+        rememberGridWidth(entry.contentRect.width);
       }
     });
 
@@ -156,12 +159,12 @@ export function VirtualizedImageGrid({
   const virtualItems = rowVirtualizer.getVirtualItems();
   const lastVisibleIndex = virtualItems.length > 0 ? virtualItems[virtualItems.length - 1].index : -1;
 
-  // Infinite scroll trigger: start fetching the next page a few rows ahead of the bottom so scrolling stays seamless, while stopping on failure so retry stays explicit.
+  // Infinite scroll trigger. Asking earlier than two rows before the end was tried: with small tiles, more pictures are then asked for than arrive, and the scroll shows twice as many grey tiles at half the frame rate. A failed next page stops the loop: retry is explicit, so the sentinel cannot spin (or refetch) forever.
   useEffect(() => {
     // No rows means that the width is not known yet, and it stays unknown in a tab in the background. Asking for pages then would load the whole project, one page after the other.
     if (
       layout.rows.length > 0 &&
-      lastVisibleIndex >= layout.rows.length - 5 &&
+      lastVisibleIndex >= layout.rows.length - 2 &&
       hasNextPage &&
       // Asking while the loaded pages are read again would stop that and leave them as they were
       !isFetching &&
@@ -180,33 +183,13 @@ export function VirtualizedImageGrid({
 
   // Warm thumbnails for the next two rows below the viewport at low priority so fast scrolling
   // reveals decoded pictures without mounting extra DOM nodes or competing with visible tiles.
+  // Rows that were scrolled past are let go, or their requests would hold up the ones on screen.
   useEffect(() => {
-    if (lastVisibleIndex < 0 || rowImageLists.length === 0) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let queued = 0;
-    for (let rowIndex = lastVisibleIndex + 1; rowIndex <= Math.min(lastVisibleIndex + 2, rowImageLists.length - 1); rowIndex++) {
-      const row = layout.rows[rowIndex];
-      const rowImages = rowImageLists[rowIndex];
-      if (!row || !rowImages) continue;
-      for (const image of rowImages) {
-        if (queued >= 16) return;
-        const base = getAbsoluteThumbnailUrl(image.thumbnail_url);
-        if (!base) continue;
-        const aspectRatio = image.width && image.height ? image.width / image.height : 1.33;
-        const renderedWidth = row.height * aspectRatio;
-        const needed = Math.max(renderedWidth, row.height) * dpr;
-        const sourceMax = image.width && image.height ? Math.max(image.width, image.height) : Infinity;
-        const tier =
-          Math.min(256, sourceMax) >= needed ? '1x'
-          : Math.min(512, sourceMax) >= needed ? '2x'
-          : Math.min(768, sourceMax) >= needed ? '3x'
-          : '4x';
-        const url = new URL(base, window.location.origin);
-        url.searchParams.set('size', tier);
-        prefetchImage(url.toString());
-        queued++;
-      }
-    }
+    if (lastVisibleIndex < 0) return;
+    const urls = [lastVisibleIndex + 1, lastVisibleIndex + 2]
+      .filter((index) => index < rowImageLists.length)
+      .flatMap((index) => rowThumbnailUrls(rowImageLists[index], layout.rows[index].height));
+    return prefetchImages(urls.slice(0, 16));
   }, [lastVisibleIndex, layout.rows, rowImageLists]);
 
   // ---------------------------------------------------------------------------

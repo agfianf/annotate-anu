@@ -1,35 +1,24 @@
 /** What the image gallery of a project reads, shared by the gallery and by what loads it ahead of a visit. */
 
 import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query';
+import { lastGridLayout } from '@/components/explore/toolbar/gridSize';
 import { prefetchImage } from '@/hooks/useAuthenticatedImage';
 import { loadVisibility } from '@/hooks/useExploreVisibility';
-import { getAbsoluteThumbnailUrl, projectImagesApi, tagCategoriesApi, tagsApi, type ExploreFilters, type SharedImage } from './data-management-client';
+import { projectImagesApi, tagCategoriesApi, tagsApi, type ExploreFilters, type SharedImage } from './data-management-client';
 import { buildImageFilterContract, DEFAULT_FILTERS, filterContractKey, toFilterContract, type ImageFilterContract } from './explore-filter-contract';
+import { layoutGallery } from './justified-layout';
+import { rowThumbnailUrls } from './thumbnail-tier';
 
 export const GALLERY_PAGE = 100;
 const HALF_A_MINUTE = 30_000;
 const INITIAL_THUMBNAIL_WARM = 18;
 
-/** Picks the thumbnail tier most likely to match the user's saved grid density and screen DPR. */
-function savedThumbTier(): string {
-  if (typeof window === 'undefined') return '2x';
-  const stored = localStorage.getItem('explore-grid-size') ?? 'm';
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  if (stored === 'xs' || stored === 's') return dpr > 1 ? '2x' : '1x';
-  if (stored === 'l' || stored === 'xl') return '4x';
-  return dpr > 1 ? '3x' : '2x';
-}
-
+/** Loads the thumbnails that the first rows will ask for. Their size follows from the last layout of the gallery, so before the first visit there is nothing to go by. */
 function warmThumbnails(images: readonly SharedImage[]): void {
-  if (typeof window === 'undefined') return;
-  const tier = savedThumbTier();
-  for (const image of images.slice(0, INITIAL_THUMBNAIL_WARM)) {
-    const base = getAbsoluteThumbnailUrl(image.thumbnail_url);
-    if (!base) continue;
-    const url = new URL(base, window.location.origin);
-    url.searchParams.set('size', tier);
-    prefetchImage(url.toString());
-  }
+  const { rows } = layoutGallery(images, lastGridLayout());
+  let next = 0;
+  const urls = rows.flatMap((row) => rowThumbnailUrls(images.slice(next, (next += row.images.length)), row.height));
+  urls.slice(0, INITIAL_THUMBNAIL_WARM).forEach(prefetchImage);
 }
 
 /** The shapes to send with the images. Counts come either way. */

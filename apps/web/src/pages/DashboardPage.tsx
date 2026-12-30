@@ -44,6 +44,8 @@ const QC_REVIEWS = 4;
 const PROJECT_ROWS = 6;
 const PROJECT_CARDS = 12;
 
+const COULD_NOT_LOAD = 'Could not be loaded';
+
 type JobFilter = 'all' | 'returned' | 'in_progress' | 'assigned';
 
 const countOf = (items: WorkItem[], hasMore: boolean) => `${items.length.toLocaleString()}${hasMore ? '+' : ''}`;
@@ -73,13 +75,16 @@ function WorkspaceStats({
   work,
   workLoading,
   openQcCount,
+  qcLoading,
 }: {
   projectCount: number | undefined;
   overviews: ReadonlyMap<number, ProjectOverview> | undefined;
   overviewsLoading: boolean;
   work: MyWork | undefined;
   workLoading: boolean;
-  openQcCount: number;
+  /** Missing until the reviews have arrived, and after they could not be read. */
+  openQcCount: number | undefined;
+  qcLoading: boolean;
 }) {
   const totals = useMemo(() => {
     if (!overviews) return null;
@@ -108,7 +113,9 @@ function WorkspaceStats({
 
   const returnedCount = useMemo(() => (work ? work.next.filter(({ job }) => isReturned(job)).length : 0), [work]);
   const inProgressCount = useMemo(() => (work ? work.next.filter(({ job }) => !isReturned(job) && job.status === 'in_progress').length : 0), [work]);
-  const reviewTotal = (work?.to_review.length ?? 0) + openQcCount;
+  /** A card without its answer shows a dash: a zero would read as "nothing to do". */
+  const reviewTotal = work && openQcCount !== undefined ? work.to_review.length + openQcCount : undefined;
+  const reviewParts = [work && plural(work.to_review.length, 'job'), openQcCount !== undefined && plural(openQcCount, 'QC review')].filter(Boolean);
 
   const cardClass = 'flex min-w-0 flex-col justify-between bg-white px-4 py-3.5';
 
@@ -132,12 +139,14 @@ function WorkspaceStats({
           <div className="mt-1.5">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-semibold tabular-nums text-gray-900">
-                {totals && totals.totalImages > 0 ? `${totals.pct}%` : '0%'}
+                {totals ? `${totals.pct}%` : '–'}
               </span>
               <span className="truncate text-xs tabular-nums text-gray-600">
-                {totals && totals.totalImages > 0
-                  ? `${totals.annotatedImages.toLocaleString()} / ${totals.totalImages.toLocaleString()}`
-                  : 'No images yet'}
+                {!totals
+                  ? COULD_NOT_LOAD
+                  : totals.totalImages > 0
+                    ? `${totals.annotatedImages.toLocaleString()} / ${totals.totalImages.toLocaleString()}`
+                    : 'No images yet'}
               </span>
             </div>
             <ProgressBar
@@ -156,7 +165,7 @@ function WorkspaceStats({
           {returnedCount > 0 ? (
             <AlertTriangle className="size-4 shrink-0 text-red-600" />
           ) : (
-            <CheckCircle2 className="size-4 shrink-0 text-success-600" />
+            work && <CheckCircle2 className="size-4 shrink-0 text-success-600" />
           )}
         </div>
         {workLoading && !work ? (
@@ -168,7 +177,7 @@ function WorkspaceStats({
           <div className="mt-1.5">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-semibold tabular-nums text-gray-900">
-                {work ? countOf(work.next, work.has_more_next) : '0'}
+                {work ? countOf(work.next, work.has_more_next) : '–'}
               </span>
               {returnedCount > 0 && (
                 <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-red-800">
@@ -177,11 +186,13 @@ function WorkspaceStats({
               )}
             </div>
             <p className="mt-1 truncate text-xs text-gray-600">
-              {!work || work.next.length === 0
-                ? 'All caught up'
-                : inProgressCount > 0
-                  ? `${plural(inProgressCount, 'job')} in progress`
-                  : 'Ready to start'}
+              {!work
+                ? COULD_NOT_LOAD
+                : work.next.length === 0
+                  ? 'All caught up'
+                  : inProgressCount > 0
+                    ? `${plural(inProgressCount, 'job')} in progress`
+                    : 'Ready to start'}
             </p>
           </div>
         )}
@@ -193,7 +204,7 @@ function WorkspaceStats({
           <span className="text-xs font-medium text-gray-600">Needs review</span>
           <ClipboardCheck className="size-4 shrink-0 text-brand-600" />
         </div>
-        {workLoading && !work ? (
+        {workLoading || qcLoading ? (
           <div className="mt-2 space-y-2">
             <div className="skeleton h-6 w-16" />
             <div className="skeleton h-3 w-28" />
@@ -202,13 +213,12 @@ function WorkspaceStats({
           <div className="mt-1.5">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-semibold tabular-nums text-gray-900">
-                {reviewTotal.toLocaleString()}
-                {work?.has_more_to_review ? '+' : ''}
+                {reviewTotal === undefined ? '–' : `${reviewTotal.toLocaleString()}${work?.has_more_to_review ? '+' : ''}`}
               </span>
               <span className="truncate text-xs text-brand-700">Open QC</span>
             </div>
             <p className="mt-1 truncate text-xs text-gray-600">
-              {plural(work?.to_review.length ?? 0, 'job')} · {plural(openQcCount, 'QC review')}
+              {reviewParts.join(' · ') || COULD_NOT_LOAD}
             </p>
           </div>
         )}
@@ -578,16 +588,17 @@ export default function DashboardPage() {
           <WorkspaceStats
             projectCount={projects.data?.length}
             overviews={overviews.data}
-            overviewsLoading={overviews.isLoading}
+            overviewsLoading={overviews.isPending}
             work={work.data}
             workLoading={isWorkLoading}
-            openQcCount={openQualityReviews.length}
+            openQcCount={reviews.data && openQualityReviews.length}
+            qcLoading={reviews.isPending}
           />
 
           <HomeCharts
             projects={sortedProjects}
             overviews={overviews.data}
-            overviewsLoading={overviews.isLoading}
+            overviewsLoading={overviews.isPending}
             work={work.data}
             reviews={reviews.data}
           />
@@ -617,7 +628,9 @@ export default function DashboardPage() {
                   </div>
                   <section aria-labelledby="projects-heading">
                     {projectsTitle}
-                    {recent.length === 0 ? (
+                    {!projects.data ? (
+                      <RowSkeletons count={PROJECT_ROWS} />
+                    ) : recent.length === 0 ? (
                       <div className="bg-white px-4 py-12 text-center text-sm text-gray-600">
                         No project matches “{deferredProjectSearch.trim()}”.{' '}
                         <button type="button" onClick={() => setProjectSearch('')} className="font-medium text-brand-700 hover:underline">

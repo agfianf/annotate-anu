@@ -2,7 +2,7 @@ import { SidebarConfirmDialog } from './SidebarConfirmDialog';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { ChevronLeft, Database, Layers, Lightbulb, Paintbrush, RefreshCw, Shapes, Tag, Trash2 } from '@/components/ui/icons';
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 import type { UseExploreVisibilityReturn } from '@/hooks/useExploreVisibility';
@@ -201,15 +201,13 @@ export function UnifiedExploreSidebar({
     }
   }, [isResizing, resize, stopResizing]);
 
-  // Reuse the project's shared tags query (filtering to uncategorized) instead of firing a duplicate request.
   const {
-    data: uncategorizedTags,
+    data: allTags,
     isLoading: tagsLoading,
     refetch: refetchTags,
     isRefetching: tagsRefetching,
   } = useQuery({
     ...tagsQuery(projectId),
-    select: (tags) => tags.filter((tag) => tag.category_id === null),
     staleTime: 30000,
   });
 
@@ -226,6 +224,8 @@ export function UnifiedExploreSidebar({
 
   // The API lists the tags outside of a group as one more group
   const groups = categories?.filter(({ id, name }) => id && name !== 'uncategorized');
+  const ungroupedId = categories?.find(({ name }) => name === 'uncategorized')?.id;
+  const uncategorizedTags = useMemo(() => (ungroupedId ? allTags?.filter(({ category_id }) => category_id === ungroupedId) : undefined), [allTags, ungroupedId]);
   const isLoading = tagsLoading || categoriesLoading;
   const isRefetching = tagsRefetching || categoriesRefetching;
 

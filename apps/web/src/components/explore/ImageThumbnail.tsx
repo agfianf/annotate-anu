@@ -5,7 +5,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Check, ImageOff, Lightbulb, Maximize2, MousePointer2, RefreshCw, X } from '@/components/ui/icons';
 import type { SharedImage } from '../../lib/data-management-client';
-import { getAbsoluteThumbnailUrl } from '../../lib/data-management-client';
+import { selectThumbnailTier, thumbnailUrlFor } from '../../lib/thumbnail-tier';
 import { useAuthenticatedImage } from '../../hooks/useAuthenticatedImage';
 import { AnnotationOverlay } from './AnnotationOverlay';
 import type { VisibilityState } from '../../hooks/useExploreVisibility';
@@ -16,16 +16,6 @@ import { DEFAULT_CHIP_COLOR, DEFAULT_TAG_COLOR, softColors } from '../../lib/col
 import { plural } from '../../lib/format';
 import { cn } from '../../lib/utils';
 
-/** Longest-side bound the server fits each thumbnail tier into (see `share.py` `size` query param). */
-const THUMBNAIL_TIER_PX: Record<string, number> = { '1x': 256, '2x': 512, '3x': 768, '4x': 1024 };
-/**
- * Ordered smallest-first; `selectThumbnailTier` takes the first tier that covers the request.
- * `3x` exists for the retina case: a tile around 330 CSS px needs 660 device px at DPR 2, which
- * `2x` misses and `4x` overshoots by 364 px of longest side on every tile in the grid.
- */
-const THUMBNAIL_TIERS = ['1x', '2x', '3x', '4x'] as const;
-/** Device pixel ratios above 2 cost bytes without a matching gain in perceived sharpness. */
-const MAX_EFFECTIVE_DPR = 2;
 /** Tags in the size step of the gallery. The square and the name are the two parts of a SoftTag. */
 const TAG_SIZES: Record<string, { tag: string; width: string; more: string }> = {
   '1x': { tag: 'h-4 gap-1 px-1 text-[8px] [&>span:first-child]:size-[5px]', width: 'max-w-19', more: 'h-4 px-1 text-[8px]' },
@@ -34,27 +24,6 @@ const TAG_SIZES: Record<string, { tag: string; width: string; more: string }> = 
 };
 /** Minimum hit area for tile actions, in CSS px (WCAG 2.2 SC 2.5.8 Target Size (Minimum)). */
 const MIN_TARGET_PX = 24;
-
-/**
- * Smallest tier whose delivered pixels cover the rendered bounds. The server fits the image
- * inside a square of `tier` px, so a small source never gains from a larger tier.
- */
-function selectThumbnailTier(
-  renderedWidth: number,
-  renderedHeight: number,
-  sourceWidth: number | null | undefined,
-  sourceHeight: number | null | undefined,
-  devicePixelRatio: number
-): string {
-  const needed = Math.max(renderedWidth, renderedHeight) * Math.min(devicePixelRatio, MAX_EFFECTIVE_DPR);
-  const sourceLongestSide =
-    sourceWidth && sourceHeight ? Math.max(sourceWidth, sourceHeight) : Number.POSITIVE_INFINITY;
-
-  for (const tier of THUMBNAIL_TIERS) {
-    if (Math.min(THUMBNAIL_TIER_PX[tier], sourceLongestSide) >= needed) return tier;
-  }
-  return THUMBNAIL_TIERS[THUMBNAIL_TIERS.length - 1];
-}
 
 // Device pixel ratio is shared by every tile, so it is tracked once in a module-level store
 // rather than with one matchMedia listener per thumbnail.
@@ -190,15 +159,9 @@ export const ImageThumbnail = memo(function ImageThumbnail({
 
   // Build thumbnail URL with size parameter
   const thumbnailUrl = useMemo(() => {
-    const baseUrl = getAbsoluteThumbnailUrl(image.thumbnail_url);
-    if (!baseUrl) return null;
-
-    // Add size query parameter
-    const url = new URL(baseUrl, window.location.origin);
-    url.searchParams.set('size', resolvedTier);
-    if (retryToken > 0) url.searchParams.set('retry', String(retryToken));
-    return url.toString();
-  }, [image.thumbnail_url, resolvedTier, retryToken]);
+    const url = thumbnailUrlFor(image, resolvedTier);
+    return url && retryToken > 0 ? `${url}&retry=${retryToken}` : url;
+  }, [image, resolvedTier, retryToken]);
 
   // Calculate scale factor based on thumbnail size
   const scaleFactor = useMemo(() => {
