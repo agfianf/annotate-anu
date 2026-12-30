@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Project } from '@/lib/api-client'
 import type { ProjectOverview } from '@/lib/previews'
-import { findProjects, readTags, sortProjects, tagsOf, tagsThatFit, toProjectOrder, withTags } from './projectList.ts'
+import { applyTagChanges, findProjects, readTags, sortProjects, tagsOf, tagsThatFit, toProjectOrder, withTags } from './projectList.ts'
 
 const project = (id: number, name: string, day: number, description: string | null = null): Project => ({
   id, name, description, readme: null, owner_id: 'u1', is_archived: false, created_at: '2026-01-01T00:00:00Z', updated_at: `2026-01-${String(day).padStart(2, '0')}T00:00:00Z`,
@@ -93,4 +93,13 @@ test('a card shows the tags that fit on one line, and at least one', () => {
   assert.equal(tagsThatFit(['Night', 'Rain']), 2)
   assert.equal(tagsThatFit(['Client A', 'Traffic']), 1)
   assert.equal(tagsThatFit(['A very long name for a tag', 'B']), 1)
+})
+
+test('a change of tags leaves alone what others changed meanwhile', () => {
+  // Rain was added and Fog taken away by somebody else
+  assert.deepEqual(applyTagChanges(['Night', 'Fog'], ['Night', 'Fog', 'Snow'], ['Night', 'Rain']), ['Night', 'Rain', 'Snow'])
+  assert.deepEqual(applyTagChanges(['Night', 'Fog'], ['Fog'], ['Night', 'Fog', 'Rain']), ['Fog', 'Rain'])
+  assert.deepEqual(applyTagChanges(['night'], ['Night'], ['night', 'Rain']), ['Night', 'Rain'])
+  assert.deepEqual(applyTagChanges([], ['Rain'], ['rain']), ['Rain'])
+  assert.deepEqual(applyTagChanges(['Night'], [], ['Night']), [])
 })

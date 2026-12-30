@@ -4,6 +4,11 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Fixed
+
+- **Project tags:** a click on a suggested tag no longer also saves the letters typed before it, the capitals of a tag can be corrected, and saving keeps the tags that somebody else added to the project in the meantime. A long list of tags above the projects scrolls instead of covering them.
+- **Projects, Tasks and Jobs:** point at a card or a row to read what it has no room for: all tags of a project, everybody who works on a task, and the whole reason why a job was returned.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added
