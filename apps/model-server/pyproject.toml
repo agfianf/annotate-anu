@@ -1,6 +1,6 @@
 [project]
 name = "anu-model-server"
-version = "0.2.0"
+version = "0.2.1"
 description = "Generic BYOM-compatible server for local Ultralytics/YOLO .pt weights"
 requires-python = ">=3.12,<3.14"
 dependencies = [
