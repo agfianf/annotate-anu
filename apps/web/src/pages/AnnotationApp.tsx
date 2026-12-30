@@ -24,6 +24,7 @@ import { ResetDialog, type ResetOptions } from '../components/annotation/ResetDi
 import { SaveStatus } from '../components/annotation/SaveStatus'
 import { ShortcutsHelp } from '../components/annotation/ShortcutsHelp'
 import { dialogButton } from '../components/annotation/dialog-styles'
+import { annotationBounds, union } from '../components/canvas/geometry'
 import type { NewShape } from '../components/canvas/gestures'
 import { CanvasView } from '../components/canvas/view'
 import { AnnotationsSidebar } from '../components/sidebar'
@@ -174,6 +175,10 @@ function AnnotationApp() {
   const zoomIn = () => view.zoomBy(0.1)
   const zoomOut = () => view.zoomBy(-0.1)
   const fit = () => view.reset()
+  const zoomTo = (ids: readonly string[]) => {
+    const boxes = [...currentAnnotations, ...suggestions.onImage].filter(({ id }) => ids.includes(id)).map(annotationBounds)
+    if (boxes.length > 0) view.show(boxes.reduce(union))
+  }
 
   const copyLink = async () => {
     // The router reads quoted values as text, also when they look like a number
@@ -248,6 +253,8 @@ function AnnotationApp() {
       },
       previous: () => goTo(index - 1),
       zoomIn, zoomOut, fit,
+      zoomToSelection: () => zoomTo(selectedIds.length > 0 ? selectedIds : suggestions.chosen),
+      highlight: () => setAppearance({ ...appearance, highlightMode: !appearance.highlightMode }),
       sidebar: () => setIsSidebarCollapsed(collapsed => !collapsed),
     }),
     ...(isBlocked || isReadOnly ? {} : {
@@ -394,7 +401,7 @@ function AnnotationApp() {
           annotations={currentAnnotations} status={currentImage ? annotationStatus : loading ? 'loading' : 'ready'} loadAllAnnotations={loadAllAnnotations} labels={labels}
           selectedAnnotations={selectedIds} onSelectAnnotations={select}
           onDeleteAnnotation={actions.remove} onBulkDeleteAnnotations={actions.removeMany} onDeleteAnnotationsAnywhere={actions.removeAnnotations}
-          onBulkChangeLabel={actions.changeLabels} onToggleAnnotationVisibility={actions.toggleOne} onBulkToggleVisibility={actions.toggleVisibility}
+          onBulkChangeLabel={actions.changeLabels} onToggleAnnotationVisibility={actions.toggleOne} onBulkToggleVisibility={actions.toggleVisibility} onZoomTo={zoomTo}
           onUpdateAnnotationAttributes={actions.changeAttributes}
           isCollapsed={isSidebarCollapsed} onToggleCollapse={() => setIsSidebarCollapsed(collapsed => !collapsed)}
           appearanceSettings={appearance} onAppearanceChange={setAppearance} appearanceDefaults={DEFAULT_APPEARANCE}

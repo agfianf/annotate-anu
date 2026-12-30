@@ -66,6 +66,18 @@ export class CanvasView extends Observable<View> {
     this.update()
   }
 
+  /** Bring a part of the image to the middle, as large as fits with some room around it. */
+  show(area: Bounds) {
+    const { width, height } = this.canvas
+    if (width === 0 || height === 0) return
+    const scale = Math.min(width / Math.max(1, area.width), height / Math.max(1, area.height)) * 0.6
+    this.zoom = Math.min(MAX_ZOOM, Math.max(1, scale / this.fit))
+    this.pan = { x: 0, y: 0 }
+    this.update()
+    const now = this.get()
+    this.panBy(width / 2 - now.x - (area.x + area.width / 2) * now.scale, height / 2 - now.y - (area.y + area.height / 2) * now.scale)
+  }
+
   reset() {
     this.zoom = 1
     this.pan = { x: 0, y: 0 }

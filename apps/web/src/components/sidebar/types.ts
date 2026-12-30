@@ -59,6 +59,8 @@ export interface AnnotationsSidebarProps {
   onBulkChangeLabel: (annotationIds: string[], newLabelId: string) => void;
   onToggleAnnotationVisibility: (annotationId: string) => void;
   onBulkToggleVisibility: (annotationIds: string[]) => void;
+  /** Brings these close on the canvas. */
+  onZoomTo: (annotationIds: string[]) => void;
   onUpdateAnnotationAttributes: (annotationId: string, attributes: Record<string, string | number | boolean>) => void;
 
   // Sidebar state
@@ -119,6 +121,9 @@ export interface AnnotationsTableProps {
   onSelectionChange: (ids: string[]) => void;
   onToggleVisibility: (id: string) => void;
   onBulkToggleVisibility: (ids: string[]) => void;
+  /** Hides everything but these, or shows all again. */
+  onSolo: (ids: string[]) => void;
+  onZoomTo: (ids: string[]) => void;
   onDelete: (id: string) => void;
   onEditAttributes: (id: string, anchor: HTMLElement) => void;
   /** The rows are suggestions, to be accepted or rejected. */

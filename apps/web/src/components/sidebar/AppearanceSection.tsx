@@ -1,9 +1,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
-import { AlertTriangle, ChevronDown, Palette, RotateCcw, Sun, XCircle } from '@/components/ui/icons'
-import type { AppearanceSettings, DimLevel, TinyThresholdSettings } from '@/lib/appearance'
+import { AlertTriangle, ChevronDown, Palette, RotateCcw, XCircle } from '@/components/ui/icons'
+import type { AppearanceSettings, TinyThresholdSettings } from '@/lib/appearance'
 import type { AppearanceSectionProps } from './types'
-
-const DIM_LEVELS: Array<[DimLevel, string]> = [['light', 'Light'], ['subtle', 'Subtle'], ['medium', 'Medium'], ['strong', 'Strong'], ['very-strong', 'Very Strong']]
 
 const SLIDER_STYLE = `
   .appearance-slider { background: linear-gradient(to right, var(--color-brand-500) var(--slider-progress), var(--track, rgb(209, 213, 219)) var(--slider-progress)); }
@@ -117,27 +115,6 @@ export function AppearanceSection({ settings, defaults, onChange, isExpanded, on
           <Switch label="Hover Tooltip" checked={settings.showHoverTooltips} onChange={set('showHoverTooltips')} />
 
           <TinyShapes settings={settings.tinyThresholdSettings} onChange={set('tinyThresholdSettings')} />
-
-          <div className="border-t border-gray-200 pt-3 space-y-2">
-            <span className="flex items-center gap-1.5 text-xs font-medium text-gray-700"><Sun className="w-3.5 h-3.5 text-amber-500" />Highlight Mode</span>
-            <Switch label="Enable Highlight Mode" checked={settings.highlightMode} onChange={set('highlightMode')} />
-            {settings.highlightMode && (
-              <div className="space-y-1.5" role="group" aria-label="Dim level">
-                <span className="text-xs text-gray-700">Dim Level</span>
-                <div className="flex flex-wrap gap-1">
-                  {DIM_LEVELS.map(([level, name]) => (
-                    <button
-                      key={level} type="button" aria-pressed={settings.dimLevel === level} onClick={() => set('dimLevel')(level)}
-                      className={`px-2 py-1 text-xs rounded transition-colors ${settings.dimLevel === level ? 'bg-brand-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-xs text-gray-600">Dims non-annotated areas to highlight annotations</p>
-              </div>
-            )}
-          </div>
 
           <button type="button" onClick={() => onChange(defaults)} className="w-full py-1.5 text-xs font-medium rounded transition-colors text-gray-700 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center gap-1.5">
             <RotateCcw className="w-3.5 h-3.5" />

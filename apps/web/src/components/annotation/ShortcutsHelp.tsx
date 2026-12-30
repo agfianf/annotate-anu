@@ -25,6 +25,7 @@ const GROUPS: Array<{ title: string; keys: Array<[keys: string, action: string]>
   { title: 'History', keys: [['Command + Z', 'Undo'], ['Command + Shift + Z / Command + Y', 'Redo']] },
   { title: 'View', keys: [
     ['Wheel', 'Zoom at the pointer'], ['+', 'Zoom in'], ['-', 'Zoom out'], ['0', 'Fit the image to the screen'], ['Space + Drag', 'Move the image; the middle mouse button does it too'],
+    ['Z', 'Zoom to the selected annotations; a double-click in the list does it too'], ['H', 'Highlight mode: darken everything outside the annotations'],
     ['Command + B', 'Show or hide the annotations'], ['?', 'This help'],
   ] },
 ]
