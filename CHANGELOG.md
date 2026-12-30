@@ -4,6 +4,21 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Annotation page, list:** search by label, type, number, `ai`, `manual` or `tiny`. Hold Alt and click the eye of a label to see only that label, and again to see everything. Double-click a line, or press `Z`, to zoom to a shape.
+- **Annotation page, copying:** `Ctrl+C` copies everything that is selected, `Ctrl+V` pastes it at the pointer, or at the same place when you have gone to another image, and `Ctrl+D` duplicates. Copies keep their labels and attributes.
+- **Annotation page, finding work:** the bar above the thumbnails says how many images have annotations. `Shift+F` goes to the next image without any, and `Shift+A` to the next one with open suggestions.
+- **Annotation page, polygons:** click or drag an edge of a selected polygon to add a point there. The menu of the right mouse button makes an outline simpler, a little or a lot. While you draw, the number of points and the size are shown.
+- **Annotation page, zoom:** buttons at the bottom left of the image show its size and fit it to the screen or show it at its real size. Zoomed in, a small map shows where you are; press or drag on it to move. Large images can be zoomed in further than before.
+
+### Changed
+
+- **Annotation page, highlight mode:** it is a button at the top of the annotation list, also when the list is folded away, and the `H` key. How dark the rest gets is chosen right below it while it is on. It was at the end of the Appearance section before.
+- **Annotation page, far from the server:** opening a job, exporting and looking for duplicates load the annotations of up to 50 images with one request instead of one request for each image.
+- **Annotation page, copying a single shape:** the copy keeps the label of the original, instead of getting the label chosen for new shapes. On another image it goes to the same place instead of to the pointer.
+- **Saving many changed annotations of an image at once** takes the server a few statements instead of two for each of them.
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

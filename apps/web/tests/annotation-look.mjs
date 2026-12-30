@@ -10,6 +10,14 @@ const LOOKS = {
   highlight: { highlightMode: true, dimLevel: 'strong', fillOpacity: 20 },
   'boxes only': { showPolygons: false, fillOpacity: 30 },
 }
+/** Shapes that are not finished, in shares of the image. The buttons and texts over the canvas are hidden for them, which may differ between builds. */
+const DRAFTS = {
+  crosshair: async (p, at) => { await p.key('r'); await p.move(...at(0.4, 0.4)) },
+  'half a box': async (p, at) => { await p.key('r'); await p.click(...at(0.2, 0.2)); await p.move(...at(0.6, 0.5)) },
+  'half a polygon': async (p, at) => { await p.key('p'); for (const place of [[0.2, 0.2], [0.6, 0.25], [0.7, 0.6]]) await p.click(...at(...place)); await p.move(...at(0.3, 0.7)) },
+  'closing a polygon': async (p, at) => { await p.key('p'); for (const place of [[0.2, 0.2], [0.6, 0.25], [0.7, 0.6]]) await p.click(...at(...place)); await p.move(...at(0.2, 0.2)) },
+  'selection frame': async (p, at) => { await p.page.mouse.move(...await p.at(...at(0.002, 0.002))); await p.page.mouse.down(); for (const share of [0.1, 0.2, 0.3]) await p.move(...at(share, share)) },
+}
 const defaults = {
   fillOpacity: 0, selectedOpacity: 30, strokeWidth: 2, showLabels: false, showPolygons: true, showRectangles: true, showHoverTooltips: true,
   highlightMode: false, dimLevel: 'medium', tinyThresholdSettings: { unit: 'percentage', percentageWarning: 2, percentageCritical: 0.5, pixelsWarning: 2000, pixelsCritical: 500 },
@@ -28,20 +36,27 @@ async function shoot(base, look, zoomed) {
   await p.open(arg('job', '1'), image)
   await wait(3000)
   if (look.select) await p.click(middle.x + middle.width / 2, middle.y + middle.height / 2)
-  await p.page.mouse.move(700, 20)
+  if (!look.draw) await p.page.mouse.move(700, 20)
   const [x0, y0] = await p.at(0, 0)
   const [x1, y1] = await p.at(image.width, image.height)
   if (zoomed) {
     for (let i = 0; i < 3; i++) await p.page.click('button[title*="Zoom In" i], button[aria-label*="Zoom In" i]')
     await p.page.mouse.move(700, 20)
   }
+  if (look.draw) {
+    await p.page.addStyleTag({ content: '[role=application] ~ * { visibility: hidden !important }' })
+    await look.draw(p, (x, y) => [x * image.width, y * image.height])
+  }
   await wait(600)
-  const shot = await p.page.screenshot({ encoding: 'base64', clip: { x: Math.round(x0) + 1, y: Math.round(y0) + 1, width: Math.floor(x1 - x0) - 3, height: Math.floor(y1 - y0) - 3 } })
+  // Without the last option the page is resized for the picture, and the pointer leaves the canvas
+  const shot = await p.page.screenshot({ encoding: 'base64', captureBeyondViewport: false, clip: { x: Math.round(x0) + 1, y: Math.round(y0) + 1, width: Math.floor(x1 - x0) - 3, height: Math.floor(y1 - y0) - 3 } })
   await p.close()
   return shot
 }
 
-for (const [name, look] of Object.entries({ ...LOOKS, selected: { select: true, fillOpacity: 10, showLabels: true } })) {
+for (const [name, look] of Object.entries({ ...LOOKS, selected: { select: true, fillOpacity: 10, showLabels: true },
+  ...Object.fromEntries(Object.entries(DRAFTS).map(([name, draw]) => [name, { draw, fillOpacity: 40, strokeWidth: 3 }])),
+})) {
   const shots = await Promise.all([arg('base'), arg('against')].map(base => shoot(base, look)))
   const { different, total, worst, picture } = await judge.evaluate(async sources => {
     const pixels = await Promise.all(sources.map(async source => {

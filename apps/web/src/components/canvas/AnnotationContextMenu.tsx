@@ -28,7 +28,7 @@ const itemClass = 'w-full px-3 py-1.5 flex items-center gap-2 text-xs text-left 
 const Swatch = ({ color }: { color: string }) => <span className="w-3 h-3 rounded-sm shrink-0 border border-gray-400/50" style={{ backgroundColor: color }} />
 
 /** How far the outline may move, as a share of the diagonal of the shape. */
-const SIMPLER: Array<[name: string, tolerance: number]> = [['Simplify a little', 0.002], ['Simplify a lot', 0.01]]
+const SIMPLER: Array<[name: string, tolerance: number]> = [['Simplify', 0.002], ['Simplify more', 0.01]]
 
 /** The outline with fewer points, where that makes a difference. */
 function simplerOutlines(annotation: Annotation) {
@@ -133,7 +133,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
                 >
                   <Pentagon className="w-3.5 h-3.5" />
                   {name}
-                  <span className="ml-auto text-gray-600 tabular-nums">{(annotation as PolygonAnnotation).points.length} → {points.length} points</span>
+                  <span className="ml-auto text-gray-600 tabular-nums whitespace-nowrap">{(annotation as PolygonAnnotation).points.length} → {points.length} points</span>
                 </button>
               ))}
             </div>
