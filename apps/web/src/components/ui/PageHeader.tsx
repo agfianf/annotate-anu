@@ -5,6 +5,8 @@ interface PageHeaderProps {
   title: ReactNode;
   /** A short line above the title: how many there are, or what the page belongs to. */
   small?: ReactNode;
+  /** The pages above this one, before the title; above it where there is no room. */
+  path?: ReactNode;
   /** A sentence about the page, below the bar. */
   description?: ReactNode;
   /** A back link, placed before the title. */
@@ -18,15 +20,16 @@ interface PageHeaderProps {
 }
 
 /** The bar on top of a page: 69 px, like the one of the annotation page. It stays in sight on a wide window. Its title starts 24 px from the edge, 16 px on a phone, and so does everything that stands below it. */
-export function PageHeader({ title, small, description, back, tabs, children, isWide }: PageHeaderProps) {
+export function PageHeader({ title, small, path, description, back, tabs, children, isWide }: PageHeaderProps) {
   return (
     <>
       <header className="page-bar own-look border-b border-rule bg-white lg:sticky lg:top-0 lg:z-30 lg:h-[69px]">
         <div className={cn('flex min-h-[68px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:px-6 lg:h-full lg:flex-nowrap lg:py-0', !isWide && 'page-frame')}>
           {back}
-          <div className="min-w-0 max-lg:flex-1 max-lg:basis-32">
+          <div className={cn('min-w-0 max-lg:flex-1 max-lg:basis-32', path && 'lg:flex lg:items-center lg:gap-2')}>
+            {path}
             {small && <p className="truncate text-xs leading-4 text-gray-600">{small}</p>}
-            <h1 title={typeof title === 'string' ? title : undefined} className="type-finding truncate text-gray-900">
+            <h1 title={typeof title === 'string' ? title : undefined} className={cn('type-finding min-w-0 text-gray-900', typeof title === 'string' && 'truncate')}>
               {title}
             </h1>
           </div>

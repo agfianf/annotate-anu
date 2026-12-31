@@ -56,6 +56,8 @@ Annotation and Explore have the class `kept-look` at their root. While it is on 
 Use these before you write your own. They are in `apps/web/src/components/ui/` unless a path is given.
 
 - **Page:** `PageHeader`, `Panel` and `PanelStrip` (a strip with a name, and rows below it), `Toolbar` above a list, `tabClass` for tabs, `SidePanel`, `Modal`. Everything starts 24 px from the left, in line with the title.
+- **Place:** `ProjectName` (`components/projects/ProjectPath.tsx`) puts the name of a project in a detection box, in the colour of its picture. The box is drawn when the project is opened. A page below a section of a project has `ProjectPath` in front of its title: a line leaves the box and has a point at each step, project, section, page. Never a path of words with slashes next to the box.
+  <!-- 2026-12-31: "better give effect like bbox detection animations with highlight colored and give path when tasks and jobs", then of a path with slashes: "i like detection drawer in project name but with the path it is feel unnatural" -->
 - **List:** `SearchField`, `FilterMenu`, `Choice`, `Button` with the variant `open`, `ActionsMenu`. The black `Button` is for the one next step of a page.
 - **State:** `StatusDot` for tasks and jobs, `StateDot` for anything else, such as a bucket or a run. `ProgressBar` and `ProgressLine` draw ticks. `EmptyState`, `ErrorState`.
 - **Type:** `type-title`, `type-finding`, `type-name`, `type-figure`, `type-column`, then `text-sm`, and `text-xs text-gray-600` for details. No other sizes.

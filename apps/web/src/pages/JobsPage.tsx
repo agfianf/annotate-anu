@@ -16,6 +16,7 @@ import { BackLink } from '@/components/ui/BackLink';
 import { Choice } from '@/components/ui/Choice';
 import { FilterMenu } from '@/components/ui/FilterMenu';
 import { ArrowRight, Briefcase } from '@/components/ui/icons';
+import { ProjectPath } from '@/components/projects/ProjectPath';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { SearchField } from '@/components/ui/SearchField';
@@ -161,7 +162,7 @@ export default function JobsPage() {
             label={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
           />
         }
-        small={project.data?.name ?? <span className="skeleton block h-3 w-24" />}
+        path={<ProjectPath project={project.data} section={{ tab: 'tasks', name: 'Tasks' }} />}
         title={task.data ? task.data.name : <span className="skeleton mt-1 block h-4 w-48" />}
       >
         {next && (

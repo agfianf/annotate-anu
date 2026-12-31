@@ -198,12 +198,19 @@ export default function DashboardLayout() {
       <div className="flex">
         {/* The icons keep their distance to the edge, open or not, so that nothing jumps sideways. */}
         <aside className={cn('own-look sticky top-0 z-40 hidden h-dvh shrink-0 flex-col border-r border-rule bg-white lg:flex', isNavOpen ? 'w-56' : 'w-[72px]')}>
-          <div className={cn('flex shrink-0', isNavOpen ? 'items-center pl-[15px] pr-2' : 'flex-col items-center')}>
-            <Link to="/" aria-label="AnnotateANU, to the front page" title="AnnotateANU" className="flex h-[69px] min-w-0 shrink-0 items-center gap-2 rounded-xs">
+          {/* In the narrow strip the crystal turns into the button that opens the menu, as soon as the mouse or the focus is on it. It stays one button, so that it keeps the focus. */}
+          <div className={cn('relative flex shrink-0 items-center', isNavOpen ? 'pl-[15px] pr-2' : 'justify-center', !isNavOpen && !isFullView && '[&>a]:transition-opacity [&>a]:duration-150 has-[>button:hover]:[&>a]:opacity-0 has-[>button:focus-visible]:[&>a]:opacity-0 [@media(hover:none)]:[&>a]:opacity-0')}>
+            <Link
+              to="/"
+              aria-label="AnnotateANU, to the front page"
+              title="AnnotateANU"
+              {...(!isNavOpen && !isFullView && { tabIndex: -1, 'aria-hidden': true })}
+              className="flex h-[69px] min-w-0 shrink-0 items-center gap-2 rounded-xs"
+            >
               <CrystalLogo size={40} live />
               {isNavOpen && <span className="truncate text-[15px] font-semibold text-gray-900">AnnotateANU</span>}
             </Link>
-            {!isFullView && <NavToggle isOpen={isNavOpen} onToggle={mainNav.toggle} className={isNavOpen ? 'ml-auto' : undefined} />}
+            {!isFullView && <NavToggle isOpen={isNavOpen} onToggle={mainNav.toggle} className={isNavOpen ? 'ml-auto' : 'absolute inset-0 m-auto bg-band text-gray-900 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'} />}
           </div>
           <nav aria-label="Main" className={cn('flex w-full min-h-0 flex-1 flex-col overflow-y-auto pb-2 pt-2', isNavOpen ? 'gap-1 px-2' : 'items-center gap-2.5')}>
             {navItems.map(({ path, label, icon: Icon, also }) => {

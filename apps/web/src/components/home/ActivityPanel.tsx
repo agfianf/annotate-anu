@@ -48,25 +48,28 @@ function Plot({ days }: { days: DayCount[] }) {
             {shortDate(day.date)}: you {day.mine.toLocaleString()}, others {day.others.toLocaleString()}
           </MarkTip>
         )}
-        <table className="sr-only">
-          <caption>Annotations per week</caption>
-          <thead>
-            <tr>
-              <th scope="col">Week from</th>
-              <th scope="col">You</th>
-              <th scope="col">Others</th>
-            </tr>
-          </thead>
-          <tbody>
-            {weeks.map((week) => (
-              <tr key={week[0].date}>
-                <th scope="row">{shortDate(week[0].date)}</th>
-                <td>{sum(week, 'mine')}</td>
-                <td>{sum(week, 'others')}</td>
+        {/* Around the table, because a table does not shrink to one pixel: its rows would make the page longer */}
+        <div className="sr-only">
+          <table>
+            <caption>Annotations per week</caption>
+            <thead>
+              <tr>
+                <th scope="col">Week from</th>
+                <th scope="col">You</th>
+                <th scope="col">Others</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {weeks.map((week) => (
+                <tr key={week[0].date}>
+                  <th scope="row">{shortDate(week[0].date)}</th>
+                  <td>{sum(week, 'mine')}</td>
+                  <td>{sum(week, 'others')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       <div aria-hidden="true" className="type-figure relative col-start-2 h-[22px] pt-1.5 text-gray-600">
         {days.map(({ date }, index) =>

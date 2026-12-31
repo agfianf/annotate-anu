@@ -227,8 +227,9 @@ export const MousePointer2 = icon(Cursor02Icon, 'MousePointer2');
 export const MousePointer = icon(Cursor01Icon, 'MousePointer');
 export const Paintbrush = icon(PaintBrush01Icon, 'Paintbrush');
 export const Palette = icon(PaletteIcon, 'Palette');
-export const PanelLeftClose = icon(PanelLeftCloseIcon, 'PanelLeftClose', 'left');
-export const PanelLeftOpen = icon(PanelLeftOpenIcon, 'PanelLeftOpen', 'right');
+// HugeIcons names these two the other way round: in its "Close" the arrow points to the right, away from the panel
+export const PanelLeftClose = icon(PanelLeftOpenIcon, 'PanelLeftClose', 'left');
+export const PanelLeftOpen = icon(PanelLeftCloseIcon, 'PanelLeftOpen', 'right');
 export const Pentagon = icon(PentagonIcon, 'Pentagon');
 export const Play = icon(PlayIcon, 'Play', 'right');
 export const Plus = icon(PlusSignIcon, 'Plus', 'pop');

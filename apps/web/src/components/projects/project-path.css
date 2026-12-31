@@ -1,0 +1,125 @@
+/* The box around the name of a project looks like one around something in an image: a frame, a tint and four handles, in a colour of the project's own picture. */
+
+.project-box,
+.project-path {
+  --box: var(--box-light);
+}
+
+[data-theme='dark'] :is(.project-box, .project-path) {
+  --box: var(--box-dark);
+}
+
+.project-box {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 8px;
+  vertical-align: top;
+}
+
+.project-box::before,
+.project-box::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.project-box::before {
+  inset: 0;
+  border: 1.5px solid var(--box);
+  background: linear-gradient(color-mix(in srgb, var(--box) 16%, transparent) 0 0) 0 0 / 100% 100% no-repeat;
+}
+
+.project-box::after {
+  --handle: linear-gradient(var(--box) 0 0);
+  inset: -2px;
+  background:
+    var(--handle) 0 0 / 5px 5px,
+    var(--handle) 100% 0 / 5px 5px,
+    var(--handle) 0 100% / 5px 5px,
+    var(--handle) 100% 100% / 5px 5px;
+  background-repeat: no-repeat;
+}
+
+a:hover > .project-box::before {
+  background-image: linear-gradient(color-mix(in srgb, var(--box) 28%, transparent) 0 0);
+}
+
+/* From the box to the next step: a line as strong as the frame, and a point as large as a handle */
+.project-path-line {
+  --stroke: linear-gradient(var(--box) 0 0);
+  flex: none;
+  width: 22px;
+  height: 5px;
+  background:
+    var(--stroke) 0 50% / 100% 1.5px no-repeat,
+    var(--stroke) 100% 50% / 5px 5px no-repeat;
+}
+
+/* On a narrow window the title stands below the path, so no line leads to it */
+@media (max-width: 1023.98px) {
+  .project-path-line {
+    width: 14px;
+  }
+
+  .project-path-line:last-child {
+    display: none;
+  }
+}
+
+/* Found: the frame closes in on the name, then the tint runs over it. Only when a project is opened, not from one of its pages to the next. */
+@media (prefers-reduced-motion: no-preference) {
+  .project-box.is-found::before {
+    animation:
+      project-box-find 450ms cubic-bezier(0.22, 1, 0.36, 1) 120ms backwards,
+      project-box-tint 420ms cubic-bezier(0.65, 0, 0.35, 1) 480ms backwards;
+  }
+
+  .project-box.is-found::after {
+    animation: project-box-find 450ms cubic-bezier(0.22, 1, 0.36, 1) 120ms backwards;
+  }
+}
+
+/* The line is drawn out of the box, step by step, each time a page below a section opens. The words are there from the start. */
+@media (prefers-reduced-motion: no-preference) {
+  .project-path {
+    --start: 80ms;
+  }
+
+  .project-path:has(.is-found) {
+    --start: 620ms;
+  }
+
+  .project-path-line {
+    animation: project-path-draw 220ms cubic-bezier(0.65, 0, 0.35, 1) var(--start) backwards;
+  }
+
+  .project-path-line ~ .project-path-line {
+    animation-delay: calc(var(--start) + 200ms);
+  }
+}
+
+@keyframes project-path-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes project-box-find {
+  from {
+    opacity: 0;
+    transform: scale(1.35, 2);
+  }
+}
+
+@keyframes project-box-tint {
+  from {
+    background-size: 0 100%;
+  }
+}

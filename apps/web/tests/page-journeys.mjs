@@ -925,6 +925,39 @@ check('on a large screen the menu folds and stays so, and lists stop growing', {
   assert(await menu() === 72, 'The menu opened again by itself')
 })
 
+check('the crystal of the folded menu turns into the button that opens it', { ...ADMIN, width: 1280 }, async page => {
+  const opacity = selector => page.waitForFunction(value => getComputedStyle(document.querySelector(value[0])).opacity === value[1], { timeout: 5000 }, selector).catch(() => { throw new Error(`${selector[0]} has not the opacity ${selector[1]}`) })
+  const button = 'button[aria-label="Expand the menu"]'
+  await page.goto(`${base}/dashboard`)
+  await page.waitForSelector(button)
+  await page.mouse.move(700, 500)
+  await opacity([button, '0'])
+  await page.hover(button)
+  await opacity([button, '1'])
+  await opacity(['aside a[href="/"]', '0'])
+  await page.click(button)
+  await until(page, () => document.querySelector('aside').getBoundingClientRect().width === 224, 'The menu did not open')
+  await opacity(['aside a[href="/"]', '1'])
+})
+
+check('the path of a task leads to its project and to the tasks', ADMIN, async page => {
+  await page.goto(`${base}/dashboard/projects/1?tab=tasks`)
+  await page.waitForSelector('h1 .project-box.is-found')
+  await page.evaluate(() => document.querySelector('main a[href$="/tasks/1"]').click())
+  await text(page, 'Job #1')
+  assert(!(await page.$('.project-box.is-found')), 'The project is found again on its own page')
+  const links = await page.$$eval('nav[aria-label=Path] a', elements => elements.map(element => [element.innerText.trim(), element.getAttribute('href')]))
+  assert(links.length === 2 && links[0][1] === '/dashboard/projects/1' && links[1][0] === 'Tasks' && links[1][1] === '/dashboard/projects/1?tab=tasks', `The path is ${JSON.stringify(links)}`)
+  await page.click('nav[aria-label=Path] a:last-of-type')
+  await until(page, () => location.search === '?tab=tasks' && document.querySelector('h1 .project-box'), 'The tasks did not open')
+})
+
+for (const path of ['', '/projects', '/projects/1?tab=tasks', '/projects/1/tasks/1', '/files', '/qc', '/models', '/admin', '/profile']) check(`/dashboard${path} ends where its content ends`, ADMIN, async page => {
+  await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
+  const extra = await page.evaluate(() => document.documentElement.scrollHeight - Math.round(document.querySelector('main').getBoundingClientRect().bottom + scrollY))
+  assert(extra <= 1, `Below the page are ${extra} empty px`)
+})
+
 for (const path of ['', '/projects', '/projects/1', '/projects/1/tasks/1', '/projects/1?tab=explore', '/projects/1?tab=configuration', '/files', '/qc', '/storage', '/models', '/admin', '/profile']) check(`/dashboard${path} does not scroll sideways on a phone`, { ...ADMIN, width: 390, height: 844 }, async page => {
   await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)

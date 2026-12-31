@@ -18,6 +18,7 @@ import { formatDate, plural } from '@/lib/format';
 import { projectQuery } from '@/lib/queries';
 import { TasksSkeleton } from '@/components/tasks/TasksSkeleton';
 import { cn } from '@/lib/utils';
+import { ProjectName, ProjectPath } from '@/components/projects/ProjectPath';
 import { PROJECT_ACTIONS_ID, PROJECT_PLACE_ID, PROJECT_TITLE_ID } from '@/components/projectActions';
 import {
   prefetchProjectTab,
@@ -73,7 +74,7 @@ export default function ProjectDetailPage() {
     activeTab === 'auto-label' && search.run === 'new' && canManage
       ? { tab: 'auto-label', section: 'Auto-label', all: 'All runs', title: 'New run', isWide: true }
       : activeTab === 'versions' && search.version === 'new' && canManage
-        ? { tab: 'versions', section: 'Versions', all: 'All versions', title: <>Create version <span id={PROJECT_TITLE_ID} /></> }
+        ? { tab: 'versions', section: 'Versions', all: 'All versions', title: <span className="block truncate">Create version <span id={PROJECT_TITLE_ID} /></span> }
         : activeTab === 'versions' && search.version && search.from
           ? { tab: 'versions', section: 'Versions', all: 'All versions', title: 'Compare', isWide: true }
           : null;
@@ -126,7 +127,7 @@ export default function ProjectDetailPage() {
           back={
             <BackLink to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: below.tab }} label={below.all} />
           }
-          small={project ? `${project.name}, ${below.section}` : <span className="skeleton block h-3 w-24" />}
+          path={<ProjectPath project={project} section={{ tab: below.tab, name: below.section }} />}
           title={below.title}
           tabs={below.title === 'Compare' && <div id={PROJECT_PLACE_ID} />}
         >
@@ -138,7 +139,7 @@ export default function ProjectDetailPage() {
           back={
             <BackLink to="/dashboard/projects" label="All projects" />
           }
-                    title={project ? project.name : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}
+          title={project ? <ProjectName key={project.id} id={project.id} name={project.name} /> : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}
           tabs={<ProjectTabs projectId={projectId} activeTab={activeTab} onIntent={(tab) => void prefetchProjectTab(queryClient, projectId, tab)} />}
         >
           {/* The tasks, the labels, the members, the versions and the runs have their own action in this place. */}

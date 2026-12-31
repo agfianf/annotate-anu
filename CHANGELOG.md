@@ -14,9 +14,9 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Changed
 
 - **A new look for every page except Annotation and Explore:** one white sheet with thin lines instead of boxes, almost square corners, a serif for titles, ticks for progress, and a dot with a word for every status. The rules are in `DESIGN.md`.
-- **Main menu:** five entries instead of seven. Buckets are a tab of *Files*, and *Users* is in the account menu at the bottom left.
+- **Main menu:** five entries instead of seven. Buckets are a tab of *Files*, and *Users* is in the account menu at the bottom left. When the menu is folded, the logo becomes the button that opens it as soon as the mouse is on it.
 - **Jobs:** *Accept* and *Return* are in the menu at the end of a row, and on the page of the job. The button in the row is *Review*.
-- **Projects:** *Show archived* is behind *Filter*. The number of a project is in the tooltip of its name.
+- **Projects:** *Show archived* is behind *Filter*. The number of a project is in the tooltip of its name. The name of a project stands in a box like one drawn around an object, in the colour of its picture. On the page of a task, a line leads from there to the tasks and to the task.
 - **Users:** new accounts stand first in the list, with an *Approve* button. Deleting an account is in the menu at the end of its row.
 - **Profile:** the fields for a new password open with *Change password*.
 - **Home no longer has** the greeting, the number tiles, the donut, the shortcuts and the filter by status.
