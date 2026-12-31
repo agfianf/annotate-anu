@@ -1,6 +1,7 @@
 import { statusLabel, statusTone } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
+/** Only for the annotation page and Explore. Everywhere else a status is a StatusDot. */
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
   return (
     <span

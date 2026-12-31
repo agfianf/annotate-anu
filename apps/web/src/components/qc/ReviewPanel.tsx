@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { ConfigPanel } from '@/components/project-config/ConfigPanel'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { ChevronRight, Play, UploadCloud } from '@/components/ui/icons'
+import { ChevronRight, UploadCloud } from '@/components/ui/icons'
 import { ListGroup } from '@/components/ui/ListGroup'
 import { Preview } from '@/components/ui/Preview'
 import { formatDate } from '@/lib/format'
@@ -29,12 +29,12 @@ interface ReviewPanelProps {
 
 /** The details of the chosen review: what comes next, what was judged, and what can be done with it. */
 export function ReviewPanel({ review, project, progress, batch, mayOnlyLook, canManage, onClose, onPublish, onDelete }: ReviewPanelProps) {
-  const { judged, total, left, isFinished } = progress
+  const { total, left, isFinished } = progress
   return (
     <ConfigPanel
       label={`Details of ${review.name}`}
       title={
-        <span title={review.name} className="line-clamp-2 whitespace-normal leading-5 wrap-anywhere">
+        <span title={review.name} className="line-clamp-3 whitespace-normal wrap-anywhere">
           {review.name}
         </span>
       }
@@ -42,7 +42,7 @@ export function ReviewPanel({ review, project, progress, batch, mayOnlyLook, can
       footer={
         canManage && (
           <>
-            <Button variant="ghost" size="sm" className="px-2 text-red-800 hover:bg-red-50 hover:text-red-800" onClick={onDelete}>
+            <Button variant="ghost-danger" size="sm" className="-ml-3" onClick={onDelete}>
               Delete review
             </Button>
             <Button variant="outline" size="sm" className="ml-auto" onClick={onPublish}>
@@ -53,17 +53,17 @@ export function ReviewPanel({ review, project, progress, batch, mayOnlyLook, can
         )
       }
     >
-      <div className="px-[18px] py-3">
+      <div className="px-6 py-4">
         {batch && total !== 0 && <Pictures reviewId={review.id} batch={batch} />}
-        <p className="mb-3 text-xs tabular-nums text-gray-600">
+        <p className="text-xs text-gray-600">
           {total === 0 ? 'No annotated images yet. They appear here as soon as somebody annotates one.' : isFinished ? 'Everything is judged' : left === null ? 'Next to judge' : left === 0 ? `Everything is judged, ${leftText(progress)}` : `Next to judge, ${leftText(progress)}`}
         </p>
-        <Link to="/dashboard/qc" search={reviewSearch(review.id, isFinished ? { show: 'needs' } : {})} className={cn(buttonVariants(), 'h-9 w-full')}>
-          {!isFinished && <Play />}
+        {/* Next to the list the row has this button. */}
+        <Link to="/dashboard/qc" search={reviewSearch(review.id, isFinished ? { show: 'needs' } : {})} className={cn(buttonVariants({ variant: 'open' }), 'mt-4 w-full lg:hidden')}>
           {stepOf(progress, mayOnlyLook)}
         </Link>
       </div>
-      <ListGroup title="Judged" count={judged}>
+      <ListGroup title="Verdicts">
         <ul>
           {VERDICT_ORDER.map((verdict) => {
             const count = countOf(review.stats, verdict)
@@ -74,15 +74,15 @@ export function ReviewPanel({ review, project, progress, batch, mayOnlyLook, can
                   {VERDICTS[verdict].label}
                   {verdict === 'disputed' && <span className="text-xs text-gray-600">, reviewers did not agree</span>}
                 </span>
-                <span className={cn('text-sm tabular-nums', count > 0 && 'font-semibold')}>{count.toLocaleString()}</span>
+                <span className="type-figure">{count.toLocaleString()}</span>
                 <ChevronRight className={cn('size-3.5 shrink-0 text-gray-600', count === 0 && 'invisible')} />
               </>
             )
-            const row = 'flex h-11 items-center gap-2.5 pl-[18px] pr-3.5'
+            const row = 'flex h-11 items-center gap-2 pl-6 pr-4'
             return (
-              <li key={verdict} className="border-b border-gray-200">
+              <li key={verdict} className="border-b border-rule">
                 {count > 0 ? (
-                  <Link to="/dashboard/qc" search={reviewSearch(review.id, { show: verdict })} title={`Show the ${VERDICTS[verdict].label.toLowerCase()} ones`} className={cn(row, 'text-gray-900 hover:bg-gray-50 focus-visible:-outline-offset-2')}>
+                  <Link to="/dashboard/qc" search={reviewSearch(review.id, { show: verdict })} title={`Show the ${VERDICTS[verdict].label.toLowerCase()} ones`} className={cn(row, 'text-gray-900 hover:bg-band focus-visible:-outline-offset-2')}>
                     {content}
                   </Link>
                 ) : (
@@ -93,9 +93,10 @@ export function ReviewPanel({ review, project, progress, batch, mayOnlyLook, can
           })}
         </ul>
       </ListGroup>
-      <dl className="grid grid-cols-[94px_minmax(0,1fr)] gap-x-4 gap-y-2.5 px-[18px] py-4 text-sm text-gray-900 [&>dt]:text-gray-600">
+      <dl className="grid grid-cols-[94px_minmax(0,1fr)] gap-x-4 gap-y-2.5 px-6 py-4 text-sm text-gray-900 [&>dt]:text-gray-600">
         <dt>Looks at</dt>
         <dd>{review.mode === 'roi' ? 'Crops by label' : 'Whole images'}</dd>
+        {/* The row has it as well, but cuts it off, and is out of sight below the panel on a narrow window. */}
         <dt>Belongs to</dt>
         <dd className="wrap-anywhere">{whereOf({ ...review, mode: 'instance' }, project)}</dd>
         <dt>Started</dt>
@@ -112,7 +113,7 @@ function Pictures({ reviewId, batch }: { reviewId: string; batch: string[] }) {
   return (
     <div className="mb-2 grid grid-cols-3 gap-1">
       {Array.from({ length: pictures?.length ?? REVIEW_PICTURES }, (_, index) => (
-        <Preview key={index} size="1x" picture={pictures?.[index]} className="aspect-[112/78] rounded ring-1 ring-gray-200" />
+        <Preview key={index} size="1x" picture={pictures?.[index]} className="aspect-[112/78] rounded-xs" />
       ))}
     </div>
   )

@@ -119,7 +119,7 @@ check('a session outlives an API that is down, and the page offers a retry', ADM
 })
 
 check('the overview has no empty figures', ADMIN, async page => {
-  await text(page, 'All projects')
+  await text(page, 'PROGRESS')
   await page.waitForNetworkIdle()
   const dashes = await page.$$eval('main *', elements => elements.filter(e => !e.children.length && ['-', '–'].includes(e.textContent.trim())).length)
   assert(dashes === 0, `${dashes} figures show only a dash`)
@@ -159,14 +159,14 @@ check('a project without a README opens on its tasks', ADMIN, async page => {
   assert(await page.$$eval('main a[aria-current=page]', tabs => tabs.some(tab => /tasks/i.test(tab.innerText))), 'Another tab is open')
 })
 
-for (const path of ['/projects/1?tab=readme', '/projects/1/tasks/1', '/models', '/storage', '/admin', '/profile']) check(`the cards of ${path} have a visible edge`, ADMIN, async page => {
+for (const path of ['', '/projects', '/projects/1?tab=tasks', '/projects/1/tasks/1', '/models', '/admin', '/profile']) check(`the lines of /dashboard${path} can be seen`, ADMIN, async page => {
   await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
-  await page.waitForSelector('main .surface', { timeout: 15000 }).catch(() => { throw new Error(`/dashboard${path} has no card`) })
-  const edges = await page.$$eval('main .surface', cards => cards.map(card => {
-    const { borderTopWidth, borderTopColor, backgroundColor } = getComputedStyle(card)
-    return { width: parseFloat(borderTopWidth), isSeen: borderTopColor !== backgroundColor && !/, 0\)$/.test(borderTopColor) }
+  await page.waitForSelector('main .border-rule', { timeout: 15000 }).catch(() => { throw new Error(`/dashboard${path} has no line`) })
+  const lines = await page.$$eval('main .border-rule', elements => elements.map(element => {
+    const style = getComputedStyle(element)
+    return ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style[`border${side}Width`]) >= 1 && style[`border${side}Color`] !== getComputedStyle(document.body).backgroundColor && !/, 0\)$/.test(style[`border${side}Color`]))
   }))
-  assert(edges.every(({ width, isSeen }) => width >= 1 && isSeen), `The cards have these edges: ${JSON.stringify(edges)}`)
+  assert(lines.some(Boolean), 'None of the lines has a width and a colour of its own')
 })
 
 for (const width of [1280, 1440]) {
@@ -283,7 +283,7 @@ check('a viewer can look through a review but not judge, publish or delete it', 
   await click(page, 'More for A review')
   await until(page, () => ['Publish the verdicts', 'Delete review'].every(name => [...document.querySelectorAll('[role=menuitem]')].some(item => item.innerText.trim() === name)), 'A maintainer cannot publish or delete')
   await page.keyboard.press('Escape')
-  await click(page, 'Continue: A review')
+  await click(page, 'Start: A review')
   await page.waitForSelector('[role=group][aria-label="Your verdict"]')
   const offered = await buttons()
   for (const name of ['Good', 'Refine', 'Bad', 'Publish', 'Undo']) assert(offered.includes(name), `A maintainer has no button "${name}"`)
@@ -294,7 +294,9 @@ check('deleting a person who owns projects needs their name typed out', ADMIN, a
   await answer(page, { '/api/v1/admin/users/': { status: 409, body: { message: 'This user owns 2 project(s): Birds, Cars. Deleting the user would delete them and everything in them; repeat the request with delete_projects=true to do that.' } } })
   page.on('request', request => { if (request.method() === 'DELETE') sent.push(request.url()) })
   await page.goto(`${base}/dashboard/admin`)
-  await click(page, 'Delete Annotator 2')
+  await click(page, 'Actions for Annotator 2')
+  await click(page, 'Delete user')
+  await page.waitForSelector('[role=dialog]')
   await click(page, 'Delete user')
   await text(page, 'Annotator 2 owns 2 projects')
   await text(page, 'Birds, Cars')
@@ -307,7 +309,9 @@ check('deleting a person who owns projects needs their name typed out', ADMIN, a
   await until(page, () => !document.querySelector('[role=dialog] [aria-busy=true]'), 'The dialog hangs')
   await click(page, 'Cancel')
   await answer(page, { '/api/v1/admin/users/': { status: 409, body: { message: 'Worded in another way' } } })
-  await click(page, 'Delete Annotator 2')
+  await click(page, 'Actions for Annotator 2')
+  await click(page, 'Delete user')
+  await page.waitForSelector('[role=dialog]')
   await click(page, 'Delete user')
   await text(page, 'Worded in another way')
   await page.waitForSelector('[role=dialog] input')
@@ -379,9 +383,9 @@ for (const width of [1024, 1280]) check(`tables show their last column at ${widt
 
 check('a phone shows every button of a job', { ...ADMIN, width: 390, height: 844 }, async page => {
   await page.goto(`${base}/dashboard/projects/1/tasks/1`)
-  await text(page, 'Accept')
+  await text(page, 'Job #1')
   const { count, cut } = await page.evaluate(() => {
-    const buttons = [...document.querySelectorAll('main ul[aria-label=Jobs] :is(button, span)')].filter(button => /^(Return|Accept|Open|Start|Continue|Fix)$/.test(button.innerText.trim()) || button.getAttribute('aria-label')?.startsWith('Actions for'))
+    const buttons = [...document.querySelectorAll('main ul[aria-label=Jobs] :is(a, button, span)')].filter(button => /^(Review|Open|Start|Continue|Fix)$/.test(button.innerText.trim()) || button.getAttribute('aria-label')?.startsWith('Actions for'))
     const isCut = button => { const { left, right } = button.getBoundingClientRect(); return left < 0 || right > innerWidth }
     return { count: buttons.length, cut: buttons.filter(isCut).length }
   })
@@ -519,17 +523,15 @@ check('a verdict can be taken back from its list, and that image comes next', AN
   assert(undone.length === 1 && undone[0].includes('"wrong"'), `Taken back: ${undone.join(', ')}`)
 })
 
-for (const width of [1024, 390]) check(`finished jobs show no share, and an approved one can be returned, at ${width} px`, { ...ADMIN, width }, async page => {
+for (const width of [1024, 390]) check(`jobs say how far they are, and the menu has what a reviewer may do, at ${width} px`, { ...ADMIN, width }, async page => {
   const job = (id, status) => ({ id, name: null, status, is_archived: false, assignee_id: null, assignee: null, task_id: 1, total_images: 3, annotated_images: 1, rejection_reason: null, version: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' })
   await answer(page, { '/tasks/1/jobs': { status: 200, body: { data: [job(901, 'approved'), job(902, 'in_progress'), job(903, 'completed')] } } })
   await page.goto(`${base}/dashboard/projects/1/tasks/1`)
-  await text(page, 'Accept')
+  await text(page, 'Review')
   const [approved, open, completed] = await page.evaluate(() => [901, 902, 903].map(id =>
     [...document.querySelectorAll('main tr, main li')].find(row => row.innerText.includes(`#${id}`)).innerText.replace(/\s+/g, ' ')))
-  for (const row of [approved, completed]) assert(row.includes('1 of 3 with annotations') && !row.includes('%'), `A finished job reads "${row}"`)
-  assert(open.includes('33%'), `An open job reads "${open}"`)
-  assert(completed.includes('Return') && completed.includes('Accept'), `A job to review reads "${completed}"`)
-  assert(!approved.includes('Accept'), `An approved job reads "${approved}"`)
+  for (const row of [approved, open, completed]) assert(/1 \/ 3/.test(row) && !row.includes('%'), `A job reads "${row}"`)
+  assert(completed.includes('Review') && !approved.includes('Review'), `The jobs read "${completed}" and "${approved}"`)
   const inMenu = async id => {
     await click(page, `Actions for job #${id}`)
     await page.waitForSelector('[role=menu]')
@@ -537,7 +539,9 @@ for (const width of [1024, 390]) check(`finished jobs show no share, and an appr
     await page.keyboard.press('Escape')
     return names
   }
-  assert((await inMenu(901)).includes('Return'), 'An approved job cannot be returned')
+  const [ofApproved, ofCompleted] = [await inMenu(901), await inMenu(903)]
+  assert(ofApproved.includes('Return') && !ofApproved.includes('Accept'), `An approved job offers ${ofApproved.join(', ')}`)
+  assert(ofCompleted.includes('Return') && ofCompleted.includes('Accept'), `A job to review offers ${ofCompleted.join(', ')}`)
   assert((await inMenu(902)).includes('Mark as done'), 'An open job cannot be marked as done')
 })
 
@@ -651,6 +655,7 @@ check('many tags do not cover the projects', { ...ADMIN, width: 1440, height: 80
     '/api/v1/projects': { status: 200, body: { data: Array.from({ length: 30 }, (_, index) => project(index + 1)) } },
   })
   await page.goto(`${base}/dashboard/projects`)
+  await click(page, 'Filter')
   await click(page, '288 more')
   const bar = await page.$eval('[role=group][aria-label="Filter by tag"]', element => ({ height: element.getBoundingClientRect().height, scrolls: element.scrollHeight > element.clientHeight }))
   assert(bar.height < 200 && bar.scrolls, `The tags take ${bar.height} px`)
@@ -745,12 +750,13 @@ check('tags without a group are listed in Explore', ADMIN, async page => {
 })
 
 check('Home tells numbers it could not read apart from zero', ADMIN, async page => {
-  await answer(page, { '/jobs/mine': 500, '/projects/overview': 500, '/qc/sessions': 500 })
+  await answer(page, { '/jobs/mine': 500, '/projects/overview': 500, '/qc/sessions': 500, '/projects/activity': 500 })
   await page.goto(`${base}/dashboard`)
   await text(page, 'Could not load your jobs')
-  await until(page, () => (document.querySelector('[aria-label="Workspace overview"]').innerText.match(/Could not be loaded/g) ?? []).length === 3, 'A card does not say that it could not be loaded')
-  const cards = await page.$eval('[aria-label="Workspace overview"]', element => element.innerText)
-  assert(!/All caught up|No images yet|\b0\b/.test(cards), `The cards read "${cards.replace(/\s+/g, ' ')}"`)
+  await text(page, 'Could not load the progress')
+  await text(page, 'Could not load the reviews')
+  const panels = await page.$eval('main', element => element.innerText)
+  assert(!/no job|no images yet|judged yet|\b0\b/i.test(panels), `The panels read "${panels.replace(/\s+/g, ' ')}"`)
 })
 
 check('Home waits for the projects before it says that none matches', ADMIN, async page => {

@@ -1,9 +1,9 @@
 /** Types of the task tables. */
 
 import type { Task } from '@/lib/api-client';
-import type { ColumnConfig, ColumnStats, KanbanTaskWithStats, Split } from '../kanban/types';
+import type { ColumnConfig, KanbanTaskWithStats, Split } from '../kanban/types';
 
-export type { ColumnConfig, ColumnStats, KanbanTaskWithStats, Split };
+export type { ColumnConfig, KanbanTaskWithStats, Split };
 
 interface TaskActions {
   projectId: string;
@@ -23,6 +23,8 @@ export interface TableViewProps extends TaskActions {
 export interface TableSectionProps extends TaskActions {
   config: ColumnConfig;
   tasks: KanbanTaskWithStats[];
+  /** The strip on top of the list names the columns. */
+  isFirst: boolean;
   /** There is no other group, so this one needs no title. */
   isOnly: boolean;
 }

@@ -4,44 +4,25 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import ConfirmationModal from '@/components/ConfirmationModal'
+import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { Button } from '@/components/ui/button'
-import { CheckCircle2, Loader2, Trash2, Upload } from '@/components/ui/icons'
-import { ErrorState } from '@/components/ui/PageState'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { Trash2 } from '@/components/ui/icons'
+import { PanelStrip, rowClass } from '@/components/ui/Panel'
 import { useAuth } from '@/contexts/AuthContext'
+import { formatFileSize } from '@/features/file-explorer/utils/format'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { byomClient } from '@/lib/byom-client'
+import { plural } from '@/lib/format'
 import { modelEndpointUrl, modelServerClient, type ServerModel } from '@/lib/model-server-client'
 import { modelFilesQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
-import type { OutputType, RegisteredModel } from '@/types/byom'
-
-/** What a file can do follows from the kind of network in it. */
-const TASKS: Record<string, string> = {
-  detect: 'Finds objects as boxes',
-  segment: 'Finds objects with their outline',
-  classify: 'Sorts whole images into classes',
-  obb: 'Finds objects as turned boxes',
-  pose: 'Finds objects as boxes, without their keypoints',
-}
-
-function capabilitiesOf(task: string, classes: string[]) {
-  const isClassifier = task === 'classify'
-  return {
-    supports_text_prompt: false,
-    supports_bbox_prompt: false,
-    supports_auto_detect: !isClassifier,
-    supports_class_filter: !isClassifier,
-    supports_classification: isClassifier,
-    output_types: (task === 'segment' || task === 'obb' ? ['polygon', 'bbox'] : ['bbox']) as OutputType[],
-    classes,
-  }
-}
+import type { RegisteredModel } from '@/types/byom'
+import { columns, lastCell, middleCell } from './columns'
+import { StateDot } from '@/components/ui/StateDot'
+import { capabilitiesOf, describeFile, describeTask, isOwnDescription } from './model-words'
 
 type FileInfo = Pick<ServerModel, 'name' | 'task' | 'classes'>
-
-const describe = (task: string, classes: string[]) => `${TASKS[task] ?? task}, ${classes.length} classes`
-/** Written by this page, now or before, rather than by a person. */
-const isOwnDescription = (description?: string | null) => !description || /\d+ classes\)?$/.test(description)
 
 const read = async ({ name, task, classes }: FileInfo) => (task && classes ? { task, classes } : modelServerClient.info(name))
 
@@ -51,7 +32,7 @@ async function register(file: FileInfo): Promise<void> {
   await byomClient.registerModel({
     name,
     endpoint_url: modelEndpointUrl(name),
-    description: describe(info.task, info.classes),
+    description: describeFile(info.task, info.classes),
     capabilities: capabilitiesOf(info.task, info.classes),
     endpoint_config: {
       inference_path: '/inference',
@@ -72,7 +53,7 @@ async function updateRegistered(models: RegisteredModel[], file: FileInfo): Prom
   for (const model of models) {
     await byomClient.updateModel(model.id, {
       capabilities: { ...model.capabilities, ...capabilitiesOf(task, classes) },
-      ...(isOwnDescription(model.description) ? { description: describe(task, classes) } : {}),
+      ...(isOwnDescription(model.description) ? { description: describeFile(task, classes) } : {}),
     })
   }
 }
@@ -141,85 +122,79 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
   }
 
   return (
-    <section aria-labelledby="model-files" className="surface p-4">
-      <h2 id="model-files" className="text-sm font-semibold text-gray-900">Your YOLO files</h2>
-      <p className="mb-4 mt-0.5 text-sm text-gray-600">
-        This app runs Ultralytics <code>.pt</code> files itself.{' '}
-        {isAdmin ? 'Files with custom code inside are refused, but still only upload files you trust.' : 'Only an admin can add or delete them, or make one ready to use.'}
-      </p>
+    <section aria-labelledby="model-files">
+      <PanelStrip className={columns}>
+        <h2 id="model-files" className="type-column text-gray-600">
+          YOLO files
+        </h2>
+      </PanelStrip>
 
       {files.error ? (
-        <ErrorState
-          title="The model server does not answer"
-          error={files.error}
-          onRetry={() => void files.refetch()}
-          isRetrying={files.isFetching}
-        />
+        <div role="status" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:px-6">
+          <p className="min-w-0 max-w-prose text-sm text-gray-600">The model server does not answer, so files cannot be added or used right now. SAM3 works without it.</p>
+          <Button variant="outline" size="sm" onClick={() => void files.refetch()} isLoading={files.isFetching}>
+            Try again
+          </Button>
+        </div>
+      ) : files.isPending ? (
+        <div role="status" aria-label="Loading the files" className="px-4 py-4 sm:px-6">
+          <div className="skeleton h-5 w-56" />
+        </div>
       ) : (
         <>
-          {isAdmin && (
-            <label
-              className={cn(
-                'flex flex-col items-center gap-1 rounded-xl border-2 border-dashed border-gray-300 p-6 text-center transition-colors focus-within:border-brand-600',
-                percent === null ? 'cursor-pointer hover:border-brand-600 hover:bg-brand-50' : 'bg-gray-50'
-              )}
-            >
-              {percent === null ? <Upload className="h-6 w-6 text-gray-500" /> : <Loader2 className="h-6 w-6 animate-spin text-brand-700" />}
-              <span className="text-sm font-medium text-gray-900" aria-live="polite">
-                {percent === null ? 'Upload a .pt file' : percent < 100 ? `Uploading, ${percent}%` : 'Reading the model'}
-              </span>
-              <span className="text-xs text-gray-600">For example yolo11n-seg.pt, or weights you trained</span>
-              <input
-                type="file"
-                accept=".pt"
-                className="sr-only"
-                disabled={percent !== null}
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  event.target.value = ''
-                  if (file) void upload(file)
-                }}
-              />
-            </label>
-          )}
-
-          {files.isPending ? (
-            <div role="status" aria-label="Loading the files" className="skeleton mt-4 h-16" />
-          ) : (
-            files.data.length > 0 && (
-              <ul className="mt-4 divide-y divide-gray-200">
-                {files.data.map((file) => (
-                  <li key={file.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 last:pb-0">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-gray-900">{file.name}</p>
-                      <p className="text-sm text-gray-600">
-                        {[
-                          file.task && (TASKS[file.task] ?? file.task),
-                          file.classes && `${file.classes.length} classes`,
-                          `${(file.size_bytes / 1024 / 1024).toFixed(1)} MB`,
-                        ].filter(Boolean).join(', ')}
-                      </p>
+          {files.data.length > 0 && (
+            <ul className="border-b border-rule">
+              {files.data.map((file) => (
+                <li key={file.name} className={cn(rowClass, columns)}>
+                  <h3 className="type-name min-w-0 text-gray-900 [overflow-wrap:anywhere]">{file.name}</h3>
+                  <div className={middleCell}>
+                    {file.task && <p className="text-sm text-gray-900">{describeTask(file.task)}</p>}
+                    <p className="type-figure text-gray-600">{[file.classes && plural(file.classes.length, 'class', 'classes'), formatFileSize(file.size_bytes)].filter(Boolean).join(', ')}</p>
+                  </div>
+                  <div className={middleCell}>{isInUse(file.name) ? <StateDot tone="good">Ready to use</StateDot> : <StateDot tone="quiet">Not in use</StateDot>}</div>
+                  {isAdmin && (
+                    <div className={lastCell}>
+                      {!isInUse(file.name) && (
+                        <Button variant="open" size="sm" className="min-w-22" onClick={() => void add(file)} isLoading={adding === file.name} aria-label={`Use ${file.name} for annotating`} title="Use it for annotating">
+                          Use
+                        </Button>
+                      )}
+                      <ActionsMenu name={file.name} items={[{ icon: <Trash2 />, name: 'Delete the file', isDanger: true, onClick: () => setToDelete(file.name) }]} />
                     </div>
-                    {isInUse(file.name) ? (
-                      <span className="flex items-center gap-1.5 text-sm text-success-800">
-                        <CheckCircle2 className="h-4 w-4" />
-                        Ready to use
-                      </span>
-                    ) : isAdmin && (
-                      <Button variant="outline" size="sm" onClick={() => void add(file)} isLoading={adding === file.name}>
-                        Use for annotating
-                      </Button>
-                    )}
-                    {isAdmin && (
-                      <Button variant="ghost-danger" size="icon" onClick={() => setToDelete(file.name)} aria-label={`Delete the file ${file.name}`} title={`Delete the file ${file.name}`}>
-                        <Trash2 />
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:px-6">
+            <p className="min-w-0 max-w-prose text-sm text-gray-600">
+              {isAdmin
+                ? 'This app runs the .pt files of Ultralytics itself, such as yolo11n-seg.pt or weights you trained. Files with custom code are refused, but still only upload files you trust.'
+                : 'This app runs the .pt files of Ultralytics itself. Only an admin can add or delete them, or make one ready to use.'}
+            </p>
+            {isAdmin && (
+              <label
+                className={cn(
+                  buttonVariants({ variant: 'outline', size: 'sm' }),
+                  'relative has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2',
+                  percent === null ? 'cursor-pointer' : 'pointer-events-none font-normal tabular-nums'
+                )}
+              >
+                <span aria-live="polite">{percent === null ? 'Upload a .pt file' : percent < 100 ? `Uploading, ${percent}%` : 'Reading the model'}</span>
+                <input
+                  type="file"
+                  accept=".pt"
+                  className="sr-only"
+                  disabled={percent !== null}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) void upload(file)
+                  }}
+                />
+              </label>
+            )}
+          </div>
         </>
       )}
 

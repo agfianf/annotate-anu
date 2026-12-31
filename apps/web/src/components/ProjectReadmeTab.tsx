@@ -5,11 +5,12 @@ import { useBlocker } from '@tanstack/react-router';
 import { lazy, Suspense, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
-import { BookOpen, Edit3 } from '@/components/ui/icons';
+import { BookOpen } from '@/components/ui/icons';
 import { EmptyState } from '@/components/ui/PageState';
 import { projectsApi, type ProjectDetail } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { projectQuery } from '@/lib/queries';
+import { cn } from '@/lib/utils';
 import ConfirmationModal from './ConfirmationModal';
 import type { ProjectReadmeEditorHandle } from './ProjectReadmeEditor';
 import ReadmeView from './ReadmeView';
@@ -40,7 +41,7 @@ Anything else people should know before they start.
 
 function TextSkeleton() {
   return (
-    <div className="space-y-4" role="status" aria-label="Loading the README">
+    <div className="flex-1 space-y-4 p-4 sm:p-6" role="status" aria-label="Loading the README">
       <div className="skeleton h-8 w-1/3" />
       <div className="skeleton h-4 w-full max-w-prose" />
       <div className="skeleton h-4 w-4/5 max-w-prose" />
@@ -88,50 +89,45 @@ export default function ProjectReadmeTab({ project }: { project: ProjectDetail }
   };
 
   return (
-    <section className="surface overflow-hidden" aria-label="README">
-      {(isEditing || (readme && canEdit)) && (
-        <div className="flex items-center justify-end gap-2 border-b border-gray-100 px-5 py-2.5">
-          {isEditing ? (
-            <>
-              <Button variant="ghost" size="sm" onClick={stopEditing} disabled={isSaving}>
-                Cancel
-              </Button>
-              <Button size="sm" onClick={() => void save()} isLoading={isSaving}>
-                Save README
-              </Button>
-            </>
-          ) : (
-            <Button variant="ghost" size="sm" onClick={() => setDraft(readme)}>
-              <Edit3 />
-              Edit
-            </Button>
-          )}
-        </div>
-      )}
-      <div className="p-5 sm:p-6">
-        {isEditing ? (
+    <section aria-label="README">
+      {isEditing ? (
+        // Up to the edges of the page, whose padding ends here
+        <div className={cn('-mx-4 -mb-4 flex flex-col shadow-[-1px_0_var(--rule),1px_0_var(--rule)] sm:-mx-6 sm:-mb-6', project.description ? 'min-h-[calc(100dvh-93px)] border-t border-rule' : '-mt-4 min-h-[calc(100dvh-69px)] sm:-mt-6')}>
           <Suspense fallback={<TextSkeleton />}>
-            <ProjectReadmeEditor
-              ref={editorRef}
-              markdown={draft}
-              onChange={() => setIsChanged(true)}
-              isEditing
-            />
+            <ProjectReadmeEditor ref={editorRef} markdown={draft} onChange={() => setIsChanged(true)} />
           </Suspense>
-        ) : readme ? (
-          <ReadmeView markdown={readme} />
-        ) : (
-          <EmptyState
-            icon={BookOpen}
-            title="No README yet"
-            action={canEdit && <Button onClick={() => setDraft(DEFAULT_README)}>Write the README</Button>}
-          >
-            {canEdit
-              ? 'Tell annotators what to mark and how. The README opens first once it exists.'
-              : 'The project owner has not written any guidelines yet.'}
-          </EmptyState>
-        )}
-      </div>
+          <div className="sticky bottom-0 z-20 mt-auto flex min-h-[60px] shrink-0 items-center justify-end gap-2 border-t border-rule bg-white px-4 py-2 sm:px-6">
+            <Button variant="ghost" onClick={stopEditing} disabled={isSaving}>
+              Cancel
+            </Button>
+            <Button onClick={() => void save()} isLoading={isSaving}>
+              Save README
+            </Button>
+          </div>
+        </div>
+      ) : readme ? (
+        <ReadmeView
+          markdown={readme}
+          isPage
+          action={
+            canEdit && (
+              <Button variant="outline" onClick={() => setDraft(readme)}>
+                Edit
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <EmptyState
+          icon={BookOpen}
+          title="No README yet"
+          action={canEdit && <Button onClick={() => setDraft(DEFAULT_README)}>Write the README</Button>}
+        >
+          {canEdit
+            ? 'Tell annotators what to mark and how. The README opens first once it exists.'
+            : 'The project owner has not written any guidelines yet.'}
+        </EmptyState>
+      )}
       <ConfirmationModal
         isOpen={blocker.status === 'blocked'}
         onClose={() => blocker.reset?.()}

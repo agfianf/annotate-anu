@@ -1,7 +1,6 @@
 /** One split on the board, and the place to drop a card into it. */
 
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { statsOf } from '@/components/tasks/task-list';
 import type { TaskRowContext } from '@/components/tasks/types';
 import { Button } from '@/components/ui/button';
 import { Plus } from '@/components/ui/icons';
@@ -23,31 +22,22 @@ interface KanbanColumnProps extends TaskRowContext {
 }
 
 export function KanbanColumn({ config, tasks, draggedId, isOver, isFiltered, chosenId, batches, onGrab, onCreateTask, ...actions }: KanbanColumnProps) {
-  const Icon = config.icon;
-  const stats = statsOf(tasks);
+  const images = tasks.reduce((sum, task) => sum + task.total_images, 0);
   return (
     <section
       aria-label={config.title}
       data-split={config.key ?? 'null'}
-      className={cn('flex min-h-0 snap-start flex-col border-r border-gray-200 transition-colors last:border-r-0', isOver ? 'bg-brand-50 ring-2 ring-inset ring-brand-400' : 'bg-canvas')}
+      className={cn('group/column flex min-h-0 snap-start flex-col border-r border-rule transition-colors duration-150 last:border-r-0', isOver ? 'bg-brand-50 ring-2 ring-inset ring-brand-400' : 'bg-white')}
     >
-      <header className="border-b border-gray-200 bg-gray-100 px-3 py-1.5">
-        <h2 className="flex items-center gap-2 text-[13px] font-semibold leading-5 text-gray-900">
-          <Icon className={cn('size-4 shrink-0', config.iconClassName)} />
-          <span className="truncate">{config.title}</span>
-          <Count>{stats.taskCount.toLocaleString()}</Count>
+      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-rule bg-band px-4 sm:group-first/column:pl-6">
+        <h2 className="flex min-w-0 items-center gap-2">
+          <span className="type-column truncate text-gray-600">{config.title}</span>
+          <Count>{tasks.length.toLocaleString()}</Count>
         </h2>
-        <p className="mt-0.5 flex min-h-4 justify-between gap-2 text-xs tabular-nums text-gray-600">
-          {stats.taskCount > 0 && (
-            <>
-              <span className="truncate">{stats.doneCount.toLocaleString()} of {stats.imageCount.toLocaleString()} images done</span>
-              {stats.jobCount !== undefined && <span className="shrink-0">{plural(stats.jobCount, 'job')}</span>}
-            </>
-          )}
-        </p>
+        {images > 0 && <span className="type-figure ml-auto shrink-0 text-gray-600">{plural(images, 'image')}</span>}
       </header>
       {tasks.length > 0 ? (
-        <ul aria-label={`Tasks, split: ${config.title}`} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+        <ul aria-label={`Tasks, split: ${config.title}`} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:group-first/column:pl-6">
           {tasks.map((task) => (
             <KanbanTaskCard
               key={task.id}
@@ -61,16 +51,13 @@ export function KanbanColumn({ config, tasks, draggedId, isOver, isFiltered, cho
           ))}
         </ul>
       ) : (
-        <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-[13px] text-gray-600">
-          <p>{isFiltered ? 'Nothing here matches the filter' : config.empty}</p>
+        <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-gray-600">
+          <p>{isFiltered ? 'Nothing here matches the filter' : actions.canManage ? 'Drag a task here, or add one.' : config.empty}</p>
           {actions.canManage && !isFiltered && (
-            <>
-              <p className="text-xs">Drag a task here, or add one.</p>
-              <Button variant="outline" size="sm" onClick={() => onCreateTask(config.key)}>
-                <Plus />
-                Add a task
-              </Button>
-            </>
+            <Button variant="outline" size="sm" onClick={() => onCreateTask(config.key)}>
+              <Plus />
+              Add a task
+            </Button>
           )}
         </div>
       )}

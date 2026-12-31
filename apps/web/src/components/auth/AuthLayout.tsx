@@ -21,7 +21,7 @@ export function AuthLayout({ title, description, detection, isWide, children }: 
     <div className="min-h-dvh bg-white lg:flex">
       <PictureWall />
       <main className="relative flex min-h-dvh min-w-0 flex-1 flex-col px-6 pb-10 pt-16 lg:min-h-0 lg:py-10">
-        <Link to="/" className="absolute right-6 top-5 rounded text-sm text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline">
+        <Link to="/" className="absolute right-6 top-5 rounded-xs text-sm text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline">
           About AnnotateANU
         </Link>
         <Detection ref={detection} className={cn('m-auto w-full', isWide ? 'max-w-[440px]' : 'max-w-[344px]')}>
@@ -29,7 +29,7 @@ export function AuthLayout({ title, description, detection, isWide, children }: 
           <span data-part="Logo" className="block h-[98px] w-[88px]">
             <CrystalLogo size={104} live className="-left-2.5 -top-[3px]" />
           </span>
-          <h1 data-part="Heading" className="mt-5 w-fit text-[26px] font-semibold leading-[34px] tracking-[-0.02em] text-foreground">
+          <h1 data-part="Heading" className="type-title mt-5 w-fit text-gray-900">
             {title}
           </h1>
           {description && <p className="mt-2 text-pretty text-sm text-gray-600">{description}</p>}

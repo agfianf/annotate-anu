@@ -1,19 +1,28 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
 import { projectsApi } from '@/lib/api-client'
 import { describeError } from '@/lib/api-error'
 import { modelsQuery, projectQuery } from '@/lib/queries'
+import { cn } from '@/lib/utils'
 import type { PartProps } from './types'
 import { useEdits } from './useEdits'
 
 const isSameSet = (a: string[], b: string[]) => a.length === b.length && a.every((item) => b.includes(item))
 const toggled = (list: string[], id: string) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])
 
-function ModelRow({ checked, onChange, name, detail, state }: { checked: boolean; onChange: () => void; name: string; detail?: string | null; state: string }) {
+const STATES = {
+  off: { text: 'Switched off', dot: 'bg-gray-400' },
+  ready: { text: 'Ready', dot: 'bg-success-600' },
+  silent: { text: 'Does not answer', dot: 'bg-red-600' },
+  gone: { text: 'Removed', dot: 'bg-gray-400' },
+}
+
+/** The model that comes with the app has no state. */
+function ModelRow({ checked, onChange, name, detail, state }: { checked: boolean; onChange: () => void; name: string; detail?: string | null; state?: keyof typeof STATES }) {
   return (
-    <label className="flex min-h-[61px] cursor-pointer items-center gap-[11px] border-b border-gray-200 px-4 py-[11px] last:border-b-0 has-enabled:hover:bg-gray-50 has-disabled:cursor-default">
+    <label className="flex min-h-[61px] cursor-pointer items-center gap-3 border-b border-rule py-2.5 transition-colors last:border-b-0 has-enabled:hover:bg-band has-disabled:cursor-default">
       <input type="checkbox" checked={checked} onChange={onChange} className="size-4 shrink-0 accent-brand-600" />
       <span className="min-w-0 flex-1">
         <span title={name} className="block truncate text-sm font-medium leading-5 text-gray-900">
@@ -25,8 +34,28 @@ function ModelRow({ checked, onChange, name, detail, state }: { checked: boolean
           </span>
         )}
       </span>
-      <span className="shrink-0 text-xs text-gray-600">{state}</span>
+      {state && (
+        <span className="flex shrink-0 items-center gap-2 text-sm text-gray-900">
+          <span aria-hidden="true" className={cn('size-2 rounded-full', STATES[state].dot)} />
+          {STATES[state].text}
+        </span>
+      )}
     </label>
+  )
+}
+
+/** A part of the form: its name on the left and its fields next to it, or below it where there is no room. */
+function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-labelledby={id} className="grid gap-x-8 gap-y-4 border-b border-rule px-4 py-6 last:border-b-0 sm:px-6 @min-[820px]:grid-cols-[240px_minmax(0,640px)]">
+      <div>
+        <h2 id={id} className="type-finding text-gray-900">
+          {title}
+        </h2>
+        {note && <p className="mt-1.5 max-w-prose text-sm text-gray-600">{note}</p>}
+      </div>
+      <div className="min-w-0 max-w-[640px]">{children}</div>
+    </div>
   )
 }
 
@@ -95,42 +124,46 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
     leaveBar()
   }
 
-  const fieldLabel = 'mb-1.5 block text-[13px] font-medium leading-[18px] text-gray-700'
+  const fieldLabel = 'mb-1.5 block text-sm font-medium text-gray-800'
   return (
     <form onSubmit={submit} noValidate className="flex min-w-0 flex-1 flex-col bg-white">
-      <div ref={page} tabIndex={-1} className="min-h-0 flex-1 outline-none lg:overflow-y-auto">
-        <fieldset disabled={!canEdit} className="max-w-[680px] min-w-0 px-4 py-5 sm:px-7 sm:py-[26px]">
-          <label htmlFor="project-name" className={fieldLabel}>
-            Name
-          </label>
-          <input
-            id="project-name"
-            className="field h-[38px] !px-[11px] !py-0 text-sm"
-            maxLength={255}
-            required
-            aria-invalid={(!!error && !name.trim()) || undefined}
-            aria-describedby={error ? 'settings-error' : undefined}
-            value={name}
-            onChange={(event) => edit({ name: event.target.value })}
-          />
-          <label htmlFor="project-description" className={`mt-[18px] ${fieldLabel}`}>
-            Description
-          </label>
-          <textarea id="project-description" className="field block min-h-[84px] resize-none !px-[11px] text-sm leading-5 [field-sizing:content]" rows={3} value={description} onChange={(event) => edit({ description: event.target.value })} />
-          <fieldset className="mt-7 min-w-0">
-            <legend className="text-sm font-semibold leading-5 text-gray-900">Models people may use</legend>
-            <p className="mb-2.5 mt-0.5 text-xs text-gray-600">{canEdit ? 'Only the ticked models show up while annotating. Tick none to allow all of them.' : models.length === 0 ? 'None is ticked, so every model may be used.' : 'Only the ticked models show up while annotating.'}</p>
-            <div className="overflow-hidden rounded-[10px] border border-gray-200">
-              <ModelRow checked={models.includes('sam3')} onChange={toggle('sam3')} name="SAM3" detail="Finds and outlines anything you describe" state="Built in" />
+      <div ref={page} tabIndex={-1} className="@container min-h-0 flex-1 outline-none lg:overflow-y-auto">
+        <fieldset disabled={!canEdit} className="min-w-0">
+          <Section id="settings-about" title="About the project">
+            <label htmlFor="project-name" className={fieldLabel}>
+              Name
+            </label>
+            <input
+              id="project-name"
+              className="field"
+              maxLength={255}
+              required
+              aria-invalid={(!!error && !name.trim()) || undefined}
+              aria-describedby={error ? 'settings-error' : undefined}
+              value={name}
+              onChange={(event) => edit({ name: event.target.value })}
+            />
+            <label htmlFor="project-description" className={`mt-5 ${fieldLabel}`}>
+              Description
+            </label>
+            <textarea id="project-description" className="field block min-h-[84px] resize-none leading-5 [field-sizing:content]" rows={3} value={description} onChange={(event) => edit({ description: event.target.value })} />
+          </Section>
+          <Section
+            id="settings-models"
+            title="Models people may use"
+            note={canEdit ? 'Only the ticked models show up while annotating. Tick none to allow all of them.' : models.length === 0 ? 'None is ticked, so every model may be used.' : 'Only the ticked models show up while annotating.'}
+          >
+            <div className="-mt-2.5">
+              <ModelRow checked={models.includes('sam3')} onChange={toggle('sam3')} name="SAM3" detail="Built in. Finds and outlines anything you describe" />
               {listed?.map((model) => (
-                <ModelRow key={model.id} checked={models.includes(model.id)} onChange={toggle(model.id)} name={model.name} detail={model.description} state={!model.is_active ? 'Switched off' : model.is_healthy ? 'Ready' : 'Does not answer'} />
+                <ModelRow key={model.id} checked={models.includes(model.id)} onChange={toggle(model.id)} name={model.name} detail={model.description} state={!model.is_active ? 'off' : model.is_healthy ? 'ready' : 'silent'} />
               ))}
               {goneIds.map((id) => (
-                <ModelRow key={id} checked={models.includes(id)} onChange={toggle(id)} name="A model that is no longer there" detail={id} state="Removed" />
+                <ModelRow key={id} checked={models.includes(id)} onChange={toggle(id)} name="A model that is no longer there" detail={id} state="gone" />
               ))}
               {registered.isPending && (
-                <div role="status" aria-label="Loading your own models" className="flex h-[61px] items-center gap-[11px] px-4">
-                  <span className="skeleton size-4 rounded" />
+                <div role="status" aria-label="Loading your own models" className="flex h-[61px] items-center gap-3">
+                  <span className="skeleton size-4" />
                   <span className="skeleton h-4 w-40" />
                 </div>
               )}
@@ -143,19 +176,19 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
                 </button>
               </p>
             )}
-          </fieldset>
+          </Section>
         </fieldset>
       </div>
       {canEdit && (changeCount > 0 || error) && (
-        <div ref={bar} className="sticky bottom-0 flex min-h-[60px] shrink-0 flex-wrap items-center gap-2 border-t border-gray-200 bg-white py-2 pl-3 pr-[18px]">
+        <div ref={bar} className="sticky bottom-0 flex min-h-[60px] shrink-0 flex-wrap items-center gap-2 border-t border-rule bg-white px-4 py-2 sm:px-6">
           <p id="settings-error" role={error ? 'alert' : 'status'} className={error ? 'text-sm text-red-700' : 'text-sm text-gray-600'}>
             {error ?? 'You have changes that are not saved'}
           </p>
           <span className="ml-auto flex gap-2">
-            <Button type="button" variant="outline" className="h-9 px-[13px]" onClick={undo} disabled={isSaving}>
+            <Button type="button" variant="outline" onClick={undo} disabled={isSaving}>
               Undo changes
             </Button>
-            <Button type="submit" className="h-9 px-[13px]" isLoading={isSaving}>
+            <Button type="submit" isLoading={isSaving}>
               Save
             </Button>
           </span>

@@ -2,7 +2,6 @@
 
 import type { MemberUserInfo, Task } from '../../lib/api-client'
 import { isFinished, JOB_STATUSES } from '../../lib/status.ts'
-import type { ColumnStats, KanbanTaskWithStats } from '../kanban/types'
 
 export type SortField = 'created_at' | 'updated_at' | 'name' | 'status' | 'assignee' | 'progress'
 export type SortOrder = 'asc' | 'desc'
@@ -49,16 +48,22 @@ export function peopleOf(task: Task): MemberUserInfo[] {
   return people.filter(({ id }, index) => people.findIndex((person) => person.id === id) === index)
 }
 
-/** Who works on the task, in one line: the assignee, or else whoever has its jobs. */
+/** Who works on the task, in one line: the assignee first, or else whoever has its jobs. */
 export function assigneesOf(task: Task): string {
   const [first, ...others] = peopleOf(task)
-  if (!first) return task.assignee_id ? 'assigned' : 'nobody assigned yet'
-  return `assigned to ${personName(first)}${others.length > 0 ? ` and ${others.length} more` : ''}`
+  if (!first) return task.assignee_id ? 'Assigned' : 'Nobody yet'
+  return `${personName(first)}${others.length > 0 ? ` and ${others.length} more` : ''}`
 }
 
+export type Work = Pick<Task, 'status' | 'annotated_images' | 'total_images'>
+
 /** Finished work has no images left, even when some of them had nothing to mark. */
-export const doneImages = (task: Pick<Task, 'status' | 'annotated_images' | 'total_images'>): number =>
+export const doneImages = (task: Work): number =>
   isFinished(task.status) ? task.total_images : task.annotated_images
+
+/** What the grey ticks of finished work mean, in words: some of its images had nothing to mark. Null for all other work. */
+export const imagesNote = ({ status, annotated_images: done, total_images: total }: Work): string | null =>
+  isFinished(status) && done < total ? `${done.toLocaleString()} of ${total.toLocaleString()} with annotations` : null
 
 export function filterTasks(tasks: Task[], { text, status, person }: TaskFilter): Task[] {
   const words = text.trim().toLowerCase()
@@ -96,16 +101,6 @@ export function groupBySplit<T extends Task>(tasks: T[]): Record<'train' | 'val'
   const groups = { train: [] as T[], val: [] as T[], test: [] as T[], null: [] as T[] }
   for (const task of tasks) groups[task.split ?? 'null'].push(task)
   return groups
-}
-
-export function statsOf(tasks: KanbanTaskWithStats[]): ColumnStats {
-  const sum = (count: (task: KanbanTaskWithStats) => number) => tasks.reduce((total, task) => total + count(task), 0)
-  return {
-    taskCount: tasks.length,
-    imageCount: sum((task) => task.total_images),
-    doneCount: sum(doneImages),
-    jobCount: tasks.every((task) => task.job_count !== undefined) ? sum((task) => task.job_count ?? 0) : undefined,
-  }
 }
 
 /** How many pictures to ask for. The list and the board ask for the same number, so that one answer serves both. */

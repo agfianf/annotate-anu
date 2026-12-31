@@ -72,13 +72,13 @@ export function ColorPickerPopup({
       id="color-picker-portal"
       role="dialog"
       aria-label={title}
-      className="fixed z-[9999] rounded-lg bg-white shadow-2xl p-3 border border-gray-200"
+      className="fixed z-[9999] rounded-(--kept-lg,2px) bg-white shadow-2xl p-3 border border-gray-200"
       style={{ width: WIDTH, top: 0, left: 0 }}
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-2">
         <h4 className="text-xs font-medium text-gray-700">{title}</h4>
-        <button type="button" onClick={onClose} className="rounded p-1 text-gray-600 hover:text-gray-900" aria-label="Close">
+        <button type="button" onClick={onClose} className="rounded-(--kept-sm,2px) p-1 text-gray-600 hover:text-gray-900" aria-label="Close">
           <X className="w-3 h-3" />
         </button>
       </div>
@@ -93,7 +93,7 @@ export function ColorPickerPopup({
               onColorChange(color)
               onClose()
             }}
-            className={`w-8 h-8 rounded transition-transform duration-150 ${
+            className={`w-8 h-8 rounded-(--kept-sm,2px) transition-transform duration-150 ${
               selectedColor === color
                 ? 'ring-2 ring-brand-500 ring-offset-1 scale-110'
                 : 'hover:scale-105'
@@ -109,7 +109,7 @@ export function ColorPickerPopup({
       {/* Custom Color Section */}
       <div className="pt-2 border-t border-gray-200">
         <div className="flex items-center gap-2">
-          <div className="relative w-7 h-7 flex-shrink-0 aspect-square rounded border border-gray-300 overflow-hidden">
+          <div className="relative w-7 h-7 flex-shrink-0 aspect-square rounded-(--kept-sm,2px) border border-gray-300 overflow-hidden">
             <input
               type="color"
               aria-label="Custom colour"
@@ -129,7 +129,7 @@ export function ColorPickerPopup({
               }
             }}
             placeholder="#268BEB"
-            className="flex-1 h-7 px-2 text-xs font-mono border border-gray-300 rounded focus:border-brand-500 focus:outline-none"
+            className="flex-1 h-7 px-2 text-xs font-mono border border-gray-300 rounded-(--kept-sm,2px) focus:border-brand-500 focus:outline-none"
           />
         </div>
       </div>
@@ -139,7 +139,7 @@ export function ColorPickerPopup({
         <span className="text-xs text-gray-600">Current:</span>
         <div className="flex items-center gap-2">
           <div
-            className="w-4 h-4 rounded border border-gray-300"
+            className="w-4 h-4 rounded-(--kept-sm,2px) border border-gray-300"
             style={{ backgroundColor: selectedColor }}
           />
           <span className="text-xs font-mono text-gray-900">{selectedColor}</span>

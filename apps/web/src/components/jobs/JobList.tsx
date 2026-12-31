@@ -2,17 +2,18 @@
 
 import { Link } from '@tanstack/react-router';
 import AssigneeDropdown from '@/components/AssigneeDropdown';
+import { ArchivedTag } from '@/components/tasks/ArchivedTag';
 import { ImagesDone } from '@/components/tasks/ImagesDone';
+import { imagesNote } from '@/components/tasks/task-list';
 import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu';
-import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Archive, ArchiveRestore, Check, RotateCcw, Trash2, Undo } from '@/components/ui/icons';
 import { StatusDot } from '@/components/ui/StatusDot';
 import type { Job } from '@/lib/api-client';
 import { formatRelativeTime } from '@/lib/format';
-import { nextStep, openJobs } from '@/lib/my-work';
 import { isReturned } from '@/lib/status';
 import { cn } from '@/lib/utils';
+import { isToReview, stepOf } from './job-list';
 
 export interface JobListProps {
   jobs: Job[];
@@ -30,11 +31,20 @@ export interface JobListProps {
   onDelete?: (job: Job) => void;
 }
 
+/** The strip with the names and every row use the same columns. Below 760 px a row puts them under each other. */
+const COLUMNS =
+  'grid items-center gap-x-4 px-4 sm:px-6 grid-cols-2 @min-[760px]:grid-cols-[minmax(0,1fr)_112px_140px_160px_116px] @min-[1080px]:grid-cols-[minmax(0,1fr)_120px_200px_260px_116px] @min-[1080px]:gap-x-6';
+
 export function JobList({ jobs, ...row }: JobListProps) {
   return (
     <div className="@container">
-      {/* The rows share the columns, so that everything stands in line however long a name or a button is. */}
-      <ul aria-label="Jobs" className="grid grid-cols-1 @min-[760px]:grid-cols-[minmax(0,2fr)_auto_minmax(120px,1fr)_minmax(150px,1.2fr)_auto]">
+      <div className={cn(COLUMNS, 'type-column h-10 border-b border-rule bg-band text-gray-600 @max-[760px]:hidden')}>
+        <span>Job</span>
+        <span>Status</span>
+        <span>Person</span>
+        <span>Images</span>
+      </div>
+      <ul aria-label="Jobs">
         {jobs.map((job) => (
           <JobRow key={job.id} job={job} {...row} />
         ))}
@@ -49,10 +59,10 @@ const ON_TOP = 'relative z-[2]';
 function JobRow({ job, projectId, userId, canManage, onAssigneeChange, onComplete, onAccept, onReturn, onReopen, onArchiveToggle, onDelete }: { job: Job } & Omit<JobListProps, 'jobs'>) {
   const isMine = !!userId && job.assignee_id === userId;
   const isBack = isReturned(job);
-  const step = isMine && openJobs([job]).length > 0 ? nextStep(job) : 'Open';
-  const isToReview = canManage && ['completed', 'review'].includes(job.status);
 
   const items: ActionItem[] = [];
+  // Not in the row: who reviews opens the job, looks, and finds both in the bar there. Here one slip next to the way in would accept unseen work.
+  if (canManage && isToReview(job)) items.push({ icon: <Check />, name: 'Accept', onClick: () => onAccept(job) }, { icon: <Undo />, name: 'Return', onClick: () => onReturn(job) });
   if (job.status === 'in_progress' && (canManage || isMine)) items.push({ icon: <Check />, name: 'Mark as done', onClick: () => onComplete(job) });
   if (canManage && job.status === 'approved') items.push({ icon: <Undo />, name: 'Return', onClick: () => onReturn(job) });
   if (canManage && job.status === 'rejected') items.push({ icon: <RotateCcw />, name: 'Reopen', onClick: () => onReopen(job) });
@@ -62,27 +72,25 @@ function JobRow({ job, projectId, userId, canManage, onAssigneeChange, onComplet
   return (
     <li
       className={cn(
-        'group relative col-span-full grid grid-cols-2 items-center gap-x-4 gap-y-2 border-b border-gray-200 px-4 py-3 transition-colors last:border-b-0 @min-[760px]:min-h-[60px] @min-[760px]:grid-cols-subgrid @min-[760px]:gap-x-6 @min-[760px]:py-2',
-        '-outline-offset-2 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-brand-600',
-        job.is_archived ? 'bg-gray-50 hover:bg-gray-100' : 'hover:bg-gray-50'
+        COLUMNS,
+        'group relative min-h-14 gap-y-1 border-b border-rule py-3 transition-colors duration-150 hover:bg-band @min-[760px]:py-2',
+        '-outline-offset-2 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-brand-600'
       )}
     >
-      <div className="min-w-0">
+      <div className="min-w-0 @max-[760px]:col-span-2">
         <p className="flex items-center gap-2">
           <Link
             to="/annotation"
             search={{ jobId: String(job.id) }}
             // The link covers the row, so its title is the only one that shows
-            title={[isBack && job.rejection_reason, `Updated ${formatRelativeTime(job.updated_at)}, created ${new Date(job.created_at).toLocaleString()}`].filter(Boolean).join('\n')}
-            className="whitespace-nowrap text-sm font-semibold leading-5 text-gray-900 after:absolute after:inset-0 after:z-[1] focus-visible:outline-none"
+            title={[isBack && job.rejection_reason, imagesNote(job), `Updated ${formatRelativeTime(job.updated_at)}, created ${new Date(job.created_at).toLocaleString()}`].filter(Boolean).join('\n')}
+            className="type-name whitespace-nowrap text-gray-900 after:absolute after:inset-0 after:z-[1] focus-visible:outline-none"
           >
             Job #{job.id}
           </Link>
-          {job.is_archived && <span className="rounded bg-gray-200 px-1.5 text-xs leading-5 text-gray-700">Archived</span>}
+          {job.is_archived && <ArchivedTag />}
         </p>
-        {isBack && (
-          <p className="line-clamp-2 text-[13px] leading-[18px] text-red-700">{job.rejection_reason}</p>
-        )}
+        {isBack && <p className="line-clamp-2 text-xs text-gray-700 wrap-anywhere">“{job.rejection_reason}”</p>}
       </div>
       <StatusDot status={isBack ? 'rejected' : job.status} />
       <div className={cn(canManage && ON_TOP, 'min-w-0')}>
@@ -97,25 +105,14 @@ function JobRow({ job, projectId, userId, canManage, onAssigneeChange, onComplet
           showClear={false}
           placeholder="Nobody yet"
           noneLabel="Nobody"
-          size="sm"
           label={`Assignee of job ${job.id}`}
         />
       </div>
       <ImagesDone work={job} />
-      <div className="flex items-center justify-end gap-1 @max-[760px]:col-span-2">
-        {isToReview && (
-          <span className={cn(ON_TOP, 'flex')}>
-            <Button variant="ghost" size="sm" className="px-2.5 text-[13px]" onClick={() => onReturn(job)}>
-              Return
-            </Button>
-            <Button variant="ghost" size="sm" className="mr-1 px-2.5 text-[13px]" onClick={() => onAccept(job)}>
-              Accept
-            </Button>
-          </span>
-        )}
+      <div className="flex items-center justify-end gap-1">
         {/* A press on it reaches the link that covers the row */}
-        <span aria-hidden="true" className={cn(buttonVariants({ variant: step === 'Fix' ? 'default' : 'open', size: 'sm' }), 'min-w-[72px] px-4', step === 'Fix' ? 'group-hover:bg-primary-hover' : 'group-hover:bg-brand-50')}>
-          {step}
+        <span aria-hidden="true" className={cn(buttonVariants({ variant: 'open' }), 'min-w-22 group-hover:bg-brand-50')}>
+          {stepOf(job, userId, canManage)}
         </span>
         {items.length > 0 ? <ActionsMenu name={`job #${job.id}`} items={items} className={cn(ON_TOP, '-mr-2 size-8')} /> : <span className="-mr-2 w-8" />}
       </div>

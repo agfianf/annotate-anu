@@ -52,30 +52,29 @@ function Menu({ task, canManage, onDetails, onSplitChange, onArchiveToggle, onDe
       }}
       className={cn(
         'flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 [&_svg]:size-4 [&_svg]:shrink-0',
-        options.isDanger ? 'text-red-700 hover:bg-red-50' : 'text-gray-800 hover:bg-gray-100'
+        options.isDanger ? 'text-red-700 hover:bg-red-50' : 'text-gray-800 hover:bg-band'
       )}
     >
       {icon}
       {name}
-      {options.isChecked && <Check className="ml-auto text-brand-600" />}
     </button>
   )
 
   return createPortal(
-    <div ref={element} role="menu" aria-label={label} onKeyDown={onMenuKeyDown} style={position} className="fixed z-[9999] min-w-52 rounded-lg border border-gray-200 bg-white py-1 shadow-xl">
+    <div ref={element} role="menu" aria-label={label} onKeyDown={onMenuKeyDown} style={position} className="fixed z-[9999] min-w-52 rounded-xs border border-rule bg-white py-1 shadow-xl">
       <div role="none">{item(canManage ? 'Details and assignee' : 'Details', <Info />, () => onDetails(task.id))}</div>
       {canManage && (
-        <div role="group" aria-label="Split" className="mt-1 border-t border-gray-200 pt-1">
-          <p aria-hidden="true" className="px-3 pb-1 pt-1.5 text-xs text-gray-600">Split</p>
-          {SPLITS.map(({ key, title, icon: Icon, iconClassName }) => (
+        <div role="group" aria-label="Split" className="mt-1 border-t border-rule pt-1">
+          <p aria-hidden="true" className="type-column px-3 pb-1 pt-1.5 text-gray-600">Split</p>
+          {SPLITS.map(({ key, title }) => (
             <div key={title} role="none">
-              {item(title, <Icon className={iconClassName} />, () => key !== task.split && void onSplitChange(task.id, key), { isChecked: key === task.split })}
+              {item(title, key === task.split ? <Check className="text-brand-600" /> : <span className="size-4 shrink-0" />, () => key !== task.split && void onSplitChange(task.id, key), { isChecked: key === task.split })}
             </div>
           ))}
         </div>
       )}
       {onArchiveToggle && (
-        <div role="none" className="mt-1 border-t border-gray-200 pt-1">
+        <div role="none" className="mt-1 border-t border-rule pt-1">
           {item(task.is_archived ? 'Restore' : 'Archive', task.is_archived ? <ArchiveRestore /> : <Archive />, () => onArchiveToggle(task))}
           {onDelete && task.is_archived && item('Delete for good', <Trash2 />, () => onDelete(task), { isDanger: true })}
         </div>

@@ -2,10 +2,8 @@
 
 import { Link, useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { Loader2, Search } from '@/components/ui/icons';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
-
-const linkClass =
-  'inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover';
 
 export function PageLoading() {
   return (
@@ -23,8 +21,8 @@ export function NotFoundPage() {
         icon={Search}
         title="There is no page at this address"
         action={
-          <Link to="/dashboard" className={linkClass}>
-            Go to the overview
+          <Link to="/dashboard" className={buttonVariants()}>
+            Go to Home
           </Link>
         }
       >
@@ -51,8 +49,8 @@ export function PageError({ error, reset }: ErrorComponentProps) {
           }
         }}
         action={
-          <Link to="/dashboard" className={linkClass}>
-            Go to the overview
+          <Link to="/dashboard" className={buttonVariants()}>
+            Go to Home
           </Link>
         }
       />

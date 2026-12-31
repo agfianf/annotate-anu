@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { SearchField } from '@/components/ui/SearchField'
 import { SoftTag } from '@/components/ui/SoftTag'
 import type { ProjectDetail } from '@/lib/api-client'
 
@@ -28,39 +29,39 @@ export function LabelsChoice({ labels, chosen, onChange }: LabelsChoiceProps) {
 
   return (
     <>
-      <h2 className="mb-2 text-sm font-semibold leading-5 text-gray-900">Which labels</h2>
-      <div className="flex items-start gap-2">
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pt-[5px]">
-          {kept.slice(0, SHOWN).map(({ id, name, color }) => (
-            <SoftTag key={id} name={name} color={color} title={name} className="max-w-40" />
-          ))}
-          <span className="text-[13px] tabular-nums text-gray-600">
-            {kept.length > SHOWN && `and ${(kept.length - SHOWN).toLocaleString()} more, `}
-            {chosen ? `${kept.length.toLocaleString()} of ${labels.length.toLocaleString()}` : `all ${labels.length.toLocaleString()}`}
-          </span>
-        </span>
+      <div className="flex items-center gap-3">
+        <h2 className="type-name text-gray-900">Which labels?</h2>
+        <span className="type-figure text-gray-600">{chosen ? `${kept.length.toLocaleString()} / ${labels.length.toLocaleString()}` : `all ${labels.length.toLocaleString()}`}</span>
         {labels.length > 1 && (
-          <Button type="button" variant="outline" className="h-[30px] rounded-md px-2.5 text-[13px]" aria-expanded={isOpen} aria-label={isOpen ? 'Done with the labels' : 'Change the labels'} onClick={() => setIsOpen(!isOpen)}>
+          <Button type="button" variant="outline" size="sm" className="ml-auto" aria-expanded={isOpen} aria-label={isOpen ? 'Done with the labels' : 'Change the labels'} onClick={() => setIsOpen(!isOpen)}>
             {isOpen ? 'Done' : 'Change'}
           </Button>
         )}
       </div>
+      {!isOpen && (
+        <span className="mt-2 flex flex-wrap items-center gap-1.5">
+          {kept.slice(0, SHOWN).map(({ id, name, color }) => (
+            <SoftTag key={id} name={name} color={color} title={name} className="max-w-40" />
+          ))}
+          {kept.length > SHOWN && <span className="text-xs text-gray-600">and {(kept.length - SHOWN).toLocaleString()} more</span>}
+        </span>
+      )}
       {isOpen && (
-        <div className="mt-2.5 overflow-hidden rounded-lg border border-gray-200">
-          {labels.length > 8 && <input type="search" value={text} aria-label="Find a label" placeholder="Find a label" onChange={(event) => setText(event.target.value)} className="h-9 w-full border-b border-gray-200 bg-transparent px-3 text-sm text-gray-900 outline-none placeholder:text-gray-500 focus-visible:bg-brand-50" />}
-          <ul className="max-h-[238px] overflow-y-auto">
+        <div className="mt-3">
+          {labels.length > SHOWN && <SearchField label="Find a label" value={text} onChange={setText} className="mb-3 block w-full" />}
+          <ul className="max-h-60 divide-y divide-rule overflow-y-auto border-y border-rule">
             {listed.map(({ id, name, color }) => (
               <li key={id}>
-                <label className="flex h-[34px] cursor-pointer items-center gap-2.5 px-3 hover:bg-gray-50">
+                <label className="flex h-10 cursor-pointer items-center gap-3 pr-3 transition-colors hover:bg-band">
                   <input type="checkbox" checked={inIt.has(id)} disabled={inIt.size === 1 && inIt.has(id)} onChange={() => toggle(id)} className="size-4 shrink-0 accent-brand-600" />
                   <SoftTag name={name} color={color} title={name} className="min-w-0" />
                 </label>
               </li>
             ))}
-            {listed.length === 0 && <li className="px-3 py-2.5 text-xs text-gray-600">No label with that name</li>}
+            {listed.length === 0 && <li className="py-2.5 text-sm text-gray-600">No label with that name</li>}
           </ul>
           {chosen && (
-            <button type="button" onClick={() => onChange(undefined)} className="h-9 w-full border-t border-gray-200 text-[13px] font-medium text-brand-700 hover:bg-gray-50">
+            <button type="button" onClick={() => onChange(undefined)} className="mt-3 rounded-xs text-sm font-medium text-brand-700 hover:underline">
               Take all of them
             </button>
           )}

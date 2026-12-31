@@ -1,11 +1,13 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Choice, HeaderAction, HeaderPlace } from '@/components/project-config/ListParts'
+import { HeaderAction, HeaderPlace } from '@/components/project-config/ListParts'
 import { PROJECT_PLACE_ID } from '@/components/projectActions'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, ArrowRight, Download, Layers } from '@/components/ui/icons'
+import { Choice } from '@/components/ui/Choice'
+import { ArrowLeft, ArrowRight, Layers } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
+import { Panel, PanelStrip } from '@/components/ui/Panel'
 import { Preview } from '@/components/ui/Preview'
 import { SoftTag } from '@/components/ui/SoftTag'
 import { getApiErrorMessage } from '@/lib/api-error'
@@ -17,6 +19,7 @@ import { isDialogOpen, isTyping } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { ComparePicture } from './ComparePicture'
 import { shortDate } from './dates'
+import { imagesFinding } from './finding'
 import { LabelTable } from './LabelTable'
 
 interface CompareVersionsProps {
@@ -77,7 +80,7 @@ export function CompareVersions({ projectId, afterId, from, onChoose }: CompareV
   return (
     <>
       <HeaderPlace id={PROJECT_PLACE_ID}>
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-2 lg:h-[68px]">
           <Choice label="Compare from" value={before.id} onChange={(id) => onChoose(id, after.id)}>{options(after.id)}</Choice>
           <ArrowRight className="size-4 shrink-0 text-gray-600" />
           <Choice label="Compare to" value={after.id} onChange={(id) => onChoose(before.id, id)}>{options(before.id)}</Choice>
@@ -85,7 +88,6 @@ export function CompareVersions({ projectId, afterId, from, onChoose }: CompareV
       </HeaderPlace>
       <HeaderAction>
         <Button variant="outline" size="sm" isLoading={isSaving} onClick={() => void save()}>
-          {!isSaving && <Download />}
           Download the list
         </Button>
       </HeaderAction>
@@ -101,13 +103,13 @@ export function CompareVersions({ projectId, afterId, from, onChoose }: CompareV
 }
 
 const Waiting = () => (
-  <div role="status" aria-label="Comparing the versions" className="flex min-h-[calc(100dvh-69px)] bg-canvas max-lg:flex-col">
-    <span className="space-y-3 border-gray-200 bg-white p-4 lg:w-[320px] lg:border-r">
-      {[0, 1, 2, 3].map((i) => <span key={i} className="skeleton block h-11" />)}
+  <div role="status" aria-label="Comparing the versions" className="flex min-h-[calc(100dvh-69px)] max-lg:flex-col">
+    <span className="space-y-3 border-rule p-6 lg:w-[360px] lg:border-r">
+      {[0, 1, 2, 3].map((i) => <span key={i} className="skeleton block h-9" />)}
     </span>
-    <span className="flex flex-1 gap-3 p-4">
-      <span className="skeleton block h-[60vh] flex-1 rounded-lg" />
-      <span className="skeleton block h-[60vh] flex-1 rounded-lg max-sm:hidden" />
+    <span className="flex flex-1 gap-px">
+      <span className="skeleton block h-[60vh] flex-1" />
+      <span className="skeleton block h-[60vh] flex-1 max-sm:hidden" />
     </span>
   </div>
 )
@@ -119,16 +121,24 @@ function Compared({ projectId, comparison }: { projectId: number; comparison: Co
   const colours = useMemo(() => new Map(labels.map(({ id, color }) => [id, color ?? DEFAULT_TAG_COLOR])), [labels])
   const names = useMemo(() => new Map(labels.map(({ id, name }) => [id, name])), [labels])
   const groups = [
-    { group: 'changed' as const, name: 'Changed', detail: 'The same image, other labels', colour: 'bg-amber-500' },
-    { group: 'new' as const, name: 'New', detail: `Only in version ${after.number}`, colour: 'bg-brand-500' },
-    { group: 'gone' as const, name: 'Gone', detail: `Only in version ${before.number}`, colour: 'bg-gray-500' },
+    { group: 'changed' as const, name: 'Changed', colour: 'bg-amber-500' },
+    { group: 'new' as const, name: 'New', colour: 'bg-brand-500' },
+    { group: 'gone' as const, name: 'Gone', colour: 'bg-gray-500' },
   ]
+  const more = labels.reduce((sum, label) => sum + label.after - label.before, 0)
   const found = KINDS.filter((one) => kinds[one.kind])
 
   return (
     <div className="flex bg-white max-lg:flex-col lg:h-[calc(100dvh-69px)]">
-      <div className="shrink-0 border-gray-200 max-lg:border-b lg:w-[320px] lg:overflow-y-auto lg:border-r">
-        <div role="group" aria-label="Which images" className="space-y-0.5 p-2.5">
+      <div className="shrink-0 border-rule max-lg:border-b lg:w-[360px] lg:overflow-y-auto lg:border-r">
+        <p className="type-finding border-b border-rule px-4 py-5 text-gray-900 sm:px-6">
+          {more !== 0 && `${Math.abs(more).toLocaleString()} ${more > 0 ? 'more' : 'fewer'} ${Math.abs(more) === 1 ? 'annotation' : 'annotations'}, `}
+          {more !== 0 && counts.new + counts.changed + counts.gone === 0 ? 'the same images' : imagesFinding(counts)}
+        </p>
+        <div role="group" aria-label="Which images">
+          <PanelStrip className="type-column justify-between text-gray-600">
+            <span>Images</span>
+          </PanelStrip>
           {groups.map((one) => (
             <button
               key={one.group}
@@ -139,34 +149,31 @@ function Compared({ projectId, comparison }: { projectId: number; comparison: Co
                 setGroup(one.group)
                 setKind('')
               }}
-              className={cn('flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors', group === one.group ? 'bg-brand-50' : 'enabled:hover:bg-gray-50')}
+              className={cn(summary, 'transition-colors focus-visible:-outline-offset-2', group === one.group ? 'bg-brand-50' : 'enabled:hover:bg-band disabled:text-gray-600')}
             >
               <Summary {...one} count={counts[one.group]} />
             </button>
           ))}
-          <p className="flex items-center gap-3 px-2.5 py-2">
-            <Summary name="The same" detail="Not a label differs" colour="bg-gray-200" count={counts.same} />
+          <p className={summary}>
+            <Summary name="The same" colour="bg-track" count={counts.same} />
           </p>
         </div>
-        <div className="border-t border-gray-200">
-          <LabelTable rows={labels} title={`Version ${after.number}`} hasBefore />
-        </div>
         {found.length > 0 && (
-          <div className="border-t border-gray-200 px-[18px] py-3.5">
-            <h2 className="mb-1.5 text-sm font-semibold text-gray-900">In the {counts.changed.toLocaleString()} changed {counts.changed === 1 ? 'image' : 'images'}</h2>
-            <dl className="text-sm">
+          <Panel title={counts.changed === 1 ? 'In the changed one' : 'In the changed ones'} id="compare-kinds" className="border-b border-rule">
+            <dl className="divide-y divide-rule text-sm">
               {found.map((one) => (
-                <div key={one.kind} className="flex h-7 items-center justify-between gap-3">
-                  <dt className="text-gray-600">{one.name}</dt>
-                  <dd className="tabular-nums text-gray-900">{kinds[one.kind]!.toLocaleString()}</dd>
+                <div key={one.kind} className="flex h-9 items-center justify-between gap-3 px-4 sm:px-6">
+                  <dt className="text-gray-900">{one.name}</dt>
+                  <dd className="type-figure text-gray-900">{kinds[one.kind]!.toLocaleString()}</dd>
                 </div>
               ))}
             </dl>
-          </div>
+          </Panel>
         )}
+        <LabelTable rows={labels} title={`Version ${after.number}`} hasBefore />
       </div>
       {counts.changed + counts.new + counts.gone === 0 ? (
-        <EmptyState icon={Layers} title="Nothing differs" className="flex-1 bg-canvas">Both versions have the same images with the same labels.</EmptyState>
+        <EmptyState icon={Layers} title="Nothing differs" className="flex-1">Both versions have the same images with the same annotations.</EmptyState>
       ) : (
         <Images key={`${group} ${kind}`} projectId={projectId} before={before} after={after} group={group} kind={kind} kinds={found} onKind={setKind} colours={colours} names={names} />
       )}
@@ -174,14 +181,13 @@ function Compared({ projectId, comparison }: { projectId: number; comparison: Co
   )
 }
 
-const Summary = ({ name, detail, colour, count }: { name: string; detail: string; colour: string; count: number }) => (
+const summary = 'flex h-10 w-full items-center gap-3 border-b border-rule px-4 text-left text-sm text-gray-900 sm:px-6'
+
+const Summary = ({ name, colour, count }: { name: string; colour: string; count: number }) => (
   <>
-    <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-[3px]', colour)} />
-    <span className="min-w-0 flex-1">
-      <span className="block text-sm font-medium leading-5 text-gray-900">{name}</span>
-      <span className="block text-xs leading-4 text-gray-600">{detail}</span>
-    </span>
-    <span className="text-sm font-semibold tabular-nums text-gray-900">{count.toLocaleString()}</span>
+    <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-xs', colour)} />
+    <span className="min-w-0 flex-1">{name}</span>
+    <span className="type-figure">{count.toLocaleString()}</span>
   </>
 )
 
@@ -195,7 +201,7 @@ interface ImagesProps extends Pick<Comparison, 'before' | 'after'> {
   names: ReadonlyMap<string, string>
 }
 
-const Key = ({ children }: { children: string }) => <kbd className="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[5px] border border-gray-300 bg-white px-1 font-sans text-xs text-gray-700">{children}</kbd>
+const Key = ({ children }: { children: string }) => <kbd className="type-figure inline-flex size-5 items-center justify-center rounded-xs border border-rule text-gray-900">{children}</kbd>
 const SPLIT_NAMES: Record<string, string> = { train: 'Train', val: 'Val', test: 'Test', none: 'No split' }
 
 /** One image of the group in both versions, and the others below. */
@@ -238,8 +244,8 @@ function Images({ projectId, before, after, group, kind, kinds, onKind, colours,
     return error ? (
       <ErrorState title="Could not load the images" error={error} onRetry={() => void refetch()} isRetrying={isFetching} className="flex-1" />
     ) : (
-      <span role="status" aria-label="Loading the images" className="flex flex-1 gap-3 bg-canvas p-4">
-        <span className="skeleton block h-[60vh] flex-1 rounded-lg" />
+      <span role="status" aria-label="Loading the images" className="flex flex-1">
+        <span className="skeleton block h-[60vh] flex-1" />
       </span>
     )
   }
@@ -257,81 +263,90 @@ function Images({ projectId, before, after, group, kind, kinds, onKind, colours,
   const placed = (shapes: VersionShape[] = []) => shapes.filter((shape) => shape.kind !== 'tag')
 
   return (
-    <section aria-label="Images" className="flex min-w-0 flex-1 flex-col bg-canvas px-4 pb-4 lg:overflow-y-auto">
-      <header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1 py-2">
-        <h2 title={shown?.file_path} className="min-w-0 truncate text-sm font-semibold text-gray-900">{current?.filename}</h2>
-        {place && <span className="truncate text-xs text-gray-600">{SPLIT_NAMES[place.split] ?? place.split}, {place.task_name}</span>}
-        {group === 'changed' && (
-          <span className="ml-auto flex items-center gap-3">
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-gray-900">
-              <input type="checkbox" checked={isFaded} onChange={(event) => setIsFaded(event.target.checked)} className="size-4 accent-brand-600" />
-              Fade what is the same
-            </label>
-            {kinds.length > 1 && (
-              <Choice label="Kind of change" value={kind} onChange={(value) => onKind(value as ChangeKind | '')} className="h-[30px] text-[13px]">
-                <option value="">Any change</option>
-                {kinds.map((one) => <option key={one.kind} value={one.kind}>{one.name}</option>)}
-              </Choice>
-            )}
-          </span>
-        )}
+    <section aria-label="Images" className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
+      <header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule px-4 py-2 sm:px-6">
+        <span className="min-w-0">
+          <h2 title={shown?.file_path} className="type-name truncate text-gray-900">{current?.filename}</h2>
+          {place && <span className="block truncate text-xs text-gray-600">{SPLIT_NAMES[place.split] ?? place.split}, {place.task_name}</span>}
+        </span>
+        <span className="ml-auto flex flex-wrap items-center gap-4">
+          {group === 'changed' && (
+            <>
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-900">
+                <input type="checkbox" checked={isFaded} onChange={(event) => setIsFaded(event.target.checked)} className="size-4 accent-brand-600" />
+                Fade what is the same
+              </label>
+              {kinds.length > 1 && (
+                <Choice label="Kind of change" value={kind} onChange={(value) => onKind(value as ChangeKind | '')}>
+                  <option value="">Any change</option>
+                  {kinds.map((one) => <option key={one.kind} value={one.kind}>{one.name}</option>)}
+                </Choice>
+              )}
+            </>
+          )}
+        </span>
       </header>
 
       {image.error && !shown ? (
         <ErrorState title="Could not load the image" error={image.error} onRetry={() => void image.refetch()} isRetrying={image.isFetching} />
       ) : (
-        <div className={cn('grid shrink-0 gap-3', sides.length > 1 && 'sm:grid-cols-2')}>
+        <div className={cn('grid shrink-0 divide-rule border-b border-rule max-sm:divide-y sm:divide-x', sides.length > 1 && 'sm:grid-cols-2')}>
           {sides.map(({ version, side, changed }) => (
-            <figure key={version.id} className="min-w-0">
-              <figcaption className="mb-1.5 flex items-baseline gap-2 text-sm font-medium text-gray-900">
-                Version {version.number}
-                <span className="text-xs font-normal text-gray-600">{shortDate(version.frozen_at)}</span>
-              </figcaption>
-              {shown ? (
-                <ComparePicture image={shown} same={placed(side?.shapes)} changed={placed(changed)} isFaded={isFaded && group === 'changed'} colours={colours} />
-              ) : (
-                <span className="skeleton block aspect-[4/3] rounded-lg" />
-              )}
+            <figure key={version.id} className="flex min-w-0 flex-col">
+              <PanelStrip className="shrink-0 justify-between text-gray-600">
+                <figcaption className="type-column">Version {version.number}</figcaption>
+                <span className="type-figure">{shortDate(version.frozen_at)}</span>
+              </PanelStrip>
+              <span className="flex flex-1 justify-center">
+                {shown ? (
+                  <ComparePicture image={shown} same={placed(side?.shapes)} changed={placed(changed)} isFaded={isFaded && group === 'changed'} colours={colours} />
+                ) : (
+                  <span className="skeleton block aspect-[4/3] w-full" />
+                )}
+              </span>
             </figure>
           ))}
         </div>
       )}
 
-      <div aria-live="polite" className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-2 py-3 text-sm text-gray-600">
+      <div aria-live="polite" className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2 text-sm text-gray-900 sm:px-6">
         {chips.map((chip) => {
           const words = KINDS.find((one) => one.kind === chip.kind)?.chip
           return (
-            <span key={`${chip.kind} ${chip.before} ${chip.after}`} className="flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3">
+            <span key={`${chip.kind} ${chip.before} ${chip.after}`} className="flex items-center gap-2">
+              {(chip.before || chip.after) && <span className="type-figure">{chip.count.toLocaleString()}</span>}
               {chip.before && <Tag label={chip.before} />}
-              {chip.kind === 'relabelled' && <ArrowRight className="size-3.5" />}
+              {chip.kind === 'relabelled' && <ArrowRight className="size-3.5 text-gray-600" />}
               {chip.after && chip.after !== chip.before && <Tag label={chip.after} />}
-              {(chip.before || chip.after) && <span className="font-semibold tabular-nums text-gray-900">{chip.count.toLocaleString()}</span>}
-              {words}
+              {/* The arrow says it, but not to a screen reader */}
+              <span className={chip.kind === 'relabelled' ? 'sr-only' : undefined}>{words}</span>
             </span>
           )
         })}
         {group !== 'changed' && tags.map(({ label }) => <Tag key={label} label={label} />)}
-        {group !== 'changed' && current && <span>{current.changes === 0 ? 'No labels' : `${current.changes.toLocaleString()} ${current.changes === 1 ? 'label' : 'labels'}`}</span>}
+        {group !== 'changed' && current && <span>{current.changes === 0 ? 'No annotations' : `${current.changes.toLocaleString()} ${current.changes === 1 ? 'annotation' : 'annotations'}`}</span>}
       </div>
 
-      <div className="mb-2 mt-auto flex shrink-0 items-center justify-between gap-3">
-        <p className="text-sm font-semibold tabular-nums text-gray-900">{total === 0 ? 'No image' : `${(at + 1).toLocaleString()} of ${total.toLocaleString()}`} {group} {total === 1 ? 'image' : 'images'}</p>
+      <PanelStrip className="mt-auto shrink-0 justify-between border-t">
+        <p className="type-figure text-gray-900">{total === 0 ? '0' : (at + 1).toLocaleString()} <span className="text-gray-600">/ {total.toLocaleString()} {group}</span></p>
         <span className="flex items-center gap-2 text-xs text-gray-600">
-          <Button variant="outline" size="icon" className="size-8 sm:hidden" aria-label="Previous image" disabled={at === 0} onClick={() => go(-1)}><ArrowLeft /></Button>
-          <Button variant="outline" size="icon" className="size-8 sm:hidden" aria-label="Next image" disabled={at >= images.length - 1} onClick={() => go(1)}><ArrowRight /></Button>
-          <span className="flex items-center gap-2 max-sm:hidden">Next <Key>D</Key> Previous <Key>A</Key></span>
+          <Button variant="ghost" size="icon" className="sm:hidden" aria-label="Previous image" disabled={at === 0} onClick={() => go(-1)}><ArrowLeft /></Button>
+          <Button variant="ghost" size="icon" className="sm:hidden" aria-label="Next image" disabled={at >= images.length - 1} onClick={() => go(1)}><ArrowRight /></Button>
+          <span className="flex items-center gap-2 max-sm:hidden">Previous <Key>A</Key> Next <Key>D</Key></span>
         </span>
-      </div>
-      <ol ref={strip} aria-label="Images" className="-mx-1 flex shrink-0 gap-1.5 overflow-x-auto p-1 [scrollbar-width:thin]">
+      </PanelStrip>
+      <ol ref={strip} aria-label="Images" className="flex shrink-0 gap-0.5 overflow-x-auto [scrollbar-width:thin]">
         {images.map((one, i) => (
           <li key={one.id} className="shrink-0">
-            <button type="button" onClick={() => setAt(i)} aria-current={i === at || undefined} aria-label={`${one.filename}, ${one.changes} ${group === 'changed' ? (one.changes === 1 ? 'change' : 'changes') : (one.changes === 1 ? 'label' : 'labels')}`} className={cn('relative block rounded-md transition-shadow', i === at ? 'ring-[3px] ring-brand-500' : 'hover:ring-2 hover:ring-brand-200')}>
-              <Preview picture={one} size="1x" strokeWidth={1} className="h-[104px] w-[139px] rounded-md max-sm:h-16 max-sm:w-20" />
-              <span className="absolute right-[5px] top-[5px] inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-100 px-1.5 text-[11px] font-semibold tabular-nums text-brand-800">{one.changes.toLocaleString()}</span>
+            <button type="button" onClick={() => setAt(i)} aria-current={i === at || undefined} aria-label={`${one.filename}, ${one.changes} ${group === 'changed' ? (one.changes === 1 ? 'change' : 'changes') : (one.changes === 1 ? 'annotation' : 'annotations')}`} className="group relative block focus-visible:-outline-offset-2">
+              <Preview picture={one} size="1x" strokeWidth={1} className="h-24 w-32 max-sm:h-16 max-sm:w-20" />
+              {/* Over the picture, because the row cuts off what stands out of it */}
+              <span aria-hidden="true" className={cn('absolute inset-0 border-brand-500', i === at ? 'border-3' : 'group-hover:border-2')} />
+              <span className="type-figure absolute bottom-1 right-1 rounded-xs bg-white px-1 text-gray-900">{one.changes.toLocaleString()}</span>
             </button>
           </li>
         ))}
-        {isFetchingNextPage && <li className="skeleton h-[104px] w-[139px] shrink-0 rounded-md max-sm:h-16 max-sm:w-20" />}
+        {isFetchingNextPage && <li className="skeleton h-24 w-32 shrink-0 max-sm:h-16 max-sm:w-20" />}
       </ol>
     </section>
   )

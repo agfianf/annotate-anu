@@ -72,12 +72,12 @@ function PageState({ role, icon: Icon, iconClassName, title, text, actions, clas
   return (
     <div role={role} className={cn('flex flex-col items-center px-6 py-12 text-center', className)}>
       {Icon && (
-        <span className={cn('mb-3 flex size-10 items-center justify-center rounded-lg', iconClassName)}>
+        <span className={cn('mb-3 flex size-10 items-center justify-center rounded-(--kept-lg,2px)', iconClassName, 'quiet:mb-2 quiet:bg-transparent')}>
           <Icon className="size-5" />
         </span>
       )}
-      <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
-      {text && <p className="mt-1 max-w-md text-sm text-gray-600">{text}</p>}
+      <h3 className="text-sm font-semibold text-gray-900 quiet:type-title">{title}</h3>
+      {text && <p className="mt-1 max-w-md text-sm text-gray-600 quiet:mt-2">{text}</p>}
       {actions && <div className="mt-5 flex flex-wrap justify-center gap-3">{actions}</div>}
     </div>
   );

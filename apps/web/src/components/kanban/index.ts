@@ -2,4 +2,4 @@
 
 export { KanbanBoard } from './KanbanBoard';
 export { COLUMN_CONFIGS, SPLIT_ORDER } from './types';
-export type { ColumnConfig, ColumnStats, KanbanBoardProps, KanbanTaskWithStats, Split } from './types';
+export type { ColumnConfig, KanbanBoardProps, KanbanTaskWithStats, Split } from './types';

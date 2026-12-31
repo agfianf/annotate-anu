@@ -246,6 +246,7 @@ function ImageReview({ session, mayOnlyLook }: ReviewProps) {
         total={total}
         mayPublish={mayPublish}
         isResults={isResults}
+        isUnfinished={!state.isDone && !mayOnlyLook}
         onResults={() => place.openResults(best)}
         undo={mayOnlyLook ? undefined : { isPossible: state.canUndo, run: undo }}
       />
@@ -264,9 +265,9 @@ function ImageReview({ session, mayOnlyLook }: ReviewProps) {
           onContinue={place.isResults && !state.isDone ? () => leaveResults() : undefined}
           onJudgeAgain={mayOnlyLook ? undefined : judgeAgain}
         >
-          <SaveNotice state={state} onRetry={() => flow.retry()} className="mt-1.5" />
+          <SaveNotice state={state} onRetry={() => flow.retry()} className="mx-4 mb-4 sm:mx-6" />
           {!place.isResults && asking && canGiveReason(asking) && (
-            <div className="mt-1.5 rounded-xl border border-gray-200 bg-gray-100 px-3 py-2">
+            <div className="border-t border-rule px-4 py-2 sm:px-6">
               <Reasons isLine asking={asking} isRevisited={false} onGive={(reason) => flow.giveReason(reason)} />
             </div>
           )}
@@ -362,7 +363,7 @@ function CropReview({ session, mayOnlyLook }: ReviewProps) {
   const { total } = progress
   return (
     <Frame>
-      <ReviewHeader session={session} stats={stats} total={total} mayPublish={mayPublish} isResults={place.isResults || isDone} onResults={() => place.openResults(best)} />
+      <ReviewHeader session={session} stats={stats} total={total} mayPublish={mayPublish} isResults={place.isResults || isDone} isUnfinished={left !== 0 && !mayOnlyLook} onResults={() => place.openResults(best)} />
       {session.total_items === 0 && !place.isResults ? (
         <NoImages />
       ) : place.isResults || isDone ? (

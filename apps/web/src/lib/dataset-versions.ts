@@ -42,10 +42,6 @@ export function byMonth(versions: readonly DatasetVersion[], now = new Date()): 
 export const changesText = (counts: GroupCounts) =>
   counts.new + counts.changed + counts.gone === 0 ? 'Nothing differs' : `${counts.new.toLocaleString()} new, ${counts.changed.toLocaleString()} changed, ${counts.gone.toLocaleString()} gone`
 
-/** The files are read one after another. Before that the labels are copied, all in one moment. */
-export const freezingText = ({ files_total, files_done }: Pick<DatasetVersion, 'files_total' | 'files_done'>) =>
-  files_total === 0 ? 'Copying the labels' : `Checking the files: ${files_done.toLocaleString()} of ${files_total.toLocaleString()}`
-
 const FROM: Record<VersionWhich, string> = { approved: 'Approved jobs', completed: 'Completed and approved jobs', all: 'Every image in a task', chosen: 'A filter of Explore' }
 
 export const madeFromText = ({ which, label_filter }: Pick<DatasetVersion, 'which' | 'label_filter'>) => `${FROM[which]}, ${label_filter === null ? 'all labels' : `only ${many(label_filter, 'label')}`}`

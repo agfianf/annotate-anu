@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Job } from '../../lib/api-client'
 import { NOBODY } from '../tasks/task-list.ts'
-import { findJobs, ofAssignee, sortJobs } from './job-list.ts'
+import { findJobs, ofAssignee, sortJobs, stepOf } from './job-list.ts'
 
 const job = (id: number, change: Partial<Job> = {}) =>
   ({ id, status: 'in_progress', assignee_id: null, assignee: null, total_images: 10, annotated_images: 5, updated_at: `2026-01-0${id}T00:00:00Z`, ...change }) as Job
@@ -31,4 +31,15 @@ test('jobs go by number, last change, step or how much is done', () => {
   // An approved job is done, however few of its images had something to mark.
   assert.deepEqual(ids(sortJobs(JOBS, 'least')), [2, 1, 3])
   assert.deepEqual(ids(JOBS), [3, 1, 2])
+})
+
+test('the way into a job names what this user does there', () => {
+  assert.equal(stepOf(job(1, mira), 'u1', false), 'Continue')
+  assert.equal(stepOf(job(1, { ...mira, status: 'assigned' }), 'u1', false), 'Start')
+  assert.equal(stepOf(job(1, { ...mira, rejection_reason: 'Two boxes are missing' }), 'u1', false), 'Fix')
+  assert.equal(stepOf(job(1, mira), 'u2', true), 'Open')
+  assert.equal(stepOf(job(1, mira), undefined, false), 'Open')
+  assert.equal(stepOf(job(1, { ...mira, status: 'completed' }), 'u1', false), 'Open')
+  assert.equal(stepOf(job(1, { ...mira, status: 'completed' }), 'u2', true), 'Review')
+  assert.equal(stepOf(job(1, { ...mira, status: 'approved' }), 'u2', true), 'Open')
 })

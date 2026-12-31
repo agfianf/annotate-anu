@@ -11,7 +11,7 @@ export function VersionBadge({ className }: { className?: string }) {
       title="See what changed"
       aria-label={`v${__APP_VERSION__}, see what changed`}
       className={cn(
-        'inline-flex min-h-6 items-center whitespace-nowrap rounded-full bg-gray-100 px-2 text-xs font-medium tabular-nums text-gray-600 transition-colors hover:bg-gray-200 hover:text-foreground',
+        'inline-flex min-h-6 items-center whitespace-nowrap type-figure rounded-xs bg-band px-2 text-gray-600 transition-colors hover:bg-gray-200 hover:text-foreground',
         className
       )}
     >

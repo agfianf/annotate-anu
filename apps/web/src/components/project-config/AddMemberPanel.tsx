@@ -50,7 +50,7 @@ export function AddMemberPanel({ projectId, onAdded, onClose }: { projectId: num
       footer={
         <>
           {message && (
-            <p id={`${formId}-error`} role="alert" className="min-w-0 flex-1 pl-1.5 text-[13px] text-red-700">
+            <p id={`${formId}-error`} role="alert" className="min-w-0 flex-1 text-sm text-red-700">
               {message}{' '}
               {!error && (
                 <button type="button" className="font-medium underline" onClick={() => void refetch()} disabled={isFetching}>
@@ -59,11 +59,11 @@ export function AddMemberPanel({ projectId, onAdded, onClose }: { projectId: num
               )}
             </p>
           )}
-          <Button variant="ghost" className="h-9 px-2.5" onClick={onClose} disabled={isSaving}>
+          <Button variant="ghost" className="-ml-4" onClick={onClose} disabled={isSaving}>
             Done
           </Button>
           {!isEverybodyIn && (
-            <Button type="submit" form={formId} className="ml-auto h-9 px-[13px]" isLoading={isSaving}>
+            <Button type="submit" form={formId} className="ml-auto" isLoading={isSaving}>
               Add member
             </Button>
           )}
@@ -71,14 +71,14 @@ export function AddMemberPanel({ projectId, onAdded, onClose }: { projectId: num
       }
     >
       {isEverybodyIn ? (
-        <p className="px-[18px] py-4 text-sm text-gray-700">Everybody with an account is a member already.</p>
+        <p className="px-6 py-4 text-sm text-gray-900">Everybody with an account is a member already.</p>
       ) : (
         <form id={formId} onSubmit={add} noValidate>
-          <label className="grid gap-1.5 px-[18px] pt-3.5 text-[13px] font-medium leading-[18px] text-gray-700">
+          <label className="grid gap-1.5 border-b border-rule px-6 pb-5 pt-4 text-sm font-medium text-gray-800">
             Person
             <select
               id="member-person"
-              className="field h-[38px] !py-0 text-sm font-normal"
+              className="field h-9 !py-0 font-normal"
               value={chosen}
               aria-invalid={!!error || undefined}
               aria-describedby={message ? `${formId}-error` : undefined}

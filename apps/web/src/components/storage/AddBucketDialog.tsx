@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
+import { FoldedSection } from '@/components/models/FoldedSection'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/Modal'
 import { PasswordField, TextField } from '@/components/ui/TextField'
@@ -98,27 +99,21 @@ export function AddBucketDialog({ onClose, onAdded }: { onClose: () => void; onA
         </>
       }
     >
-      <form id="add-bucket" onSubmit={save} className="space-y-4" noValidate>
-        <TextField label="Bucket" placeholder="my-bucket" autoFocus {...field('bucket')} />
-        <TextField
-          label="Server address"
-          hint="Leave empty for Amazon S3."
-          placeholder="http://minio:9000"
-          {...field('endpoint_url')}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
+      <form id="add-bucket" onSubmit={save} className="-m-6 divide-y divide-rule" noValidate>
+        <div className="space-y-4 px-6 py-5">
+          <TextField label="Bucket" placeholder="my-bucket" autoFocus {...field('bucket')} />
+          <TextField label="Server address" hint="Leave empty for Amazon S3." placeholder="http://minio:9000" {...field('endpoint_url')} />
+        </div>
+        <div className="grid gap-4 px-6 py-5 sm:grid-cols-2">
           <TextField label="Access key" autoComplete="off" {...field('access_key')} />
           <PasswordField label="Secret key" autoComplete="new-password" {...field('secret_key')} />
         </div>
-        <details className="group rounded-lg border border-gray-200">
-          <summary className="cursor-pointer rounded-lg px-3 py-2.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
-            More options
-          </summary>
-          <div className="grid gap-4 border-t border-gray-200 p-4 sm:grid-cols-2">
+        <FoldedSection title="More options">
+          <div className="grid gap-4 sm:grid-cols-2">
             <TextField label="Name in this app" placeholder={form.bucket || 'Same as the bucket'} {...field('name')} />
             <TextField label="Region" {...field('region')} />
             <TextField label="Only this folder" placeholder="datasets/2026" {...field('prefix')} />
-            <label className="flex items-center gap-2 self-end pb-2.5 text-sm text-gray-800">
+            <label className="flex h-9 items-center gap-2 self-end text-sm text-gray-800">
               <input
                 type="checkbox"
                 checked={form.use_ssl}
@@ -128,9 +123,9 @@ export function AddBucketDialog({ onClose, onAdded }: { onClose: () => void; onA
               Encrypted connection (TLS)
             </label>
           </div>
-        </details>
+        </FoldedSection>
         {failure && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="px-6 py-4 text-sm text-red-700">
             {failure}
           </p>
         )}

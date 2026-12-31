@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { Boxes, Play } from '@/components/ui/icons'
+import { Boxes } from '@/components/ui/icons'
 import { EmptyState } from '@/components/ui/PageState'
 import type { ProjectDetail } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error'
@@ -11,6 +11,7 @@ import { durationText, FEW_CLASSES, LEAST_PERCENT, matchingClasses, namedLabels,
 import { autoLabelApi, runsKey, selectionQuery, trialQuery, trialsKey, type ImageChoice } from '@/lib/auto-label-client'
 import { modelsQuery } from '@/lib/queries'
 import { plural } from '@/lib/format'
+import { Remark } from '@/components/versions/Remark'
 import { cn } from '@/lib/utils'
 import { ClassList } from './ClassList'
 import { ImagesChoice } from './ImagesChoice'
@@ -27,8 +28,8 @@ interface NewRunProps {
   onStarted: (runId: string) => void
 }
 
-const heading = 'text-sm font-semibold leading-5 text-gray-900'
-const section = 'mx-4 border-b border-gray-200 pb-3.5 pt-[15px]'
+const heading = 'type-name mb-2 text-gray-900'
+const section = 'border-b border-rule px-4 py-5 sm:px-6'
 
 /** The form of a run on the left, and on the right what the model finds on five of the images with these settings. */
 export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
@@ -116,7 +117,7 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
   }
 
   const modelChoice = (
-    <div role="radiogroup" aria-label="Model" className="-mx-[11px]">
+    <div role="radiogroup" aria-label="Model" className="-mx-3">
       {models.map(({ id, name, detail, state, isReady }) => (
         <Radio
           key={id}
@@ -125,7 +126,7 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
           disabled={!isReady && model?.id !== id}
           title={name}
           detail={detail}
-          note={state}
+          note={<span className="font-sans text-xs text-gray-600">{state}</span>}
           onChange={() => {
             setModelId(id)
             setOpened(null)
@@ -133,10 +134,10 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
         />
       ))}
       {registered.isError && (
-        <p className="px-[11px] py-1.5 text-xs text-amber-800">
+        <Remark tone="warning" className="px-3 py-2">
           Your own models could not be loaded.{' '}
-          <button type="button" className="font-medium underline" onClick={() => void registered.refetch()}>Try again</button>
-        </p>
+          <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => void registered.refetch()}>Try again</button>
+        </Remark>
       )}
     </div>
   )
@@ -144,7 +145,7 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
   const imagesLine = { unlabelled: 'without labels', all: 'in the project', tasks: `in ${plural(images.task_ids?.length ?? 0, 'task')}`, chosen: 'from Explore' }[images.which]
   const slider = (
     <>
-      <h2 className={cn(heading, 'mb-[7px]')} id="auto-label-percent">Keep what it is this sure of</h2>
+      <h2 className={heading} id="auto-label-percent">How sure must it be?</h2>
       <PercentSlider labelledBy="auto-label-percent" from={LEAST_PERCENT} value={percent} onChange={setPercent} />
       <p className="mt-2 text-xs text-gray-600">Lower finds more, and more of it is wrong. The images follow.</p>
     </>
@@ -153,29 +154,29 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="flex min-h-[calc(100dvh-69px)] flex-col bg-white lg:h-[calc(100dvh-69px)] lg:min-h-0">
       <div className="flex min-h-0 flex-1 max-lg:flex-col">
-        <div className="flex min-h-0 shrink-0 flex-col border-gray-200 max-lg:border-b lg:w-[452px] lg:border-r">
+        <div className="flex min-h-0 shrink-0 flex-col border-rule max-lg:border-b lg:w-[452px] lg:border-r">
           <div className={isCompact ? 'contents' : 'min-h-0 lg:flex-1 lg:overflow-y-auto [&>section:last-child]:border-0'}>
           {isCompact ? (
-            <div className="shrink-0 border-b border-gray-200 px-4 py-2 lg:max-h-[52%] lg:overflow-y-auto">
+            <div className="shrink-0 divide-y divide-rule border-b border-rule px-4 sm:px-6 lg:max-h-[52%] lg:overflow-y-auto">
               {[
                 { id: 'model' as const, name: 'Model', value: <>{model?.name} <span className="text-xs font-normal text-gray-600">{model?.detail}</span></>, choice: modelChoice },
                 { id: 'images' as const, name: 'Images', value: isChoosing || count === undefined ? 'Choose which' : `${count.toLocaleString()} ${imagesLine}`, choice: imagesChoice },
               ].map(({ id, name, value, choice }) => (
                 <div key={id}>
-                  <div className="flex min-h-12 items-center gap-2.5 text-sm">
+                  <div className="flex min-h-[52px] items-center gap-3 text-sm">
                     <span className="w-16 shrink-0 text-gray-600">{name}</span>
                     <span className="min-w-0 flex-1 truncate font-medium text-gray-900">{value}</span>
-                    <Button type="button" variant="outline" className="h-[30px] rounded-md px-2.5 text-[13px]" aria-expanded={opened === id} aria-label={opened === id ? `Done with the ${name.toLowerCase()}` : `Change the ${name.toLowerCase()}`} onClick={() => setOpened(opened === id ? null : id)}>
+                    <Button type="button" variant="outline" size="sm" aria-expanded={opened === id} aria-label={opened === id ? `Done with the ${name.toLowerCase()}` : `Change the ${name.toLowerCase()}`} onClick={() => setOpened(opened === id ? null : id)}>
                       {opened === id ? 'Done' : 'Change'}
                     </Button>
                   </div>
-                  {opened === id && <div className="pb-2">{choice}</div>}
+                  {opened === id && <div className="pb-3">{choice}</div>}
                 </div>
               ))}
             </div>
           ) : (
             <section className={section}>
-              <h2 className={cn(heading, 'mb-[7px]')}>Model</h2>
+              <h2 className={heading}>Which model?</h2>
               {modelChoice}
             </section>
           )}
@@ -191,23 +192,20 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
             />
           ) : (
             <section className={section}>
-              <h2 className="mb-[7px] flex flex-wrap items-baseline gap-x-[7px]">
-                <span className={heading}>Look for</span>
-                <span className="text-xs text-gray-600">and give it this label</span>
-              </h2>
+              <h2 className={heading}>What should it look for, and which label does it get?</h2>
               <NameRows rows={rows} doubles={doubles} labels={labels} onChange={setRows} />
             </section>
           )}
 
           {!isCompact && (
             <section className={section}>
-              <h2 className={cn(heading, 'mb-[7px]')}>Images</h2>
+              <h2 className={heading}>Which images?</h2>
               {imagesChoice}
             </section>
           )}
           </div>
           {/* Always in sight, because the images on the right follow it */}
-          <section className="shrink-0 border-t border-gray-200 px-4 py-3.5">{slider}</section>
+          <section className="shrink-0 border-t border-rule px-4 py-4 sm:px-6">{slider}</section>
         </div>
 
         <TrialView
@@ -231,21 +229,20 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
         />
       </div>
 
-      <footer className="sticky bottom-0 z-10 flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-gray-200 bg-white px-4 py-2">
+      <footer className="sticky bottom-0 z-10 flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-rule bg-white px-4 py-2 sm:px-6">
         <p role={error ? 'alert' : 'status'} className={cn('min-w-0 text-sm', error ? 'text-red-700' : 'text-gray-600')}>
           {error ?? problem ?? (
             count === undefined ? 'Counting the images' : (
               <>
-                <span className="mr-1 font-semibold tabular-nums text-gray-900">{plural(count, 'image')}{seconds !== null && `, ${durationText(seconds)}`}</span>{' '}
+                <span className="type-figure mr-2 text-gray-900">{plural(count, 'image')}{seconds !== null && `, ${durationText(seconds)}`}</span>{' '}
                 <span className="max-sm:hidden">It goes on without you. What it finds waits as suggestions.</span>
               </>
             )
           )}
         </p>
         <span className="ml-auto flex gap-2">
-          <Button type="button" variant="outline" className="h-9 px-[13px]" onClick={onCancel}>Cancel</Button>
-          <Button type="submit" className="h-9 px-[13px]" disabled={!!problem || count === undefined} isLoading={isStarting}>
-            {!isStarting && <Play />}
+          <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+          <Button type="submit" disabled={!!problem || count === undefined} isLoading={isStarting}>
             Start
           </Button>
         </span>

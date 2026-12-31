@@ -1,7 +1,7 @@
-import { STATUS_LOOK } from '@/lib/auto-label'
+import { StateDot, type StateTone } from '@/components/ui/StateDot'
+import { STATUS_NAMES } from '@/lib/auto-label'
 import type { RunStatus } from '@/lib/auto-label-client'
-import { cn } from '@/lib/utils'
 
-export const RunStatusBadge = ({ status }: { status: RunStatus }) => (
-  <span className={cn('inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full px-2 text-xs font-medium', STATUS_LOOK[status].tone)}>{STATUS_LOOK[status].name}</span>
-)
+const TONES: Record<RunStatus, StateTone> = { running: 'busy', waiting: 'quiet', done: 'good', stopped: 'warning', failed: 'bad' }
+
+export const RunStatusBadge = ({ status }: { status: RunStatus }) => <StateDot tone={TONES[status]}>{STATUS_NAMES[status]}</StateDot>

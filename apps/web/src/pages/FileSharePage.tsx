@@ -4,10 +4,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import ConfirmationModal from '@/components/ConfirmationModal'
+import { FilesTabs } from '@/components/storage/FilesTabs'
 import { Button } from '@/components/ui/button'
-import { CheckSquare, Folder, FolderOpen, FolderPlus, RefreshCw, Search, Square, UploadCloud } from '@/components/ui/icons'
+import { Folder, FolderOpen, FolderPlus, RefreshCw, Search, UploadCloud } from '@/components/ui/icons'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
+import { PanelStrip } from '@/components/ui/Panel'
+import { SearchField } from '@/components/ui/SearchField'
 import { Toolbar } from '@/components/ui/Toolbar'
 import { BreadcrumbNav, FileGallery, fileTreeKeys, FolderTree, isChosen, NewFolderModal, removeFromListings, SelectionBar, shareApi, UploadModal, useDirectoryContents, useFileSelectionStore, useSelectionActions } from '@/features/file-explorer'
 import { useSearchKey } from '@/hooks/useSearchKey'
@@ -71,7 +74,8 @@ export default function FileSharePage() {
 
   return (
     <div className="flex h-[calc(100dvh-65px)] flex-col lg:h-dvh">
-      <PageHeader isWide small={currentPath && 'Files'} title={currentPath.split('/').pop() || 'Files'}>
+      {/* As wide as on the other tab, so that the tabs do not move */}
+      <PageHeader isWide title="Files" tabs={<FilesTabs active="folders" />}>
         <Button type="button" variant="outline" size="sm" onClick={() => setDialog('folder')}>
           <FolderPlus />
           <span className="max-sm:sr-only">New folder</span>
@@ -85,53 +89,45 @@ export default function FileSharePage() {
         )}
       </PageHeader>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5 p-2">
-        <Toolbar className="shrink-0 lg:pl-3">
-          <Button ref={foldersButton} type="button" variant="outline" size="sm" className="h-8 lg:hidden" aria-expanded={isFoldersOpen} onClick={() => setIsFoldersOpen(!isFoldersOpen)}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <Toolbar className="shrink-0 lg:flex-nowrap">
+          <Button ref={foldersButton} type="button" variant="outline" size="sm" className="lg:hidden" aria-expanded={isFoldersOpen} onClick={() => setIsFoldersOpen(!isFoldersOpen)}>
             <Folder />
             Folders
           </Button>
-          <BreadcrumbNav currentPath={currentPath} onNavigate={open} className={cn('max-lg:order-last max-lg:w-full', !currentPath && 'max-lg:hidden')} />
-          {data && (
-            <span className="shrink-0 px-1 text-sm tabular-nums text-gray-600">
+          <BreadcrumbNav currentPath={currentPath} onNavigate={open} className={cn('max-lg:order-last max-lg:w-full lg:[&>ol]:flex-nowrap', !currentPath && 'max-lg:hidden')} />
+          {allImages.length > 0 && (
+            <span className="type-figure shrink-0 px-1 text-gray-600">
               {deferredFilter ? `${images.length.toLocaleString()} of ${plural(allImages.length, 'image')}` : plural(allImages.length, 'image')}
             </span>
           )}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {allImages.length > 0 && (
-              <label className="relative hidden sm:block sm:w-44 lg:w-56">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-gray-500" />
-                <input
-                  ref={searchInput}
-                  type="search"
-                  value={filterText}
-                  onChange={(event) => setFilterText(event.target.value)}
-                  placeholder="Filter images (/)"
-                  aria-label="Filter images in this folder"
-                  className="field h-8 !py-0 !pl-8 text-xs"
-                />
-              </label>
+              <>
+                <SearchField ref={searchInput} label="Filter images in this folder" placeholder="Filter images (/)" value={filterText} onChange={setFilterText} className="hidden sm:block sm:w-44 lg:w-56" />
+                <Button type="button" variant="outline" size="sm" disabled={images.length === 0} onClick={() => (areAllSelected ? unchoose(images) : choose(images))}>
+                  {areAllSelected ? 'Select none' : 'Select all'}
+                </Button>
+              </>
             )}
-            <Button type="button" variant="outline" size="sm" className="h-8 text-[13px]" disabled={images.length === 0} onClick={() => (areAllSelected ? unchoose(images) : choose(images))}>
-              {areAllSelected ? <CheckSquare /> : <Square />}
-              {areAllSelected ? 'Select none' : 'Select all'}
-            </Button>
-            <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => void refresh()} aria-label="Refresh" title="Refresh">
+            <Button type="button" variant="ghost" size="icon" onClick={() => void refresh()} aria-label="Refresh" title="Refresh">
               <RefreshCw className={isFetching ? 'animate-spin motion-reduce:animate-none' : ''} />
             </Button>
           </div>
         </Toolbar>
 
-        <div className="relative flex min-h-0 flex-1 gap-1.5">
+        <div className="relative flex min-h-0 flex-1">
           <aside
             aria-label="Folders"
-            className={cn('w-72 shrink-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white max-lg:absolute max-lg:inset-0 max-lg:z-20 max-lg:w-auto', isFoldersOpen ? 'flex' : 'hidden lg:flex')}
+            className={cn('w-72 shrink-0 flex-col overflow-hidden border-rule bg-white lg:border-r max-lg:absolute max-lg:inset-0 max-lg:z-20 max-lg:w-auto', isFoldersOpen ? 'flex' : 'hidden lg:flex')}
           >
-            <h2 className="flex h-11 shrink-0 items-center border-b border-gray-200 px-3.5 text-sm font-semibold text-gray-900">Folders</h2>
+            <PanelStrip className="shrink-0">
+              <h2 className="type-column text-gray-600">Folders</h2>
+            </PanelStrip>
             <FolderTree onOpen={open} />
           </aside>
 
-          <section ref={gallery} aria-label="Images" className="relative min-w-0 flex-1 overflow-hidden rounded-xl bg-white">
+          <section ref={gallery} aria-label="Images" className="relative min-w-0 flex-1 overflow-hidden bg-white">
             {images.length > 0 ? (
               <FileGallery key={`${currentPath}:${deferredFilter}`} items={images} label={`Images in ${currentPath || 'All files'}`} hasBar={selection.size > 0} onDelete={setPathsToDelete} />
             ) : deferredFilter ? (
@@ -178,7 +174,7 @@ export default function FileSharePage() {
             ) : (
               <div role="status" aria-label="Loading the folder" className="grid grid-cols-2 gap-[7px] p-3 sm:grid-cols-3 xl:grid-cols-4">
                 {Array.from({ length: 12 }, (_, index) => (
-                  <div key={index} className="skeleton aspect-[1.14] !rounded" />
+                  <div key={index} className="skeleton aspect-[1.14]" />
                 ))}
               </div>
             )}

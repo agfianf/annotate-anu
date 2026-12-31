@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { contentText, notesOf, outcomeText, projectStateText } from './cvat-import.ts'
+import { contentText, notesOf, projectStateText } from './cvat-import.ts'
 import type { ImportReport, ImportedProject } from './cvat-import-client.ts'
 
 const report = (more: Partial<ImportReport> = {}): ImportReport => ({ counts: {}, download: null, missing: { count: 0, files: [] }, left_out: [], other_sizes: 0, unknown_people: [], ...more })
@@ -53,9 +53,4 @@ test('projectStateText tells the step', () => {
   assert.equal(projectStateText(project({ state: 'working', step: 'pictures', done: 1200, total: 14651 }), false), 'Downloading 1,200 of 14,651')
   assert.equal(projectStateText(project({ state: 'working', step: 'storing' }), true), 'Reading the labels')
   assert.equal(projectStateText(project({ state: 'here' }), false), 'Here already')
-})
-
-test('outcomeText counts what came of the projects', () => {
-  assert.equal(outcomeText({ project_count: 5, states: { imported: 3, failed: 1, waiting: 1 } }), '5 projects: 3 imported, 1 failed')
-  assert.equal(outcomeText({ project_count: 1, states: { waiting: 1 } }), '1 project')
 })

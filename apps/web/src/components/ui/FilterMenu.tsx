@@ -31,7 +31,7 @@ export function FilterMenu({ count, onClear, children }: FilterMenuProps) {
       >
         <Filter />
         Filter
-        {count > 0 && <span className="flex size-5 items-center justify-center rounded-full bg-brand-600 text-xs tabular-nums text-white">{count}</span>}
+        {count > 0 && <span className="type-figure text-brand-700">{count}</span>}
       </Button>
       {anchor && (
         <Panel anchor={anchor} onClose={() => setAnchor(null)}>
@@ -58,7 +58,7 @@ export function FilterMenu({ count, onClear, children }: FilterMenuProps) {
 function Panel({ anchor, onClose, children }: { anchor: HTMLElement; onClose: () => void; children: ReactNode }) {
   const element = usePopover(onClose, anchor)
   return (
-    <div ref={element} role="dialog" aria-label="Filter" className="absolute left-0 top-full z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-xl">
+    <div ref={element} role="dialog" aria-label="Filter" className="absolute left-0 top-full z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] space-y-4 rounded-xs border border-rule bg-white p-4 shadow-xl">
       {children}
     </div>
   )

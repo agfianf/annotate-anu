@@ -122,7 +122,7 @@ export function ClassificationMappingUI({
           </p>
 
           {categories.length === 0 ? (
-            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-amber-900">
+            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-(--kept-lg,2px) text-sm text-amber-900">
               This project has no tag categories yet. Close this and create one under Tags in Explore.
             </div>
           ) : (
@@ -131,7 +131,7 @@ export function ClassificationMappingUI({
                 aria-label="Tag category"
                 value={categoryId || ''}
                 onChange={(e) => handleCategoryChange(e.target.value)}
-                className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg text-gray-900 bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-(--kept-lg,2px) text-gray-900 bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
                 <option value="">Choose a category</option>
                 {categories.map((cat) => (
@@ -190,13 +190,13 @@ export function ClassificationMappingUI({
               onKeyDown={(e) => e.key === 'Enter' && handleAddClass()}
               placeholder="Class name"
               aria-label="Class name"
-              className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-(--kept-lg,2px) text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
             <button
               type="button"
               onClick={handleAddClass}
               disabled={!newClassName.trim()}
-              className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-(--kept-lg,2px) hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
             >
               <Plus className="w-4 h-4 mr-1" />
               Add
@@ -205,7 +205,7 @@ export function ClassificationMappingUI({
 
           {/* Class mappings */}
           {Object.keys(classMapping).length === 0 ? (
-            <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-600 text-center">
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-(--kept-lg,2px) text-sm text-gray-600 text-center">
               No classes defined yet. Add a class name above.
             </div>
           ) : (
@@ -213,7 +213,7 @@ export function ClassificationMappingUI({
               {Object.entries(classMapping).map(([className, tagIds]) => (
                 <div
                   key={className}
-                  className="p-3 border border-gray-200 rounded-lg bg-white"
+                  className="p-3 border border-gray-200 rounded-(--kept-lg,2px) bg-white"
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-medium text-gray-900">{className}</span>
@@ -221,7 +221,7 @@ export function ClassificationMappingUI({
                       type="button"
                       aria-label={`Remove the class ${className}`}
                       onClick={() => handleRemoveClass(className)}
-                      className="p-1 text-gray-600 hover:text-red-500 rounded"
+                      className="p-1 text-gray-600 hover:text-red-500 rounded-(--kept-sm,2px)"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -240,7 +240,7 @@ export function ClassificationMappingUI({
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => handleToggleTag(className, tag.id)}
-                            className={`inline-flex items-center px-2 py-1 rounded text-xs transition-opacity ${
+                            className={`inline-flex items-center px-2 py-1 rounded-(--kept-sm,2px) text-xs transition-opacity ${
                               isSelected
                                 ? 'font-medium'
                                 : 'opacity-60 hover:opacity-100'

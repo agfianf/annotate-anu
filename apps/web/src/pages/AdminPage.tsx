@@ -8,13 +8,15 @@ import UserOverviewPanel from '@/components/admin/UserOverviewPanel';
 import UsersTable from '@/components/admin/UsersTable';
 import { TableSkeleton } from '@/components/table/DataTable';
 import { Button } from '@/components/ui/button';
-import { Check, Search } from '@/components/ui/icons';
-import { PageBody, PageHeader } from '@/components/ui/PageHeader';
+import { Search } from '@/components/ui/icons';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import { SearchField } from '@/components/ui/SearchField';
+import { Toolbar } from '@/components/ui/Toolbar';
 import { useAuth } from '@/contexts/AuthContext';
 import { adminApi, type User } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { formatRelativeTime, plural } from '@/lib/format';
+import { plural } from '@/lib/format';
 import { usersQuery } from '@/lib/queries';
 
 const displayName = (user: User) => user.full_name || user.username;
@@ -28,6 +30,12 @@ export default function AdminPage() {
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [selected, setSelected] = useState<User | null>(null);
   const [toDelete, setToDelete] = useState<User | null>(null);
+  // Who could not sign in when the list came stands first. Nobody moves when that changes afterwards.
+  const [first, setFirst] = useState<Set<string>>();
+  if (users && !first) setFirst(new Set(users.filter((user) => !user.is_active).map((user) => user.id)));
+
+  /** They get the switch from then on, also when somebody turns it off again. */
+  const [approved, setApproved] = useState<string[]>([]);
 
   const setUsers = (change: (users: User[]) => User[]) =>
     queryClient.setQueryData(usersQuery.queryKey, (current) => current && change(current));
@@ -37,6 +45,7 @@ export default function AdminPage() {
     try {
       const saved = await request;
       setUsers((current) => current.map((other) => (other.id === user.id ? saved : other)));
+      if (saved.is_active) setApproved((current) => [...current, user.id]);
       toast.success(done);
     } catch (err) {
       toast.error(getApiErrorMessage(err, failed));
@@ -61,60 +70,36 @@ export default function AdminPage() {
     toast.success(`${displayName(user)} was deleted`);
   };
 
-  const inactive = users?.filter((user) => !user.is_active) ?? [];
-  const shown = users?.filter((user) =>
-    [user.full_name, user.username, user.email].some((text) => text?.toLowerCase().includes(query))
-  );
+  const inactive = users?.filter((user) => !user.is_active).length ?? 0;
+  const shown = users
+    ?.filter((user) => [user.full_name, user.username, user.email].some((text) => text?.toLowerCase().includes(query)))
+    .sort((a, b) => Number(!!first?.has(b.id)) - Number(!!first?.has(a.id)));
 
   return (
     <div>
-      <PageHeader title="Users" small={users && plural(users.length, 'account')} />
-      <PageBody className="space-y-4">
+      <PageHeader title="Users" />
+      <div className="page-sheet lg:min-h-[calc(100dvh-69px)]">
+        <Toolbar>
+          <SearchField label="Find a user" value={search} onChange={setSearch} className="w-full sm:w-80" />
+          <p role="status" className="type-figure ml-auto text-gray-600">
+            {users && shown && (query ? `${shown.length.toLocaleString()} of ${plural(users.length, 'account')}` : plural(users.length, 'account'))}
+          </p>
+        </Toolbar>
 
-      {inactive.length > 0 && (
-        <section className="surface overflow-hidden" aria-labelledby="inactive-heading">
-          <div className="border-b border-amber-200 bg-amber-50 px-4 py-3">
-            <h2 id="inactive-heading" className="text-sm font-semibold text-gray-900">
-              {plural(inactive.length, 'account')} cannot sign in
+        {inactive > 0 && !query && (
+          <section className="border-b border-rule px-4 py-5 sm:px-6" aria-labelledby="inactive-heading">
+            <h2 id="inactive-heading" className="type-finding text-gray-900">
+              {plural(inactive, 'account')} cannot sign in
             </h2>
-            <p className="text-sm text-gray-700">New accounts wait here until you approve them.</p>
-          </div>
-          <ul className="divide-y divide-gray-100">
-            {inactive.map((user) => (
-              <li key={user.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-gray-900">{displayName(user)}</p>
-                  <p className="text-sm text-gray-600">
-                    {user.email}, {user.role}, joined {formatRelativeTime(user.created_at)}
-                  </p>
-                </div>
-                <Button size="sm" onClick={() => setActive(user, true)} isLoading={updatingUserId === user.id}>
-                  <Check />
-                  Approve
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+            <p className="mt-1 text-sm text-gray-600">New accounts wait until you approve them.</p>
+          </section>
+        )}
 
-      <div className="relative max-w-sm">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-        <input
-          type="search"
-          aria-label="Find a user"
-          placeholder="Find a user"
-          className="field h-9 !py-0 !pl-9 text-sm"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-      </div>
-
-      <div className="surface overflow-hidden">
         {shown ? (
           shown.length > 0 ? (
             <UsersTable
               users={shown}
+              isWaiting={(user) => !user.is_active && !!first?.has(user.id) && !approved.includes(user.id)}
               currentUserId={currentUser?.id ?? ''}
               onUserClick={setSelected}
               onRoleChange={(user, role) =>
@@ -161,7 +146,6 @@ export default function AdminPage() {
           }}
         />
       )}
-      </PageBody>
     </div>
   );
 }

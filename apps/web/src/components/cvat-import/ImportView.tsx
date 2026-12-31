@@ -1,18 +1,22 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { RunStatusBadge } from '@/components/auto-label/RunStatusBadge'
 import ConfirmationModal from '@/components/ConfirmationModal'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/Modal'
 import { ErrorState } from '@/components/ui/PageState'
+import { PanelStrip } from '@/components/ui/Panel'
+import { ProgressLine } from '@/components/ui/ProgressBar'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { isOver, notesOf } from '@/lib/cvat-import'
 import { cvatImportApi, cvatImportQuery, cvatImportsKey, type CvatImportDetails, type CvatSignIn } from '@/lib/cvat-import-client'
 import { formatRelativeTime } from '@/lib/format'
 import { plural } from '@/lib/plural'
+import { cn } from '@/lib/utils'
+import { importGrid } from './import-grid'
 import { ImportRow } from './ImportRow'
 import { SignInForm } from './SignInForm'
+import { StateDot } from './StateDot'
 
 interface ImportViewProps {
   id: string
@@ -52,16 +56,16 @@ export function ImportView({ id, signIn, onSignIn, onStarted }: ImportViewProps)
 
   if (!run) {
     return (
-      <div className="surface">
+      <>
         {error ? (
           <ErrorState title="Could not load the import" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
         ) : (
-          <div role="status" aria-label="Loading the import" className="space-y-3 p-5">
-            <div className="skeleton h-5 w-48" />
-            <div className="skeleton h-4 w-72" />
+          <div role="status" aria-label="Loading the import" className="space-y-3 border-b border-rule p-4 sm:px-6 sm:py-5">
+            <div className="skeleton h-6 w-64 max-w-full" />
+            <div className="skeleton h-4 w-80 max-w-full" />
           </div>
         )}
-      </div>
+      </>
     )
   }
 
@@ -73,7 +77,7 @@ export function ImportView({ id, signIn, onSignIn, onStarted }: ImportViewProps)
   const allowsMissing = choice ?? run.allow_missing_files
   // Projects that were stopped have no report yet
   const isMissing = run.allow_missing_files || next.some(({ report }) => !!report?.missing.count)
-  const warnings = projects.filter((project) => notesOf(project, isCheck).some(({ isWarning }) => isWarning)).length
+  const hasNotes = projects.some((project) => notesOf(project, isCheck).length > 0)
   const finished = projects.filter(({ state }) => state !== 'waiting' && state !== 'working').length
 
   const start = async (account: CvatSignIn) => {
@@ -111,23 +115,20 @@ export function ImportView({ id, signIn, onSignIn, onStarted }: ImportViewProps)
 
   return (
     <>
-      <div className="surface overflow-hidden">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-gray-200 px-4 py-3">
-          <div className="min-w-0 flex-1 basis-64">
-            <p className="flex flex-wrap items-center gap-2">
-              <span role="status" className="text-sm font-semibold text-gray-900">
-                {headline(run)}
-              </span>
-              <RunStatusBadge status={run.status} />
-            </p>
-            <p className="mt-0.5 truncate text-xs leading-4 text-gray-600">
-              {run.address} as {run.username} · {over ? '' : `${finished} of ${projects.length} · `}
-              {run.started_by && `started by ${run.started_by} `}
-              {formatRelativeTime(run.created_at)}
-              {warnings > 0 && ` · ${plural(warnings, 'project')} with something to know`}
-            </p>
-            {run.status === 'stopped' && !isCheck && next.length > 0 && <p className="mt-0.5 text-xs leading-4 text-gray-600">What came over stays, and pictures that are here are not downloaded again.</p>}
-          </div>
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-4 border-b border-rule p-4 sm:px-6 sm:py-5">
+        <div className="min-w-0 flex-1 basis-72">
+          <p role="status" className="type-finding text-gray-900 [overflow-wrap:anywhere]">
+            {headline(run)}
+          </p>
+          <p className="mt-1 text-sm text-gray-600 [overflow-wrap:anywhere]">
+            {run.address} as {run.username}, {run.started_by && `started by ${run.started_by} `}
+            {formatRelativeTime(run.created_at)}
+          </p>
+          {run.status === 'stopped' && !isCheck && next.length > 0 && <p className="mt-1 text-sm text-gray-600">What came over stays, and pictures that are here are not downloaded again.</p>}
+          {!over && <ProgressLine done={finished} total={projects.length} text={`${finished.toLocaleString()} / ${plural(projects.length, 'project')}`} className="mt-4 max-w-[560px]" />}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {run.status === 'failed' && <StateDot state="failed" text="Failed" className="mr-2" />}
           {!over && (
             <Button variant="outline" size="sm" onClick={() => setIsStopping(true)}>
               Stop
@@ -139,21 +140,27 @@ export function ImportView({ id, signIn, onSignIn, onStarted }: ImportViewProps)
             </Button>
           )}
         </div>
-        {next.length > 0 && isImportNext && isMissing && (
-          <label className="flex cursor-pointer items-start gap-3 border-b border-gray-200 bg-amber-50 px-4 py-3 text-sm text-gray-800">
-            <input type="checkbox" checked={allowsMissing} onChange={({ target }) => setChoice(target.checked)} className="mt-0.5 size-4 shrink-0 accent-brand-600" />
-            <span>
-              Import projects even when CVAT has lost some of their pictures
-              <span className="block text-xs leading-5 text-gray-600">Without this, such a project does not come over at all. With it, its labels do, and the lost pictures stay empty.</span>
-            </span>
-          </label>
-        )}
-        <ul className="divide-y divide-gray-200">
-          {projects.map((project) => (
-            <ImportRow key={project.cvat_id} project={project} isCheck={isCheck} />
-          ))}
-        </ul>
       </div>
+      {next.length > 0 && isImportNext && isMissing && (
+        <label className="flex cursor-pointer items-start gap-3 border-b border-rule px-4 py-4 text-sm text-gray-900 sm:px-6">
+          <input type="checkbox" checked={allowsMissing} onChange={({ target }) => setChoice(target.checked)} className="mt-0.5 size-4 shrink-0 accent-brand-600" />
+          <span>
+            Import projects even when CVAT has lost some of their pictures
+            <span className="block text-xs leading-5 text-gray-600">Without this, such a project does not come over at all. With it, its labels do, and the lost pictures stay empty.</span>
+          </span>
+        </label>
+      )}
+      <PanelStrip className={cn(importGrid(!over), 'type-column text-gray-600')}>
+        <span>Project</span>
+        <span className="max-md:hidden">State</span>
+        {!over && <span className="max-md:hidden">Pictures</span>}
+        <span className="max-md:hidden">{hasNotes && 'Notes'}</span>
+      </PanelStrip>
+      <ul>
+        {projects.map((project) => (
+          <ImportRow key={project.cvat_id} project={project} isCheck={isCheck} isLive={!over} />
+        ))}
+      </ul>
 
       <Modal isOpen={isAsking} onClose={() => setIsAsking(false)} title="Sign in to CVAT again" maxWidth="lg">
         <p className="mb-4 text-sm text-gray-600">The password is forgotten when a check or an import ends.</p>

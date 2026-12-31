@@ -1,28 +1,29 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import AssigneeDropdown from '@/components/AssigneeDropdown'
+import { stepOf } from '@/components/jobs/job-list'
 import { COLUMN_CONFIGS } from '@/components/kanban/types'
 import SplitSelect from '@/components/table/SplitSelect'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { ListGroup } from '@/components/ui/ListGroup'
+import { Panel, rowClass } from '@/components/ui/Panel'
 import { Preview } from '@/components/ui/Preview'
 import { SidePanel } from '@/components/ui/SidePanel'
-import { StatusBadge } from '@/components/ui/StatusBadge'
+import { StatusDot } from '@/components/ui/StatusDot'
 import { useDialog } from '@/hooks/useDialog'
 import { encodeExploreView } from '@/hooks/useExploreUrlSync'
 import type { Job, Task } from '@/lib/api-client'
 import { describeError } from '@/lib/api-error'
-import { formatDate, formatRelativeTime, plural } from '@/lib/format'
-import { nextStep, openJobs } from '@/lib/my-work'
+import { formatDate, formatRelativeTime } from '@/lib/format'
+import { openJobs } from '@/lib/my-work'
 import { previewsQuery } from '@/lib/previews'
 import { jobsQuery } from '@/lib/queries'
-import { isFinished, isReturned } from '@/lib/status'
+import { isReturned } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { useDetailsCover } from './details-cover'
 import { DETAILS_ID } from './task-focus'
-import { personName } from './task-list'
+import { imagesNote, personName } from './task-list'
 import type { TaskActions } from './types'
 
 const PICTURES = 6
@@ -47,14 +48,14 @@ export function TaskPanel({ task, userId, projectId, canManage, onClose, onSplit
     <div ref={element} className="contents" {...(isCovering && { role: 'dialog', 'aria-modal': true, 'aria-labelledby': DETAILS_ID })}>
       <SidePanel
         label={`Details of ${task.name}`}
-        title={<span id={DETAILS_ID} tabIndex={-1} data-autofocus title={task.name} className="line-clamp-3 whitespace-normal leading-5 outline-none wrap-anywhere">{task.name}</span>}
-        badge={<StatusBadge status={task.status} className="shrink-0" />}
+        title={<span id={DETAILS_ID} tabIndex={-1} data-autofocus title={task.name} className="line-clamp-3 whitespace-normal outline-none wrap-anywhere">{task.name}</span>}
+        badge={<StatusDot status={task.status} className="ml-1 shrink-0" />}
         onClose={onClose}
         className="overscroll-contain"
       >
-        <Pictures task={task} projectId={projectId} />
-        <ListGroup title="Details">
-          <dl className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-2.5 px-[18px] py-4 text-[13px] text-gray-900 [&>dt]:text-gray-600">
+        <Images task={task} projectId={projectId} />
+        <Panel id="task-facts" title="Details">
+          <dl className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-2.5 px-4 py-4 text-sm text-gray-900 sm:px-6 [&>dt]:text-gray-600">
             <dt>Split</dt>
             <dd>{canManage ? <SplitSelect value={task.split} onChange={(next) => void onSplitChange(task.id, next)} label={`Split of ${task.name}, in the details`} /> : split}</dd>
             <dt>Assigned to</dt>
@@ -66,7 +67,6 @@ export function TaskPanel({ task, userId, projectId, canManage, onClose, onSplit
                   value={task.assignee_id}
                   assignedUser={task.assignee}
                   onChange={(assigneeId) => void onAssigneeChange(task.id, assigneeId)}
-                  size="sm"
                   label={`Assignee of ${task.name}, in the details`}
                 />
               ) : (
@@ -79,67 +79,72 @@ export function TaskPanel({ task, userId, projectId, canManage, onClose, onSplit
                 <dd className="whitespace-pre-line wrap-anywhere">{task.description}</dd>
               </>
             )}
+            <dt>Number</dt>
+            <dd className="type-figure">#{task.id}</dd>
             <dt>Created</dt>
-            <dd title={new Date(task.created_at).toLocaleString()}>{formatDate(task.created_at)}</dd>
-            <dt>Last change</dt>
-            <dd title={new Date(task.updated_at).toLocaleString()}>{formatRelativeTime(task.updated_at)}</dd>
+            <dd className="type-figure" title={new Date(task.created_at).toLocaleString()}>{formatDate(task.created_at)}</dd>
+            <dt>Updated</dt>
+            <dd className="type-figure" title={new Date(task.updated_at).toLocaleString()}>{formatRelativeTime(task.updated_at)}</dd>
           </dl>
-        </ListGroup>
+        </Panel>
         {/* Below what can be changed, which many jobs would push out of sight */}
-        <Jobs task={task} projectId={projectId} userId={userId} />
+        <Jobs task={task} projectId={projectId} userId={userId} canManage={canManage} />
       </SidePanel>
     </div>
   )
 }
 
-function Pictures({ task, projectId }: { task: Task; projectId: string }) {
+function Images({ task, projectId }: { task: Task; projectId: string }) {
   const { data, isError } = useQuery({ ...previewsQuery('tasks', [task.id], PICTURES), enabled: task.total_images > 0 })
   const pictures = data?.[task.id] ?? []
   const count = data ? pictures.length : isError ? 0 : Math.min(task.total_images, PICTURES)
-  const done = task.annotated_images.toLocaleString()
 
-  if (task.total_images === 0) return <p className="px-[18px] py-4 text-[13px] text-gray-600">This task has no images.</p>
+  if (task.total_images === 0) return <p className="border-b border-rule px-4 py-4 text-sm text-gray-600 sm:px-6">This task has no images.</p>
   return (
-    <div className="px-[18px] py-3">
-      {count > 0 && (
-        <div className="mb-3 grid grid-cols-3 gap-1">
-          {Array.from({ length: count }, (_, index) => (
-            <Preview key={pictures[index]?.id ?? index} size="1x" picture={pictures[index]} className="aspect-[112/78] rounded" />
-          ))}
-        </div>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs">
-        <span className="tabular-nums text-gray-600">
-          {done} of {plural(task.total_images, 'image')} {isFinished(task.status) && task.annotated_images < task.total_images ? 'with annotations' : 'done'}
-        </span>
+    <Panel
+      id="task-images"
+      title={<>Images <span className="ml-1 text-gray-900" title={imagesNote(task) ?? undefined}>{task.annotated_images.toLocaleString()}</span> / {task.total_images.toLocaleString()}</>}
+      end={
         <Link
           to="/dashboard/projects/$projectId"
           params={{ projectId }}
           search={{ tab: 'explore', view: encodeExploreView({ filters: { task_ids: [task.id] } }) }}
-          className="rounded py-0.5 font-medium text-brand-700 hover:underline"
+          className="hover:underline"
         >
           See all in Explore
         </Link>
-      </div>
-    </div>
+      }
+    >
+      {count > 0 && (
+        <div className="grid grid-cols-3 gap-1 border-b border-rule px-4 py-4 sm:px-6">
+          {Array.from({ length: count }, (_, index) => (
+            <Preview key={pictures[index]?.id ?? index} size="1x" picture={pictures[index]} className="aspect-[112/78] rounded-xs" />
+          ))}
+        </div>
+      )}
+    </Panel>
   )
 }
 
-function Jobs({ task, projectId, userId }: { task: Task; projectId: string; userId?: string }) {
+function Jobs({ task, projectId, userId, canManage }: { task: Task; projectId: string; userId?: string; canManage: boolean }) {
   const { data: jobs, error, isFetching, refetch } = useQuery(jobsQuery(task.id))
   // One's own next job is the main thing to do here, so it comes first.
   const next = jobs && openJobs(jobs).find((job) => job.assignee_id === userId)
   const shown = jobs && (next ? [next, ...jobs.filter((job) => job !== next)] : jobs).slice(0, JOBS)
-  const allJobs = (text: ReactNode, className?: string) => (
-    <Link to="/dashboard/projects/$projectId/tasks/$taskId" params={{ projectId, taskId: String(task.id) }} className={cn('rounded font-medium text-brand-700 hover:underline', className)}>
-      {text}
-    </Link>
-  )
 
   return (
-    <ListGroup title="Jobs" count={jobs?.length} note={allJobs('All jobs')}>
+    <Panel
+      id="task-jobs"
+      title="Jobs"
+      className="border-y border-rule"
+      end={
+        <Link to="/dashboard/projects/$projectId/tasks/$taskId" params={{ projectId, taskId: String(task.id) }} className="hover:underline">
+          {jobs && jobs.length > 1 ? `All ${jobs.length.toLocaleString()} jobs` : 'All jobs'}
+        </Link>
+      }
+    >
       {error && !jobs ? (
-        <div role="alert" className="px-[18px] py-4 text-[13px] text-gray-700">
+        <div role="alert" className="px-4 py-4 text-sm text-gray-700 sm:px-6">
           Could not load the jobs. {describeError(error)}
           <Button variant="outline" size="sm" className="mt-2 flex" onClick={() => void refetch()} isLoading={isFetching}>
             Try again
@@ -148,50 +153,50 @@ function Jobs({ task, projectId, userId }: { task: Task; projectId: string; user
       ) : !shown ? (
         <div role="status" aria-label="Loading the jobs">
           {[0, 1].map((index) => (
-            <div key={index} className="flex h-[66px] flex-col justify-center gap-2 border-b border-gray-200 px-[18px]">
-              <span className="skeleton h-4 w-40" />
-              <span className="skeleton h-3 w-28" />
+            <div key={index} className={cn(rowClass, 'h-[61px]')}>
+              <span className="flex-1 space-y-2">
+                <span className="skeleton block h-4 w-20" />
+                <span className="skeleton block h-3 w-28" />
+              </span>
+              <span className="skeleton h-9 w-[88px]" />
             </div>
           ))}
         </div>
       ) : shown.length === 0 ? (
-        <p className="border-b border-gray-200 px-[18px] py-4 text-[13px] text-gray-600">This task has no jobs.</p>
+        <p className="px-4 py-4 text-sm text-gray-600 sm:px-6">This task has no jobs.</p>
       ) : (
         <ul aria-label={`Jobs of ${task.name}`}>
           {shown.map((job) => (
-            <JobRow key={job.id} job={job} isNext={job === next} />
+            <JobRow key={job.id} job={job} step={stepOf(job, userId, canManage)} />
           ))}
-          {jobs.length > shown.length && <li className="border-b border-gray-200 px-[18px] py-3 text-[13px]">{allJobs(`See all ${jobs.length.toLocaleString()} jobs`)}</li>}
         </ul>
       )}
-    </ListGroup>
+    </Panel>
   )
 }
 
-function JobRow({ job, isNext }: { job: Job; isNext: boolean }) {
+function JobRow({ job, step }: { job: Job; step: string }) {
   const isBack = isReturned(job)
-  const step = isNext ? nextStep(job) : 'Open'
-  const count = `${job.annotated_images.toLocaleString()} of ${job.total_images.toLocaleString()}`
   return (
-    <li className="flex min-h-[66px] items-center gap-3 border-b border-gray-200 px-[18px] py-2.5">
+    <li className={cn(rowClass, 'flex-wrap gap-y-1')}>
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 text-sm font-semibold text-gray-900">
-          Job #{job.id}
-          <StatusBadge status={isBack ? 'rejected' : job.status} />
-        </p>
-        <p className="mt-[3px] flex text-xs text-gray-600">
-          <span className="truncate">{personName(job.assignee) || (job.assignee_id ? 'Assigned' : 'Nobody')}</span>
-          <span className="shrink-0 whitespace-pre tabular-nums">, {count}{isFinished(job.status) && job.annotated_images < job.total_images && ' with annotations'}</span>
-        </p>
-        {isBack && (
-          <p className="mt-1 line-clamp-2 text-xs text-red-700" title={job.rejection_reason ?? undefined}>
-            {job.rejection_reason}
-          </p>
-        )}
+        <p className="type-name text-gray-900">Job #{job.id}</p>
+        <p className="truncate text-xs text-gray-600">{personName(job.assignee) || (job.assignee_id ? 'Assigned' : 'Nobody yet')}</p>
       </div>
-      <Link to="/annotation" search={{ jobId: String(job.id) }} aria-label={`${step} job ${job.id}`} className={cn(buttonVariants({ variant: isNext ? 'default' : 'outline', size: 'sm' }), 'h-8 text-[13px]')}>
+      <div className="w-[92px] shrink-0">
+        <StatusDot status={isBack ? 'rejected' : job.status} />
+        <p className="type-figure text-gray-900" title={imagesNote(job) ?? undefined}>
+          {job.annotated_images.toLocaleString()} <span className="text-gray-600">/ {job.total_images.toLocaleString()}</span>
+        </p>
+      </div>
+      <Link to="/annotation" search={{ jobId: String(job.id) }} aria-label={`${step} job ${job.id}`} className={cn(buttonVariants({ variant: 'open' }), 'min-w-22')}>
         {step}
       </Link>
+      {isBack && (
+        <p className="line-clamp-2 w-full text-xs text-gray-700 wrap-anywhere" title={job.rejection_reason ?? undefined}>
+          “{job.rejection_reason}”
+        </p>
+      )}
     </li>
   )
 }

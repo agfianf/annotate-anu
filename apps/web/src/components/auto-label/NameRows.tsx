@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { ArrowRight, Plus, X } from '@/components/ui/icons'
+import { ArrowRight, X } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { renamed, type NameRow } from '@/lib/auto-label'
 import { LabelPicker, type ProjectLabels } from './LabelPicker'
@@ -42,11 +42,11 @@ export function NameRows({ rows, doubles, labels, onChange }: NameRowsProps) {
                     event.preventDefault()
                     if (row.name.trim() && i === rows.length - 1 && rows.length < MOST) add()
                   }}
-                  className="field h-[34px] min-w-0 flex-1 !px-[11px] !py-0 text-sm"
+                  className="field h-9 min-w-0 flex-1 !py-0 text-sm"
                 />
-                <ArrowRight className="size-[15px] shrink-0 text-gray-600" />
+                <ArrowRight className="size-3.5 shrink-0 text-gray-600" />
                 <LabelPicker labels={labels} value={row.labelId || undefined} of={row.name || `line ${i + 1}`} onChange={(labelId) => onChange(rows.map((other) => (other === row ? { ...row, labelId } : other)))} />
-                <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Remove ${row.name || `line ${i + 1}`}`} title="Remove" onClick={() => onChange(rows.filter((other) => other !== row))}>
+                <Button type="button" variant="ghost" size="icon" className="-mr-2 size-8 shrink-0" aria-label={`Remove ${row.name || `line ${i + 1}`}`} title="Remove" onClick={() => onChange(rows.filter((other) => other !== row))}>
                   <X />
                 </Button>
               </div>
@@ -56,8 +56,7 @@ export function NameRows({ rows, doubles, labels, onChange }: NameRowsProps) {
         })}
       </ul>
       {rows.length < MOST && (
-        <button type="button" onClick={add} className="mt-1.5 flex h-8 items-center gap-1.5 rounded-md text-sm font-medium text-brand-700 transition-colors hover:text-brand-900">
-          <Plus className="size-[15px]" />
+        <button type="button" onClick={add} className="mt-3 rounded-xs text-sm font-medium text-brand-700 hover:underline">
           Add a name
         </button>
       )}

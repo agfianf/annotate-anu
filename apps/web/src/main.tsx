@@ -9,6 +9,8 @@ import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 // Fonts are bundled so the app makes no third-party requests and works offline.
 import '@fontsource-variable/inter'
+import '@fontsource-variable/jetbrains-mono'
+import '@fontsource-variable/newsreader'
 import '@fontsource-variable/source-sans-3'
 import './index.css'
 import { startTheme } from './lib/theme'

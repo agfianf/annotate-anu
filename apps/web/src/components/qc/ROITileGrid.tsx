@@ -11,6 +11,7 @@ import { qcClient, type QCStats, type ROIClass, type ROITile } from '@/lib/qc-cl
 import { cn } from '@/lib/utils'
 import { COLUMNS, STAGE } from './JudgeView'
 import { LookOnlyNote } from './LookOnly'
+import { VerdictDot } from './verdicts'
 
 /** The most the API gives at once. */
 const MOST_AT_ONCE = 500
@@ -220,28 +221,28 @@ export function ROITileGrid({ sessionId, mayOnlyLook, onJudged, again, onDone }:
   const rest = tiles.length - selected.size
   return (
     <div className={cn(COLUMNS, 'max-lg:grid-rows-[auto_minmax(0,1fr)_auto]')}>
-      <section aria-label="Labels" className="flex min-h-0 min-w-0 flex-col border-gray-200 bg-white max-lg:border-b lg:col-start-2 lg:border-l">
-        <h2 className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-gray-200 bg-gray-100 px-4 text-[13px] font-semibold text-gray-900 max-lg:hidden">
+      <section aria-label="Labels" className="flex min-h-0 min-w-0 flex-col border-rule bg-white max-lg:border-b lg:col-start-2 lg:border-l">
+        <h2 className="type-column flex h-10 shrink-0 items-center justify-between gap-2 border-b border-rule bg-band px-4 text-gray-600 max-lg:hidden">
           Label
-          <span className="text-xs font-normal text-gray-600">Crops</span>
+          <span>Crops</span>
         </h2>
         <ul className="min-h-0 lg:overflow-y-auto max-lg:flex max-lg:gap-1.5 max-lg:overflow-x-auto max-lg:p-2">
           {classes.length === 0 && isLoading && [0, 1, 2].map((row) => <li key={row} className="skeleton m-2 h-7 max-lg:m-0 max-lg:w-24 max-lg:shrink-0" />)}
           {classes.map((label) => {
             const isActive = label.label_id === activeClass
             return (
-              <li key={label.label_id ?? 'none'} className="lg:border-b lg:border-gray-200 max-lg:shrink-0">
+              <li key={label.label_id ?? 'none'} className="lg:border-b lg:border-rule max-lg:shrink-0">
                 <button
                   type="button"
                   onClick={() => chooseClass(label.label_id)}
                   aria-pressed={isActive}
                   className={cn(
-                    'flex h-10 w-full items-center gap-2 text-sm focus-visible:-outline-offset-2 max-lg:max-w-60 max-lg:rounded-lg max-lg:border max-lg:px-2.5 lg:border-l-[3px] lg:pl-[13px] lg:pr-4',
-                    isActive ? 'border-brand-500 bg-brand-50' : 'border-transparent hover:bg-gray-50 max-lg:border-gray-200'
+                    'flex h-10 w-full items-center gap-2 text-sm transition-colors focus-visible:-outline-offset-2 max-lg:max-w-60 max-lg:rounded-xs max-lg:border max-lg:px-2.5 lg:border-l-[3px] lg:pl-[13px] lg:pr-4',
+                    isActive ? 'border-brand-500 bg-brand-50' : 'border-transparent hover:bg-band max-lg:border-(--control-line)'
                   )}
                 >
                   <SoftTag name={nameOf(label)} color={label.label_color || NO_LABEL_COLOR} title={nameOf(label)} className="min-w-0" />
-                  <span className="ml-auto tabular-nums text-gray-900">{label.count.toLocaleString()}</span>
+                  <span className="type-figure ml-auto text-gray-900">{label.count.toLocaleString()}</span>
                 </button>
               </li>
             )
@@ -253,9 +254,9 @@ export function ROITileGrid({ sessionId, mayOnlyLook, onJudged, again, onDone }:
         {loadError ? (
           <ErrorState title="Could not load the crops" error={loadError} onRetry={() => void reload()} />
         ) : isLoading && tiles.length === 0 ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1.5" role="status" aria-label="Loading the crops">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1" role="status" aria-label="Loading the crops">
             {Array.from({ length: 40 }, (_, index) => (
-              <div key={index} className="skeleton aspect-square rounded-[5px]" />
+              <div key={index} className="skeleton aspect-square" />
             ))}
           </div>
         ) : tiles.length === 0 ? (
@@ -267,7 +268,7 @@ export function ROITileGrid({ sessionId, mayOnlyLook, onJudged, again, onDone }:
             {classes.length === 0 && 'They appear here as soon as somebody annotates an image.'}
           </EmptyState>
         ) : (
-          <ul className={cn('grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1.5', isLoading && 'opacity-50')}>
+          <ul className={cn('grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1', isLoading && 'opacity-50')}>
             {tiles.map((tile) => {
               const isSelected = selected.has(tile.item_key)
               const confidence = tile.confidence == null ? null : `${(tile.confidence * 100).toFixed(0)}%`
@@ -281,17 +282,17 @@ export function ROITileGrid({ sessionId, mayOnlyLook, onJudged, again, onDone }:
                     aria-label={mayOnlyLook ? tile.filename : `${tile.filename}, not ${activeName}`}
                     title={confidence ? `${tile.filename}, ${confidence}` : tile.filename}
                     className={cn(
-                      'relative block aspect-square w-full overflow-hidden rounded-[5px] border-2 bg-gray-200 focus-visible:-outline-offset-2',
+                      'relative block aspect-square w-full overflow-hidden rounded-xs border-2 bg-gray-200 bg-clip-padding focus-visible:-outline-offset-2',
                       isSelected ? 'border-red-500' : 'border-transparent enabled:hover:border-brand-400'
                     )}
                   >
                     <img src={`${API_BASE_URL}${tile.crop_url}`} alt="" loading="lazy" onError={onCropError} className="size-full object-cover" />
                     {isSelected && (
-                      <span className="absolute inset-0 flex items-end bg-red-500/25 p-1">
-                        <span className="truncate rounded-full bg-red-100 px-2 text-xs font-medium leading-5 text-red-800">Not {activeName}</span>
+                      <span className="absolute inset-0 flex items-end bg-red-500/25">
+                        <span className="truncate bg-white px-1.5 text-xs font-medium leading-5 text-gray-900">Not {activeName}</span>
                       </span>
                     )}
-                    {confidence && <span className="absolute right-1 top-1 rounded bg-gray-950/65 px-1 text-[11px] leading-4 tabular-nums text-white">{confidence}</span>}
+                    {confidence && <span className="type-figure absolute right-0 top-0 bg-gray-950/65 px-1 text-white">{confidence}</span>}
                   </button>
                 </li>
               )
@@ -300,8 +301,9 @@ export function ROITileGrid({ sessionId, mayOnlyLook, onJudged, again, onDone }:
         )}
       </section>
 
-      <div className="min-w-0 border-t border-gray-200 bg-white px-4 pb-4 pt-3 lg:col-start-2 lg:border-l max-lg:px-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <p className="text-sm tabular-nums text-gray-900" aria-live="polite">
+      <div className="min-w-0 border-t border-rule bg-white px-4 pb-4 pt-3 lg:col-start-2 lg:border-l max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {/* While all of them are on screen the label and the button say this number already. */}
+        <p className={cn('text-sm text-gray-900', !isByItself && remaining === tiles.length && remaining > 0 && 'sr-only')} aria-live="polite">
           {isByItself ? plural(tiles.length, 'crop') + ' to judge again' : `${remaining.toLocaleString()} left`}
           {tiles.length > 0 && !isByItself && remaining > tiles.length && <span className="text-gray-600">, {tiles.length.toLocaleString()} shown</span>}
         </p>
@@ -311,8 +313,8 @@ export function ROITileGrid({ sessionId, mayOnlyLook, onJudged, again, onDone }:
           </div>
         ) : (
           tiles.length > 0 && (
-            <div className="mt-1 grid gap-2 max-lg:grid-cols-2">
-              <p className="text-[13px] leading-5 text-gray-600 max-lg:col-span-2">{selected.size === 0 ? `Click the crops that are not ${activeName}.` : `${selected.size.toLocaleString()} marked as not ${activeName}`}</p>
+            <div className="grid gap-2 not-first:mt-1 max-lg:grid-cols-2">
+              <p className="text-sm text-gray-600 max-lg:col-span-2">{selected.size === 0 ? `Click the crops that are not ${activeName}.` : `${selected.size.toLocaleString()} marked as not ${activeName}`}</p>
               {selected.size > 0 && (
                 <>
                   <select value={reassignTo} onChange={(event) => setReassignTo(event.target.value)} aria-label="What the marked crops are instead" className="field h-9 !py-0 text-sm">
@@ -325,12 +327,13 @@ export function ROITileGrid({ sessionId, mayOnlyLook, onJudged, again, onDone }:
                         </option>
                       ))}
                   </select>
-                  <Button variant="ghost" className="h-9 bg-red-100 text-red-800 hover:bg-red-200 hover:text-red-800" onClick={() => void submit('reject-selected')} disabled={isBusy || isLoading}>
+                  <Button variant="outline" onClick={() => void submit('reject-selected')} disabled={isBusy || isLoading}>
+                    <VerdictDot verdict="bad" />
                     Reject {plural(selected.size, 'crop')}
                   </Button>
                 </>
               )}
-              <Button className="h-10 max-lg:col-span-2" onClick={() => void submit('confirm-rest')} disabled={rest === 0 || isLoading} isLoading={isBusy}>
+              <Button className="max-lg:col-span-2" onClick={() => void submit('confirm-rest')} disabled={rest === 0 || isLoading} isLoading={isBusy}>
                 {isByItself && tiles.length === 1 ? 'It is right' : selected.size === 0 ? `All ${rest.toLocaleString()} are right` : `The other ${rest.toLocaleString()} are right`}
               </Button>
             </div>

@@ -15,9 +15,11 @@ import { Button } from '@/components/ui/button';
 import { BackLink } from '@/components/ui/BackLink';
 import { Choice } from '@/components/ui/Choice';
 import { FilterMenu } from '@/components/ui/FilterMenu';
-import { ArrowRight, Briefcase, Search } from '@/components/ui/icons';
+import { ArrowRight, Briefcase } from '@/components/ui/icons';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import { SearchField } from '@/components/ui/SearchField';
+import { Toolbar } from '@/components/ui/Toolbar';
 import { JOB_STATUSES, statusLabel } from '@/lib/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { useJobChange } from '@/hooks/useJobChange';
@@ -159,9 +161,8 @@ export default function JobsPage() {
             label={project.data ? `Back to ${project.data.name}` : 'Back to the project'}
           />
         }
-        small={task.data ? [project.data?.name, `Task #${task.data.id}`].filter(Boolean).join(', ') : <span className="skeleton block h-3 w-24" />}
+        small={project.data?.name ?? <span className="skeleton block h-3 w-24" />}
         title={task.data ? task.data.name : <span className="skeleton mt-1 block h-4 w-48" />}
-        description={task.data?.description}
       >
         {next && (
           <Button size="sm" onClick={() => startNext(next)}>
@@ -170,61 +171,64 @@ export default function JobsPage() {
           </Button>
         )}
       </PageHeader>
-      <PageBody>
-
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-36 flex-1 max-sm:basis-full sm:max-w-80">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
-          <input ref={searchInput} type="search" aria-label="Find a job" placeholder="Find a job or a person (/)" value={searchText} onChange={(event) => setSearchText(event.target.value)} className="field h-9 !py-0 !pl-9 text-sm" />
-        </label>
-        <FilterMenu
-          count={statuses.length + Number(!!search.assignee) + Number(includeArchived)}
-          onClear={() => {
-            void setFilter({ status: undefined, assignee: undefined });
-            setIncludeArchived(false);
-          }}
-        >
-          {presentStatuses.length > 0 && (
-            <div role="group" aria-labelledby="job-status">
-              <p id="job-status" className="mb-1.5 text-[13px] text-gray-600">Status</p>
-              <div className="flex flex-wrap gap-1.5">
-                {presentStatuses.map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    aria-pressed={statuses.includes(status)}
-                    onClick={() => toggleStatus(status)}
-                    className={cn(
-                      'h-8 rounded-full border px-3 text-[13px] transition-colors',
-                      statuses.includes(status) ? 'border-brand-600 bg-brand-50 font-medium text-brand-700' : 'border-gray-300 text-gray-700 hover:border-brand-400 hover:text-gray-900'
-                    )}
-                  >
-                    {statusLabel(status)} <span className="tabular-nums opacity-75">{theirs?.filter((job) => job.status === status).length}</span>
-                  </button>
-                ))}
+      <div className="page-sheet lg:min-h-[calc(100dvh-69px)]">
+        {task.data?.description && <p className="border-b border-rule px-4 py-3 text-sm text-gray-600 sm:px-6">{task.data.description}</p>}
+        <Toolbar>
+          <SearchField
+            ref={searchInput}
+            label="Find a job"
+            placeholder="Find a job or a person (/)"
+            value={searchText}
+            onChange={setSearchText}
+            className="flex-1 max-sm:basis-full sm:max-w-80"
+          />
+          <FilterMenu
+            count={statuses.length + Number(!!search.assignee) + Number(includeArchived)}
+            onClear={() => {
+              void setFilter({ status: undefined, assignee: undefined });
+              setIncludeArchived(false);
+            }}
+          >
+            {presentStatuses.length > 0 && (
+              <div role="group" aria-labelledby="job-status">
+                <p id="job-status" className="mb-1.5 text-sm font-medium text-gray-800">Status</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {presentStatuses.map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      aria-pressed={statuses.includes(status)}
+                      onClick={() => toggleStatus(status)}
+                      className={cn(
+                        'h-9 rounded-xs border px-3 text-sm transition-colors',
+                        statuses.includes(status) ? 'border-brand-600 bg-brand-50 font-medium text-brand-700' : 'border-(--control-line) text-gray-900 hover:border-brand-300'
+                      )}
+                    >
+                      {statusLabel(status)} <span className="type-figure ml-1">{theirs?.filter((job) => job.status === status).length}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
-          <Choice isField label="Assigned to" value={search.assignee ?? ''} onChange={(assignee) => void setFilter({ assignee: assignee || undefined })}>
-            <option value="">Anyone</option>
-            <option value={NOBODY}>Nobody yet</option>
-            {[...people].sort(([a, one], [b, other]) => Number(b === user?.id) - Number(a === user?.id) || one.localeCompare(other)).map(([id, name]) => (
-              <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
-            ))}
-          </Choice>
-          <Toggle checked={includeArchived} onChange={setIncludeArchived} label="Show archived" size="sm" />
-        </FilterMenu>
-        <span className="sr-only" aria-live="polite">{isFiltered && shown && jobs && `${shown.length} of ${plural(jobs.length, 'job')}`}</span>
-        <div className="ml-auto">
-          <Choice label="Sort by" value={order} onChange={(value) => setOrder(value as JobOrder)}>
-            {JOB_ORDERS.map(({ value, name }) => (
-              <option key={value} value={value}>{name}</option>
-            ))}
-          </Choice>
-        </div>
-      </div>
+            )}
+            <Choice isField label="Assigned to" value={search.assignee ?? ''} onChange={(assignee) => void setFilter({ assignee: assignee || undefined })}>
+              <option value="">Anyone</option>
+              <option value={NOBODY}>Nobody yet</option>
+              {[...people].sort(([a, one], [b, other]) => Number(b === user?.id) - Number(a === user?.id) || one.localeCompare(other)).map(([id, name]) => (
+                <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
+              ))}
+            </Choice>
+            <Toggle checked={includeArchived} onChange={setIncludeArchived} label="Show archived" size="sm" />
+          </FilterMenu>
+          <span className="sr-only" aria-live="polite">{isFiltered && shown && jobs && `${shown.length} of ${plural(jobs.length, 'job')}`}</span>
+          <div className="ml-auto">
+            <Choice label="Sort by" value={order} onChange={(value) => setOrder(value as JobOrder)}>
+              {JOB_ORDERS.map(({ value, name }) => (
+                <option key={value} value={value}>{name}</option>
+              ))}
+            </Choice>
+          </div>
+        </Toolbar>
 
-      <div className="surface overflow-hidden">
         {!shown ? (
           <TableSkeleton rows={8} />
         ) : jobs?.length === 0 ? (
@@ -305,7 +309,6 @@ export default function JobsPage() {
           return change(pending.job, () => jobsApi.archive(pending.job.id), 'Job archived', 'The job could not be archived');
         }}
       />
-      </PageBody>
     </div>
   );
 }

@@ -310,7 +310,7 @@ function AnnotationApp() {
         : <CanvasMessage kind="empty" title="Upload an image to start annotating">Use the buttons below to add files or a whole folder. They stay in this browser.</CanvasMessage>
 
   return (
-    <div className="even-borders relative h-screen overflow-hidden flex flex-col bg-gray-50">
+    <div className="even-borders kept-look relative h-screen overflow-hidden flex flex-col bg-gray-50">
       <PageHeader
         job={jobId ? {
           id: jobId, taskName: work.taskName, status: work.status, readme: work.readme, onBack: leaving.leave, isFromReview: work.isFromReview,

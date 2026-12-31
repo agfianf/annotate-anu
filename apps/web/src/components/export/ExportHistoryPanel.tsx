@@ -5,16 +5,21 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
-import { Choice } from '@/components/project-config/ListParts';
+import { RowsSkeleton } from '@/components/project-config/ConfigSkeleton';
+import { HeaderPlace, ListHead } from '@/components/project-config/ListParts';
 import { Button } from '@/components/ui/button';
-import { ArrowLeftRight, Download, GitBranch, List } from '@/components/ui/icons';
+import { buttonVariants } from '@/components/ui/button-variants';
+import { Choice } from '@/components/ui/Choice';
+import { FilterMenu } from '@/components/ui/FilterMenu';
+import { Download } from '@/components/ui/icons';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { downloadExportArtifact, exportsApi } from '@/lib/export-client';
 import type { Export, ExportMode, ExportSortBy, SortOrder } from '@/types/export';
 import { cn } from '@/lib/utils';
 import { ExportDiffModal } from './ExportDiffModal';
-import { ExportRow } from './ExportRow';
+import { EXPORT_TOOLS_ID } from './export-tools';
+import { EXPORT_COLUMNS, ExportRow } from './ExportRow';
 import { ExportTimelineView } from './ExportTimelineView';
 
 type ViewMode = 'list' | 'timeline';
@@ -82,14 +87,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
     return error ? (
       <ErrorState title="Could not load the exports" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
     ) : (
-      <div role="status" aria-label="Loading the exports" className="divide-y divide-gray-100">
-        {[0, 1, 2].map((row) => (
-          <div key={row} className="space-y-2.5 px-4 py-4">
-            <div className="skeleton h-5 w-64" />
-            <div className="skeleton h-4 w-80 max-w-full" />
-          </div>
-        ))}
-      </div>
+      <RowsSkeleton label="Loading the exports" rows={5} className="h-20" />
     );
   }
 
@@ -103,7 +101,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
             to="/dashboard/projects/$projectId"
             params={{ projectId: String(projectId) }}
             search={{ tab: 'explore' }}
-            className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+            className={buttonVariants()}
           >
             Choose images in Explore
           </Link>
@@ -116,63 +114,67 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-4 py-3">
-        <Choice label="Kind of export" value={mode} onChange={(value) => setMode(value as ExportMode | 'all')}>
-          <option value="all">All kinds</option>
-          <option value="detection">Detection</option>
-          <option value="segmentation">Segmentation</option>
-          <option value="classification">Classification</option>
-        </Choice>
-        {view === 'list' && (
-          <Choice label="Order" value={sort} onChange={setSort}>
-            <option value="created_at-desc">Newest first</option>
-            <option value="created_at-asc">Oldest first</option>
-            <option value="version_number-desc">Highest number first</option>
-            <option value="version_number-asc">Lowest number first</option>
-          </Choice>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          {picked ? (
-            <>
-              <span className="text-sm text-gray-700" aria-live="polite">
-                {picked.length < 2 ? `Pick ${2 - picked.length} to compare` : ''}
-              </span>
-              <Button size="sm" onClick={compare} disabled={picked.length !== 2}>
-                Compare
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setPicked(null)}>
-                Cancel
-              </Button>
-            </>
-          ) : (
-            view === 'list' &&
-            data.length >= 2 && (
+      <HeaderPlace id={EXPORT_TOOLS_ID}>
+        {picked ? (
+          <>
+            <span className="text-sm text-gray-600" aria-live="polite">
+              {picked.length < 2 ? `Pick ${2 - picked.length} to compare` : ''}
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => setPicked(null)}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={compare} disabled={picked.length !== 2}>
+              Compare
+            </Button>
+          </>
+        ) : (
+          <>
+            {view === 'list' && data.length >= 2 && (
               <Button size="sm" variant="ghost" onClick={() => setPicked([])}>
-                <ArrowLeftRight />
                 Compare two
               </Button>
-            )
-          )}
-          <div className="flex rounded-lg bg-gray-100 p-0.5 dark:bg-canvas" role="group" aria-label="View">
-            {([['list', 'List', List], ['timeline', 'Timeline', GitBranch]] as const).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={view === id}
-                onClick={() => changeView(id)}
-                className={cn(
-                  'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium transition-colors',
-                  view === id ? 'bg-white dark:bg-gray-200 text-gray-900 shadow-sm' : 'text-gray-700 hover:text-gray-900'
-                )}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+            )}
+            <Choice label="View" value={view} onChange={(value) => changeView(value as ViewMode)}>
+              <option value="list">List</option>
+              <option value="timeline">Timeline</option>
+            </Choice>
+            {view === 'list' && (
+              <Choice label="Order" value={sort} onChange={setSort}>
+                <option value="created_at-desc">Newest first</option>
+                <option value="created_at-asc">Oldest first</option>
+                <option value="version_number-desc">Highest number first</option>
+                <option value="version_number-asc">Lowest number first</option>
+              </Choice>
+            )}
+            {/* It is at the right edge here, so its menu opens to the left */}
+            <span className="[&_[role=dialog]]:left-auto [&_[role=dialog]]:right-0">
+              <FilterMenu count={mode === 'all' ? 0 : 1} onClear={() => setMode('all')}>
+                <Choice isField label="Kind of export" value={mode} onChange={(value) => setMode(value as ExportMode | 'all')}>
+                  <option value="all">All kinds</option>
+                  <option value="detection">Detection</option>
+                  <option value="segmentation">Segmentation</option>
+                  <option value="classification">Classification</option>
+                </Choice>
+              </FilterMenu>
+            </span>
+          </>
+        )}
+      </HeaderPlace>
 
+      {data.length > 0 && (
+        <ListHead
+          className={cn('@max-[760px]:hidden', EXPORT_COLUMNS)}
+          columns={
+            <>
+              <span>Export</span>
+              <span>Status</span>
+              <span className="text-right">Images</span>
+              <span className="text-right">Annotations</span>
+              <span className="text-right">Size</span>
+            </>
+          }
+        />
+      )}
       {data.length === 0 ? (
         <EmptyState
           title="No exports of this kind"
@@ -192,7 +194,7 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
           onDelete={setToDelete}
         />
       ) : (
-        <ul className={cn('divide-y divide-gray-100 transition-opacity', isPlaceholderData && 'opacity-60')}>
+        <ul aria-label="Exports" className={cn('transition-opacity', isPlaceholderData && 'opacity-60')}>
           {data.map((item) => (
             <ExportRow
               key={item.id}

@@ -28,7 +28,7 @@ function Shapes({ shapes, colours, strokeWidth, opacity, fillOpacity }: { shapes
 }
 
 /** What is left of the screen beside the bars, the changes and the other images. */
-const HIGHEST = 'max(240px, 100dvh - 392px)'
+const HIGHEST = 'max(240px, 100dvh - 350px)'
 
 /** The image of one version, whole. What differs is drawn strong, and the rest thin when `isFaded`. */
 export function ComparePicture({ image, same, changed, isFaded, colours }: ComparePictureProps) {
@@ -38,7 +38,7 @@ export function ComparePicture({ image, same, changed, isFaded, colours }: Compa
   const height = image.height || 3
   return (
     <span
-      className={cn('relative block overflow-hidden rounded-lg bg-gray-200', isLoading && 'animate-pulse motion-reduce:animate-none')}
+      className={cn('relative block overflow-hidden bg-gray-200', isLoading && 'animate-pulse motion-reduce:animate-none')}
       style={{ aspectRatio: `${width} / ${height}`, width: `min(100%, ${width / height} * ${HIGHEST})` }}
     >
       <svg role="img" aria-label={image.filename} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full">

@@ -1,6 +1,7 @@
 /** Which jobs of a task the page shows, and in what order. */
 
 import type { Job } from '../../lib/api-client'
+import { nextStep, openJobs } from '../../lib/my-work.ts'
 import { isFinished, JOB_STATUSES } from '../../lib/status.ts'
 import { NOBODY, personName } from '../tasks/task-list.ts'
 
@@ -13,6 +14,15 @@ export const JOB_ORDERS = [
 ] as const
 
 export type JobOrder = (typeof JOB_ORDERS)[number]['value']
+
+/** Finished work that waits for somebody to accept or return it. */
+export const isToReview = (job: Pick<Job, 'status'>): boolean => ['completed', 'review'].includes(job.status)
+
+/** What this user does with a job, as the word on the way into it. */
+export function stepOf(job: Job, userId: string | undefined, canManage: boolean): 'Fix' | 'Continue' | 'Start' | 'Review' | 'Open' {
+  if (canManage && isToReview(job)) return 'Review'
+  return !!userId && job.assignee_id === userId && openJobs([job]).length > 0 ? nextStep(job) : 'Open'
+}
 
 /** The number of the job, or the name of the person who has it. */
 export function findJobs(jobs: Job[], text: string): Job[] {

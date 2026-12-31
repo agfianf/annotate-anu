@@ -32,7 +32,7 @@ export const SelectionCheckbox = memo(function SelectionCheckbox({
       tabIndex={tabIndex}
       onClick={handleClick}
       className={`
-        relative h-4 w-4 shrink-0 rounded border flex after:absolute after:-inset-1.5 after:content-[''] items-center justify-center
+        relative h-4 w-4 shrink-0 rounded-xs border flex after:absolute after:-inset-1.5 after:content-[''] items-center justify-center
         transition-colors duration-150
         ${
           state === 'full'

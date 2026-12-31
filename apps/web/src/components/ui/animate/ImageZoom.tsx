@@ -23,7 +23,7 @@ interface ImageZoomProps {
 
   /**
    * Border radius
-   * @default 'rounded-lg'
+   * @default 'rounded-xs'
    */
   rounded?: string;
 
@@ -52,7 +52,7 @@ export function ImageZoom({
   children,
   scale = 1.05,
   shadow = true,
-  rounded = 'rounded-lg',
+  rounded = 'rounded-xs',
   className = '',
   onClick,
 }: ImageZoomProps) {

@@ -53,7 +53,7 @@ export function TagInput({ value, onChange, placeholder, className = '', 'aria-l
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-2 w-full px-3 py-2 bg-white border border-gray-300 rounded-lg
+      className={`flex flex-wrap items-center gap-2 w-full px-3 py-2 bg-white border border-gray-300 rounded-xs
                  focus-within:outline-none focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-transparent
                  ${className}`}
     >
@@ -61,7 +61,7 @@ export function TagInput({ value, onChange, placeholder, className = '', 'aria-l
       {value.map((tag, index) => (
         <span
           key={index}
-          className="inline-flex items-center gap-1 px-2 py-1 bg-brand-100 text-brand-800 text-sm rounded-md"
+          className="inline-flex items-center gap-1 px-2 py-1 bg-brand-100 text-brand-800 text-sm rounded-xs"
         >
           {tag}
           <button

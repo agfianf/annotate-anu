@@ -74,10 +74,10 @@ function Layer({ item, isShown, mayLoad, hidden, onReady, onRetry }: ViewerProps
       )}
       <Outlines item={item} width={width} height={height} hidden={hidden} isBare={!isDrawn && !small.blobUrl} />
       {hasFailed && isShown && (
-        <p role="status" className="absolute inset-x-2 top-2 mx-auto flex w-fit max-w-full items-center gap-2.5 rounded-lg border border-gray-200 bg-white py-1.5 pl-3 pr-1.5 text-sm text-gray-800 shadow-lg">
+        <p role="status" className="absolute inset-x-2 top-2 mx-auto flex w-fit max-w-full items-center gap-2.5 rounded-xs border border-rule bg-white py-1.5 pl-3 pr-1.5 text-sm text-gray-800 shadow-lg">
           <ImageOff className="size-4 shrink-0" />
           <span className="min-w-0">{small.blobUrl ? 'Only a small copy of this image could be loaded.' : 'This image could not be loaded. You can still judge its outlines.'}</span>
-          <Button variant="ghost" size="sm" className="h-8 px-2.5 text-brand-700" onClick={onRetry}>
+          <Button variant="ghost" size="sm" className="text-brand-700" onClick={onRetry}>
             Try again
           </Button>
         </p>

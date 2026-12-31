@@ -64,7 +64,7 @@ export function MemberPanel({ member, isSelf, isOwner, canManage, overview, isCo
       label={name}
       title={
         <>
-          <Avatar name={name} />
+          <Avatar name={name} className="font-sans" />
           <span title={name} className="line-clamp-2 min-w-0 whitespace-normal leading-5 wrap-anywhere">
             {name}
           </span>
@@ -73,7 +73,7 @@ export function MemberPanel({ member, isSelf, isOwner, canManage, overview, isCo
       onClose={onClose}
       footer={
         mayChange && (
-          <Button variant="ghost" className="h-9 px-2.5 text-red-800 hover:bg-red-50 hover:text-red-800" onClick={onRemove}>
+          <Button variant="ghost" className="-ml-4 text-red-700 hover:bg-red-50 hover:text-red-700" onClick={onRemove}>
             {isSelf ? 'Leave the project' : 'Remove from project'}
           </Button>
         )
@@ -82,18 +82,18 @@ export function MemberPanel({ member, isSelf, isOwner, canManage, overview, isCo
       {mayChange ? (
         <RoleChoice legend={heading} value={passing ?? member.role} onChange={chooseRole} />
       ) : (
-        <div className="px-[18px] py-3.5">
-          <h3 className="text-[13px] font-semibold leading-5 text-gray-900">{heading}</h3>
-          <p className="mt-1.5 text-sm font-medium text-gray-900">{roleName(isOwner ? 'owner' : member.role)}</p>
+        <div className="px-6 py-4">
+          <h3 className="type-name text-gray-900">{heading}</h3>
+          <p className="mt-2 text-sm font-medium text-gray-900">{roleName(isOwner ? 'owner' : member.role)}</p>
           <p className="text-xs text-gray-600">{isOwner ? 'Manages everything, members included' : ROLES.find(({ id }) => id === member.role)?.detail}</p>
         </div>
       )}
-      {limit && !isOwner && <p className="px-[18px] pb-3.5 text-xs text-gray-600">{limit}</p>}
+      {limit && !isOwner && <p className={cn('px-6 pb-4 text-xs text-gray-600', mayChange && 'pt-4')}>{limit}</p>}
       {(overview || isCounting) && (
-        <ListGroup title="Open jobs" count={overview?.open_job_count}>
+        <ListGroup title="Open jobs" className="[&>h2]:px-6" count={overview?.open_job_count}>
           {!overview ? (
-            <div role="status" aria-label="Loading the open jobs" className="flex h-[66px] items-center gap-3 border-b border-gray-200 px-[18px]">
-              <span className="skeleton h-11 w-[60px] rounded" />
+            <div role="status" aria-label="Loading the open jobs" className="flex h-[66px] items-center gap-3 border-b border-rule px-6">
+              <span className="skeleton h-11 w-[60px]" />
               <span className="skeleton h-4 w-32" />
             </div>
           ) : (
@@ -109,27 +109,28 @@ function Jobs({ overview, name }: { overview: MemberOverview; name: string }) {
   const { jobs, open_job_count: count } = overview
   const ids = useMemo(() => jobs.map(({ id }) => Number(id)), [jobs])
   const { data: pictures, isError } = useQuery(previewsQuery('jobs', ids, 1))
-  if (count === 0) return <p className="border-b border-gray-200 px-[18px] py-3 text-xs text-gray-600">Nothing to do at the moment.</p>
+  if (count === 0) return <p className="border-b border-rule px-6 py-3 text-xs text-gray-600">Nothing to do at the moment.</p>
   return (
     <ul aria-label={`Open jobs of ${name}`}>
       {jobs.map((job) => (
-        <li key={job.id} className="flex min-h-[66px] items-center gap-3 border-b border-gray-200 px-[18px] py-2">
-          {!isError && <Preview size="1x" picture={pictures ? (pictures[job.id]?.[0] ?? null) : undefined} className="h-11 w-[60px] shrink-0 rounded [&_polygon]:[fill-opacity:0.12] [&_g]:[stroke-width:1]" />}
+        <li key={job.id} className="flex min-h-[66px] items-center gap-3 border-b border-rule px-6 py-2">
+          {!isError && <Preview size="1x" picture={pictures ? (pictures[job.id]?.[0] ?? null) : undefined} className="h-11 w-[60px] shrink-0 rounded-xs [&_polygon]:[fill-opacity:0.12] [&_g]:[stroke-width:1]" />}
           <div className="min-w-0 flex-1">
             <p title={`${job.task_name}, job #${job.id}`} className="flex text-sm font-medium text-gray-900">
               <span className="truncate">{job.task_name}</span>
               <span className="shrink-0">, job #{job.id}</span>
             </p>
-            <p className="text-xs tabular-nums text-gray-600">
-              {job.annotated_images.toLocaleString()} of {plural(job.total_images, 'image')}
+            <p className="type-figure mt-0.5 text-gray-900">
+              {job.annotated_images.toLocaleString()} <span className="text-gray-600">/ {job.total_images.toLocaleString()}</span>
+              <span className="sr-only"> images done</span>
             </p>
           </div>
-          <Link to="/annotation" search={{ jobId: String(job.id) }} aria-label={`Open job ${job.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-[30px] rounded-md px-2.5 text-[13px]')}>
+          <Link to="/annotation" search={{ jobId: String(job.id) }} aria-label={`Open job ${job.id}`} className={buttonVariants({ variant: 'open', size: 'sm' })}>
             Open
           </Link>
         </li>
       ))}
-      {count > jobs.length && <li className="border-b border-gray-200 px-[18px] py-3 text-xs text-gray-600">And {plural(count - jobs.length, 'more job', 'more jobs')}</li>}
+      {count > jobs.length && <li className="border-b border-rule px-6 py-3 text-xs text-gray-600">And {plural(count - jobs.length, 'more job', 'more jobs')}</li>}
     </ul>
   )
 }

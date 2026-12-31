@@ -69,7 +69,7 @@ function Menu({ name, items, anchor, onClose }: Omit<ActionsMenuProps, 'classNam
   }, [])
 
   return createPortal(
-    <div ref={element} role="menu" aria-label={`Actions for ${name}`} onKeyDown={onMenuKeyDown} style={position} className="fixed z-50 min-w-44 rounded-lg border border-gray-200 bg-white py-1 shadow-xl">
+    <div ref={element} role="menu" aria-label={`Actions for ${name}`} onKeyDown={onMenuKeyDown} style={position} className="fixed z-50 min-w-44 rounded-xs border border-rule bg-white py-1 shadow-xl">
       {items.map(({ icon, name: action, isDanger, onClick }) => (
         <button
           key={action}
@@ -81,7 +81,7 @@ function Menu({ name, items, anchor, onClose }: Omit<ActionsMenuProps, 'classNam
           }}
           className={cn(
             'flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 [&_svg]:size-4 [&_svg]:shrink-0',
-            isDanger ? 'text-red-700 hover:bg-red-50' : 'text-gray-800 hover:bg-gray-100'
+            isDanger ? 'text-red-700 hover:bg-red-50' : 'text-gray-800 hover:bg-band'
           )}
         >
           {icon}

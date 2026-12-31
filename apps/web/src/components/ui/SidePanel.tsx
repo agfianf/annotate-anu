@@ -34,13 +34,13 @@ export function SidePanel({ title, label, badge, onClose, children, footer, clas
     <aside
       aria-label={label}
       className={cn(
-        'overflow-y-auto bg-white max-lg:fixed max-lg:inset-0 max-lg:z-50 lg:sticky lg:top-[69px] lg:h-[calc(100dvh-69px)] lg:w-[380px] lg:shrink-0 lg:border-l lg:border-gray-200',
+        'overflow-y-auto bg-white max-lg:fixed max-lg:inset-0 max-lg:z-50 lg:sticky lg:top-[69px] lg:h-[calc(100dvh-69px)] lg:w-[380px] lg:shrink-0 lg:border-l lg:border-rule',
         footer && 'flex flex-col',
         className
       )}
     >
-      <header className="sticky top-0 z-10 flex min-h-[52px] shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-[18px] py-2">
-        <h2 className="min-w-0 truncate text-base font-semibold text-gray-900">{title}</h2>
+      <header className="sticky top-0 z-10 flex min-h-[52px] shrink-0 items-center gap-2 border-b border-rule bg-white px-4 py-2 sm:px-6">
+        <h2 className="type-finding min-w-0 truncate text-gray-900">{title}</h2>
         {badge}
         {onClose && (
           <Button variant="ghost" size="icon" className="-mr-2 ml-auto shrink-0" onClick={onClose} aria-label="Close the details" title="Close (Esc)">
@@ -49,7 +49,7 @@ export function SidePanel({ title, label, badge, onClose, children, footer, clas
         )}
       </header>
       {footer ? <div className="flex-1">{children}</div> : children}
-      {footer && <footer className="sticky bottom-0 z-10 flex min-h-[60px] shrink-0 items-center gap-2 border-t border-gray-200 bg-white py-2 pl-3 pr-[18px]">{footer}</footer>}
+      {footer && <footer className="sticky bottom-0 z-10 flex min-h-[60px] shrink-0 items-center gap-2 border-t border-rule bg-white px-4 py-2 sm:px-6">{footer}</footer>}
     </aside>
   )
 }

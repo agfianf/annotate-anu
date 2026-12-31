@@ -2,8 +2,8 @@
 
 import type { ReactNode } from 'react';
 import { Modal } from '@/components/ui/Modal';
-import { cn } from '@/lib/utils';
-import { computeExportDiff, inSplitOrder } from '@/lib/export-diff';
+import { SoftTag } from '@/components/ui/SoftTag';
+import { computeExportDiff, describeChanges, inSplitOrder } from '@/lib/export-diff';
 import { getExportModeLabel, getOutputFormatLabel } from '@/lib/export-client';
 import { formatDate } from '@/lib/format';
 import type { Export } from '@/types/export';
@@ -38,24 +38,27 @@ function Differences({ older, newer }: { older: Export; newer: Export }) {
   const splits = inSplitOrder(diff.summary.splitCounts);
   const isSameKind = older.export_mode === newer.export_mode && older.output_format === newer.output_format;
 
+  const finding = describeChanges(older, newer);
+
   return (
     <div className="space-y-6 text-sm">
-      <table className="w-full table-fixed tabular-nums">
+      <p className="type-finding text-gray-900">{finding.charAt(0).toUpperCase() + finding.slice(1)}</p>
+      <table className="w-full table-fixed">
         <thead>
           <tr className="align-top">
             <td className="w-24 sm:w-40" />
             {[older, newer].map((item) => (
               <th key={item.id} scope="col" className="pb-3 pr-3 text-left font-normal text-gray-600">
-                <span className="block truncate font-semibold text-gray-900">{nameOf(item)}</span>
-                {formatDate(item.created_at)}
+                <span className="type-name block truncate text-gray-900">{nameOf(item)}</span>
+                <span className="type-figure">{formatDate(item.created_at)}</span>
                 {!isSameKind && (
-                  <span className="block">
+                  <span className="block text-xs">
                     {getExportModeLabel(item.export_mode)} as {getOutputFormatLabel(item.output_format)}
                   </span>
                 )}
               </th>
             ))}
-            <th scope="col" className="w-16 pb-3 text-right sm:w-24 font-normal text-gray-600">
+            <th scope="col" className="type-column w-20 pb-3 text-right font-normal text-gray-600 sm:w-24">
               Change
             </th>
           </tr>
@@ -79,16 +82,16 @@ function Differences({ older, newer }: { older: Export; newer: Export }) {
 
 function Row({ name, values, change }: { name: string; values: ReactNode[]; change?: ReactNode }) {
   return (
-    <tr className="border-t border-gray-100">
+    <tr className="border-t border-rule">
       <th scope="row" className="py-2 text-left font-normal text-gray-600 first-letter:uppercase">
         {name}
       </th>
       {values.map((value, index) => (
-        <td key={index} className="py-2 text-gray-900">
+        <td key={index} className={`py-2 pr-3 text-gray-900 ${change === undefined ? '' : 'type-figure'}`}>
           {value}
         </td>
       ))}
-      <td className="py-2 text-right font-medium text-gray-900">{change}</td>
+      <td className="type-figure py-2 text-right text-gray-900">{change}</td>
     </tr>
   );
 }
@@ -106,18 +109,15 @@ function Lists({ title, diff }: { title: string; diff: { added: Item[]; removed:
   if (groups.length === 0) return null;
 
   return (
-    <section>
-      <h3 className="mb-2 font-semibold text-gray-900">{title}</h3>
+    <section className="-mx-6 border-t border-rule px-6 pt-4">
+      <h3 className="type-column mb-3 text-gray-600">{title}</h3>
       <dl className="grid grid-cols-[5rem_1fr] gap-y-2">
         {groups.map(({ name, items }) => (
           <div key={name} className="contents">
             <dt className="py-0.5 text-gray-600">{name}</dt>
             <dd className="flex flex-wrap gap-1.5">
               {items.map((item) => (
-                <span key={item.id} className={cn('inline-flex items-center gap-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-gray-900', name === 'Removed' && 'line-through')}>
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
-                  {item.category_name ? `${item.category_name}: ${item.name}` : item.name}
-                </span>
+                <SoftTag key={item.id} name={item.category_name ? `${item.category_name}: ${item.name}` : item.name} color={item.color} className={name === 'Removed' ? 'line-through' : undefined} />
               ))}
             </dd>
           </div>

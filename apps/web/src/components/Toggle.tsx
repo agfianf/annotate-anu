@@ -32,14 +32,14 @@ export default function Toggle({ checked, onChange, label, 'aria-label': ariaLab
                 />
                 <span
                     className={cn(
-                        'rounded-full bg-gray-400 transition-colors duration-150 peer-checked:bg-brand-600',
+                        'rounded-(--kept-full,2px) bg-gray-400 transition-colors duration-150 peer-checked:bg-brand-600',
                         'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600',
                         sizes.track
                     )}
                 />
                 <span
                     className={cn(
-                        'absolute left-1 rounded-full bg-knob shadow-sm transition-transform duration-150 ease-out motion-reduce:transition-none',
+                        'absolute left-1 rounded-(--kept-full,2px) bg-knob shadow-sm quiet:shadow-none transition-transform duration-150 ease-out motion-reduce:transition-none',
                         sizes.knob
                     )}
                 />

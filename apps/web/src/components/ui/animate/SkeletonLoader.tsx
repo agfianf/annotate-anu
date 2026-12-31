@@ -14,7 +14,7 @@ interface SkeletonLoaderProps {
 
   /**
    * Border radius
-   * @default 'rounded-md'
+   * @default 'rounded-xs'
    */
   rounded?: string;
 
@@ -60,12 +60,12 @@ interface SkeletonLoaderProps {
  * <SkeletonLoader lines={3} />
  *
  * // Card skeleton
- * <SkeletonLoader width={300} height={200} rounded="rounded-xl" />
+ * <SkeletonLoader width={300} height={200} rounded="rounded-xs" />
  */
 export function SkeletonLoader({
   width = '100%',
   height = 20,
-  rounded = 'rounded-md',
+  rounded = 'rounded-xs',
   animation = 'shimmer',
   baseColor = 'bg-gray-200',
   highlightColor = 'rgba(255, 255, 255, 0.6)',
@@ -167,12 +167,12 @@ export function SkeletonLoader({
  */
 export function SkeletonCard({ className = '' }: { className?: string }) {
   return (
-    <div className={`glass p-6 rounded-xl ${className}`}>
+    <div className={`glass p-6 rounded-xs ${className}`}>
       <SkeletonLoader width="60%" height={24} className="mb-4" />
       <SkeletonLoader lines={3} height={16} className="mb-4" />
       <div className="flex gap-2">
-        <SkeletonLoader width={80} height={32} rounded="rounded-lg" />
-        <SkeletonLoader width={80} height={32} rounded="rounded-lg" />
+        <SkeletonLoader width={80} height={32} rounded="rounded-xs" />
+        <SkeletonLoader width={80} height={32} rounded="rounded-xs" />
       </div>
     </div>
   );

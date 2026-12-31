@@ -4,12 +4,14 @@ import { useState } from 'react'
 import toast from 'react-hot-toast'
 import ConfirmationModal from '@/components/ConfirmationModal'
 import { ModelFiles } from '@/components/models/ModelFiles'
-import { ModelRow } from '@/components/models/ModelRow'
+import { columns } from '@/components/models/columns'
+import { BuiltInRow, ModelRow } from '@/components/models/ModelRow'
 import { RegisterModelDialog } from '@/components/models/RegisterModelDialog'
 import { Button } from '@/components/ui/button'
-import { Cpu, Plus } from '@/components/ui/icons'
-import { PageBody, PageHeader } from '@/components/ui/PageHeader'
-import { EmptyState, ErrorState } from '@/components/ui/PageState'
+import { Plus } from '@/components/ui/icons'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { ErrorState } from '@/components/ui/PageState'
+import { PanelStrip } from '@/components/ui/Panel'
 import { useAuth } from '@/contexts/AuthContext'
 import { useModelRegistry } from '@/hooks/useModelRegistry'
 import { getApiErrorMessage } from '@/lib/api-error'
@@ -21,8 +23,6 @@ export default function ModelConfigPage() {
   const isAdmin = useAuth().user?.role === 'admin'
   const { registeredModels, refreshModels, loading, error } = useModelRegistry()
   const [isRegistering, setIsRegistering] = useState(false)
-  /** Then the page itself offers to register the first one. */
-  const isEmpty = !loading && !error && registeredModels.length === 0
   const [modelToDelete, setModelToDelete] = useState<RegisteredModel | null>(null)
   const [checking, setChecking] = useState<string | null>(null)
   const [problems, setProblems] = useState<Record<string, string>>({})
@@ -55,25 +55,29 @@ export default function ModelConfigPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Models"
-        description="Models that help with annotating, next to the built-in SAM3."
-      >
-        {isAdmin && !isEmpty && (
+      <PageHeader title="Models">
+        {isAdmin && (
           <Button size="sm" onClick={() => setIsRegistering(true)}>
             <Plus />
             Register model
           </Button>
         )}
       </PageHeader>
-      <PageBody className="max-w-5xl space-y-4">
-
-      <section aria-labelledby="registered-models" className="surface overflow-hidden">
-        <h2 id="registered-models" className="border-b border-gray-200 px-4 py-3 text-sm font-semibold text-gray-900">
-          Registered models
-        </h2>
-        {registeredModels.length > 0 ? (
-          <ul className="divide-y divide-gray-200">
+      <div className="page-sheet divide-y divide-rule border-b border-rule">
+        <section aria-labelledby="registered-models">
+          <PanelStrip className={columns}>
+            <h2 id="registered-models" className="type-column text-gray-600">
+              Models
+            </h2>
+            <span aria-hidden="true" className="type-column text-gray-600 max-md:hidden">
+              What it does
+            </span>
+            <span aria-hidden="true" className="type-column text-gray-600 max-md:hidden">
+              Status
+            </span>
+          </PanelStrip>
+          <ul>
+            <BuiltInRow />
             {registeredModels.map((model) => (
               <ModelRow
                 key={model.id}
@@ -85,21 +89,24 @@ export default function ModelConfigPage() {
               />
             ))}
           </ul>
-        ) : loading ? (
-          <div role="status" aria-label="Loading models" className="space-y-3 p-5">
-            <div className="skeleton h-14" />
-            <div className="skeleton h-14" />
-          </div>
-        ) : error ? (
-          <ErrorState title="Could not load the models" error={new Error(error)} onRetry={refreshModels} />
-        ) : (
-          <EmptyState icon={Cpu} title="No model registered yet" action={isAdmin && <Button onClick={() => setIsRegistering(true)}><Plus />Register model</Button>}>
-            {isAdmin ? 'Add a model that runs on a server, or upload a YOLO file below. SAM3 works without either.' : 'An admin can add one. SAM3 works without it.'}
-          </EmptyState>
-        )}
-      </section>
+          {loading ? (
+            <div role="status" aria-label="Loading models" className="space-y-3 border-t border-rule px-4 py-4 sm:px-6">
+              <div className="skeleton h-5 w-56" />
+              <div className="skeleton h-5 w-40" />
+            </div>
+          ) : error ? (
+            <ErrorState title="Could not load the models" error={new Error(error)} onRetry={refreshModels} className="border-t border-rule" />
+          ) : (
+            registeredModels.length === 0 && (
+              <p className="border-t border-rule px-4 py-4 text-sm text-gray-600 sm:px-6">
+                {isAdmin ? 'Register a model that runs on a server, or upload a YOLO file below.' : 'An admin can add more models.'}
+              </p>
+            )
+          )}
+        </section>
 
-      <ModelFiles registered={registeredModels} onRegistered={refreshModels} />
+        <ModelFiles registered={registeredModels} onRegistered={refreshModels} />
+      </div>
 
       <RegisterModelDialog
         isOpen={isRegistering}
@@ -119,7 +126,6 @@ export default function ModelConfigPage() {
         confirmText="Delete model"
         isDangerous
       />
-      </PageBody>
     </div>
   )
 }

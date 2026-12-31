@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Task } from '../../lib/api-client'
-import { assigneesOf, doneImages, filterTasks, groupBySplit, NO_FILTER, NOBODY, peopleOf, pictureBatches, sortTasks, statsOf } from './task-list.ts'
+import { assigneesOf, doneImages, filterTasks, groupBySplit, NO_FILTER, NOBODY, peopleOf, pictureBatches, sortTasks } from './task-list.ts'
 
 const mira = { id: 'u1', username: 'mira', full_name: 'Mira Lund' }
 const jon = { id: 'u2', username: 'jon', full_name: null }
@@ -34,11 +34,11 @@ test('everyone is named once, the assignee first', () => {
 })
 
 test('a row says who works on a task, and how many more', () => {
-  assert.equal(assigneesOf(task(1, { assignee_id: 'u1', assignee: mira, job_assignees: [jon] })), 'assigned to Mira Lund and 1 more')
-  assert.equal(assigneesOf(task(1, { job_assignees: [jon] })), 'assigned to jon')
-  assert.equal(assigneesOf(task(1)), 'nobody assigned yet')
+  assert.equal(assigneesOf(task(1, { assignee_id: 'u1', assignee: mira, job_assignees: [jon] })), 'Mira Lund and 1 more')
+  assert.equal(assigneesOf(task(1, { job_assignees: [jon] })), 'jon')
+  assert.equal(assigneesOf(task(1)), 'Nobody yet')
   // Just assigned: the id is there before the name.
-  assert.equal(assigneesOf(task(1, { assignee_id: 'u2' })), 'assigned')
+  assert.equal(assigneesOf(task(1, { assignee_id: 'u2' })), 'Assigned')
 })
 
 test('names are ordered by their numbers, steps by how far they are, and equal ones newest first', () => {
@@ -56,8 +56,6 @@ test('finished tasks have all images done, with annotations or not', () => {
   assert.equal(doneImages(finished), 10)
   assert.equal(doneImages(task(2)), 5)
   assert.deepEqual(ids(sortTasks([finished, task(2), task(3, { total_images: 0, annotated_images: 0 })], { field: 'progress', order: 'desc' })), [1, 2, 3])
-  assert.deepEqual(statsOf([{ ...finished, job_count: 2 }, { ...task(2), job_count: 1 }]), { taskCount: 2, imageCount: 20, doneCount: 15, jobCount: 3 })
-  assert.equal(statsOf([{ ...finished, job_count: 2 }, task(2)]).jobCount, undefined)
 })
 
 test('tasks go under their split, and those without one under null', () => {

@@ -8,8 +8,11 @@ import { useIsNear } from '@/components/project-config/useIsNear'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Trash2, UploadCloud } from '@/components/ui/icons'
 import { Preview } from '@/components/ui/Preview'
+import { ProgressLine } from '@/components/ui/ProgressBar'
+import { useAuth } from '@/contexts/AuthContext'
 import { plural } from '@/lib/format'
 import type { QCSession } from '@/lib/qc-client'
+import { membersQuery } from '@/lib/queries'
 import { leftText, type ReviewProgress } from '@/lib/review-list'
 import { reviewPicturesQuery } from '@/lib/review-queries'
 import { cn } from '@/lib/utils'
@@ -17,7 +20,8 @@ import { reviewSearch } from './links'
 import { VerdictBar } from './verdicts'
 import { stepOf, whereOf } from './where'
 
-const PICTURES = 3
+/** The columns of the list, for its rows and for their names above it. */
+export const REVIEW_COLUMNS = '@min-[760px]:grid @min-[760px]:grid-cols-[96px_minmax(0,1fr)_130px_100px_100px_32px] @min-[900px]:grid-cols-[96px_minmax(0,1fr)_200px_160px_100px_32px] @min-[1100px]:grid-cols-[96px_minmax(0,1fr)_260px_220px_100px_32px]'
 
 interface ReviewRowProps {
   review: QCSession
@@ -34,48 +38,46 @@ interface ReviewRowProps {
 }
 
 export const ReviewRow = memo(function ReviewRow({ review, project, progress, batch, isChosen, mayOnlyLook, canManage, onChoose, onPublish, onDelete }: ReviewRowProps) {
-  const { judged, total, isFinished } = progress
-  const where = whereOf(review, project)
+  const row = useRef<HTMLLIElement>(null)
+  const isNear = useIsNear(row)
+  const { judged, total, left, isFinished } = progress
+  const maker = useMaker(review, isNear)
+  const where = [whereOf(review, project), maker && `by ${maker}`].filter(Boolean).join(', ')
   const step = stepOf(progress, mayOnlyLook)
+  // Only what the numbers do not say: somebody else has to judge these too.
+  const wanted = left === 0 && !isFinished && total !== 0 ? leftText(progress) : ''
   return (
     <li
+      ref={row}
       onClick={(event) => onRowClicked(event, () => onChoose(review.id))}
-      className={cn(
-        rowClass(isChosen),
-        'relative flex flex-wrap items-center gap-x-4 gap-y-2.5 py-3 [contain-intrinsic-size:auto_84px]',
-        '@min-[760px]:grid @min-[760px]:h-[84px] @min-[760px]:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.25fr)_108px_32px] @min-[760px]:py-0'
-      )}
+      className={cn(rowClass(isChosen), 'relative flex flex-wrap items-center gap-x-4 gap-y-3 py-3 [contain-intrinsic-size:auto_88px] @min-[760px]:h-[88px] @min-[760px]:gap-x-6 @min-[760px]:py-0', REVIEW_COLUMNS)}
     >
-      {batch ? <Pictures reviewId={review.id} batch={batch} /> : <span className="hidden @min-[760px]:block" />}
-      <div className="min-w-0 flex-1 basis-40 @max-[760px]:pr-9">
-        <RowName id={review.id} isChosen={isChosen} title={review.name} className="text-sm font-semibold leading-5 text-gray-900">
+      <Picture reviewId={review.id} batch={batch} isNear={isNear} />
+      {/* On a narrow list it fills the line next to the picture, so that how far the review is comes below it. */}
+      <div className="min-w-0 flex-1 basis-[calc(100%-7rem)] @max-[760px]:pr-9">
+        <RowName id={review.id} isChosen={isChosen} title={review.name} className="type-name text-gray-900">
           <span className="truncate">{review.name}</span>
         </RowName>
         <p className="truncate text-xs text-gray-600" title={where}>
           {where}
         </p>
       </div>
-      {/* On a narrow list what is left gets a line of its own, clear of the menu. */}
-      <span aria-hidden="true" className="-mt-2.5 basis-full @min-[760px]:hidden" />
-      <div className="min-w-0 text-xs tabular-nums @max-[760px]:flex-1 @max-[760px]:basis-44">
+      <div className="min-w-0 @max-[760px]:flex-1 @max-[760px]:basis-44">
         {total === 0 ? (
-          <span className="text-gray-600">No annotated images yet</span>
+          <span className="text-xs text-gray-600">No annotated images yet</span>
+        ) : total === null ? (
+          <span className="type-figure text-gray-900">{plural(judged, 'crop')}</span>
         ) : (
-          <>
-            <p className="mb-1.5 flex justify-between gap-2">
-              <span className="truncate text-gray-600">{total === null ? `${plural(judged, 'crop')} judged` : `${judged.toLocaleString()} of ${total.toLocaleString()} judged`}</span>
-              <span className="shrink-0 font-semibold text-gray-900">{leftText(progress)}</span>
-            </p>
-            <VerdictBar stats={review.stats} total={total} />
-          </>
+          <ProgressLine done={judged} total={total} text={wanted ? `${judged.toLocaleString()} / ${total.toLocaleString()}, ${wanted}` : undefined} />
         )}
       </div>
+      <span className={cn('min-w-0 @max-[760px]:order-last @max-[760px]:basis-full', judged === 0 && '@max-[760px]:hidden')}>{judged > 0 && <VerdictBar stats={review.stats} total={judged} />}</span>
       <span className="flex justify-end">
         <Link
           to="/dashboard/qc"
           search={reviewSearch(review.id, isFinished ? { show: 'needs' } : {})}
           aria-label={`${step}: ${review.name}`}
-          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-[30px] rounded-md px-2.5 text-[13px]')}
+          className={cn(buttonVariants({ variant: 'open', size: 'sm' }), 'min-w-22')}
         >
           {step}
         </Link>
@@ -97,23 +99,24 @@ export const ReviewRow = memo(function ReviewRow({ review, project, progress, ba
   )
 })
 
-/** The next pictures to judge, asked for when the row comes near the window. */
-function Pictures({ reviewId, batch }: { reviewId: string; batch: string[] }) {
-  const strip = useRef<HTMLSpanElement>(null)
-  const isNear = useIsNear(strip)
-  const { data } = useQuery({ ...reviewPicturesQuery(batch), enabled: isNear })
-  const pictures = data?.[reviewId] ?? []
+/** Who started a review. The review has only their id, so the name comes from the members of its project. */
+function useMaker(review: QCSession, isNear: boolean): string | undefined {
+  const { user } = useAuth()
+  const isMine = review.created_by !== null && review.created_by === user?.id
+  const { data: members } = useQuery({ ...membersQuery(review.project_id), enabled: isNear && review.created_by !== null && !isMine, retry: false })
+  if (isMine) return 'you'
+  const maker = members?.find(({ user_id }) => user_id === review.created_by)?.user
+  return maker?.full_name || maker?.username || undefined
+}
+
+/** The next picture to judge, asked for when the row comes near the window. */
+function Picture({ reviewId, batch, isNear }: { reviewId: string; batch: string[] | null; isNear: boolean }) {
+  const { data, isError } = useQuery({ ...reviewPicturesQuery(batch ?? []), enabled: isNear && batch !== null })
+  const picture = data?.[reviewId]?.[0]
+  const hasNone = !picture && (batch === null || !!data || isError)
   return (
-    <span ref={strip} aria-hidden="true" className="flex shrink-0 gap-[3px]">
-      {Array.from({ length: PICTURES }, (_, index) => (
-        <Preview
-          key={index}
-          size="1x"
-          strokeWidth={1}
-          picture={!isNear ? null : data ? (pictures[index] ?? null) : undefined}
-          className={cn('h-14 w-[72px] rounded ring-1 ring-gray-200 nth-[n+2]:@max-[560px]:hidden nth-[n+3]:@max-[960px]:hidden', data && !pictures[index] && 'invisible')}
-        />
-      ))}
+    <span aria-hidden="true" className={cn('block h-16 w-24 shrink-0 overflow-hidden rounded-xs bg-band', hasNone && '@max-[760px]:hidden')}>
+      {!hasNone && <Preview size="1x" strokeWidth={1} picture={isNear ? picture : null} className="size-full" />}
     </span>
   )
 }

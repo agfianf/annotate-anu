@@ -18,12 +18,12 @@ const TYPES: { id: PresetId; name: string; description: string }[] = [
 export function ModelTypePicker({ value, onChange }: { value: PresetId | null; onChange: (id: PresetId) => void }) {
   return (
     <fieldset>
-      <legend className="mb-1.5 text-sm font-medium text-gray-800">Kind of model</legend>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <legend className="mb-2 text-sm font-medium text-gray-800">Kind of model</legend>
+      <div className="grid grid-cols-2 pb-px pr-px sm:grid-cols-3">
         {TYPES.map(({ id, name, description }) => (
           <label
             key={id}
-            className="cursor-pointer rounded-lg border border-gray-300 px-3 py-2.5 transition-colors hover:border-brand-500 has-checked:border-brand-600 has-checked:bg-brand-50 has-focus-visible:ring-2 has-focus-visible:ring-brand-600"
+            className="relative -mb-px -mr-px cursor-pointer border border-rule px-3 py-2.5 transition-colors hover:bg-band has-checked:z-10 has-checked:border-brand-600 has-checked:bg-brand-50 has-focus-visible:z-20 has-focus-visible:ring-2 has-focus-visible:ring-brand-600"
           >
             <input type="radio" name="model-type" value={id} checked={value === id} onChange={() => onChange(id)} className="sr-only" />
             <span className="block text-sm font-medium text-gray-900">{name}</span>

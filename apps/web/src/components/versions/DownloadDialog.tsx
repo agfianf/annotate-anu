@@ -3,10 +3,10 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Radio } from '@/components/auto-label/Radio'
-import { Choice } from '@/components/project-config/ListParts'
 import { Button } from '@/components/ui/button'
-import { AlertTriangle, Download, UploadCloud } from '@/components/ui/icons'
+import { Choice } from '@/components/ui/Choice'
 import { Modal } from '@/components/ui/Modal'
+import { tabClass } from '@/components/ui/tab-class'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { contentFor, convertedText, downloadName, FORMATS } from '@/lib/dataset-versions'
 import { versionsApi, versionsKey, type DatasetVersion, type DownloadContent, type VersionDownload } from '@/lib/dataset-versions-client'
@@ -14,6 +14,7 @@ import { downloadExportArtifact, formatFileSize } from '@/lib/export-client'
 import { plural } from '@/lib/format'
 import { storageClient } from '@/lib/storage-client'
 import { cn } from '@/lib/utils'
+import { Remark } from './Remark'
 
 interface DownloadDialogProps {
   projectId: number
@@ -28,7 +29,8 @@ const CONTENTS: { content: DownloadContent; name: string }[] = [
   { content: 'boxes', name: 'Boxes' },
   { content: 'tags', name: 'Tags as classes' },
 ]
-const heading = 'text-sm font-semibold text-gray-900'
+const section = '-mx-6 border-t border-rule px-6 pt-4'
+const question = 'type-name mb-2 text-gray-900'
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Builds the files on the server, and then saves them here or sends them on. Closed, it goes on as long as the page is open. */
@@ -87,18 +89,17 @@ export function DownloadDialog({ projectId, version, canSend, onClose }: Downloa
       title={`Download version ${version.number}`}
       footer={
         <>
-          <p role="status" className="mr-auto min-w-0 flex-1 basis-52 text-xs leading-4 text-gray-600">
-            {step === 'building' ? 'Building the files. You can close this and stay in the app, it goes on.' : step === 'saving' ? 'Saving the file' : 'Always the same labels, whenever you download it.'}
+          <p role="status" className="mr-auto min-w-0 flex-1 basis-52 text-xs text-gray-600">
+            {step === 'building' ? 'Building the files. You can close this and stay in the app, it goes on.' : step === 'saving' ? 'Saving the file' : 'Always the same annotations, whenever you download it.'}
           </p>
-          <Button className="h-9 px-[13px]" isLoading={step !== null} disabled={connectionId !== null && !bucket} onClick={() => void run()}>
-            {step === null && (bucket ? <UploadCloud /> : <Download />)}
+          <Button isLoading={step !== null} disabled={connectionId !== null && !bucket} onClick={() => void run()}>
             {bucket ? 'Send' : 'Download'}
           </Button>
         </>
       }
     >
-      <fieldset disabled={step !== null} className={cn('min-w-0 transition-opacity', step !== null && 'opacity-60')}>
-        <div role="group" aria-label="What to take" className="flex gap-0.5 rounded-lg bg-tint/5 p-[3px] dark:bg-canvas">
+      <fieldset disabled={step !== null} className={cn('min-w-0 space-y-4 transition-opacity', step !== null && 'opacity-60')}>
+        <div role="group" aria-label="What to take" className="-mx-6 -mt-6 flex h-10 gap-5 border-b border-rule bg-band px-6">
           {CONTENTS.map((one) => (
             <button
               key={one.content}
@@ -110,69 +111,62 @@ export function DownloadDialog({ projectId, version, canSend, onClose }: Downloa
                 setContent(one.content)
                 setFormat(FORMATS[one.content][0].format)
               }}
-              className={cn('h-8 flex-1 whitespace-nowrap rounded-md px-2 text-[13px] font-medium transition-colors disabled:opacity-50', content === one.content ? 'bg-white text-brand-700 shadow-sm dark:bg-gray-200' : 'text-gray-600 enabled:hover:bg-white/60 enabled:hover:text-gray-900')}
+              className={cn(tabClass(content === one.content), 'disabled:opacity-50')}
             >
               {one.name}
             </button>
           ))}
         </div>
-        {hint && <p className="mt-2 text-xs leading-4 text-gray-600">{hint}</p>}
+        {hint && <p className="text-sm text-gray-600">{hint}</p>}
 
-        <h3 id="version-format" className={cn(heading, 'mb-1.5 mt-3.5')}>Format</h3>
-        <div role="radiogroup" aria-labelledby="version-format" className="-mx-[11px]">
-          {FORMATS[content].map((one) => (
-            <Radio key={one.format} name="version-format" checked={format === one.format} title={one.name} detail={one.detail} onChange={() => setFormat(one.format)} />
-          ))}
+        <div>
+          <h3 id="version-format" className={question}>Which format?</h3>
+          <div role="radiogroup" aria-labelledby="version-format" className="-mx-3">
+            {FORMATS[content].map((one) => (
+              <Radio key={one.format} name="version-format" checked={format === one.format} title={one.name} detail={one.detail} onChange={() => setFormat(one.format)} />
+            ))}
+          </div>
         </div>
 
-        <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-[11px] border-y border-gray-200 text-sm font-medium text-gray-900">
+        <label className={cn(section, 'flex cursor-pointer items-center gap-3 text-sm font-medium text-gray-900')}>
           <input type="checkbox" checked={withImages} onChange={(event) => setWithImages(event.target.checked)} className="size-4 accent-brand-600" />
           With the image files
-          <span className="ml-auto text-xs font-normal tabular-nums text-gray-600">{formatFileSize(version.size_bytes)}</span>
+          <span className="type-figure ml-auto text-gray-600">{formatFileSize(version.size_bytes)}</span>
         </label>
 
         {canSend && (
-          <>
-            <h3 className={cn(heading, 'mb-2 mt-3.5')}>Where to</h3>
-            <div role="radiogroup" aria-label="Where to" className="grid grid-cols-2 gap-2">
-              {[
-                { name: 'This computer', detail: 'As one ZIP file', icon: Download, isChosen: connectionId === null, choose: () => setConnectionId(null), isOff: false },
-                {
-                  name: 'A bucket',
-                  detail: connections.isPending ? 'Looking for connections' : buckets.length === 0 ? 'No connection yet' : buckets.length === 1 ? buckets[0].name : `One of ${plural(buckets.length, 'connection')}`,
-                  icon: UploadCloud, isChosen: connectionId !== null, choose: () => setConnectionId(buckets[0]?.id ?? null), isOff: buckets.length === 0,
-                },
-              ].map(({ name, detail, icon: Icon, isChosen, choose, isOff }) => (
-                <label key={name} className={cn('flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600', isChosen ? 'border-brand-500 bg-brand-50' : 'border-gray-200', isOff ? 'cursor-not-allowed opacity-60' : 'cursor-pointer')}>
-                  <input type="radio" name="version-target" checked={isChosen} disabled={isOff} onChange={choose} className="sr-only" />
-                  <Icon className="size-4 shrink-0 text-gray-700" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium leading-[18px] text-gray-900">{name}</span>
-                    <span className="block truncate text-xs leading-[18px] text-gray-600">{detail}</span>
-                  </span>
-                </label>
-              ))}
+          <div className={section}>
+            <h3 className={question}>Where to?</h3>
+            <div role="radiogroup" aria-label="Where to" className="-mx-3">
+              <Radio name="version-target" checked={connectionId === null} title="This computer" detail="As one ZIP file" onChange={() => setConnectionId(null)} />
+              <Radio
+                name="version-target"
+                checked={connectionId !== null}
+                disabled={buckets.length === 0}
+                title="A bucket"
+                detail={connections.isPending ? 'Looking for connections' : buckets.length === 0 ? 'No connection yet' : buckets.length === 1 ? buckets[0].name : `One of ${plural(buckets.length, 'connection')}`}
+                onChange={() => setConnectionId(buckets[0]?.id ?? null)}
+              />
             </div>
             {connectionId !== null && buckets.length > 0 && (
-              <div className="mt-2">
-                <Choice label="Connection" value={connectionId} onChange={setConnectionId} className="w-full">
+              <div className="ml-7 mt-2">
+                <Choice isField label="Connection" value={connectionId} onChange={setConnectionId}>
                   {buckets.map(({ id, name, bucket: of }) => <option key={id} value={id}>{name} ({of})</option>)}
                 </Choice>
               </div>
             )}
             {connections.isSuccess && buckets.length === 0 && (
-              <p className="mt-2 text-xs text-gray-600">
-                A bucket can be connected on the <Link to="/dashboard/storage" className="font-medium text-brand-700 hover:underline">Storage page</Link>.
+              <p className="ml-7 mt-1 text-xs text-gray-600">
+                Connect one under <Link to="/dashboard/storage" className="font-medium text-brand-700 hover:underline">Files, Buckets</Link>.
               </p>
             )}
-          </>
+          </div>
         )}
       </fieldset>
       {error && (
-        <p role="alert" className="mt-3 flex gap-2 rounded-lg bg-red-50 px-3 py-2.5 text-[13px] leading-[18px] text-red-800">
-          <AlertTriangle className="mt-px size-4 shrink-0" />
-          <span className="min-w-0 break-words">{error}</span>
-        </p>
+        <Remark tone="bad" role="alert" className="mt-4">
+          {error}
+        </Remark>
       )}
     </Modal>
   )

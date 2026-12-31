@@ -12,10 +12,10 @@ export default function TableView({ tasks, sort, ...section }: TableViewProps & 
   const groups = groupBySplit(sortTasks(tasks, sort));
   const filled = GROUPS.filter((key) => groups[key].length > 0);
   return (
-    <div className="px-4 pb-6">
-      {filled.map((key) => (
+    <div>
+      {filled.map((key, index) => (
         // Tasks without a split need no title when there are no others. A split does: it says what these are for.
-        <TableSection key={key} {...section} config={COLUMN_CONFIGS[key]} tasks={groups[key]} isOnly={key === 'null' && filled.length === 1} />
+        <TableSection key={key} {...section} config={COLUMN_CONFIGS[key]} tasks={groups[key]} isFirst={index === 0} isOnly={key === 'null' && filled.length === 1} />
       ))}
     </div>
   );

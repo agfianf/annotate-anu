@@ -1,10 +1,10 @@
 /** The signed-in person's account: name, password and access tokens. */
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { AccessTokens } from '@/components/AccessTokens';
 import { Button } from '@/components/ui/button';
-import { PageBody, PageHeader } from '@/components/ui/PageHeader';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { PasswordField, TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
 import { authApi } from '@/lib/api-client';
@@ -12,12 +12,17 @@ import { describeError } from '@/lib/api-error';
 import { formatDate } from '@/lib/format';
 import { isPasswordValid } from '@/lib/password';
 import { USER_ROLES } from '@/lib/roles';
+import { cn } from '@/lib/utils';
 
+/** A part of the page: its name on the left, its content on the right, and on a phone below it. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
   return (
-    <section className="surface p-4 sm:p-5">
-      <h2 className="mb-3 text-sm font-semibold text-gray-900">{title}</h2>
-      {children}
+    <section aria-labelledby={id} className="grid gap-x-8 gap-y-4 border-b border-rule px-4 py-6 sm:px-6 lg:grid-cols-[320px_minmax(0,560px)] lg:py-8">
+      <h2 id={id} className="type-finding text-gray-900">
+        {title}
+      </h2>
+      <div className="min-w-0 max-lg:max-w-[560px]">{children}</div>
     </section>
   );
 }
@@ -27,6 +32,7 @@ function NameForm() {
   const [name, setName] = useState(user?.full_name ?? '');
   const [error, setError] = useState<string>();
   const [isSaving, setIsSaving] = useState(false);
+  const isChanged = name.trim() !== (user?.full_name ?? '');
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -44,7 +50,7 @@ function NameForm() {
   };
 
   return (
-    <form onSubmit={save} className="space-y-4" noValidate>
+    <form onSubmit={save} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2" noValidate>
       <TextField
         label="Full name"
         autoComplete="name"
@@ -55,14 +61,15 @@ function NameForm() {
           setError(undefined);
         }}
       />
-      <Button type="submit" isLoading={isSaving} disabled={name.trim() === user?.full_name}>
+      {/* Beside the field, below the height of its label */}
+      <Button type="submit" variant={isChanged ? 'default' : 'outline'} className="mt-[26px]" isLoading={isSaving} disabled={!isChanged}>
         Save name
       </Button>
     </form>
   );
 }
 
-function PasswordForm() {
+function PasswordForm({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -84,16 +91,13 @@ function PasswordForm() {
     try {
       await authApi.updateProfile({ current_password: current, new_password: next, confirm_new_password: again });
       toast.success('Password changed. Your other devices are signed out.');
-      setCurrent('');
-      setNext('');
-      setAgain('');
+      onClose();
     } catch (err) {
       const reason = describeError(err);
       const status = (err as { response?: { status?: number } }).response?.status;
       // The server also refuses what the rules here let through, such as a password like the username
       const isAboutNew = (status === 400 || status === 422) && !reason.startsWith('Current password');
       setErrors(isAboutNew ? { next: reason } : { current: reason });
-    } finally {
       setIsSaving(false);
     }
   };
@@ -105,6 +109,7 @@ function PasswordForm() {
       <PasswordField
         label="Current password"
         autoComplete="current-password"
+        autoFocus
         value={current}
         error={errors.current}
         onChange={(event) => setCurrent(event.target.value)}
@@ -124,10 +129,36 @@ function PasswordForm() {
         error={errors.again}
         onChange={(event) => setAgain(event.target.value)}
       />
-      <Button type="submit" isLoading={isSaving}>
-        Change password
-      </Button>
+      <div className="flex gap-2">
+        <Button type="submit" isLoading={isSaving}>
+          Change password
+        </Button>
+        <Button type="button" variant="ghost" onClick={onClose} disabled={isSaving}>
+          Cancel
+        </Button>
+      </div>
     </form>
+  );
+}
+
+/** The form stays folded away until somebody asks for it. The focus follows: to its first field, and back to the button. */
+function Password() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (isOpen) {
+    return (
+      <PasswordForm
+        onClose={() => {
+          setIsOpen(false);
+          setWasOpen(true);
+        }}
+      />
+    );
+  }
+  return (
+    <Button variant="outline" autoFocus={wasOpen} onClick={() => setIsOpen(true)}>
+      Change password
+    </Button>
   );
 }
 
@@ -135,36 +166,34 @@ export default function ProfilePage() {
   const { user } = useAuth();
   if (!user) return null;
   const facts = [
-    ['Email', user.email],
-    ['Username', user.username],
-    ['Role', USER_ROLES.find(({ id }) => id === user.role)?.label ?? user.role],
-    ['Member since', formatDate(user.created_at)],
+    { term: 'Email', value: user.email },
+    { term: 'Username', value: user.username },
+    { term: 'Role', value: USER_ROLES.find(({ id }) => id === user.role)?.label ?? user.role },
+    { term: 'Member since', value: formatDate(user.created_at), isFigure: true },
   ];
 
   return (
     <div>
       <PageHeader title="Profile" />
-      <PageBody className="max-w-2xl space-y-4">
-      <Section title={user.full_name || user.username}>
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-          {facts.map(([term, value]) => (
-            <div key={term}>
-              <dt className="text-gray-600">{term}</dt>
-              <dd className="font-medium text-gray-900 [overflow-wrap:anywhere]">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </Section>
-      <Section title="Your name">
-        <NameForm />
-      </Section>
-      <Section title="Change password">
-        <PasswordForm />
-      </Section>
-      <Section title="Access tokens">
-        <AccessTokens />
-      </Section>
-      </PageBody>
+      <div className="page-sheet lg:min-h-[calc(100dvh-69px)]">
+        <Section title="You">
+          <NameForm />
+          <dl className="mt-6 divide-y divide-rule border-y border-rule text-sm">
+            {facts.map(({ term, value, isFigure }) => (
+              <div key={term} className="grid grid-cols-[120px_minmax(0,1fr)] items-baseline gap-4 py-2.5">
+                <dt className="text-gray-600">{term}</dt>
+                <dd className={cn('text-gray-900 [overflow-wrap:anywhere]', isFigure && 'type-figure')}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+        <Section title="Password">
+          <Password />
+        </Section>
+        <Section title="Access tokens">
+          <AccessTokens />
+        </Section>
+      </div>
     </div>
   );
 }

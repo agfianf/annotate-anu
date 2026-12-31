@@ -13,7 +13,7 @@ import { getAncestorPaths, getParentPath } from '../utils/pathUtils'
 import { foldersAround, stateOf } from '../utils/selection'
 import { SelectionCheckbox } from './SelectionCheckbox'
 
-const ROW = 36
+const ROW = 32
 
 interface FolderRow {
   folder: FileItem
@@ -111,14 +111,14 @@ export function FolderTree({ onOpen }: { onOpen: (path: string) => void }) {
 
   if (isPending) {
     return (
-      <div role="status" aria-label="Loading the folders" className="space-y-4 p-4">
+      <div role="status" aria-label="Loading the folders" className="space-y-4 px-6 py-3">
         {[56, 72, 48, 64].map((width) => (
           <div key={width} className="skeleton h-4" style={{ width: `${width}%` }} />
         ))}
       </div>
     )
   }
-  if (rows.length === 0) return <p className="p-4 text-sm text-gray-600">{hasFailed ? 'The folders could not be loaded' : 'No folders yet'}</p>
+  if (rows.length === 0) return <p className="px-6 py-3 text-sm text-gray-600">{hasFailed ? 'The folders could not be loaded' : 'No folders yet'}</p>
 
   return (
     <div ref={view} className={cn('min-h-0 flex-1 overflow-y-auto', selection.size > 0 && 'max-lg:pb-20')}>
@@ -146,10 +146,10 @@ export function FolderTree({ onOpen }: { onOpen: (path: string) => void }) {
               }}
               onMouseLeave={() => stopPrefetch.current?.()}
               className={cn(
-                'group/folder absolute inset-x-0 top-0 flex cursor-pointer items-center gap-2 pr-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600',
-                isOpen ? 'bg-brand-50 font-semibold text-brand-900' : 'text-gray-900 hover:bg-gray-50'
+                'group/folder absolute inset-x-0 top-0 flex cursor-pointer items-center gap-2 pr-4 text-sm text-gray-900 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600',
+                isOpen ? 'bg-brand-50 font-semibold' : 'hover:bg-band'
               )}
-              style={{ height: ROW, paddingLeft: 8 + depth * 18, transform: `translateY(${start}px)` }}
+              style={{ height: ROW, paddingLeft: 19 + depth * 16, transform: `translateY(${start}px)` }}
             >
               {canExpand ? (
                 <button
@@ -160,7 +160,7 @@ export function FolderTree({ onOpen }: { onOpen: (path: string) => void }) {
                     event.stopPropagation()
                     toggleExpand(folder.path)
                   }}
-                  className="grid size-6 shrink-0 place-items-center rounded text-gray-600 hover:bg-tint/5"
+                  className="grid size-6 shrink-0 place-items-center rounded-xs text-gray-600 hover:bg-tint/5"
                 >
                   {isLoading ? (
                     <span className="size-3 animate-spin rounded-full border border-gray-400 border-t-transparent motion-reduce:animate-none" />
@@ -177,7 +177,7 @@ export function FolderTree({ onOpen }: { onOpen: (path: string) => void }) {
                 // A click leaves the focus where it is: the box is gone again once the pointer is.
                 onMouseDown={(event) => event.preventDefault()}
               >
-                <Icon className={cn('size-4 text-brand-600', state === 'none' ? 'group-hover/folder:hidden group-focus-visible/folder:hidden pointer-coarse:hidden' : 'hidden')} />
+                <Icon className={cn('size-4 text-gray-600', state === 'none' ? 'group-hover/folder:hidden group-focus-visible/folder:hidden pointer-coarse:hidden' : 'hidden')} />
                 <SelectionCheckbox
                   state={state}
                   onChange={() => toggle(folder)}
@@ -190,7 +190,7 @@ export function FolderTree({ onOpen }: { onOpen: (path: string) => void }) {
               {hasFailed ? (
                 <span className="text-xs font-normal text-red-700">Not available</span>
               ) : (
-                folder.childrenCount !== undefined && <span className="text-xs font-normal tabular-nums text-gray-600">{folder.childrenCount.toLocaleString()}</span>
+                folder.childrenCount !== undefined && <span className="type-figure text-gray-600">{folder.childrenCount.toLocaleString()}</span>
               )}
             </div>
           )

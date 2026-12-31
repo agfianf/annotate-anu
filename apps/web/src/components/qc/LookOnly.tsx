@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button'
 import { ChevronLeft, ChevronRight } from '@/components/ui/icons'
 
 /** Says why there are no verdict buttons. */
-export const LookOnlyNote = () => <p className="text-[13px] leading-5 text-gray-600">You are a viewer in this project: you can look, but not judge.</p>
+export const LookOnlyNote = () => <p className="text-sm text-gray-600">You are a viewer in this project: you can look, but not judge.</p>
 
 interface LookOnlyPagerProps {
   position: number
@@ -19,7 +19,7 @@ export function LookOnlyPager({ position, count, hasMore, onMove }: LookOnlyPage
       <Button variant="outline" size="icon" onClick={() => onMove(-1)} disabled={position === 0} aria-label="Previous image" title="Previous image" aria-keyshortcuts="ArrowLeft">
         <ChevronLeft />
       </Button>
-      <span className="min-w-0 flex-1 text-center text-sm tabular-nums text-gray-800" aria-live="polite">
+      <span className="min-w-0 flex-1 type-figure text-center text-gray-900" aria-live="polite">
         {(position + 1).toLocaleString()} of {hasMore && 'the first '}
         {count.toLocaleString()}
       </span>

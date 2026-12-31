@@ -2,21 +2,24 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import ConfirmationModal from '@/components/ConfirmationModal'
 import { RowsSkeleton } from '@/components/project-config/ConfigSkeleton'
-import { Choice, HeaderAction, ListBar, ListFrame } from '@/components/project-config/ListParts'
+import { HeaderAction, ListBar, ListFrame, ListHead } from '@/components/project-config/ListParts'
 import { focusRow } from '@/components/project-config/rows'
-import { SearchField } from '@/components/explore/toolbar/SearchField'
 import { Button } from '@/components/ui/button'
+import { Choice } from '@/components/ui/Choice'
+import { FilterMenu } from '@/components/ui/FilterMenu'
 import { Bot, Plus, Search } from '@/components/ui/icons'
 import { ListGroup } from '@/components/ui/ListGroup'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
+import { SearchField } from '@/components/ui/SearchField'
 import { useAuth } from '@/contexts/AuthContext'
 import type { ProjectDetail } from '@/lib/api-client'
 import type { NewRunStart } from '@/lib/auto-label'
 import { runPicturesQuery, runQuery, runsQuery, type AutoLabelRun } from '@/lib/auto-label-client'
 import { plural } from '@/lib/format'
 import { PREVIEW_IDS } from '@/lib/previews'
+import { cn } from '@/lib/utils'
 import { RunPanel } from './RunPanel'
-import { RunRow } from './RunRow'
+import { RUN_COLUMNS, RunRow } from './RunRow'
 import { useRunActions } from './useRunActions'
 
 interface RunsListProps {
@@ -30,9 +33,9 @@ interface RunsListProps {
 const NO_FILTER = { search: '', model: '', person: '' }
 
 /** Rows whose pictures come in one answer. */
-function Rows({ projectId, runs, render }: { projectId: number; runs: AutoLabelRun[]; render: (run: AutoLabelRun, pictures: Parameters<typeof RunRow>[0]['pictures']) => React.ReactNode }) {
-  const { data, isPending } = useQuery(runPicturesQuery(projectId, runs.map(({ id }) => id), 3, runs.some(({ status }) => status === 'running')))
-  return runs.map((run) => render(run, isPending ? undefined : (data?.[run.id] ?? [])))
+function Rows({ projectId, runs, render }: { projectId: number; runs: AutoLabelRun[]; render: (run: AutoLabelRun, picture: Parameters<typeof RunRow>[0]['picture']) => React.ReactNode }) {
+  const { data, isPending } = useQuery(runPicturesQuery(projectId, runs.map(({ id }) => id), 1, runs.some(({ status }) => status === 'running')))
+  return runs.map((run) => render(run, isPending ? undefined : (data?.[run.id]?.[0] ?? null)))
 }
 
 const inBatches = (runs: AutoLabelRun[]) => Array.from({ length: Math.ceil(runs.length / PREVIEW_IDS) }, (_, i) => runs.slice(i * PREVIEW_IDS, (i + 1) * PREVIEW_IDS))
@@ -70,23 +73,32 @@ export function RunsList({ project, canManage, chosenId, onChoose, onNew }: Runs
   /** Then the page itself offers the first run. */
   const hasNoRuns = isEmpty && !isFiltered && !runs.isPlaceholderData
 
-  const group = (title: string, list: AutoLabelRun[], count: number) =>
-    list.length > 0 && (
+  /** With only one group in sight its name would say nothing. */
+  const isGrouped = active.length > 0 && earlier.length > 0
+
+  const group = (title: string, list: AutoLabelRun[], count: number) => {
+    if (list.length === 0) return null
+    const rows = (
+      <ul aria-label={isGrouped ? title : 'Runs'}>
+        {inBatches(list).map((batch, i) => (
+          <Rows
+            key={i}
+            projectId={project.id}
+            runs={batch}
+            render={(run, picture) => (
+              <RunRow key={run.id} projectId={project.id} run={run} picture={picture} isChosen={run.id === chosenId} canManage={canManage} actions={actions} onChoose={() => onChoose(run.id)} onAgain={onNew} onRemoveOpen={() => setToRemove(run)} />
+            )}
+          />
+        ))}
+      </ul>
+    )
+    if (!isGrouped) return rows
+    return (
       <ListGroup title={title} count={count} isOpen={!closed.has(title)} onToggle={() => toggle(title)}>
-        <ul aria-label={title}>
-          {inBatches(list).map((batch, i) => (
-            <Rows
-              key={i}
-              projectId={project.id}
-              runs={batch}
-              render={(run, pictures) => (
-                <RunRow key={run.id} projectId={project.id} run={run} pictures={pictures} isChosen={run.id === chosenId} canManage={canManage} actions={actions} onChoose={() => onChoose(run.id)} onAgain={onNew} onRemoveOpen={() => setToRemove(run)} />
-              )}
-            />
-          ))}
-        </ul>
+        {rows}
       </ListGroup>
     )
+  }
 
   return (
     <div className="flex flex-col bg-white max-lg:min-h-[calc(100dvh-105px)] lg:h-[calc(100dvh-69px)] lg:flex-row">
@@ -104,36 +116,52 @@ export function RunsList({ project, canManage, chosenId, onChoose, onNew }: Runs
         ) : hasNoRuns ? (
           <EmptyState icon={Bot} title="No runs yet" action={canManage && <Button onClick={() => onNew()}>Start the first run</Button>}>
             {canManage
-              ? 'Send a model over many images. It works on the server, also when your browser is closed, and what it finds waits as suggestions until somebody accepts it.'
+              ? 'A model looks at many images on the server, also when your browser is closed. What it finds waits as suggestions until somebody accepts it.'
               : 'Nobody has sent a model over the images of this project yet.'}
           </EmptyState>
         ) : (
           <>
-            <ListBar hint={active.length > 1 ? 'One run works at a time' : ''}>
-              <SearchField label="Find a run" placeholder="Find a run" value={filter.search} onChange={(search) => setFilter({ ...filter, search })} className="min-w-36 @max-[520px]:w-full @min-[520px]:w-60 [&_input]:h-9 [&_input]:!py-0" />
-              <Choice label="Filter by model" value={filter.model} onChange={(model) => setFilter({ ...filter, model })}>
-                <option value="">Any model</option>
-                {first?.models.map((name) => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-              </Choice>
-              <Choice label="Filter by person" value={filter.person} onChange={(person) => setFilter({ ...filter, person })}>
-                <option value="">Anyone</option>
-                {first?.people.map(({ id, name }) => (
-                  <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
-                ))}
-              </Choice>
+            <ListBar>
+              <SearchField label="Find a run" value={filter.search} onChange={(search) => setFilter({ ...filter, search })} className="min-w-0 @max-[520px]:flex-1 @min-[520px]:w-80" />
+              <span className="@max-[520px]:[&_[role=dialog]]:left-auto @max-[520px]:[&_[role=dialog]]:right-0">
+                <FilterMenu count={[filter.model, filter.person].filter(Boolean).length} onClear={() => setFilter({ ...filter, model: '', person: '' })}>
+                  <Choice isField label="Model" value={filter.model} onChange={(model) => setFilter({ ...filter, model })}>
+                    <option value="">Any model</option>
+                    {first?.models.map((name) => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </Choice>
+                  <Choice isField label="Started by" value={filter.person} onChange={(person) => setFilter({ ...filter, person })}>
+                    <option value="">Anyone</option>
+                    {first?.people.map(({ id, name }) => (
+                      <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
+                    ))}
+                  </Choice>
+                </FilterMenu>
+              </span>
               <span className="sr-only" aria-live="polite">{isFiltered && first && plural(active.length + first.total_earlier, 'run')}</span>
             </ListBar>
             {!first ? (
-              <RowsSkeleton label="Loading the runs" rows={5} className="h-[84px]" />
+              <RowsSkeleton label="Loading the runs" rows={5} className="h-[88px]" />
             ) : isEmpty ? (
               <EmptyState icon={Search} title="No run matches" action={<Button variant="outline" onClick={() => setFilter(NO_FILTER)}>Show all runs</Button>} />
             ) : (
               <>
+                <ListHead
+                  // Two grey strips one below the other would look like one thick one
+                  className={cn('@max-[760px]:hidden', isGrouped && 'bg-white', RUN_COLUMNS)}
+                  columns={
+                    <>
+                      <span className="col-span-2">Run</span>
+                      <span>Status</span>
+                      <span>Images done</span>
+                      <span className="text-right">Found</span>
+                    </>
+                  }
+                />
                 {group('Now', active, active.length)}
                 {group('Earlier', earlier, first.total_earlier)}
-                {runs.hasNextPage && !closed.has('Earlier') && (
+                {runs.hasNextPage && !(isGrouped && closed.has('Earlier')) && (
                   <div className="flex justify-center p-4">
                     <Button variant="outline" size="sm" isLoading={runs.isFetchingNextPage} onClick={() => void runs.fetchNextPage()}>
                       Show more

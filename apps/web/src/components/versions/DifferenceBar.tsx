@@ -1,12 +1,16 @@
 import type { GroupCounts } from '@/lib/dataset-versions-client'
+import { cn } from '@/lib/utils'
 
-/** How much of a version is new or changed. The numbers stand next to it. */
-export function DifferenceBar({ counts }: { counts: GroupCounts }) {
-  const total = counts.new + counts.changed + counts.same
+/** How much of a version is new, changed and the same. The numbers stand next to it. */
+export function DifferenceBar({ counts, className }: { counts: GroupCounts; className?: string }) {
+  const parts = [
+    { count: counts.new, colour: 'bg-brand-500' },
+    { count: counts.changed, colour: 'bg-amber-500' },
+    { count: counts.same, colour: 'bg-track' },
+  ]
   return (
-    <span aria-hidden="true" className="flex h-1.5 gap-px overflow-hidden rounded-full bg-gray-200">
-      {counts.new > 0 && <span className="min-w-[3px] bg-brand-500" style={{ width: `${(counts.new / total) * 100}%` }} />}
-      {counts.changed > 0 && <span className="min-w-[3px] bg-amber-500" style={{ width: `${(counts.changed / total) * 100}%` }} />}
+    <span aria-hidden="true" className={cn('flex h-2 gap-0.5', className)}>
+      {parts.map(({ count, colour }) => count > 0 && <span key={colour} className={cn('min-w-0.5 rounded-xs', colour)} style={{ flexGrow: count }} />)}
     </span>
   )
 }
