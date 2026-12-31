@@ -14,6 +14,7 @@ import { VersionBadge } from '@/components/ui/VersionBadge';
 import { useAuth } from '@/contexts/AuthContext';
 import { useExploreView } from '@/contexts/ExploreViewContext';
 import { useMainNav } from '@/hooks/useMainNav';
+import { useNavMotion } from '@/hooks/useNavMotion';
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover';
 import { useWarmUp } from '@/hooks/useWarmUp';
 import type { User as Account } from '@/lib/api-client';
@@ -84,13 +85,14 @@ function AccountMenu({ user, anchor, onClose, onProfile, onUsers, onLogout }: { 
   );
 }
 
-function NavToggle({ isOpen, onToggle, className }: { isOpen: boolean; onToggle: () => void; className?: string }) {
+function NavToggle({ isOpen, onToggle, className }: { isOpen: boolean; /** `isByPointer` is false for a key. */ onToggle: (isByPointer: boolean) => void; className?: string }) {
   const Icon = isOpen ? PanelLeftClose : PanelLeftOpen;
   const name = isOpen ? 'Collapse the menu' : 'Expand the menu';
   return (
     <button
       type="button"
-      onClick={onToggle}
+      data-nav="toggle"
+      onClick={(event) => onToggle(event.detail > 0)}
       aria-label={name}
       aria-expanded={isOpen}
       title={name}
@@ -138,6 +140,11 @@ export default function DashboardLayout() {
   // The full view of Explore is there to give the images all the room.
   const { isFullView } = useExploreView();
   const isNavOpen = mainNav.isOpen && !isFullView;
+  const { aside, prepare } = useNavMotion(isNavOpen);
+  const toggleNav = (isByPointer: boolean) => {
+    if (isByPointer) prepare();
+    mainNav.toggle();
+  };
 
   return (
     <div className="min-h-dvh max-w-full overflow-x-clip bg-canvas">
@@ -197,66 +204,71 @@ export default function DashboardLayout() {
 
       <div className="flex">
         {/* The icons keep their distance to the edge, open or not, so that nothing jumps sideways. */}
-        <aside className={cn('own-look sticky top-0 z-40 hidden h-dvh shrink-0 flex-col border-r border-rule bg-white lg:flex', isNavOpen ? 'w-56' : 'w-[72px]')}>
-          {/* In the narrow strip the crystal turns into the button that opens the menu, as soon as the mouse or the focus is on it. It stays one button, so that it keeps the focus. */}
-          <div className={cn('relative flex shrink-0 items-center', isNavOpen ? 'pl-[15px] pr-2' : 'justify-center', !isNavOpen && !isFullView && '[&>a]:transition-opacity [&>a]:duration-150 has-[>button:hover]:[&>a]:opacity-0 has-[>button:focus-visible]:[&>a]:opacity-0 [@media(hover:none)]:[&>a]:opacity-0')}>
-            <Link
-              to="/"
-              aria-label="AnnotateANU, to the front page"
-              title="AnnotateANU"
-              {...(!isNavOpen && !isFullView && { tabIndex: -1, 'aria-hidden': true })}
-              className="flex h-[69px] min-w-0 shrink-0 items-center gap-2 rounded-xs"
+        <aside ref={aside} className={cn('own-look sticky top-0 z-40 hidden h-dvh shrink-0 lg:block', isNavOpen ? 'w-56' : 'w-[72px]')}>
+          {/* The white and the line at its edge: always as wide as the open menu, and half out of the window when it is folded, so that it can slide */}
+          <div aria-hidden="true" data-nav="ground" className={cn('absolute inset-y-0 left-0 -z-10 w-56 border-r border-rule bg-white', !isNavOpen && '-translate-x-[152px]')} />
+          <div data-nav="content" className="flex h-full flex-col border-r border-transparent">
+            {/* In the narrow strip the crystal turns into the button that opens the menu, as soon as the mouse or the focus is on it. It stays one button, so that it keeps the focus. */}
+            <div className={cn('relative flex shrink-0 items-center', isNavOpen ? 'pl-[15px] pr-2' : 'justify-center', !isNavOpen && !isFullView && '[&>a]:transition-opacity [&>a]:duration-150 has-[>button:hover]:[&>a]:opacity-0 has-[>button:focus-visible]:[&>a]:opacity-0 [@media(hover:none)]:[&>a]:opacity-0')}>
+              <Link
+                to="/"
+                data-nav="logo"
+                aria-label="AnnotateANU, to the front page"
+                title="AnnotateANU"
+                {...(!isNavOpen && !isFullView && { tabIndex: -1, 'aria-hidden': true })}
+                className="flex h-[69px] min-w-0 shrink-0 items-center gap-2 rounded-xs"
+              >
+                <CrystalLogo size={40} live />
+                {isNavOpen && <span data-nav="label" className="truncate text-[15px] font-semibold text-gray-900">AnnotateANU</span>}
+              </Link>
+              {!isFullView && <NavToggle isOpen={isNavOpen} onToggle={toggleNav} className={isNavOpen ? 'ml-auto' : 'absolute inset-0 m-auto bg-band text-gray-900 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'} />}
+            </div>
+            <nav aria-label="Main" className={cn('flex w-full min-h-0 flex-1 flex-col overflow-y-auto pb-2 pt-2', isNavOpen ? 'gap-1 px-2' : 'items-center gap-2.5')}>
+              {navItems.map(({ path, label, icon: Icon, also }) => {
+                const active = isActive(path, also);
+                return (
+                  <Link
+                    key={path}
+                    to={path}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'group flex shrink-0 items-center rounded-xs focus-visible:-outline-offset-2',
+                      isNavOpen ? 'h-10 gap-3 pl-[19px] pr-3 text-sm transition-colors' : 'w-16 flex-col gap-0.5 text-[11px] leading-4',
+                      active ? 'font-semibold text-gray-900' : 'font-medium text-gray-600 hover:text-gray-900',
+                      isNavOpen && (active ? 'bg-brand-50' : 'hover:bg-band')
+                    )}
+                  >
+                    {isNavOpen ? (
+                      <Icon className={cn('size-[18px] shrink-0', active && 'text-brand-700')} />
+                    ) : (
+                      <span className={cn('grid size-10 place-items-center rounded-xs transition-colors', active ? 'bg-brand-50 text-brand-700' : 'group-hover:bg-band')}>
+                        <Icon className="size-[18px]" />
+                      </span>
+                    )}
+                    <span data-nav="label">{label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+            <button
+              ref={accountButton}
+              type="button"
+              onClick={() => setAccountAnchor(accountAnchor ? null : accountButton.current)}
+              aria-label={`${nameOf(user)}, your account`}
+              aria-haspopup="menu"
+              aria-expanded={accountAnchor !== null}
+              title={nameOf(user)}
+              className={cn('shrink-0', isNavOpen ? 'm-2 flex items-center gap-2.5 rounded-xs p-2 pl-2.5 text-left transition-colors hover:bg-band' : 'my-4 self-center rounded-full')}
             >
-              <CrystalLogo size={40} live />
-              {isNavOpen && <span className="truncate text-[15px] font-semibold text-gray-900">AnnotateANU</span>}
-            </Link>
-            {!isFullView && <NavToggle isOpen={isNavOpen} onToggle={mainNav.toggle} className={isNavOpen ? 'ml-auto' : 'absolute inset-0 m-auto bg-band text-gray-900 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'} />}
+              <Avatar name={nameOf(user)} className={cn('size-9 shrink-0 text-xs', isAccount && 'ring-2 ring-brand-500')} />
+              {isNavOpen && (
+                <span data-nav="label" className="min-w-0">
+                  <span className="block truncate text-sm font-medium leading-5 text-gray-900">{nameOf(user)}</span>
+                  <span className="block truncate text-xs capitalize leading-4 text-gray-600">{user?.role}</span>
+                </span>
+              )}
+            </button>
           </div>
-          <nav aria-label="Main" className={cn('flex w-full min-h-0 flex-1 flex-col overflow-y-auto pb-2 pt-2', isNavOpen ? 'gap-1 px-2' : 'items-center gap-2.5')}>
-            {navItems.map(({ path, label, icon: Icon, also }) => {
-              const active = isActive(path, also);
-              return (
-                <Link
-                  key={path}
-                  to={path}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'group flex shrink-0 items-center rounded-xs focus-visible:-outline-offset-2',
-                    isNavOpen ? 'h-10 gap-3 pl-[19px] pr-3 text-sm transition-colors' : 'w-16 flex-col gap-0.5 text-[11px] leading-4',
-                    active ? 'font-semibold text-gray-900' : 'font-medium text-gray-600 hover:text-gray-900',
-                    isNavOpen && (active ? 'bg-brand-50' : 'hover:bg-band')
-                  )}
-                >
-                  {isNavOpen ? (
-                    <Icon className={cn('size-[18px] shrink-0', active && 'text-brand-700')} />
-                  ) : (
-                    <span className={cn('grid size-10 place-items-center rounded-xs transition-colors', active ? 'bg-brand-50 text-brand-700' : 'group-hover:bg-band')}>
-                      <Icon className="size-[18px]" />
-                    </span>
-                  )}
-                  {label}
-                </Link>
-              );
-            })}
-          </nav>
-          <button
-            ref={accountButton}
-            type="button"
-            onClick={() => setAccountAnchor(accountAnchor ? null : accountButton.current)}
-            aria-label={`${nameOf(user)}, your account`}
-            aria-haspopup="menu"
-            aria-expanded={accountAnchor !== null}
-            title={nameOf(user)}
-            className={cn('shrink-0', isNavOpen ? 'm-2 flex items-center gap-2.5 rounded-xs p-2 pl-2.5 text-left transition-colors hover:bg-band' : 'my-4 self-center rounded-full')}
-          >
-            <Avatar name={nameOf(user)} className={cn('size-9 shrink-0 text-xs', isAccount && 'ring-2 ring-brand-500')} />
-            {isNavOpen && (
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium leading-5 text-gray-900">{nameOf(user)}</span>
-                <span className="block truncate text-xs capitalize leading-4 text-gray-600">{user?.role}</span>
-              </span>
-            )}
-          </button>
         </aside>
 
         <main id="main" tabIndex={-1} className="min-h-dvh min-w-0 flex-1 overflow-x-clip outline-none">

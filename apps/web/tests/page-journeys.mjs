@@ -940,6 +940,36 @@ check('the crystal of the folded menu turns into the button that opens it', { ..
   await opacity(['aside a[href="/"]', '1'])
 })
 
+check('the menu slides for the mouse, turns around half way, and changes at once for a key', { ...ADMIN, width: 1280 }, async page => {
+  await page.goto(`${base}/dashboard`)
+  await page.waitForSelector('aside button[aria-label="Expand the menu"]')
+  /** Press the button, stop what moves after so many ms, and tell where the edges are before and after. */
+  const press = (at, detail = 1) => page.evaluate(async (at, detail) => {
+    const edges = () => ({ menu: document.querySelector('[data-nav=ground]').getBoundingClientRect().right, page: document.querySelector('#main').getBoundingClientRect().left })
+    const slides = () => document.getAnimations().filter(animation => animation.effect.target.matches('[data-nav=ground], #main'))
+    const before = edges()
+    document.querySelector('[data-nav=toggle]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
+    await new Promise(resolve => setTimeout(resolve))
+    for (const animation of slides()) { animation.pause(); animation.currentTime = 0 }
+    const start = edges(), count = slides().length
+    for (const animation of slides()) animation.currentTime = at
+    return { before, start, count, now: edges() }
+  }, at, detail)
+  const isNear = (one, other) => Math.abs(one - other) < 1
+
+  const opening = await press(60)
+  assert(opening.count === 2 && isNear(opening.start.menu, 72) && isNear(opening.start.page, 72), `Opening starts at ${JSON.stringify(opening)}`)
+  assert(opening.now.menu > 80 && opening.now.menu < 220 && isNear(opening.now.menu, opening.now.page), `The page and the menu are apart: ${JSON.stringify(opening)}`)
+  const back = await press(1000)
+  assert(isNear(back.start.menu, opening.now.menu) && isNear(back.start.page, opening.now.page), `Turning around jumps: ${JSON.stringify(back)}`)
+  assert(isNear(back.now.menu, 72) && isNear(back.now.page, 72), `The menu did not fold: ${JSON.stringify(back)}`)
+  const byKey = await press(0, 0)
+  assert(byKey.count === 0 && isNear(byKey.now.menu, 224) && isNear(byKey.now.page, 224), `A key makes it slide: ${JSON.stringify(byKey)}`)
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+  const calm = await press(0)
+  assert(calm.count === 0 && isNear(calm.now.menu, 72), `It slides with reduced motion: ${JSON.stringify(calm)}`)
+})
+
 check('the path of a task leads to its project and to the tasks', ADMIN, async page => {
   await page.goto(`${base}/dashboard/projects/1?tab=tasks`)
   await page.waitForSelector('h1 .project-box.is-found')
