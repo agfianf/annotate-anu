@@ -1,6 +1,6 @@
 """Pydantic schemas for Projects, Labels, and Project Members."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -200,6 +200,16 @@ class ProjectOverview(BaseModel):
     can_manage: bool = Field(
         ..., description="Whether the caller may change the project, such as its tags"
     )
+
+
+class DailyAnnotations(BaseModel):
+    """How many annotations were made on one day."""
+
+    date: date
+    mine: int = Field(
+        ..., description="Made by the caller, or in a job of theirs by nobody knows whom"
+    )
+    others: int = Field(..., description="All the others")
 
 
 class ExamplePicture(BaseModel):
