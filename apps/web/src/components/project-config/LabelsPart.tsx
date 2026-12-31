@@ -19,7 +19,8 @@ import { RowsSkeleton } from './ConfigSkeleton'
 import { LabelCrop } from './LabelCrop'
 import { LabelPanel } from './LabelPanel'
 import { LabelTag } from './LabelTag'
-import { Choice, HeaderAction, ListBar, ListFrame, ListHead, RowName, SearchField } from './ListParts'
+import { Choice, HeaderAction, ListBar, ListFrame, ListHead, RowName } from './ListParts'
+import { SearchField } from '@/components/ui/SearchField'
 import { RowMenu } from './RowMenu'
 import { focusRow, neighbourOf, onRowClicked, rowClass } from './rows'
 import type { PartProps } from './types'
@@ -31,8 +32,8 @@ const LONG_NAME = 14
 
 /** Large pictures while the list is short, one more line for each label otherwise. Without the numbers their columns are left out. */
 const COLUMNS = {
-  roomy: '@min-[520px]:grid-cols-[44px_minmax(0,1fr)_150px_62px_44px] @min-[720px]:grid-cols-[44px_150px_262px_minmax(0,1fr)_62px_44px]',
-  dense: '@min-[520px]:grid-cols-[44px_minmax(0,1fr)_128px_62px_44px] @min-[720px]:grid-cols-[44px_270px_206px_minmax(0,1fr)_62px_44px]',
+  roomy: '@min-[520px]:grid-cols-[44px_minmax(0,1fr)_162px_62px_44px] @min-[720px]:grid-cols-[44px_166px_278px_minmax(0,1fr)_62px_44px]',
+  dense: '@min-[520px]:grid-cols-[44px_minmax(0,1fr)_132px_62px_44px] @min-[720px]:grid-cols-[44px_278px_228px_minmax(0,1fr)_62px_44px]',
   bare: '@min-[520px]:grid-cols-[44px_minmax(0,2fr)_minmax(0,1fr)_44px]',
 }
 
@@ -63,6 +64,7 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
   const isDense = isLong || labels.some(({ name }) => name.length > LONG_NAME)
   const layout = !hasNumbers ? 'bare' : isDense ? 'dense' : 'roomy'
   const usedSort = isLong && hasNumbers ? sort : 'project'
+  const hasAttributes = labels.some(({ attributes_schema }) => attributes_schema?.length)
   const unusedCount = overview ? labels.filter(({ id }) => isUnused(overview.get(id))).length : 0
   const isFilteringUnused = isLong && isUnusedOnly && unusedCount > 0
   // Typing stays quick while hundreds of rows follow.
@@ -139,7 +141,7 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
         ) : (
           <>
             <ListBar
-              hint={isLong ? 'Keys 1 to 9 pick the first nine' : 'The number is the key that picks the label while annotating'}
+              hint={isLong ? 'Keys 1 to 9 pick the first nine' : 'The key picks the label while annotating'}
               hintTitle={isLong ? 'While annotating, in the order the labels were added' : undefined}
             >
               <SearchField label="Find a label" value={text} onChange={setText} />
@@ -157,9 +159,9 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
                 </Choice>
               )}
               {isLong && unusedCount > 0 && (
-                <Button variant="outline" size="sm" aria-pressed={isFilteringUnused} onClick={() => setIsUnusedOnly(!isUnusedOnly)} className={cn('px-[13px]', isFilteringUnused && 'border-brand-500 bg-brand-50 text-brand-800')}>
+                <Button variant="outline" size="sm" aria-pressed={isFilteringUnused} onClick={() => setIsUnusedOnly(!isUnusedOnly)} className={cn(isFilteringUnused && 'border-brand-500 bg-brand-50 text-brand-800')}>
                   Not used yet
-                  <span className="font-normal tabular-nums text-gray-600">{unusedCount.toLocaleString()}</span>
+                  <span className="type-figure text-gray-600">{unusedCount.toLocaleString()}</span>
                 </Button>
               )}
               <span className="sr-only" aria-live="polite">
@@ -173,7 +175,7 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
                   <span>Key</span>
                   <span>Label</span>
                   {hasNumbers && <span>Examples</span>}
-                  <span className={cn(hasNumbers && '@max-[720px]:hidden')}>Attributes</span>
+                  <span className={cn(hasNumbers && '@max-[720px]:hidden')}>{hasAttributes && 'Attributes'}</span>
                   {hasNumbers && <span className="text-right">Images</span>}
                   <span />
                 </>
@@ -228,7 +230,6 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
           overview={chosen && overview?.get(chosen.id)}
           isCounting={isCounting}
           canChange={isAdding || canChange}
-          isLimited={isLimited(own)}
           note={canAdd && !canChange && (hasNoMembers || members) ? 'You can open only some tasks of this project, so you cannot change its labels.' : undefined}
           onDraft={onDraft}
           onSaved={reload}
@@ -286,18 +287,18 @@ const LabelRow = memo(function LabelRow({ label, digit, layout, overview, isCoun
     >
       <span className="@max-[520px]:hidden">
         {digit && (
-          <kbd aria-label={`Key ${digit}`} title={`Press ${digit} while annotating`} className="inline-grid size-[22px] place-items-center rounded-[5px] border border-gray-200 bg-gray-100 font-sans text-xs font-medium text-gray-600">
+          <kbd aria-label={`Key ${digit}`} title={`Press ${digit} while annotating`} className="type-figure grid size-6 place-items-center rounded-xs border border-rule text-gray-900">
             {digit}
           </kbd>
         )}
       </span>
-      <span className="flex min-w-0 pr-2 @max-[520px]:flex-1">
+      <span className="flex min-w-0 pr-4 @max-[520px]:flex-1">
         <RowName id={label.id} isChosen={isChosen} title={label.name}>
           <LabelTag name={label.name} color={label.color} />
         </RowName>
       </span>
       {!isBare && (
-        <span className="flex min-w-0 gap-1 @max-[520px]:order-last @max-[520px]:w-full">
+        <span className="flex min-w-0 gap-1.5 @max-[520px]:order-last @max-[520px]:w-full">
           {overview ? (
             overview.examples.length > 0 ? (
               overview.examples.map((example, index) => (
@@ -308,27 +309,27 @@ const LabelRow = memo(function LabelRow({ label, digit, layout, overview, isCoun
                   width={size}
                   height={size}
                   strokeWidth={isDense ? 1.2 : 1.4}
-                  className={cn('rounded', isDense ? 'size-9' : 'size-[46px]', '@min-[520px]:@max-[720px]:nth-[n+4]:hidden')}
+                  className={cn(isDense ? 'size-9' : 'size-[46px]', '@min-[520px]:@max-[720px]:nth-[n+4]:hidden')}
                 />
               ))
             ) : (
               isUnused(overview) && <span className="text-xs text-gray-600">{unused}</span>
             )
           ) : (
-            isCounting && [0, 1, 2].map((index) => <span key={index} className={cn('skeleton shrink-0 rounded', isDense ? 'size-9' : 'size-[46px]')} />)
+            isCounting && [0, 1, 2].map((index) => <span key={index} className={cn('skeleton shrink-0', isDense ? 'size-9' : 'size-[46px]')} />)
           )}
         </span>
       )}
-      <span title={attributeNames || undefined} className={cn('truncate pr-3 text-xs tabular-nums text-gray-600', isBare ? '@max-[520px]:hidden' : '@max-[720px]:hidden')}>
-        <span className="sr-only">Attributes: </span>
-        {attributes.length === 0 ? 'None' : layout === 'roomy' ? attributeNames : attributes.length.toLocaleString()}
+      <span title={attributeNames || undefined} className={cn('truncate pr-3 text-xs text-gray-600', isBare ? '@max-[520px]:hidden' : '@max-[720px]:hidden')}>
+        <span className="sr-only">Attributes: {!attributeNames && 'none'}</span>
+        {attributeNames}
       </span>
       {!isBare && (
-        <span className="text-right text-sm font-medium tabular-nums text-gray-900">
+        <span className="type-figure text-right text-gray-900">
           {overview ? (
             <>
               {overview.image_count.toLocaleString()}
-              <span className="font-normal text-gray-600 @min-[520px]:sr-only"> {overview.image_count === 1 ? 'image' : 'images'}</span>
+              <span className="text-gray-600 @min-[520px]:sr-only"> {overview.image_count === 1 ? 'image' : 'images'}</span>
             </>
           ) : (
             isCounting && <span className="skeleton inline-block h-3.5 w-8 align-middle" />

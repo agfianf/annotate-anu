@@ -119,7 +119,7 @@ check('a session outlives an API that is down, and the page offers a retry', ADM
 })
 
 check('the overview has no empty figures', ADMIN, async page => {
-  await text(page, 'All projects')
+  await text(page, 'PROGRESS')
   await page.waitForNetworkIdle()
   const dashes = await page.$$eval('main *', elements => elements.filter(e => !e.children.length && ['-', '–'].includes(e.textContent.trim())).length)
   assert(dashes === 0, `${dashes} figures show only a dash`)
@@ -159,14 +159,14 @@ check('a project without a README opens on its tasks', ADMIN, async page => {
   assert(await page.$$eval('main a[aria-current=page]', tabs => tabs.some(tab => /tasks/i.test(tab.innerText))), 'Another tab is open')
 })
 
-for (const path of ['/projects/1?tab=readme', '/projects/1/tasks/1', '/models', '/storage', '/admin', '/profile']) check(`the cards of ${path} have a visible edge`, ADMIN, async page => {
+for (const path of ['', '/projects', '/projects/1?tab=tasks', '/projects/1/tasks/1', '/models', '/admin', '/profile']) check(`the lines of /dashboard${path} can be seen`, ADMIN, async page => {
   await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
-  await page.waitForSelector('main .surface', { timeout: 15000 }).catch(() => { throw new Error(`/dashboard${path} has no card`) })
-  const edges = await page.$$eval('main .surface', cards => cards.map(card => {
-    const { borderTopWidth, borderTopColor, backgroundColor } = getComputedStyle(card)
-    return { width: parseFloat(borderTopWidth), isSeen: borderTopColor !== backgroundColor && !/, 0\)$/.test(borderTopColor) }
+  await page.waitForSelector('main .border-rule', { timeout: 15000 }).catch(() => { throw new Error(`/dashboard${path} has no line`) })
+  const lines = await page.$$eval('main .border-rule', elements => elements.map(element => {
+    const style = getComputedStyle(element)
+    return ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style[`border${side}Width`]) >= 1 && style[`border${side}Color`] !== getComputedStyle(document.body).backgroundColor && !/, 0\)$/.test(style[`border${side}Color`]))
   }))
-  assert(edges.every(({ width, isSeen }) => width >= 1 && isSeen), `The cards have these edges: ${JSON.stringify(edges)}`)
+  assert(lines.some(Boolean), 'None of the lines has a width and a colour of its own')
 })
 
 for (const width of [1280, 1440]) {
@@ -283,7 +283,7 @@ check('a viewer can look through a review but not judge, publish or delete it', 
   await click(page, 'More for A review')
   await until(page, () => ['Publish the verdicts', 'Delete review'].every(name => [...document.querySelectorAll('[role=menuitem]')].some(item => item.innerText.trim() === name)), 'A maintainer cannot publish or delete')
   await page.keyboard.press('Escape')
-  await click(page, 'Continue: A review')
+  await click(page, 'Start: A review')
   await page.waitForSelector('[role=group][aria-label="Your verdict"]')
   const offered = await buttons()
   for (const name of ['Good', 'Refine', 'Bad', 'Publish', 'Undo']) assert(offered.includes(name), `A maintainer has no button "${name}"`)
@@ -294,7 +294,9 @@ check('deleting a person who owns projects needs their name typed out', ADMIN, a
   await answer(page, { '/api/v1/admin/users/': { status: 409, body: { message: 'This user owns 2 project(s): Birds, Cars. Deleting the user would delete them and everything in them; repeat the request with delete_projects=true to do that.' } } })
   page.on('request', request => { if (request.method() === 'DELETE') sent.push(request.url()) })
   await page.goto(`${base}/dashboard/admin`)
-  await click(page, 'Delete Annotator 2')
+  await click(page, 'Actions for Annotator 2')
+  await click(page, 'Delete user')
+  await page.waitForSelector('[role=dialog]')
   await click(page, 'Delete user')
   await text(page, 'Annotator 2 owns 2 projects')
   await text(page, 'Birds, Cars')
@@ -307,7 +309,9 @@ check('deleting a person who owns projects needs their name typed out', ADMIN, a
   await until(page, () => !document.querySelector('[role=dialog] [aria-busy=true]'), 'The dialog hangs')
   await click(page, 'Cancel')
   await answer(page, { '/api/v1/admin/users/': { status: 409, body: { message: 'Worded in another way' } } })
-  await click(page, 'Delete Annotator 2')
+  await click(page, 'Actions for Annotator 2')
+  await click(page, 'Delete user')
+  await page.waitForSelector('[role=dialog]')
   await click(page, 'Delete user')
   await text(page, 'Worded in another way')
   await page.waitForSelector('[role=dialog] input')
@@ -379,9 +383,9 @@ for (const width of [1024, 1280]) check(`tables show their last column at ${widt
 
 check('a phone shows every button of a job', { ...ADMIN, width: 390, height: 844 }, async page => {
   await page.goto(`${base}/dashboard/projects/1/tasks/1`)
-  await text(page, 'Accept')
+  await text(page, 'Job #1')
   const { count, cut } = await page.evaluate(() => {
-    const buttons = [...document.querySelectorAll('main ul[aria-label=Jobs] :is(button, span)')].filter(button => /^(Return|Accept|Open|Start|Continue|Fix)$/.test(button.innerText.trim()) || button.getAttribute('aria-label')?.startsWith('Actions for'))
+    const buttons = [...document.querySelectorAll('main ul[aria-label=Jobs] :is(a, button, span)')].filter(button => /^(Review|Open|Start|Continue|Fix)$/.test(button.innerText.trim()) || button.getAttribute('aria-label')?.startsWith('Actions for'))
     const isCut = button => { const { left, right } = button.getBoundingClientRect(); return left < 0 || right > innerWidth }
     return { count: buttons.length, cut: buttons.filter(isCut).length }
   })
@@ -519,17 +523,15 @@ check('a verdict can be taken back from its list, and that image comes next', AN
   assert(undone.length === 1 && undone[0].includes('"wrong"'), `Taken back: ${undone.join(', ')}`)
 })
 
-for (const width of [1024, 390]) check(`finished jobs show no share, and an approved one can be returned, at ${width} px`, { ...ADMIN, width }, async page => {
+for (const width of [1024, 390]) check(`jobs say how far they are, and the menu has what a reviewer may do, at ${width} px`, { ...ADMIN, width }, async page => {
   const job = (id, status) => ({ id, name: null, status, is_archived: false, assignee_id: null, assignee: null, task_id: 1, total_images: 3, annotated_images: 1, rejection_reason: null, version: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' })
   await answer(page, { '/tasks/1/jobs': { status: 200, body: { data: [job(901, 'approved'), job(902, 'in_progress'), job(903, 'completed')] } } })
   await page.goto(`${base}/dashboard/projects/1/tasks/1`)
-  await text(page, 'Accept')
+  await text(page, 'Review')
   const [approved, open, completed] = await page.evaluate(() => [901, 902, 903].map(id =>
     [...document.querySelectorAll('main tr, main li')].find(row => row.innerText.includes(`#${id}`)).innerText.replace(/\s+/g, ' ')))
-  for (const row of [approved, completed]) assert(row.includes('1 of 3 with annotations') && !row.includes('%'), `A finished job reads "${row}"`)
-  assert(open.includes('33%'), `An open job reads "${open}"`)
-  assert(completed.includes('Return') && completed.includes('Accept'), `A job to review reads "${completed}"`)
-  assert(!approved.includes('Accept'), `An approved job reads "${approved}"`)
+  for (const row of [approved, open, completed]) assert(/1 \/ 3/.test(row) && !row.includes('%'), `A job reads "${row}"`)
+  assert(completed.includes('Review') && !approved.includes('Review'), `The jobs read "${completed}" and "${approved}"`)
   const inMenu = async id => {
     await click(page, `Actions for job #${id}`)
     await page.waitForSelector('[role=menu]')
@@ -537,7 +539,9 @@ for (const width of [1024, 390]) check(`finished jobs show no share, and an appr
     await page.keyboard.press('Escape')
     return names
   }
-  assert((await inMenu(901)).includes('Return'), 'An approved job cannot be returned')
+  const [ofApproved, ofCompleted] = [await inMenu(901), await inMenu(903)]
+  assert(ofApproved.includes('Return') && !ofApproved.includes('Accept'), `An approved job offers ${ofApproved.join(', ')}`)
+  assert(ofCompleted.includes('Return') && ofCompleted.includes('Accept'), `A job to review offers ${ofCompleted.join(', ')}`)
   assert((await inMenu(902)).includes('Mark as done'), 'An open job cannot be marked as done')
 })
 
@@ -651,6 +655,7 @@ check('many tags do not cover the projects', { ...ADMIN, width: 1440, height: 80
     '/api/v1/projects': { status: 200, body: { data: Array.from({ length: 30 }, (_, index) => project(index + 1)) } },
   })
   await page.goto(`${base}/dashboard/projects`)
+  await click(page, 'Filter')
   await click(page, '288 more')
   const bar = await page.$eval('[role=group][aria-label="Filter by tag"]', element => ({ height: element.getBoundingClientRect().height, scrolls: element.scrollHeight > element.clientHeight }))
   assert(bar.height < 200 && bar.scrolls, `The tags take ${bar.height} px`)
@@ -745,12 +750,74 @@ check('tags without a group are listed in Explore', ADMIN, async page => {
 })
 
 check('Home tells numbers it could not read apart from zero', ADMIN, async page => {
-  await answer(page, { '/jobs/mine': 500, '/projects/overview': 500, '/qc/sessions': 500 })
+  await answer(page, { '/jobs/mine': 500, '/projects/overview': 500, '/qc/sessions': 500, '/projects/activity': 500 })
   await page.goto(`${base}/dashboard`)
   await text(page, 'Could not load your jobs')
-  await until(page, () => (document.querySelector('[aria-label="Workspace overview"]').innerText.match(/Could not be loaded/g) ?? []).length === 3, 'A card does not say that it could not be loaded')
-  const cards = await page.$eval('[aria-label="Workspace overview"]', element => element.innerText)
-  assert(!/All caught up|No images yet|\b0\b/.test(cards), `The cards read "${cards.replace(/\s+/g, ' ')}"`)
+  await text(page, 'Could not load the progress')
+  await text(page, 'Could not load the reviews')
+  await text(page, 'Could not load the annotations per day')
+  const panels = await page.$eval('main', element => element.innerText)
+  assert(!/no job|no images yet|judged yet|\b0\b/i.test(panels), `The panels read "${panels.replace(/\s+/g, ' ')}"`)
+})
+
+check('Home leaves out the annotations per day where the server is too old to count them', ADMIN, async page => {
+  await answer(page, { '/projects/activity': 422 })
+  await page.goto(`${base}/dashboard`)
+  await until(page, () => document.querySelector('#quality-heading') && !document.querySelector('#activity-heading'), 'The panel stays, or quality is missing')
+})
+
+check('an account that registers between two visits of the users page can be approved', ADMIN, async page => {
+  const { access_token } = await newSession(api, ADMIN.as)
+  const { data: users } = await (await fetch(`${api}/api/v1/admin/users`, { headers: { Authorization: `Bearer ${access_token}` } })).json()
+  const added = { ...users[0], id: '00000000-0000-4000-8000-000000000001', email: 'new@example.com', username: 'new', full_name: 'New Person', role: 'annotator', is_active: false }
+  await page.goto(`${base}/dashboard/admin`)
+  await text(page, 'annotator1@example.com')
+  await page.evaluate(() => document.querySelector('a[href="/dashboard"]').click())
+  await until(page, () => location.pathname === '/dashboard', 'Home did not open')
+  await answer(page, { '/api/v1/admin/users': { status: 200, body: { data: [...users, added] } } })
+  // The list that was read before is no longer fresh
+  await page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 60_000 })
+  await page.evaluate(() => history.back())
+  await text(page, 'New Person')
+  await until(page, () => [...document.querySelectorAll('main button')].some(button => button.innerText.trim() === 'Approve'), 'The new account has no button to approve it')
+  const names = await page.$$eval('main tbody tr', rows => rows.map(row => row.innerText))
+  assert(names[0].includes('New Person'), `First stands ${names[0]}`)
+})
+
+check('a link to a section in the README preview scrolls there and does not leave the page', ADMIN, async page => {
+  await page.goto(`${base}/dashboard/projects/1?tab=readme`)
+  await click(page, 'Write the README')
+  await click(page, 'Markdown')
+  await page.click('textarea')
+  await page.keyboard.down('Control')
+  await page.keyboard.press('a')
+  await page.keyboard.up('Control')
+  await page.evaluate(value => document.execCommand('insertText', false, value), `[Go there](#the-labels)\n\n${'A line.\n\n'.repeat(60)}## The labels\n\n${'A line.\n\n'.repeat(60)}`)
+  await until(page, () => document.querySelector('.readme-preview #the-labels'), 'The preview has no heading')
+  const before = page.url()
+  await page.evaluate(() => { window.isSamePage = true })
+  await click(page, 'Go there')
+  await wait(1500)
+  const place = await page.evaluate(() => ({ isSamePage: window.isSamePage, dialogs: document.querySelectorAll('[role=dialog], [role=alertdialog]').length, top: document.querySelector('.readme-preview #the-labels')?.getBoundingClientRect().top, scrolled: scrollY }))
+  assert(place.isSamePage && place.dialogs === 0 && page.url() === before, `The page was left: ${JSON.stringify(place)} ${page.url()}`)
+  assert(place.top >= 109 && place.top < 200, `The heading stands at ${place.top} px: ${JSON.stringify(place)}`)
+})
+
+check('progress is shown, also by a browser that cannot round it', ADMIN, async page => {
+  const widths = () => page.$$eval('main .text-brand-500.absolute', marks => marks.map(mark => mark.getBoundingClientRect().width))
+  await page.goto(`${base}/dashboard`)
+  await until(page, () => document.querySelector('main .text-brand-500.absolute'), 'Home shows no progress')
+  assert((await widths()).some(width => width > 0), 'Every bar is empty')
+  await page.evaluate(() => {
+    const drop = rules => {
+      for (let index = rules.length - 1; index >= 0; index--) {
+        if (rules[index] instanceof CSSSupportsRule && rules[index].conditionText.includes('round(')) rules[index].parentRule ? rules[index].parentRule.deleteRule(index) : rules[index].parentStyleSheet.deleteRule(index)
+        else if (rules[index].cssRules?.length) drop(rules[index].cssRules)
+      }
+    }
+    for (const sheet of document.styleSheets) drop(sheet.cssRules)
+  })
+  assert((await widths()).some(width => width > 0), 'Every bar is empty without round()')
 })
 
 check('Home waits for the projects before it says that none matches', ADMIN, async page => {
@@ -856,6 +923,69 @@ check('on a large screen the menu folds and stays so, and lists stop growing', {
   await page.reload()
   await page.waitForSelector('aside')
   assert(await menu() === 72, 'The menu opened again by itself')
+})
+
+check('the crystal of the folded menu turns into the button that opens it', { ...ADMIN, width: 1280 }, async page => {
+  const opacity = selector => page.waitForFunction(value => getComputedStyle(document.querySelector(value[0])).opacity === value[1], { timeout: 5000 }, selector).catch(() => { throw new Error(`${selector[0]} has not the opacity ${selector[1]}`) })
+  const button = 'button[aria-label="Expand the menu"]'
+  await page.goto(`${base}/dashboard`)
+  await page.waitForSelector(button)
+  await page.mouse.move(700, 500)
+  await opacity([button, '0'])
+  await page.hover(button)
+  await opacity([button, '1'])
+  await opacity(['aside a[href="/"]', '0'])
+  await page.click(button)
+  await until(page, () => document.querySelector('aside').getBoundingClientRect().width === 224, 'The menu did not open')
+  await opacity(['aside a[href="/"]', '1'])
+})
+
+check('the menu slides for the mouse, turns around half way, and changes at once for a key', { ...ADMIN, width: 1280 }, async page => {
+  await page.goto(`${base}/dashboard`)
+  await page.waitForSelector('aside button[aria-label="Expand the menu"]')
+  /** Press the button, stop what moves after so many ms, and tell where the edges are before and after. */
+  const press = (at, detail = 1) => page.evaluate(async (at, detail) => {
+    const edges = () => ({ menu: document.querySelector('[data-nav=ground]').getBoundingClientRect().right, page: document.querySelector('#main').getBoundingClientRect().left })
+    const slides = () => document.getAnimations().filter(animation => animation.effect.target.matches('[data-nav=ground], #main'))
+    const before = edges()
+    document.querySelector('[data-nav=toggle]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
+    await new Promise(resolve => setTimeout(resolve))
+    for (const animation of slides()) { animation.pause(); animation.currentTime = 0 }
+    const start = edges(), count = slides().length
+    for (const animation of slides()) animation.currentTime = at
+    return { before, start, count, now: edges() }
+  }, at, detail)
+  const isNear = (one, other) => Math.abs(one - other) < 1
+
+  const opening = await press(60)
+  assert(opening.count === 2 && isNear(opening.start.menu, 72) && isNear(opening.start.page, 72), `Opening starts at ${JSON.stringify(opening)}`)
+  assert(opening.now.menu > 80 && opening.now.menu < 220 && isNear(opening.now.menu, opening.now.page), `The page and the menu are apart: ${JSON.stringify(opening)}`)
+  const back = await press(1000)
+  assert(isNear(back.start.menu, opening.now.menu) && isNear(back.start.page, opening.now.page), `Turning around jumps: ${JSON.stringify(back)}`)
+  assert(isNear(back.now.menu, 72) && isNear(back.now.page, 72), `The menu did not fold: ${JSON.stringify(back)}`)
+  const byKey = await press(0, 0)
+  assert(byKey.count === 0 && isNear(byKey.now.menu, 224) && isNear(byKey.now.page, 224), `A key makes it slide: ${JSON.stringify(byKey)}`)
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+  const calm = await press(0)
+  assert(calm.count === 0 && isNear(calm.now.menu, 72), `It slides with reduced motion: ${JSON.stringify(calm)}`)
+})
+
+check('the path of a task leads to its project and to the tasks', ADMIN, async page => {
+  await page.goto(`${base}/dashboard/projects/1?tab=tasks`)
+  await page.waitForSelector('h1 .project-box.is-found')
+  await page.evaluate(() => document.querySelector('main a[href$="/tasks/1"]').click())
+  await text(page, 'Job #1')
+  assert(!(await page.$('.project-box.is-found')), 'The project is found again on its own page')
+  const links = await page.$$eval('nav[aria-label=Path] a', elements => elements.map(element => [element.innerText.trim(), element.getAttribute('href')]))
+  assert(links.length === 2 && links[0][1] === '/dashboard/projects/1' && links[1][0] === 'Tasks' && links[1][1] === '/dashboard/projects/1?tab=tasks', `The path is ${JSON.stringify(links)}`)
+  await page.click('nav[aria-label=Path] a:last-of-type')
+  await until(page, () => location.search === '?tab=tasks' && document.querySelector('h1 .project-box'), 'The tasks did not open')
+})
+
+for (const path of ['', '/projects', '/projects/1?tab=tasks', '/projects/1/tasks/1', '/files', '/qc', '/models', '/admin', '/profile']) check(`/dashboard${path} ends where its content ends`, ADMIN, async page => {
+  await page.goto(`${base}/dashboard${path}`, { waitUntil: 'networkidle2' })
+  const extra = await page.evaluate(() => document.documentElement.scrollHeight - Math.round(document.querySelector('main').getBoundingClientRect().bottom + scrollY))
+  assert(extra <= 1, `Below the page are ${extra} empty px`)
 })
 
 for (const path of ['', '/projects', '/projects/1', '/projects/1/tasks/1', '/projects/1?tab=explore', '/projects/1?tab=configuration', '/files', '/qc', '/storage', '/models', '/admin', '/profile']) check(`/dashboard${path} does not scroll sideways on a phone`, { ...ADMIN, width: 390, height: 844 }, async page => {

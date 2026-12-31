@@ -1,15 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import { ConfigPanel } from '@/components/project-config/ConfigPanel'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { AlertTriangle, Image, RefreshCw } from '@/components/ui/icons'
-import { ListGroup } from '@/components/ui/ListGroup'
 import { ErrorState } from '@/components/ui/PageState'
 import { Preview } from '@/components/ui/Preview'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { SoftTag } from '@/components/ui/SoftTag'
+import { Remark } from '@/components/versions/Remark'
+import { Fact, Facts, Section } from '@/components/versions/Section'
 import { encodeExploreView } from '@/hooks/useExploreUrlSync'
 import { imagesLeft, imagesText, isActive, stateText, type NewRunStart } from '@/lib/auto-label'
 import { runDetailsQuery, runPicturesQuery, type AutoLabelRun, type RunDetails } from '@/lib/auto-label-client'
@@ -34,31 +34,29 @@ const DECISIONS = [
   { of: 'accepted', name: 'Accepted', colour: 'bg-brand-500' },
   { of: 'corrected', name: 'Corrected', colour: 'bg-brand-300' },
   { of: 'rejected', name: 'Rejected', colour: 'bg-amber-500' },
-  { of: 'open', name: 'Open', colour: 'bg-gray-200' },
+  { of: 'open', name: 'Open', colour: 'bg-track' },
 ] as const
 
-const small = 'h-[30px] rounded-md px-2.5 text-[13px]'
-
+/** What came of the suggestions, first as a sentence. */
 function Decided({ details }: { details: RunDetails }) {
   const total = DECISIONS.reduce((sum, { of }) => sum + details[of], 0)
   const decided = total - details.open
   return (
-    <div className="px-[18px] py-3.5">
-      <p className="text-lg font-semibold leading-6 tabular-nums text-gray-900">{decided > 0 ? `${percent(details.right, decided)}% was right` : 'Nobody has decided yet'}</p>
-      <p className="mb-2.5 mt-px text-xs tabular-nums text-gray-600">{decided > 0 ? `Of the ${plural(decided, 'suggestion')} somebody decided on` : 'How often it was right shows once people accept or reject'}</p>
-      <span aria-hidden="true" className="flex h-2.5 gap-px overflow-hidden rounded-sm bg-gray-200">
-        {DECISIONS.map(({ of, colour }) => of !== 'open' && details[of] > 0 && <span key={of} className={colour} style={{ width: `${(details[of] / total) * 100}%` }} />)}
+    <Section title="Found" end={total.toLocaleString()}>
+      <p className="type-finding text-gray-900">{decided > 0 ? `${decided.toLocaleString()} decided, ${percent(details.right, decided)}% of them right` : 'Nobody has decided yet'}</p>
+      <span aria-hidden="true" className="mt-3 flex h-2.5 gap-0.5">
+        {DECISIONS.map(({ of, colour }) => details[of] > 0 && <span key={of} className={cn('min-w-0.5 rounded-xs', colour)} style={{ flexGrow: details[of] }} />)}
       </span>
-      <dl className="mt-[11px] grid grid-cols-2 gap-x-7 gap-y-[7px] text-sm leading-5">
+      <dl className="mt-3 grid grid-cols-2 gap-x-8 gap-y-1.5 text-sm">
         {DECISIONS.map(({ of, name, colour }) => (
           <div key={of} className="flex items-center gap-2">
-            <span aria-hidden="true" className={cn('size-[9px] shrink-0 rounded-[3px]', colour)} />
+            <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-xs', colour)} />
             <dt className="text-gray-900">{name}</dt>
-            <dd className="ml-auto font-semibold tabular-nums text-gray-900">{details[of].toLocaleString()}</dd>
+            <dd className="type-figure ml-auto text-gray-900">{details[of].toLocaleString()}</dd>
           </div>
         ))}
       </dl>
-    </div>
+    </Section>
   )
 }
 
@@ -66,45 +64,41 @@ function Decided({ details }: { details: RunDetails }) {
 function Labels({ details, title, count, hasRight }: { details: RunDetails; title: string; count?: number; hasRight: boolean }) {
   if (details.labels.length === 0) return null
   return (
-    <ListGroup
+    <Section
       title={title}
-      count={count}
-      note={
-        hasRight && (
+      end={
+        hasRight ? (
           <span aria-hidden="true" className="flex text-right">
-            <span className="w-[70px]">Right</span>
-            <span className="w-[72px]">Suggested</span>
+            <span className="w-16">Right</span>
+            <span className="w-16">Found</span>
           </span>
+        ) : (
+          count?.toLocaleString()
         )
       }
     >
-      <ul aria-label={title}>
+      <ul aria-label={title} className="-my-2 divide-y divide-rule">
         {details.labels.map(({ label_id, name, color, suggested, decided, right }) => (
-          <li key={label_id} className="flex h-10 items-center border-b border-gray-200 px-[18px] text-sm tabular-nums text-gray-900">
-            <span className="min-w-0 flex-1">
+          <li key={label_id} className="flex h-9 items-center text-gray-900">
+            <span className="flex min-w-0 flex-1">
               <SoftTag name={name} color={color} title={name} />
             </span>
-            {hasRight && <span className="w-[70px] text-right font-semibold">{decided > 0 ? <><span className="sr-only">right </span>{percent(right, decided)}%</> : <span className="sr-only">nobody has decided</span>}</span>}
-            <span className="w-[70px] text-right font-medium">{suggested.toLocaleString()}<span className="sr-only"> suggested</span></span>
+            {hasRight && <span className="type-figure w-16 text-right">{decided > 0 ? <><span className="sr-only">right </span>{percent(right, decided)}%</> : <span className="sr-only">nobody has decided</span>}</span>}
+            <span className="type-figure w-16 text-right">{suggested.toLocaleString()}<span className="sr-only"> suggested</span></span>
           </li>
         ))}
       </ul>
-    </ListGroup>
+    </Section>
   )
 }
-
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <>
-    <dt className="text-gray-600">{name}</dt>
-    <dd className="min-w-0 break-words text-gray-900">{children}</dd>
-  </>
-)
 
 const at = (moment: string) => {
   const date = new Date(moment)
   const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
   return date.toDateString() === new Date().toDateString() ? `Today ${time}` : `${date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}, ${time}`
 }
+
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 
 export function RunPanel({ projectId, run, canManage, actions, onClose, onAgain, onRemoveOpen }: RunPanelProps) {
   const isLive = run.status === 'running'
@@ -130,29 +124,27 @@ export function RunPanel({ projectId, run, canManage, actions, onClose, onAgain,
   const isResult = run.status === 'done'
 
   const progress = (
-    <div className="px-[18px] pb-3.5 pt-3">
+    <div className="border-b border-rule px-6 py-4">
+      <p className="type-figure mb-1.5 text-gray-900">
+        {done.toLocaleString()} <span className="text-gray-600">/ {total.toLocaleString()}{run.status !== 'failed' && `, ${lower(stateText(run))}`}</span>
+      </p>
+      <ProgressBar done={done + failed} total={total} isOver={isOver} />
+      {run.status === 'failed' && (
+        <Remark tone="bad" role="alert" className="mt-3">
+          {run.error ?? 'It could not go on'}. What it found so far stays.
+        </Remark>
+      )}
+      {!isOver && <p className="mt-2 text-xs text-gray-600">You can close the browser, it goes on. Clicks and prompts of people who are annotating are answered in between.</p>}
       {(pictures.isPending || shown.length > 0) && (
         <>
-          <div className="grid grid-cols-3 gap-1">
+          <div className="mt-4 grid grid-cols-3 gap-1">
             {(pictures.isPending ? Array<undefined>(6).fill(undefined) : shown).map((picture, i) => (
-              <Preview key={picture?.id ?? i} picture={picture} size="1x" isDashed strokeWidth={1.2} className="aspect-[112/78] rounded" />
+              <Preview key={picture?.id ?? i} picture={picture} size="1x" isDashed strokeWidth={1.2} className="aspect-[112/78] rounded-xs" />
             ))}
           </div>
-          <p className="mb-3.5 mt-2 text-xs text-gray-600">{done > 0 ? (run.suggested > 0 ? 'The last images it found something on' : 'The last images it finished') : 'The first images it will look at'}</p>
+          <p className="mt-2 text-xs text-gray-600">{done > 0 ? (run.suggested > 0 ? 'The last images it found something on' : 'The last images it finished') : 'The first images it will look at'}</p>
         </>
       )}
-      <p className="mb-[7px] flex justify-between gap-3 text-sm tabular-nums">
-        <span className="font-semibold text-gray-900">{done.toLocaleString()} of {plural(total, 'image')}</span>
-        {run.status !== 'failed' && <span className="truncate text-gray-600">{stateText(run)}</span>}
-      </p>
-      <ProgressBar done={done + failed} total={total} isOver={!isLive} className="h-1.5" />
-      {run.status === 'failed' && (
-        <p role="alert" className="mt-3 flex gap-2 rounded-lg bg-red-50 px-3 py-2.5 text-[13px] leading-[18px] text-red-800">
-          <AlertTriangle className="mt-px size-4 shrink-0" />
-          <span>{run.error ?? 'It could not go on'}. What it found so far stays.</span>
-        </p>
-      )}
-      {!isOver && <p className="mt-[9px] text-xs leading-4 text-gray-600">You can close the browser, it goes on. Clicks and prompts of people who are annotating are answered in between.</p>}
     </div>
   )
 
@@ -169,23 +161,21 @@ export function RunPanel({ projectId, run, canManage, actions, onClose, onAgain,
       footer={
         <>
           {canManage && (isOver ? details && details.open > 0 : true) && (
-            <Button variant="ghost" className="h-9 px-2 text-red-700 hover:bg-red-50 hover:text-red-800" disabled={isBusy} onClick={() => (isOver ? onRemoveOpen() : void actions.stop(run))}>
+            <Button variant="ghost-danger" className="-ml-4" disabled={isBusy} onClick={() => (isOver ? onRemoveOpen() : void actions.stop(run))}>
               {isOver ? 'Remove open ones' : run.status === 'waiting' ? 'Cancel it' : 'Stop'}
             </Button>
           )}
           <span className="ml-auto flex gap-2">
             {isOver && canManage && left > 0 ? (
-              <Button className="h-9 px-[13px]" isLoading={isBusy} onClick={() => void actions.goOn(run)}>
+              <Button isLoading={isBusy} onClick={() => void actions.goOn(run)}>
                 Continue
               </Button>
             ) : isOver && canManage ? (
-              <Button variant="outline" className="h-9 px-[13px]" disabled={!details} onClick={() => details && onAgain(againFrom(run, details.choice))}>
-                <RefreshCw />
+              <Button variant="outline" disabled={!details} onClick={() => details && onAgain(againFrom(run, details.choice))}>
                 Run again
               </Button>
             ) : (
-              <Link to="/dashboard/projects/$projectId" params={{ projectId: String(projectId) }} search={{ tab: 'explore', view: encodeExploreView({ filters: { has_suggestions: true } }) }} className={cn(buttonVariants({ variant: 'outline' }), 'h-9 px-[13px]')}>
-                <Image />
+              <Link to="/dashboard/projects/$projectId" params={{ projectId: String(projectId) }} search={{ tab: 'explore', view: encodeExploreView({ filters: { has_suggestions: true } }) }} className={buttonVariants({ variant: 'outline' })}>
                 See them in Explore
               </Link>
             )}
@@ -197,7 +187,7 @@ export function RunPanel({ projectId, run, canManage, actions, onClose, onAgain,
       {!details && error ? (
         <ErrorState title="Could not load what came of it" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
       ) : !details ? (
-        <div role="status" aria-label="Loading what came of it" className="space-y-3 px-[18px] py-4">
+        <div role="status" aria-label="Loading what came of it" className="space-y-3 border-b border-rule px-6 py-4">
           <span className="skeleton block h-6 w-36" />
           <span className="skeleton block h-2.5 w-full" />
           <span className="skeleton block h-12 w-full" />
@@ -206,39 +196,40 @@ export function RunPanel({ projectId, run, canManage, actions, onClose, onAgain,
         <>
           {run.suggested > 0 && (isResult || hasDecided) && <Decided details={details} />}
           {run.suggested === 0 && isResult && (
-            <div className="px-[18px] py-3.5">
-              <p className="text-base font-semibold text-gray-900">Nothing new</p>
-              <p className="mt-0.5 text-xs leading-4 text-gray-600">{run.known > 0 ? `It found ${plural(run.known, 'object')} that were labelled, suggested or rejected before.` : `It was never ${run.percent}% sure of anything. A lower line finds more.`}</p>
+            <div className="border-b border-rule px-6 py-4">
+              <p className="type-finding text-gray-900">Nothing new</p>
+              <p className="mt-1 text-sm text-gray-600">{run.known > 0 ? `It found ${plural(run.known, 'object')} that were labelled, suggested or rejected before.` : `It was never ${run.percent}% sure of anything. A lower line finds more.`}</p>
             </div>
           )}
           <Labels details={details} title={isResult || hasDecided ? 'By label' : 'Suggested so far'} count={isResult || hasDecided ? undefined : run.suggested} hasRight={hasDecided} />
           {details.jobs.length > 0 && isOver && (
-            <ListGroup title="Still to review" count={details.open}>
-              <ul aria-label="Still to review">
+            <Section title="Still to review" end={details.open.toLocaleString()}>
+              <ul aria-label="Still to review" className="-my-3 divide-y divide-rule">
                 {details.jobs.map(({ job_id, task_name, open, image_id }) => (
-                  <li key={job_id} className="flex min-h-[54px] items-center gap-3 border-b border-gray-200 px-[18px] py-2">
+                  <li key={job_id} className="flex items-center gap-4 py-3">
                     <span className="min-w-0 flex-1">
-                      <span title={task_name} className="block truncate text-sm font-medium leading-5 text-gray-900">{task_name}</span>
-                      <span className="block text-xs tabular-nums leading-4 text-gray-600">Job #{job_id}, {open.toLocaleString()} open</span>
+                      <span title={task_name} className="type-name block truncate text-gray-900">{task_name}</span>
+                      <span className="block text-xs text-gray-600">Job {job_id}, {open.toLocaleString()} open</span>
                     </span>
-                    <Link to="/annotation" search={{ jobId: String(job_id), imageId: image_id }} aria-label={`Review ${task_name}, job ${job_id}`} className={cn(buttonVariants({ variant: 'outline' }), small)}>
+                    <Link to="/annotation" search={{ jobId: String(job_id), imageId: image_id }} aria-label={`Review ${task_name}, job ${job_id}`} className={cn(buttonVariants({ variant: 'open', size: 'sm' }), 'min-w-22')}>
                       Review
                     </Link>
                   </li>
                 ))}
               </ul>
-              {details.job_count > details.jobs.length && <p className="px-[18px] py-2.5 text-xs text-gray-600">And {plural(details.job_count - details.jobs.length, 'more job', 'more jobs')} with fewer open ones</p>}
-            </ListGroup>
+              {details.job_count > details.jobs.length && <p className="mt-4 text-xs text-gray-600">And {plural(details.job_count - details.jobs.length, 'more job', 'more jobs')} with fewer open ones</p>}
+            </Section>
           )}
           {failed > 0 && (
-            <details className="group border-b border-gray-200 px-[18px] py-3">
-              <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded text-[13px] text-gray-900 [&::-webkit-details-marker]:hidden">
-                <AlertTriangle className="size-4 shrink-0 text-amber-700" />
-                <span className="flex-1 underline-offset-2 group-hover:underline">{plural(failed, 'image')} left out</span>
+            <details className="group border-b border-rule px-6 py-3">
+              <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xs [&::-webkit-details-marker]:hidden">
+                <Remark tone="warning" className="flex-1">
+                  <span className="underline-offset-2 group-hover:underline">{plural(failed, 'image')} left out</span>
+                </Remark>
                 {canManage && isOver && (
                   <Button
                     variant="outline"
-                    className={small}
+                    size="sm"
                     isLoading={isBusy}
                     onClick={(event) => {
                       event.preventDefault()
@@ -249,7 +240,7 @@ export function RunPanel({ projectId, run, canManage, actions, onClose, onAgain,
                   </Button>
                 )}
               </summary>
-              <ul className="mt-2 space-y-1.5 text-xs leading-4">
+              <ul className="mt-2 space-y-2 text-xs">
                 {details.failures.map(({ filename, error: reason }, i) => (
                   <li key={i}>
                     <span className="block truncate font-medium text-gray-900" title={filename}>{filename}</span>
@@ -262,15 +253,17 @@ export function RunPanel({ projectId, run, canManage, actions, onClose, onAgain,
           )}
         </>
       )}
-      <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3.5 gap-y-2.5 px-[18px] py-4 text-sm leading-5">
-        <Fact name="Model">{run.model_name}</Fact>
-        <Fact name="Images">{imagesText(run)}</Fact>
-        <Fact name="Looks for">{run.names.slice(0, 30).map(({ name }) => name).join(', ')}{run.names.length > 30 && ` and ${run.names.length - 30} more`}</Fact>
-        <Fact name="Keeps from">{run.percent}% sure</Fact>
-        {run.known > 0 && run.suggested > 0 && <Fact name="Found again">{run.known.toLocaleString()} that were there or rejected before</Fact>}
-        <Fact name="Started">{at(run.created_at)}{run.created_by && ` by ${run.created_by}`}</Fact>
-        {run.finished_at && isOver && <Fact name="Ended">{at(run.finished_at)}</Fact>}
-      </dl>
+      <Section title="Details">
+        <Facts>
+          <Fact name="Model">{run.model_name}</Fact>
+          <Fact name="Images">{imagesText(run)}</Fact>
+          <Fact name="Looks for">{run.names.slice(0, 30).map(({ name }) => name).join(', ')}{run.names.length > 30 && ` and ${run.names.length - 30} more`}</Fact>
+          <Fact name="Keeps from">{run.percent}% sure</Fact>
+          {run.known > 0 && run.suggested > 0 && <Fact name="Found again">{run.known.toLocaleString()} that were there or rejected before</Fact>}
+          <Fact name="Started">{at(run.created_at)}{run.created_by && ` by ${run.created_by}`}</Fact>
+          {run.finished_at && isOver && <Fact name="Ended">{at(run.finished_at)}</Fact>}
+        </Facts>
+      </Section>
     </ConfigPanel>
   )
 }

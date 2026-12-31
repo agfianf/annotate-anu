@@ -2,18 +2,18 @@
 
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
-import { BookOpen, Bot, Image, Layers, ListTodo, Settings } from '@/components/ui/icons';
-import { cn } from '@/lib/utils';
+import { tabClass } from '@/components/ui/tab-class';
 
 export type ProjectTabId = 'readme' | 'tasks' | 'configuration' | 'versions' | 'explore' | 'auto-label';
 
-const tabs: { id: ProjectTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'readme', label: 'README', icon: BookOpen },
-  { id: 'tasks', label: 'Tasks', icon: ListTodo },
-  { id: 'configuration', label: 'Configuration', icon: Settings },
-  { id: 'versions', label: 'Versions', icon: Layers },
-  { id: 'explore', label: 'Explore', icon: Image },
-  { id: 'auto-label', label: 'Auto-label', icon: Bot },
+/** In the order of the work: what it is about, who does what, the images, the model, the result, and what it is made of. */
+const tabs: { id: ProjectTabId; label: string }[] = [
+  { id: 'readme', label: 'README' },
+  { id: 'tasks', label: 'Tasks' },
+  { id: 'explore', label: 'Explore' },
+  { id: 'auto-label', label: 'Auto-label' },
+  { id: 'versions', label: 'Versions' },
+  { id: 'configuration', label: 'Configuration' },
 ];
 
 interface ProjectTabsProps {
@@ -32,8 +32,8 @@ export default function ProjectTabs({ projectId, activeTab, onIntent }: ProjectT
   }, [activeTab]);
 
   return (
-    <nav aria-label="Project" className="flex gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-lg bg-tint/5 p-[3px] dark:bg-canvas">
-      {tabs.map(({ id, label, icon: Icon }) => {
+    <nav aria-label="Project" className="flex h-full gap-5 overflow-x-auto [scrollbar-width:none] max-lg:h-9 [&::-webkit-scrollbar]:hidden">
+      {tabs.map(({ id, label }) => {
         const isActive = activeTab === id;
         return (
           <Link
@@ -45,12 +45,8 @@ export default function ProjectTabs({ projectId, activeTab, onIntent }: ProjectT
             aria-current={isActive ? 'page' : undefined}
             onMouseEnter={() => onIntent?.(id)}
             onFocus={() => onIntent?.(id)}
-            className={cn(
-              'flex h-8 shrink-0 items-center gap-[7px] whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:-outline-offset-2 max-sm:flex-1 max-sm:justify-center max-sm:px-2',
-              isActive ? 'bg-white text-brand-700 dark:bg-gray-200 shadow-sm' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900'
-            )}
+            className={tabClass(isActive)}
           >
-            <Icon className="hidden size-4 xl:block" />
             {label}
           </Link>
         );

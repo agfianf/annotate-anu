@@ -27,7 +27,7 @@ export function SelectionBar({ onDelete, onClear }: SelectionBarProps) {
         {selection.size > 0 && `${chosen} selected`}
       </p>
       {selection.size > 0 && (
-        <div role="group" aria-label="Selection" className="pointer-events-auto flex max-w-full items-center gap-1 rounded-xl bg-primary p-[7px] pl-4 text-sm text-primary-foreground shadow-lg">
+        <div role="group" aria-label="Selection" className="pointer-events-auto flex max-w-full items-center gap-1 rounded-(--kept-xl,2px) bg-primary p-[7px] pl-4 text-sm text-primary-foreground shadow-lg">
           <p className="mr-2 min-w-0 leading-tight">
             <span className="font-semibold tabular-nums">{chosen} selected</span>
             {elsewhere > 0 && <span className="block text-xs tabular-nums text-gray-300 dark:text-primary-foreground/70">{elsewhere.toLocaleString()} in other folders</span>}

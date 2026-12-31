@@ -3,13 +3,14 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
+import { shortAddress } from '@/components/cvat-import/address'
 import { EarlierImports } from '@/components/cvat-import/EarlierImports'
 import { ImportView } from '@/components/cvat-import/ImportView'
 import { ProjectPicker } from '@/components/cvat-import/ProjectPicker'
 import { SignInForm } from '@/components/cvat-import/SignInForm'
 import { BackLink } from '@/components/ui/BackLink'
 import { Button } from '@/components/ui/button'
-import { PageBody, PageHeader } from '@/components/ui/PageHeader'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { cvatImportApi, type CvatImportDetails, type CvatProject, type CvatSignIn } from '@/lib/cvat-import-client'
 import { plural } from '@/lib/plural'
@@ -54,7 +55,7 @@ export default function CvatImportPage() {
 
   return (
     <div>
-      <PageHeader title="Import from CVAT" small="Projects" back={back}>
+      <PageHeader title="Import from CVAT" back={back}>
         {isChoosing && (
           <>
             <Button
@@ -73,29 +74,34 @@ export default function CvatImportPage() {
           </>
         )}
       </PageHeader>
-      <PageBody className="space-y-4">
+      <div className="page-sheet lg:min-h-[calc(100dvh-69px)]">
         {id ? (
           <ImportView key={id} id={id} signIn={signIn} onSignIn={setSignIn} onStarted={show} />
         ) : isChoosing ? (
           <>
-            <p className="text-sm text-gray-600" aria-live="polite">
-              {chosen.size === 0 ? `Choose what to bring over from ${signIn.address}. A check comes first and stores nothing.` : `${plural(chosen.size, 'project')} with ${plural(images, 'image')} chosen. A check comes first and stores nothing.`}
-            </p>
+            <div className="border-b border-rule p-4 sm:px-6 sm:py-5">
+              <p className="type-finding text-gray-900 [overflow-wrap:anywhere]" aria-live="polite">
+                {chosen.size === 0 ? `Choose what to bring over from ${shortAddress(signIn.address)}` : `${plural(images, 'image')} to bring over from ${shortAddress(signIn.address)}`}
+              </p>
+              <p className="mt-1 text-sm text-gray-600">A check comes first and stores nothing.</p>
+            </div>
             <ProjectPicker projects={projects} chosen={chosen} onChoose={setChosen} />
           </>
         ) : (
-          <div className="grid items-start gap-4 lg:grid-cols-2">
-            <section aria-labelledby="cvat-sign-in" className="surface p-5">
-              <h2 id="cvat-sign-in" className="text-sm font-semibold text-gray-900">
-                Sign in to CVAT
-              </h2>
-              <p className="mb-4 mt-1 text-sm text-gray-600">For CVAT 1.x. Tasks, jobs, labels, boxes, polygons and pictures come over. Nothing is changed in CVAT, so people can keep working there.</p>
-              <SignInForm start={signIn} submitText="Show the projects" onSubmit={connect} />
+          <>
+            <section aria-labelledby="cvat-sign-in" className="p-4 sm:p-6">
+              <div className="max-w-[560px]">
+                <h2 id="cvat-sign-in" className="type-finding text-gray-900">
+                  Sign in to CVAT to see its projects
+                </h2>
+                <p className="mb-6 mt-1 text-sm text-gray-600">For CVAT 1.x. Tasks, jobs, labels, boxes, polygons and pictures come over. Nothing is changed in CVAT, so people can keep working there.</p>
+                <SignInForm start={signIn} submitText="Show the projects" onSubmit={connect} />
+              </div>
             </section>
             <EarlierImports />
-          </div>
+          </>
         )}
-      </PageBody>
+      </div>
     </div>
   )
 }

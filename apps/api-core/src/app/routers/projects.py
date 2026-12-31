@@ -2,6 +2,7 @@
 
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel
@@ -15,6 +16,7 @@ from app.schemas.activity import ActivityListMeta, ProjectActivityCreate, Projec
 from app.schemas.auth import UserBase
 from app.schemas.preview import PreviewPicture
 from app.schemas.project import (
+    DailyAnnotations,
     LabelCreate,
     LabelOverview,
     LabelResponse,
@@ -69,7 +71,7 @@ async def create_project(
     )
 
 
-# These two come before /{project_id}, which would take the word for an id
+# These three come before /{project_id}, which would take the word for an id
 @router.get("/overview", response_model=JsonResponse[list[ProjectOverview], None])
 async def list_project_overviews(
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
@@ -81,6 +83,26 @@ async def list_project_overviews(
     return JsonResponse(
         data=[ProjectOverview(**overview) for overview in overviews],
         message=f"Found {len(overviews)} project(s)",
+        status_code=status.HTTP_200_OK,
+    )
+
+
+@router.get("/activity", response_model=JsonResponse[list[DailyAnnotations], None])
+async def count_annotations_by_day(
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
+    days: Annotated[int, Query(ge=1, le=366, description="How many days, today included")] = 84,
+    time_zone: Annotated[
+        ZoneInfo, Query(description="Where a day begins and ends, such as Asia/Jakarta")
+    ] = ZoneInfo("UTC"),
+):
+    """Annotations made on each day by the caller and by others, in the projects of the caller's list, oldest day first. Imported annotations are left out, because a whole import falls on one day. One without an author counts for the person its job is assigned to."""
+    counts = await ProjectService.count_annotations_by_day(
+        connection, current_user, days, time_zone
+    )
+    return JsonResponse(
+        data=[DailyAnnotations(**day) for day in counts],
+        message=f"Counted the annotations of {days} day(s)",
         status_code=status.HTTP_200_OK,
     )
 

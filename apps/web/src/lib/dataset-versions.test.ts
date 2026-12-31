@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { byMonth, changeChips, changesText, contentFor, convertedText, freezingText, kindsText, labelDifferences, madeFromText, signed, splitParts } from './dataset-versions.ts'
+import { byMonth, changeChips, changesText, contentFor, convertedText, kindsText, labelDifferences, madeFromText, signed, splitParts } from './dataset-versions.ts'
 import type { DatasetVersion, ShapeChange } from './dataset-versions-client'
 
 const at = (created_at: string) => ({ created_at }) as DatasetVersion
@@ -25,9 +25,7 @@ test('a difference is said in words', () => {
   assert.deepEqual([signed(12), signed(0), signed(-3)], ['+12', '0', '−3'])
 })
 
-test('how far a version is', () => {
-  assert.equal(freezingText({ files_total: 0, files_done: 0 }), 'Copying the labels')
-  assert.equal(freezingText({ files_total: 23, files_done: 12 }), 'Checking the files: 12 of 23')
+test('what a version is made from', () => {
   assert.equal(madeFromText({ which: 'approved', label_filter: null }), 'Approved jobs, all labels')
   assert.equal(madeFromText({ which: 'chosen', label_filter: 1 }), 'A filter of Explore, only 1 label')
 })

@@ -2,13 +2,20 @@
 
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/button';
-import { Trash2 } from '@/components/ui/icons';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { PanelStrip } from '@/components/ui/Panel';
+import { ProgressLine } from '@/components/ui/ProgressBar';
+import { StatusDot } from '@/components/ui/StatusDot';
 import { useUserActivity } from '@/hooks/useUserActivity';
 import type { User } from '@/lib/api-client';
 import { formatDate, formatRelativeTime } from '@/lib/format';
 import { USER_ROLES } from '@/lib/roles';
+
+const Strip = ({ children }: { children: string }) => (
+  <PanelStrip className="px-6">
+    <h3 className="type-column text-gray-600">{children}</h3>
+  </PanelStrip>
+);
 
 interface UserOverviewPanelProps {
   user: User;
@@ -20,13 +27,6 @@ interface UserOverviewPanelProps {
 export default function UserOverviewPanel({ user, isSelf, onClose, onDelete }: UserOverviewPanelProps) {
   const { data: activity, error, isFetching, refetch } = useUserActivity(user.id);
   const role = USER_ROLES.find(({ id }) => id === user.role)?.label ?? user.role;
-  const facts = activity && [
-    ['Tasks', activity.assignedTasks],
-    ['Jobs', activity.assignedJobs],
-    ['Jobs done', activity.completedJobs],
-    ['Done', `${activity.completionRate}%`],
-  ];
-
   return (
     <Modal
       isOpen
@@ -37,12 +37,7 @@ export default function UserOverviewPanel({ user, isSelf, onClose, onDelete }: U
       footer={
         <>
           {!isSelf && (
-            <Button
-              variant="ghost"
-              className="mr-auto text-red-600 hover:bg-red-50 hover:text-red-700"
-              onClick={() => onDelete(user)}
-            >
-              <Trash2 />
+            <Button variant="ghost-danger" className="mr-auto" onClick={() => onDelete(user)}>
               Delete user
             </Button>
           )}
@@ -52,31 +47,37 @@ export default function UserOverviewPanel({ user, isSelf, onClose, onDelete }: U
         </>
       }
     >
-      {activity && facts ? (
-        <>
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {facts.map(([label, value]) => (
-              <div key={label} className="flex flex-col-reverse rounded-lg bg-gray-50 px-3 py-2.5">
-                <dt className="text-xs text-gray-600">{label}</dt>
-                <dd className="text-xl font-semibold tabular-nums text-gray-900">{value}</dd>
-              </div>
-            ))}
+      {activity && activity.recentItems.length === 0 ? (
+        <EmptyState title="Nothing assigned yet" className="py-6" />
+      ) : activity ? (
+        // To the edges of the dialog, so that its lines meet them
+        <div className="-m-6">
+          <Strip>Assigned</Strip>
+          <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-10 border-b border-rule px-6 py-4">
+            <div>
+              <dt className="mb-1 text-xs text-gray-600">Jobs done</dt>
+              <dd>
+                <ProgressLine done={activity.completedJobs} total={activity.assignedJobs} />
+              </dd>
+            </div>
+            <div>
+              <dt className="mb-1 text-xs text-gray-600">Tasks</dt>
+              <dd className="type-figure text-gray-900">{activity.assignedTasks.toLocaleString()}</dd>
+            </div>
           </dl>
-          <h3 className="mb-1 mt-5 text-sm font-semibold text-gray-900">Latest work</h3>
-          {activity.recentItems.length === 0 ? (
-            <EmptyState title="Nothing assigned yet" className="py-6" />
-          ) : (
-            <ul className="divide-y divide-gray-100">
-              {activity.recentItems.slice(0, 10).map((item) => (
-                <li key={`${item.type}-${item.id}`} className="flex items-center gap-3 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate text-gray-900">{item.name}</span>
-                  <StatusBadge status={item.status} />
-                  <span className="w-16 text-right text-xs text-gray-600">{formatRelativeTime(item.updatedAt)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+          <Strip>Latest work</Strip>
+          <ul className="divide-y divide-rule">
+            {activity.recentItems.slice(0, 10).map((item) => (
+              <li key={`${item.type}-${item.id}`} className="flex items-center gap-4 px-6 py-2.5">
+                <span className="type-name min-w-0 flex-1 truncate text-gray-900" title={item.name}>
+                  {item.name}
+                </span>
+                <StatusDot status={item.status} className="w-28" />
+                <span className="type-figure w-24 whitespace-nowrap text-right text-gray-600 max-sm:hidden">{formatRelativeTime(item.updatedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : error ? (
         <ErrorState title="Could not load this person's work" error={error} onRetry={() => void refetch()} isRetrying={isFetching} className="py-6" />
       ) : (

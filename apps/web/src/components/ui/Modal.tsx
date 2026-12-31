@@ -73,14 +73,14 @@ function ModalPanel({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none dark:ring-1 dark:ring-gray-200 sm:max-h-[85dvh] ${MAX_WIDTH[maxWidth]}`}
+        className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-(--kept-2xl,2px) bg-white shadow-2xl outline-none dark:ring-1 dark:ring-gray-200 sm:max-h-[85dvh] ${MAX_WIDTH[maxWidth]}`}
         initial={offset}
         animate={{ y: 0, scale: 1, transition: { duration: 0.2, ease: EASINGS.easeOut } }}
         exit={{ ...offset, transition: { duration: 0.14, ease: EASINGS.easeIn } }}
       >
         <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-lg font-semibold text-gray-900">
+            <h2 id={titleId} className="text-lg font-semibold text-gray-900 quiet:type-finding">
               {title}
             </h2>
             {description && (
@@ -93,7 +93,7 @@ function ModalPanel({
             <button
               type="button"
               onClick={onClose}
-              className="-mr-1.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+              className="-mr-1.5 rounded-(--kept-lg,2px) p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
               aria-label="Close"
             >
               <X className="h-5 w-5" />
@@ -102,7 +102,7 @@ function ModalPanel({
         </div>
         <div className="flex-1 overflow-y-auto p-6">{children}</div>
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-3">
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-3 quiet:bg-band">
             {footer}
           </div>
         )}

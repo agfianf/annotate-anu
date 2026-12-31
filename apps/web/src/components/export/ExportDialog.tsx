@@ -176,7 +176,7 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
               <label
                 key={id}
                 className={cn(
-                  'flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
+                  'flex cursor-pointer items-center gap-3 rounded-(--kept-lg,2px) border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
                   mode.id === id ? 'border-brand-600 bg-brand-50' : 'border-gray-300 hover:border-brand-400'
                 )}
               >
@@ -253,7 +253,7 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
           />
         </div>
 
-        <div className="min-h-24 rounded-lg bg-gray-50 px-4 py-3 text-sm" aria-live="polite" aria-busy={preview.isFetching}>
+        <div className="min-h-24 rounded-(--kept-lg,2px) bg-gray-50 px-4 py-3 text-sm" aria-live="polite" aria-busy={preview.isFetching}>
           {!isComplete(request) ? (
             <p className="text-gray-700">Choose which tags become classes to see what the export contains.</p>
           ) : preview.isError ? (
@@ -367,8 +367,8 @@ function ExportOptions({ projectId, config, onChange }: ExportOptionsProps) {
 
   const chosenLabels = options.label_filter ?? [];
   return (
-    <details className="rounded-lg border border-gray-200">
-      <summary className="cursor-pointer rounded-lg px-3 py-2.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
+    <details className="rounded-(--kept-lg,2px) border border-gray-200">
+      <summary className="cursor-pointer rounded-(--kept-lg,2px) px-3 py-2.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
         Labels and shapes
         <span className="font-normal text-gray-600">
           , {chosenLabels.length > 0 ? `${plural(chosenLabels.length, 'label')} chosen` : 'all labels'}
@@ -512,7 +512,7 @@ function ExportProgress({ projectId, exportId, onClose, onRestart }: ExportProgr
         )}
         <button
           type="button"
-          className="rounded text-sm font-medium text-brand-700 hover:underline"
+          className="rounded-(--kept-sm,2px) text-sm font-medium text-brand-700 hover:underline"
           onClick={() => {
             onClose();
             void navigate({ to: '/dashboard/projects/$projectId', params: { projectId: String(projectId) }, search: { tab: 'versions', list: 'exports' } });

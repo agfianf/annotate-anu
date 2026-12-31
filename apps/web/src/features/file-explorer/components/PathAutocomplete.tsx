@@ -142,15 +142,15 @@ export function PathAutocomplete({
       {showDropdown && shouldFetchSuggestions && (
         <div
           ref={dropdownRef}
-          className="absolute z-10 mt-1 w-full bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-auto"
+          className="absolute z-10 mt-1 w-full rounded-xs border border-rule bg-white py-1 shadow-xl max-h-60 overflow-auto"
         >
           {isLoading ? (
-            <div className="px-3 py-2 text-sm text-gray-500">
-              Loading folders...
+            <div className="px-3 py-2 text-sm text-gray-600">
+              Loading the folders
             </div>
           ) : folderItems.length === 0 ? (
-            <div className="px-3 py-2 text-sm text-gray-500">
-              No folders found
+            <div className="px-3 py-2 text-sm text-gray-600">
+              No folders here
             </div>
           ) : (
             folderItems.map((folder, index) => (
@@ -158,13 +158,13 @@ export function PathAutocomplete({
                 key={folder.path}
                 type="button"
                 onClick={() => selectFolder(folder)}
-                className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-gray-100 transition-colors ${
+                className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 text-gray-900 transition-colors ${
                   index === selectedIndex
-                    ? 'bg-brand-50 text-brand-600'
-                    : 'text-gray-900'
+                    ? 'bg-brand-50'
+                    : 'hover:bg-band'
                 }`}
               >
-                <Folder className="w-4 h-4 flex-shrink-0" />
+                <Folder className="size-4 shrink-0 text-gray-600" />
                 <span className="truncate">{folder.name}</span>
               </button>
             ))

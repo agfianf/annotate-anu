@@ -42,6 +42,7 @@ A program sends such a token as `Authorization: Bearer anu_pat_...`, in place of
 
 - `GET /projects`
 - `GET /projects/overview` (counts, last change, labels and first members of each project)
+- `GET /projects/activity` (annotations per day by the caller and by others, without imported ones, and with those without an author counted for the assignee of their job; `days` 1 to 366, `time_zone` such as `Asia/Jakarta`)
 - `GET /projects/previews`, `GET /tasks/previews`, `GET /jobs/previews` (a few pictures with their annotations; `ids` up to 24, `limit` 1 to 6)
 - `POST /projects`
 - `GET /projects/{project_id}`

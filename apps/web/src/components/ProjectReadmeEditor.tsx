@@ -1,245 +1,209 @@
-/**
- * Project README Editor Component
- * Rich markdown editor using MDX Editor for project documentation
- * Supports three modes: Rich Text (default), Raw Markdown, Preview
- */
+/** Writes a README: as formatted text or as markdown, with the finished page next to it. */
 
-import './readme.css';
-import '@fontsource-variable/plus-jakarta-sans'
 import {
-    AdmonitionDirectiveDescriptor,
-    BlockTypeSelect,
-    BoldItalicUnderlineToggles,
-    codeBlockPlugin,
-    codeMirrorPlugin,
-    CodeToggle,
-    CreateLink,
-    diffSourcePlugin,
-    directivesPlugin,
-    headingsPlugin,
-    imagePlugin,
-    InsertAdmonition,
-    InsertCodeBlock,
-    InsertImage,
-    InsertTable,
-    InsertThematicBreak,
-    linkDialogPlugin,
-    linkPlugin,
-    listsPlugin,
-    ListsToggle,
-    markdownShortcutPlugin,
-    MDXEditor,
-    type MDXEditorMethods,
-    quotePlugin,
-    Separator,
-    StrikeThroughSupSubToggles,
-    tablePlugin,
-    thematicBreakPlugin,
-    toolbarPlugin,
-    UndoRedo
+  AdmonitionDirectiveDescriptor,
+  BlockTypeSelect,
+  BoldItalicUnderlineToggles,
+  codeBlockPlugin,
+  codeMirrorPlugin,
+  CodeToggle,
+  CreateLink,
+  diffSourcePlugin,
+  directivesPlugin,
+  headingsPlugin,
+  imagePlugin,
+  InsertAdmonition,
+  InsertCodeBlock,
+  InsertImage,
+  InsertTable,
+  InsertThematicBreak,
+  linkDialogPlugin,
+  linkPlugin,
+  listsPlugin,
+  ListsToggle,
+  markdownShortcutPlugin,
+  MDXEditor,
+  quotePlugin,
+  Separator,
+  StrikeThroughSupSubToggles,
+  tablePlugin,
+  thematicBreakPlugin,
+  toolbarPlugin,
+  UndoRedo,
 } from '@mdxeditor/editor';
 import '@mdxeditor/editor/style.css';
-import { Code2, Eye, Type } from '@/components/ui/icons';
+import { forwardRef, useDeferredValue, useImperativeHandle, useState, type MouseEvent } from 'react';
+import { PanelStrip } from '@/components/ui/Panel';
+import { tabClass } from '@/components/ui/tab-class';
 import { useTheme } from '@/hooks/useTheme';
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
+import ReadmeView from './ReadmeView';
+import './readme.css';
 
-export type EditorMode = 'richtext' | 'raw' | 'preview';
+type EditorMode = 'richtext' | 'raw';
 
 interface ProjectReadmeEditorProps {
   markdown: string;
   onChange?: (markdown: string) => void;
-  isEditing?: boolean;
-  placeholder?: string;
 }
 
 export interface ProjectReadmeEditorHandle {
   getMarkdown: () => string;
 }
 
-/**
- * Rich markdown editor for project README content with mode toggle
- */
-const ProjectReadmeEditor = forwardRef<ProjectReadmeEditorHandle, ProjectReadmeEditorProps>(
-  ({ markdown, onChange, isEditing = false, placeholder = 'Start writing project documentation...' }, ref) => {
-    const [mode, setMode] = useState<EditorMode>('richtext');
-    const [rawContent, setRawContent] = useState(markdown);
-    const mdxEditorRef = useRef<MDXEditorMethods>(null);
-    const editorTheme = useTheme().theme === 'dark' ? 'dark-theme' : undefined;
+const PLACEHOLDER = 'What should people know before they start?';
 
-    // Sync rawContent when markdown prop changes
-    useEffect(() => {
-      setRawContent(markdown);
-    }, [markdown]);
+const plugins = [
+  headingsPlugin({ allowedHeadingLevels: [1, 2, 3, 4, 5, 6] }),
+  listsPlugin(),
+  quotePlugin(),
+  thematicBreakPlugin(),
+  linkPlugin(),
+  linkDialogPlugin(),
+  tablePlugin(),
+  imagePlugin({
+    imageUploadHandler: async () => {
+      // For now, just return a placeholder - can be extended later
+      return 'https://via.placeholder.com/400x300';
+    },
+    imageAutocompleteSuggestions: ['https://via.placeholder.com/400x300', 'https://via.placeholder.com/800x600'],
+  }),
+  codeBlockPlugin({ defaultCodeBlockLanguage: 'python' }),
+  codeMirrorPlugin({
+    codeBlockLanguages: {
+      python: 'Python',
+      javascript: 'JavaScript',
+      typescript: 'TypeScript',
+      css: 'CSS',
+      html: 'HTML',
+      json: 'JSON',
+      yaml: 'YAML',
+      bash: 'Bash',
+      sql: 'SQL',
+      markdown: 'Markdown',
+    },
+  }),
+  directivesPlugin({ directiveDescriptors: [AdmonitionDirectiveDescriptor] }),
+  diffSourcePlugin({ viewMode: 'rich-text' }),
+  markdownShortcutPlugin(),
+  toolbarPlugin({
+    toolbarContents: () => (
+      <>
+        <UndoRedo />
+        <Separator />
+        <BlockTypeSelect />
+        <Separator />
+        <BoldItalicUnderlineToggles />
+        <StrikeThroughSupSubToggles />
+        <CodeToggle />
+        <Separator />
+        <ListsToggle />
+        <Separator />
+        <CreateLink />
+        <InsertImage />
+        <Separator />
+        <InsertTable />
+        <InsertThematicBreak />
+        <Separator />
+        <InsertCodeBlock />
+        <InsertAdmonition />
+      </>
+    ),
+  }),
+];
 
-    // Expose getMarkdown method to parent
-    useImperativeHandle(ref, () => ({
-      getMarkdown: () => {
-        if (mode === 'raw') {
-          return rawContent;
-        }
-        return mdxEditorRef.current?.getMarkdown() || rawContent;
-      },
-    }));
+const MODES: { mode: EditorMode; label: string }[] = [
+  { mode: 'richtext', label: 'Text' },
+  { mode: 'raw', label: 'Markdown' },
+];
 
-    // Handle mode change - sync content between modes
-    const handleModeChange = (newMode: EditorMode) => {
-      if (mode === 'richtext' && mdxEditorRef.current) {
-        // Save content from rich text before switching
-        const currentContent = mdxEditorRef.current.getMarkdown();
-        setRawContent(currentContent);
-        onChange?.(currentContent);
-      } else if (mode === 'raw') {
-        // Sync raw content to onChange before switching
-        onChange?.(rawContent);
-      }
-      setMode(newMode);
-    };
-
-    // Handle raw content change
-    const handleRawChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-      setRawContent(e.target.value);
-      onChange?.(e.target.value);
-    };
-
-    const modeButtons = [
-      { mode: 'richtext' as EditorMode, icon: Type, label: 'Rich Text' },
-      { mode: 'raw' as EditorMode, icon: Code2, label: 'Raw' },
-      { mode: 'preview' as EditorMode, icon: Eye, label: 'Preview' },
-    ];
-
-    // All plugins for the editor
-    const allPlugins = [
-      headingsPlugin({ allowedHeadingLevels: [1, 2, 3, 4, 5, 6] }),
-      listsPlugin(),
-      quotePlugin(),
-      thematicBreakPlugin(),
-      linkPlugin(),
-      linkDialogPlugin(),
-      tablePlugin(),
-      imagePlugin({
-        imageUploadHandler: async () => {
-          // For now, just return a placeholder - can be extended later
-          return 'https://via.placeholder.com/400x300';
-        },
-        imageAutocompleteSuggestions: [
-          'https://via.placeholder.com/400x300',
-          'https://via.placeholder.com/800x600',
-        ],
-      }),
-      codeBlockPlugin({ defaultCodeBlockLanguage: 'python' }),
-      codeMirrorPlugin({
-        codeBlockLanguages: {
-          python: 'Python',
-          javascript: 'JavaScript',
-          typescript: 'TypeScript',
-          css: 'CSS',
-          html: 'HTML',
-          json: 'JSON',
-          yaml: 'YAML',
-          bash: 'Bash',
-          sql: 'SQL',
-          markdown: 'Markdown',
-        },
-      }),
-      directivesPlugin({
-        directiveDescriptors: [AdmonitionDirectiveDescriptor],
-      }),
-      diffSourcePlugin({ viewMode: 'rich-text' }),
-      markdownShortcutPlugin(),
-    ];
-
-    // Toolbar for editing mode
-    const editingPlugins = [
-      ...allPlugins,
-      toolbarPlugin({
-        toolbarContents: () => (
-          <>
-            <UndoRedo />
-            <Separator />
-            <BlockTypeSelect />
-            <Separator />
-            <BoldItalicUnderlineToggles />
-            <StrikeThroughSupSubToggles />
-            <CodeToggle />
-            <Separator />
-            <ListsToggle />
-            <Separator />
-            <CreateLink />
-            <InsertImage />
-            <Separator />
-            <InsertTable />
-            <InsertThematicBreak />
-            <Separator />
-            <InsertCodeBlock />
-            <InsertAdmonition />
-          </>
-        ),
-      }),
-    ];
-
-    return (
-      <div className="readme-editor-wrapper">
-        {/* Mode Toggle - Only show when editing */}
-        {isEditing && (
-          <div className="mode-toggle-bar">
-            <div className="mode-toggle-group">
-              {modeButtons.map(({ mode: m, icon: Icon, label }) => (
-                <button
-                  key={m}
-                  onClick={() => handleModeChange(m)}
-                  className={`mode-toggle-btn ${mode === m ? 'active' : ''}`}
-                  title={label}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Rich Text Mode */}
-        {mode === 'richtext' && isEditing && (
-          <MDXEditor
-            ref={mdxEditorRef}
-            className={editorTheme}
-            markdown={rawContent}
-            onChange={(value, isInitialNormalisation) => {
-              setRawContent(value);
-              if (!isInitialNormalisation) onChange?.(value);
-            }}
-            placeholder={placeholder}
-            contentEditableClassName="prose max-w-none min-h-[400px] p-4 focus:outline-none"
-            plugins={editingPlugins}
-          />
-        )}
-
-        {/* Raw Markdown Mode */}
-        {mode === 'raw' && isEditing && (
-          <textarea
-            value={rawContent}
-            onChange={handleRawChange}
-            placeholder={placeholder}
-            aria-label="README as markdown"
-            className="raw-editor"
-            spellCheck={false}
-          />
-        )}
-
-        {/* Preview Mode (also used for non-editing view) */}
-        {(mode === 'preview' || !isEditing) && (
-          <MDXEditor
-            className={editorTheme}
-            markdown={rawContent}
-            readOnly={true}
-            contentEditableClassName="prose max-w-none min-h-[300px] p-4"
-            plugins={allPlugins}
-          />
-        )}
-      </div>
-    );
+/** A link to a section scrolls there and leaves the address alone, because a new address counts as leaving the page with unsaved text. */
+function goToSection(event: MouseEvent<HTMLElement>) {
+  const href = (event.target as Element).closest('a')?.getAttribute('href');
+  if (!href?.startsWith('#') || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  let id = href.slice(1);
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // A lone % in the link: look for it as written
   }
-);
+  if (id) event.currentTarget.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView();
+}
+
+const ProjectReadmeEditor = forwardRef<ProjectReadmeEditorHandle, ProjectReadmeEditorProps>(({ markdown, onChange }, ref) => {
+  const [mode, setMode] = useState<EditorMode>('richtext');
+  /** On a narrow window the preview takes the place of the text. */
+  const [isPreview, setIsPreview] = useState(false);
+  const [content, setContent] = useState(markdown);
+  // Typing stays quick in a long README.
+  const shown = useDeferredValue(content);
+  const editorTheme = useTheme().theme === 'dark' ? 'dark-theme' : undefined;
+
+  useImperativeHandle(ref, () => ({ getMarkdown: () => content }));
+
+  const choose = (next: EditorMode) => () => {
+    setMode(next);
+    setIsPreview(false);
+  };
+
+  const strip = 'sticky top-0 z-20 lg:top-[69px]';
+  return (
+    <div className="readme-editor grid flex-1 grid-cols-1 lg:grid-cols-2">
+      <div className="flex min-w-0 flex-col lg:border-r lg:border-rule">
+        <PanelStrip className={strip}>
+          <div role="group" aria-label="How to write" className="flex h-full gap-5">
+            {MODES.map(({ mode: id, label }) => (
+              <button key={id} type="button" aria-pressed={mode === id && !isPreview} onClick={choose(id)} className={cn(tabClass(mode === id), isPreview && 'max-lg:border-transparent max-lg:text-gray-600')}>
+                {label}
+              </button>
+            ))}
+            <button type="button" aria-pressed={isPreview} onClick={() => setIsPreview(true)} className={cn(tabClass(isPreview), 'lg:hidden')}>
+              Preview
+            </button>
+          </div>
+        </PanelStrip>
+        <div className={cn('readme flex flex-1 flex-col', isPreview && 'max-lg:hidden')}>
+          {mode === 'richtext' ? (
+            <MDXEditor
+              className={editorTheme}
+              markdown={content}
+              onChange={(value, isInitialNormalisation) => {
+                setContent(value);
+                if (!isInitialNormalisation) onChange?.(value);
+              }}
+              placeholder={PLACEHOLDER}
+              contentEditableClassName="prose box-content min-h-[400px] !p-4 focus:outline-none sm:!p-6"
+              plugins={plugins}
+            />
+          ) : (
+            <textarea
+              value={content}
+              onChange={(event) => {
+                setContent(event.target.value);
+                onChange?.(event.target.value);
+              }}
+              placeholder={PLACEHOLDER}
+              aria-label="README as markdown"
+              className="type-figure block min-h-[400px] w-full flex-1 resize-none bg-white p-4 !leading-5 text-gray-900 [font-variant-ligatures:none] outline-none [field-sizing:content] focus-visible:-outline-offset-2 sm:p-6"
+              spellCheck={false}
+            />
+          )}
+        </div>
+      </div>
+      <section aria-labelledby="readme-preview" className={cn('min-w-0', !isPreview && 'max-lg:hidden')}>
+        <PanelStrip className={cn(strip, 'max-lg:hidden')}>
+          <h2 id="readme-preview" className="type-column text-gray-600">
+            Preview
+          </h2>
+        </PanelStrip>
+        <div className="readme-preview p-4 sm:p-6" onClick={goToSection}>
+          <ReadmeView markdown={shown} />
+        </div>
+      </section>
+    </div>
+  );
+});
 
 ProjectReadmeEditor.displayName = 'ProjectReadmeEditor';
 

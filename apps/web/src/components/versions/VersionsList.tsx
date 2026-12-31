@@ -2,27 +2,30 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import ConfirmationModal from '@/components/ConfirmationModal'
-import { SearchField } from '@/components/explore/toolbar/SearchField'
+import { EXPORT_TOOLS_ID } from '@/components/export/export-tools'
 import { ExportHistoryPanel } from '@/components/export/ExportHistoryPanel'
 import { RowsSkeleton } from '@/components/project-config/ConfigSkeleton'
-import { Choice, HeaderAction, ListBar, ListFrame } from '@/components/project-config/ListParts'
+import { HeaderAction, ListBar, ListFrame, ListHead } from '@/components/project-config/ListParts'
 import { focusRow } from '@/components/project-config/rows'
 import { Button } from '@/components/ui/button'
+import { Choice } from '@/components/ui/Choice'
+import { FilterMenu } from '@/components/ui/FilterMenu'
 import { Layers, Plus, Search } from '@/components/ui/icons'
 import { Count, ListGroup } from '@/components/ui/ListGroup'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
+import { SearchField } from '@/components/ui/SearchField'
+import { tabClass } from '@/components/ui/tab-class'
 import { useAuth } from '@/contexts/AuthContext'
 import type { ProjectDetail } from '@/lib/api-client'
 import { byMonth } from '@/lib/dataset-versions'
-import { versionPicturesQuery, versionQuery, versionsQuery, type DatasetVersion } from '@/lib/dataset-versions-client'
+import { versionQuery, versionsQuery, type DatasetVersion } from '@/lib/dataset-versions-client'
 import { exportsApi } from '@/lib/export-client'
 import { plural } from '@/lib/format'
-import { PREVIEW_IDS } from '@/lib/previews'
 import { cn } from '@/lib/utils'
 import { DownloadDialog } from './DownloadDialog'
 import { useVersionActions } from './useVersionActions'
 import { VersionPanel } from './VersionPanel'
-import { VersionRow } from './VersionRow'
+import { VERSION_COLUMNS, VersionRow } from './VersionRow'
 
 interface VersionsListProps {
   project: ProjectDetail
@@ -37,18 +40,10 @@ interface VersionsListProps {
 
 const NO_FILTER = { search: '', person: '' }
 
-/** Rows whose pictures come in one answer. */
-function Rows({ projectId, versions, render }: { projectId: number; versions: DatasetVersion[]; render: (version: DatasetVersion, pictures: Parameters<typeof VersionRow>[0]['pictures']) => React.ReactNode }) {
-  const { data, isPending } = useQuery({ ...versionPicturesQuery(projectId, versions, 3), placeholderData: (before) => before })
-  return versions.map((version) => render(version, isPending ? undefined : (data?.[version.id] ?? [])))
-}
-
-const inBatches = (versions: DatasetVersion[]) => Array.from({ length: Math.ceil(versions.length / PREVIEW_IDS) }, (_, i) => versions.slice(i * PREVIEW_IDS, (i + 1) * PREVIEW_IDS))
-
-/** Which of the two lists. They are links, so each has an address. */
+/** The two lists as tabs. They are links, so each has an address. */
 function Lists({ projectId, isExports, versions, exports }: { projectId: number; isExports: boolean; versions: number | undefined; exports: number | undefined }) {
   return (
-    <nav aria-label="Lists" className="flex shrink-0 gap-0.5 rounded-lg bg-tint/5 p-[3px] dark:bg-canvas @max-[520px]:w-full">
+    <nav aria-label="Lists" className="flex h-[52px] shrink-0 gap-5 -my-2 @max-[720px]:w-full">
       {[
         { name: 'Versions', count: versions, list: undefined, isOpen: !isExports },
         { name: 'Quick exports', count: exports, list: 'exports' as const, isOpen: isExports },
@@ -59,7 +54,7 @@ function Lists({ projectId, isExports, versions, exports }: { projectId: number;
           params={{ projectId: String(projectId) }}
           search={{ tab: 'versions', list }}
           aria-current={isOpen ? 'page' : undefined}
-          className={cn('flex h-[30px] items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:-outline-offset-2 @max-[520px]:flex-1', isOpen ? 'bg-white text-brand-700 shadow-sm dark:bg-gray-200' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900')}
+          className={tabClass(isOpen)}
         >
           {name}
           {count !== undefined && <Count>{count.toLocaleString()}</Count>}
@@ -87,6 +82,8 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
     return [...seen.values()]
   }, [data])
   const months = useMemo(() => byMonth(versions), [versions])
+  /** With only one group in sight its name would say nothing. */
+  const isGrouped = months.length > 1
   const listed = versions.find(({ id }) => id === chosenId)
   // One from a link, or one that the filter hides
   const linked = useQuery({ ...versionQuery(project.id, chosenId ?? ''), enabled: !!chosenId && !isExports && !!first && !listed })
@@ -120,17 +117,23 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
         <ListBar>
           <Lists projectId={project.id} isExports={isExports} versions={all.data?.pages[0].total} exports={exports.data} />
           {!isExports && (first?.total || isFiltered) ? (
-            <span className="ml-auto flex items-center gap-2 @max-[720px]:ml-0 @max-[720px]:w-full">
-              <SearchField label="Find a version" placeholder="Find a version" value={filter.search} onChange={(search) => setFilter({ ...filter, search })} className="min-w-0 flex-1 @min-[720px]:w-[220px] [&_input]:h-9 [&_input]:!py-0" />
-              <Choice label="Filter by person" value={filter.person} onChange={(person) => setFilter({ ...filter, person })}>
-                <option value="">Anyone</option>
-                {first?.people.map(({ id, name }) => (
-                  <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
-                ))}
-              </Choice>
+            <span className="ml-auto flex items-center gap-2 @max-[720px]:mt-2 @max-[720px]:w-full">
+              <SearchField label="Find a version" value={filter.search} onChange={(search) => setFilter({ ...filter, search })} className="@max-[720px]:flex-1 @min-[720px]:w-60" />
+              {/* It is at the right edge here, so its menu opens to the left */}
+              <span className="shrink-0 [&_[role=dialog]]:left-auto [&_[role=dialog]]:right-0">
+                <FilterMenu count={filter.person ? 1 : 0} onClear={() => setFilter({ ...filter, person: '' })}>
+                  <Choice isField label="Made by" value={filter.person} onChange={(person) => setFilter({ ...filter, person })}>
+                    <option value="">Anyone</option>
+                    {first?.people.map(({ id, name }) => (
+                      <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
+                    ))}
+                  </Choice>
+                </FilterMenu>
+              </span>
               <span className="sr-only" aria-live="polite">{isFiltered && first && plural(first.total, 'version')}</span>
             </span>
           ) : null}
+          {isExports && <span id={EXPORT_TOOLS_ID} className="ml-auto flex flex-wrap items-center gap-2 empty:hidden @max-[720px]:mt-2 @max-[720px]:w-full" />}
         </ListBar>
 
         {isExports ? (
@@ -138,43 +141,54 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
         ) : !first && error ? (
           <ErrorState title="Could not load the versions" error={error} onRetry={() => void list.refetch()} isRetrying={list.isFetching} />
         ) : !first ? (
-          <RowsSkeleton label="Loading the versions" rows={5} className="h-[84px]" />
+          <RowsSkeleton label="Loading the versions" rows={5} className="h-20" />
         ) : versions.length === 0 && isFiltered ? (
           <EmptyState icon={Search} title="No version matches" action={<Button variant="outline" onClick={() => setFilter(NO_FILTER)}>Show all versions</Button>} />
         ) : versions.length === 0 ? (
           <EmptyState icon={Layers} title="No versions yet" action={canManage && <Button onClick={onNew}>Create the first version</Button>}>
-            A version keeps the images and labels as they are now. You can go on labelling, compare it with a later one, and download the same labels whenever you want.
+            A version keeps the images and annotations as they are now, so that you can download the same ones later.
           </EmptyState>
         ) : (
           <>
-            {months.map(({ title, versions: ofMonth }, i) => (
-              <ListGroup key={title} title={title} count={list.hasNextPage && i === months.length - 1 ? undefined : ofMonth.length} isOpen={!closed.has(title)} onToggle={() => toggle(title)}>
-                <ul aria-label={title}>
-                  {inBatches(ofMonth).map((batch, at) => (
-                    <Rows
-                      key={at}
-                      projectId={project.id}
-                      versions={batch}
-                      render={(version, pictures) => (
-                        <VersionRow
-                          key={version.id}
-                          version={version}
-                          pictures={pictures}
-                          isChosen={version.id === chosenId}
-                          canManage={canManage}
-                          isBusy={actions.busyId === version.id}
-                          onChoose={() => onChoose(version.id)}
-                          onCompare={canCompare(version) ? () => onCompare(version.id) : undefined}
-                          onDownload={() => setToDownload(version)}
-                          onCheck={() => void actions.checkFiles(version)}
-                          onRemove={() => (version.state === 'frozen' ? setToRemove(version) : void actions.remove(version))}
-                        />
-                      )}
+            <ListHead
+              // Two grey strips one below the other would look like one thick one
+              className={cn('@max-[760px]:hidden', isGrouped && 'bg-white', VERSION_COLUMNS)}
+              columns={
+                <>
+                  <span>Version</span>
+                  <span>Status</span>
+                  <span className="text-right">Images</span>
+                  <span className="text-right">Annotations</span>
+                  <span className="@max-[1100px]:hidden">Since the last</span>
+                </>
+              }
+            />
+            {months.map(({ title, versions: ofMonth }, i) => {
+              const rows = (
+                <ul key={title} aria-label={isGrouped ? title : 'Versions'}>
+                  {ofMonth.map((version) => (
+                    <VersionRow
+                      key={version.id}
+                      version={version}
+                      isChosen={version.id === chosenId}
+                      canManage={canManage}
+                      isBusy={actions.busyId === version.id}
+                      onChoose={() => onChoose(version.id)}
+                      onCompare={canCompare(version) ? () => onCompare(version.id) : undefined}
+                      onDownload={() => setToDownload(version)}
+                      onCheck={() => void actions.checkFiles(version)}
+                      onRemove={() => (version.state === 'frozen' ? setToRemove(version) : void actions.remove(version))}
                     />
                   ))}
                 </ul>
-              </ListGroup>
-            ))}
+              )
+              if (!isGrouped) return rows
+              return (
+                <ListGroup key={title} title={title} count={list.hasNextPage && i === months.length - 1 ? undefined : ofMonth.length} isOpen={!closed.has(title)} onToggle={() => toggle(title)}>
+                  {rows}
+                </ListGroup>
+              )
+            })}
             {list.hasNextPage && (
               <div className="flex justify-center p-4">
                 <Button variant="outline" size="sm" isLoading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
@@ -207,7 +221,7 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
           if (toRemove.id === chosenId) onChoose(undefined)
         }}
         title={`Delete version ${toRemove?.number}?`}
-        message={`The labels it kept and its downloads are deleted, and this cannot be undone. The images and labels in the project stay as they are. The number ${toRemove?.number} is not used again.`}
+        message={`The annotations it kept and its downloads are deleted, and this cannot be undone. The images and annotations in the project stay as they are. The number ${toRemove?.number} is not used again.`}
         confirmText="Delete version"
         isDangerous
       />

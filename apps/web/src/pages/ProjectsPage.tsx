@@ -13,18 +13,21 @@ import { TagFilter } from '@/components/projects/TagFilter';
 import Toggle from '@/components/Toggle';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { Boxes, ChevronDown, Download, Plus, Search } from '@/components/ui/icons';
+import { Choice } from '@/components/ui/Choice';
+import { FilterMenu } from '@/components/ui/FilterMenu';
+import { Boxes, Download, Plus, Search } from '@/components/ui/icons';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import { SearchField } from '@/components/ui/SearchField';
 import { Toolbar } from '@/components/ui/Toolbar';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSearchKey } from '@/hooks/useSearchKey';
 import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
 import { projectsApi, type Project } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { plural } from '@/lib/format';
 import { projectOverviewQuery } from '@/lib/previews';
 import { projectsQuery } from '@/lib/queries';
+import { cn } from '@/lib/utils';
 
 /** Somebody who changes what the list shows wants to see its start. */
 const toTop = () => window.scrollTo({ top: 0, behavior: 'instant' });
@@ -108,11 +111,9 @@ export default function ProjectsPage() {
   );
   const showTag = useCallback((tag: string) => setTags([tag]), [setTags]);
 
-  const count = projects && (isFiltered ? `${shown?.length.toLocaleString()} of ${plural(projects.length, 'project')}` : plural(projects.length, 'project'));
-
   return (
     <div>
-      <PageHeader title="Projects" small={count ?? '\u00a0'}>
+      <PageHeader title="Projects">
         {isAdmin && (
           <Link to="/dashboard/import-cvat" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
             <Download />
@@ -127,100 +128,102 @@ export default function ProjectsPage() {
         )}
       </PageHeader>
 
-      <div className="page-frame px-4 pb-4">
-        <div className="bg-canvas pb-2 pt-4 lg:sticky lg:top-[69px] lg:z-20">
-          <Toolbar>
-            {projects?.length !== 0 && (
-              <>
-                <div className="relative w-full sm:w-[330px]">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-                  <input
-                    ref={searchInput}
-                    type="search"
-                    className="field h-9 pl-9 text-sm"
-                    placeholder="Find a project (/)"
-                    aria-label="Find a project"
-                    value={searchText}
-                    onChange={(event) => {
-                      setSearchText(event.target.value);
-                      toTop();
-                    }}
-                  />
-                </div>
-                <div className="relative">
-                  <select
-                    aria-label="Order of the projects"
-                    className="field h-9 w-auto cursor-pointer appearance-none py-0 pr-8 text-sm font-medium"
-                    value={order}
-                    onChange={(event) => {
-                      const next = toProjectOrder(event.target.value);
-                      void navigate({ to: '.', search: (previous) => ({ ...previous, order: next === 'changed' ? undefined : next }), replace: true, resetScroll: false });
-                      toTop();
-                    }}
-                  >
-                    {PROJECT_ORDERS.map(({ value, name }) => (
-                      <option key={value} value={value} disabled={value === 'progress' && hasNoNumbers}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-                </div>
-              </>
-            )}
-            <div className="ml-auto px-2 py-1.5">
+      <div className="page-sheet lg:min-h-[calc(100dvh-69px)]">
+        {projects?.length !== 0 && (
+          <Toolbar className="lg:sticky lg:top-[69px] lg:z-20">
+            <SearchField
+              ref={searchInput}
+              label="Find a project"
+              placeholder="Find a project (/)"
+              value={searchText}
+              onChange={(text) => {
+                setSearchText(text);
+                toTop();
+              }}
+              className="w-full sm:w-80"
+            />
+            {/* On a phone the filter comes first, where its menu has room to open */}
+            <div className="max-sm:order-1">
+              <Choice
+                label="Order of the projects"
+                value={order}
+                onChange={(value) => {
+                  const next = toProjectOrder(value);
+                  void navigate({ to: '.', search: (previous) => ({ ...previous, order: next === 'changed' ? undefined : next }), replace: true, resetScroll: false });
+                  toTop();
+                }}
+              >
+                {PROJECT_ORDERS.map(({ value, name }) => (
+                  <option key={value} value={value} disabled={value === 'progress' && hasNoNumbers}>
+                    {name}
+                  </option>
+                ))}
+              </Choice>
+            </div>
+            <FilterMenu
+              count={chosenTags.length + Number(includeArchived)}
+              onClear={() => {
+                if (chosenTags.length > 0) setTags([]);
+                setIncludeArchived(false);
+              }}
+            >
+              {allTags.length > 0 && <TagFilter tags={tagChoices} chosen={chosenTags} onChange={setTags} />}
               <Toggle size="sm" checked={includeArchived} onChange={setIncludeArchived} label="Show archived" />
-            </div>
-            {allTags.length > 0 && <TagFilter tags={tagChoices} chosen={chosenTags} onChange={setTags} />}
+            </FilterMenu>
+            <p role="status" className="type-figure ml-auto text-gray-600 max-sm:order-2">
+              {projects && shown && isFiltered && `${shown.length.toLocaleString()} of `}
+              {projects?.length.toLocaleString()}
+              {projects && <span className="max-sm:sr-only"> {projects.length === 1 ? 'project' : 'projects'}</span>}
+            </p>
           </Toolbar>
-        </div>
-        <p role="status" className="sr-only">
-          {isFiltered && count}
-        </p>
+        )}
 
-        <div ref={list} tabIndex={-1} className="mt-2 outline-none">
+        <div ref={list} tabIndex={-1} className="outline-none">
           {isError && !projects ? (
-            <div className="surface">
-              <ErrorState title="Could not load the projects" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
-            </div>
+            <ErrorState title="Could not load the projects" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
           ) : !shown ? (
-            <div className={PROJECT_GRID} role="status" aria-label="Loading projects">
+            <div className={cn(PROJECT_GRID, 'p-4 sm:p-6')} role="status" aria-label="Loading projects">
               {Array.from({ length: 12 }, (_, index) => (
                 <ProjectCardLoading key={index} />
               ))}
             </div>
           ) : projects?.length === 0 ? (
-            <div className="surface">
-              <EmptyState
-                icon={Boxes}
-                title={includeArchived ? 'No projects, archived or active' : 'No projects yet'}
-                action={canCreate && <Button onClick={() => setIsCreating(true)}>New project</Button>}
-              >
-                {canCreate
-                  ? 'A project holds the images, the labels and the people who work on them.'
-                  : 'Ask a project owner to add you to a project. It will show up here.'}
-              </EmptyState>
-            </div>
+            <EmptyState
+              icon={Boxes}
+              title={includeArchived ? 'No projects, archived or active' : 'No projects yet'}
+              action={
+                <>
+                  {canCreate && <Button onClick={() => setIsCreating(true)}>New project</Button>}
+                  {!includeArchived && (
+                    <Button variant="outline" onClick={() => setIncludeArchived(true)}>
+                      Show archived
+                    </Button>
+                  )}
+                </>
+              }
+            >
+              {canCreate
+                ? 'A project holds the images, the labels and the people who work on them.'
+                : 'Ask a project owner to add you to a project. It will show up here.'}
+            </EmptyState>
           ) : shown.length === 0 ? (
-            <div className="surface">
-              <EmptyState
-                icon={Search}
-                title={query && chosenTags.length === 0 ? `No project matches “${query}”` : 'No project matches these filters'}
-                action={
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setSearchText('');
-                      if (chosenTags.length > 0) setTags([]);
-                    }}
-                  >
-                    {chosenTags.length > 0 ? 'Clear the filters' : 'Clear the search'}
-                  </Button>
-                }
-              />
-            </div>
+            <EmptyState
+              icon={Search}
+              title={query && chosenTags.length === 0 ? `No project matches “${query}”` : 'No project matches these filters'}
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearchText('');
+                    if (chosenTags.length > 0) setTags([]);
+                  }}
+                >
+                  {chosenTags.length > 0 ? 'Clear the filters' : 'Clear the search'}
+                </Button>
+              }
+            />
           ) : (
-            <ul className={PROJECT_GRID}>
+            <ul className={cn(PROJECT_GRID, 'p-4 sm:p-6')}>
               {shown.map((project) => (
                 <ProjectCard
                   key={project.id}
@@ -250,7 +253,7 @@ export default function ProjectsPage() {
         message={
           pending?.action === 'delete'
             ? `“${pending.project.name}” and all its tasks, jobs and annotations are deleted for good. This cannot be undone.`
-            : `“${pending?.project.name}” is hidden from the list. You can restore it at any time with “Show archived”.`
+            : `“${pending?.project.name}” is hidden from the list. You can restore it at any time: turn on “Show archived” in the filter.`
         }
         confirmText={pending?.action === 'delete' ? 'Delete project' : 'Archive project'}
         isDangerous={pending?.action === 'delete'}

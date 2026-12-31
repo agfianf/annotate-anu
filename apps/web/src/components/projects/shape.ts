@@ -20,6 +20,8 @@ export interface Shape {
 /** A light ground, two colors that go together, and a dark one. */
 type Palette = [light: string, main: string, second: string, dark: string]
 
+const DARK_MAIN = '#3a3e4a'
+
 const PALETTES: Palette[] = [
   ['#e3eaff', '#2b5cff', '#8fb0ff', '#0f1c4a'],
   ['#ffe9e2', '#ff6b4a', '#ffb199', '#7d2414'],
@@ -29,7 +31,7 @@ const PALETTES: Palette[] = [
   ['#ffe4ee', '#e93578', '#ffa3c2', '#6b1037'],
   ['#e8edff', '#2b5cff', '#ffc23d', '#12215c'],
   ['#ffe8d6', '#f2542d', '#f7a823', '#562c6b'],
-  ['#e9eaee', '#3a3e4a', '#ff7a59', '#1b1d24'],
+  ['#e9eaee', DARK_MAIN, '#ff7a59', '#1b1d24'],
   ['#dcf0f5', '#11829c', '#7cc7d8', '#0a3844'],
   ['#f3e6ff', '#a92ecb', '#ff8fb3', '#2a2f8f'],
   ['#fff0e8', '#ff7a59', '#2f8fb0', '#0d3a4d'],
@@ -205,6 +207,12 @@ function randomOf(seed: number): Random {
     mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32
   }
+}
+
+/** The color that stands out in the picture of a project. On a dark page a dark one gives way to the second. */
+export const colorsOf = (id: number) => {
+  const [, main, second] = PALETTES[(id * 7) % PALETTES.length]
+  return { light: main, dark: main === DARK_MAIN ? second : main }
 }
 
 export function shapeOf(id: number): Shape {

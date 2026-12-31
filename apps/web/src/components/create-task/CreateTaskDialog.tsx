@@ -8,21 +8,22 @@ import AssigneeDropdown from '@/components/AssigneeDropdown';
 import SplitSelect from '@/components/table/SplitSelect';
 import type { Split } from '@/components/table/types';
 import { Button } from '@/components/ui/button';
-import { ChevronRight, FolderOpen, Upload, X } from '@/components/ui/icons';
+import { ChevronRight, X } from '@/components/ui/icons';
 import { Modal } from '@/components/ui/Modal';
+import { PanelStrip } from '@/components/ui/Panel';
+import { tabClass } from '@/components/ui/tab-class';
 import { DropZone, FileExplorer, fileTreeKeys, shareApi, uploadImages, useFileSelectionStore, type UploadProgress, type UploadResult } from '@/features/file-explorer';
 import type { ProjectDetail } from '@/lib/api-client';
 import { describeError, getApiErrorMessage } from '@/lib/api-error';
 import { taskFilePathsApi } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
 import { invalidateWork } from '@/lib/queries';
-import { cn } from '@/lib/utils';
 
 type Source = 'upload' | 'share';
 
-const SOURCES: { id: Source; label: string; icon: typeof Upload }[] = [
-  { id: 'upload', label: 'From this computer', icon: Upload },
-  { id: 'share', label: 'From the file share', icon: FolderOpen },
+const SOURCES: { id: Source; label: string }[] = [
+  { id: 'upload', label: 'From this computer' },
+  { id: 'share', label: 'From the file share' },
 ];
 /** The server takes this many images in one task. */
 const MAX_IMAGES = 10_000;
@@ -43,32 +44,32 @@ const isSameFile = (a: File, b: File) =>
 
 function ChosenFiles({ files, onRemove, onClear }: { files: File[]; onRemove: (file: File) => void; onClear: () => void }) {
   return (
-    <div className="mt-3 rounded-lg border border-gray-200">
-      <div className="flex items-center justify-between border-b border-gray-200 py-1 pl-3 pr-1 text-sm">
-        <span className="font-medium text-gray-800">
+    <div className="mt-3">
+      <div className="flex items-center justify-between border-b border-rule text-sm">
+        <span className="type-name text-gray-900">
           {plural(files.length, 'image')}, {formatSize(files.reduce((sum, file) => sum + file.size, 0))}
         </span>
-        <Button variant="ghost" size="sm" onClick={onClear}>
+        <Button variant="ghost" size="sm" className="-mr-3" onClick={onClear}>
           Remove all
         </Button>
       </div>
-      <ul className="max-h-40 overflow-y-auto py-1 text-sm">
+      <ul className="max-h-40 divide-y divide-rule overflow-y-auto border-b border-rule text-sm">
         {files.slice(0, SHOWN_FILES).map((file, index) => (
-          <li key={`${file.name}-${index}`} className="flex items-center gap-2 py-0.5 pl-3 pr-1.5">
+          <li key={`${file.name}-${index}`} className="flex items-center gap-2 py-1">
             <span className="min-w-0 flex-1 truncate text-gray-800">{file.name}</span>
-            <span className="text-xs tabular-nums text-gray-600">{formatSize(file.size)}</span>
+            <span className="type-figure text-gray-600">{formatSize(file.size)}</span>
             <button
               type="button"
               onClick={() => onRemove(file)}
               aria-label={`Remove ${file.name}`}
-              className="rounded p-1 text-gray-500 transition-colors hover:bg-gray-100 hover:text-red-700"
+              className="rounded-xs p-1 text-gray-500 transition-colors hover:bg-band hover:text-red-700"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </li>
         ))}
         {files.length > SHOWN_FILES && (
-          <li className="px-3 py-1 text-gray-600">and {(files.length - SHOWN_FILES).toLocaleString()} more</li>
+          <li className="py-1 text-gray-600">and {(files.length - SHOWN_FILES).toLocaleString()} more</li>
         )}
       </ul>
     </div>
@@ -217,9 +218,9 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
         </>
       }
     >
-      <form id="new-task" onSubmit={handleSubmit} noValidate>
-        <fieldset disabled={isCreating} className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-[1fr_14rem]">
+      <form id="new-task" onSubmit={handleSubmit} noValidate className="-m-6">
+        <fieldset disabled={isCreating}>
+          <div className="grid gap-4 px-6 py-5 sm:grid-cols-[1fr_14rem]">
             <div>
               <label htmlFor="task-name" className="mb-1.5 block text-sm font-medium text-gray-800">
                 Name
@@ -248,31 +249,27 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
             </div>
           </div>
 
-          <div>
-            <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="text-sm font-medium text-gray-800">Images</span>
-              <div className="flex rounded-lg bg-tint/5 p-0.5 dark:bg-canvas" role="group" aria-label="Where the images are">
-                {SOURCES.map(({ id, label, icon: Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={source === id}
-                    onClick={() => {
-                      setSource(id);
-                      setError(null);
-                      setRefused([]);
-                    }}
-                    className={cn(
-                      'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                      source === id ? 'bg-white dark:bg-gray-200 text-brand-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-                    )}
-                  >
-                    <Icon className="h-4 w-4" />
-                    {label}
-                  </button>
-                ))}
-              </div>
+          <PanelStrip className="border-t">
+            <span className="type-column text-gray-600">Images</span>
+            <div className="-mb-px flex h-10 gap-5" role="group" aria-label="Where the images are">
+              {SOURCES.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={source === id}
+                  onClick={() => {
+                    setSource(id);
+                    setError(null);
+                    setRefused([]);
+                  }}
+                  className={tabClass(source === id)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+          </PanelStrip>
+          <div className="px-6 py-5">
             {source === 'upload' ? (
               <>
                 <DropZone onFilesAdded={addFiles} isCompact={files.length > 0} />
@@ -299,8 +296,8 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
             )}
           </div>
 
-          <details className="group rounded-lg border border-gray-200">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-800 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+          <details className="group border-t border-rule">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-6 py-3 text-sm font-medium text-gray-900 hover:bg-band focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
               <ChevronRight className="h-4 w-4 text-gray-500 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
               More options
               <span className="font-normal text-gray-600 group-open:hidden">
@@ -309,7 +306,7 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
                 {split ? `split: ${split}` : 'no split'}
               </span>
             </summary>
-            <div className="grid gap-4 border-t border-gray-200 p-4 sm:grid-cols-3">
+            <div className="grid gap-4 px-6 pb-5 pt-2 sm:grid-cols-3">
               <div>
                 <label htmlFor="task-chunk" className="mb-1.5 block text-sm font-medium text-gray-800">
                   Images per job
@@ -353,7 +350,7 @@ export default function CreateTaskDialog({ project, initialSplit, suggestedName,
             </div>
           </details>
           {error && (
-            <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            <div role="alert" className="border-t border-rule bg-red-50 px-6 py-3 text-sm text-red-700">
               <p>{error}</p>
               {refused.length > 0 && (
                 <ul className="mt-1 max-h-32 overflow-y-auto">

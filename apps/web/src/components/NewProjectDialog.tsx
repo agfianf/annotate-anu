@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/Modal';
 import { SoftTag } from '@/components/ui/SoftTag';
+import { TextField } from '@/components/ui/TextField';
 import { labelsApi, projectsApi } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { PRESET_COLORS } from '@/lib/colors';
@@ -82,40 +83,20 @@ export function NewProjectDialog({ isOpen, onClose }: { isOpen: boolean; onClose
         </>
       }
     >
-      <form id="new-project" onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form id="new-project" onSubmit={handleSubmit} className="-mx-6 -my-6 divide-y divide-rule [&>*]:px-6 [&>*]:py-5" noValidate>
         <div>
-          <label htmlFor="projectName" className="mb-1.5 block text-sm font-medium text-gray-800">
-            Name
-          </label>
-          <input
-            id="projectName"
-            className="field"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Street scenes"
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? 'projectError' : undefined}
-            autoFocus
-          />
-          {error && (
-            <p id="projectError" role="alert" className="mt-1.5 text-sm text-red-600">
-              {error}
-            </p>
-          )}
+          <TextField id="projectName" label="Name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Street scenes" error={error ?? undefined} autoFocus />
         </div>
         <div>
-          <label htmlFor="projectLabels" className="mb-1.5 block text-sm font-medium text-gray-800">
-            Labels <span className="font-normal text-gray-500">(optional)</span>
-          </label>
-          <input
+          <TextField
             id="projectLabels"
-            className="field"
+            label="Labels (optional)"
             value={labelText}
             onChange={(event) => setLabelText(event.target.value)}
             placeholder="car, person, bicycle"
-            aria-describedby="projectLabelsHint"
+            hint={labels.length === 0 && 'What people will mark on the images, separated by commas. You can change names and colours later.'}
           />
-          {labels.length > 0 ? (
+          {labels.length > 0 && (
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {labels.map((label, index) => (
                 <li key={label} className="flex max-w-full">
@@ -123,23 +104,13 @@ export function NewProjectDialog({ isOpen, onClose }: { isOpen: boolean; onClose
                 </li>
               ))}
             </ul>
-          ) : (
-            <p id="projectLabelsHint" className="mt-1.5 text-sm text-gray-600">
-              What people will mark on the images, separated by commas. You can change names and colours later.
-            </p>
           )}
         </div>
         <div>
           <label htmlFor="projectDesc" className="mb-1.5 block text-sm font-medium text-gray-800">
-            Description <span className="font-normal text-gray-500">(optional)</span>
+            Description (optional)
           </label>
-          <textarea
-            id="projectDesc"
-            className="field resize-none"
-            rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
+          <textarea id="projectDesc" className="field resize-none" rows={2} value={description} onChange={(event) => setDescription(event.target.value)} />
         </div>
       </form>
     </Modal>

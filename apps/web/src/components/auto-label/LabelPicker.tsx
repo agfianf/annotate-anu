@@ -28,9 +28,9 @@ export function LabelPicker({ labels, value, of, onChange }: LabelPickerProps) {
         aria-expanded={anchor !== null}
         aria-label={`Label for ${of}: ${label?.name ?? 'none yet'}`}
         onClick={() => setAnchor(anchor ? null : button.current)}
-        className={cn('flex h-[34px] w-32 shrink-0 items-center justify-between gap-1 rounded-lg border bg-white px-2 transition-colors hover:border-brand-300', label ? 'border-gray-300' : 'border-amber-500')}
+        className={cn('flex h-9 w-36 shrink-0 items-center justify-between gap-1 rounded-xs border bg-white px-2 transition-colors hover:border-brand-300', label ? 'border-(--control-line)' : 'border-amber-500')}
       >
-        {label ? <SoftTag name={label.name} color={label.color} title={label.name} className="min-w-0" /> : <span className="text-[13px] text-gray-600">Label</span>}
+        {label ? <SoftTag name={label.name} color={label.color} title={label.name} className="min-w-0" /> : <span className="text-sm text-gray-600">Label</span>}
         <ChevronDown className="size-3.5 shrink-0 text-gray-600" />
       </button>
       {anchor && (

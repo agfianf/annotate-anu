@@ -70,7 +70,7 @@ export default function LoginPage() {
   return (
     <AuthLayout title="Sign in to AnnotateANU" description="Continue to your projects and jobs." detection={detection}>
       {hasExpired && (
-        <div role="status" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <div role="status" className="mb-5 rounded-xs border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           <p>Your session ended. Sign in again to continue.</p>
           {unsaved.edits + unsaved.verdicts > 0 && (
             <p className="mt-1 font-medium">
@@ -88,7 +88,6 @@ export default function LoginPage() {
           onChange={(event) => setEmail(event.target.value)}
           autoComplete="email"
           autoFocus
-          className="h-[42px] sm:text-sm"
           data-part="Text field"
         />
         <PasswordField
@@ -97,19 +96,18 @@ export default function LoginPage() {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           autoComplete="current-password"
-          className="h-[42px] sm:text-sm"
           data-part="Text field"
         />
         {error && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-xs bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
           </p>
         )}
-        <Button type="submit" className={cn('mt-3 h-[42px] w-full', isLoading && 'disabled:opacity-100')} isLoading={isLoading} data-part="Button">
+        <Button type="submit" className={cn('mt-2 w-full', isLoading && 'disabled:opacity-100')} isLoading={isLoading} data-part="Button">
           {isLoading ? 'Signing in' : 'Sign in'}
         </Button>
       </form>
-      <p className="mt-[34px] text-sm text-gray-600">
+      <p className="mt-8 text-sm text-gray-600">
         No account yet?{' '}
         <Link to="/register" className="font-medium text-brand-700 underline-offset-2 hover:underline" data-part="Link">
           Create one

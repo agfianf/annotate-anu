@@ -1,21 +1,35 @@
-/** The S3 buckets this install can read from and publish to. */
+/** The second half of Files: the S3 buckets this install can read from and publish to. */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import ConfirmationModal from '@/components/ConfirmationModal'
+import { columns, lastCell, middleCell } from '@/components/models/columns'
+import { StateDot } from '@/components/ui/StateDot'
 import { AddBucketDialog } from '@/components/storage/AddBucketDialog'
 import { BucketBrowser } from '@/components/storage/BucketBrowser'
+import { FilesTabs } from '@/components/storage/FilesTabs'
+import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { Button } from '@/components/ui/button'
-import { Database, FolderOpen, Plus, RefreshCw, Trash2 } from '@/components/ui/icons'
-import { PageBody, PageHeader } from '@/components/ui/PageHeader'
+import { Database, Plus, RefreshCw, Trash2 } from '@/components/ui/icons'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
+import { PanelStrip, rowClass } from '@/components/ui/Panel'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { storageQuery } from '@/lib/queries'
 import { storageClient, type StorageConnection } from '@/lib/storage-client'
 import { cn } from '@/lib/utils'
 
 const isHealthy = (connection: StorageConnection) => !!connection.last_status?.toLowerCase().includes('reachable')
+
+/** What is read of the bucket, unless its name says that already. */
+const placeOf = ({ name, bucket, prefix }: StorageConnection) => (prefix || name !== bucket ? `${bucket}${prefix && `/${prefix}`}` : '')
+
+function Health({ connection, isChecking }: { connection: StorageConnection; isChecking: boolean }) {
+  if (isChecking) return <StateDot tone="quiet">Testing</StateDot>
+  if (isHealthy(connection)) return <StateDot tone="good">Connected</StateDot>
+  return connection.last_status ? <StateDot tone="bad">Not reachable</StateDot> : <StateDot tone="quiet">Not tested</StateDot>
+}
 
 export default function StoragePage() {
   const queryClient = useQueryClient()
@@ -52,7 +66,7 @@ export default function StoragePage() {
 
   return (
     <div>
-      <PageHeader title="Storage" description="S3 and MinIO buckets, to import images from and to publish review results to.">
+      <PageHeader isWide title="Files" tabs={<FilesTabs active="buckets" />}>
         {!!connections?.length && (
           <Button size="sm" onClick={() => setIsAdding(true)}>
             <Plus />
@@ -60,75 +74,59 @@ export default function StoragePage() {
           </Button>
         )}
       </PageHeader>
-      <PageBody>
 
       {!connections ? (
-        <div className="surface">
+        <div>
           {error ? (
             <ErrorState title="Could not load the buckets" error={error} onRetry={() => void refetch()} isRetrying={isFetching} />
           ) : (
-            <div role="status" aria-label="Loading the buckets" className="space-y-3 p-5">
+            <div role="status" aria-label="Loading the buckets" className="space-y-3 px-4 py-5 sm:px-6">
               <div className="skeleton h-5 w-48" />
               <div className="skeleton h-4 w-72" />
             </div>
           )}
         </div>
       ) : connections.length === 0 ? (
-        <div className="surface">
-          <EmptyState
-            icon={Database}
-            title="No buckets connected"
-            action={<Button onClick={() => setIsAdding(true)}>Connect a bucket</Button>}
-          >
-            You need the name of the bucket and an access key. Images on this server do not need one: they are under Files.
-          </EmptyState>
-        </div>
+        <EmptyState icon={Database} title="No buckets connected" action={<Button onClick={() => setIsAdding(true)}>Connect a bucket</Button>}>
+          Connect S3 or MinIO to import images from there and to publish review results. You need the name of the bucket and an access key. The images under “On this server” need neither.
+        </EmptyState>
       ) : (
-        <ul className="surface divide-y divide-gray-100">
-          {connections.map((connection) => (
-            <li key={connection.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4">
-              <div className="min-w-0 flex-1 basis-64">
-                <p className="flex items-center gap-2 text-sm font-semibold text-gray-900">
-                  {connection.name}
-                  <span
-                    className={cn(
-                      'rounded-full px-2 py-0.5 text-xs font-medium',
-                      isHealthy(connection) ? 'bg-success-100 text-success-800' : 'bg-amber-100 text-amber-900'
-                    )}
-                  >
-                    {isHealthy(connection) ? 'Connected' : connection.last_status ? 'Not reachable' : 'Not tested'}
-                  </span>
-                </p>
-                <p className="mt-0.5 truncate text-sm text-gray-700">
-                  s3://{connection.bucket}
-                  {connection.prefix && `/${connection.prefix}`} on {connection.endpoint_url || 'Amazon S3'}
-                </p>
-                {!isHealthy(connection) && connection.last_status && (
-                  <p className="mt-0.5 text-sm text-amber-800 [overflow-wrap:anywhere]">{connection.last_status}</p>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Button variant="outline" size="sm" onClick={() => setBrowsing(connection)}>
-                  <FolderOpen />
-                  Browse
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => void check(connection)} disabled={checkingId === connection.id}>
-                  <RefreshCw className={checkingId === connection.id ? 'animate-spin' : ''} />
-                  Test
-                </Button>
-                <Button
-                  variant="ghost-danger"
-                  size="icon"
-                  onClick={() => setToRemove(connection)}
-                  aria-label={`Disconnect ${connection.name}`}
-                  title="Disconnect"
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="max-w-[1440px] border-b border-rule min-[1440px]:border-r">
+          <PanelStrip className={cn(columns, 'max-md:hidden')}>
+            {['Bucket', 'Address', 'Status'].map((name) => (
+              <span key={name} aria-hidden="true" className="type-column text-gray-600">
+                {name}
+              </span>
+            ))}
+          </PanelStrip>
+          <ul aria-label="Buckets">
+            {connections.map((connection) => (
+              <li key={connection.id} className={cn(rowClass, columns)}>
+                <div className="min-w-0">
+                  <p className="type-name text-gray-900 [overflow-wrap:anywhere]">{connection.name}</p>
+                  {placeOf(connection) && <p className="text-xs text-gray-600 [overflow-wrap:anywhere]">{placeOf(connection)}</p>}
+                </div>
+                <p className={cn(middleCell, 'text-sm text-gray-900 [overflow-wrap:anywhere]')}>{connection.endpoint_url || 'Amazon S3'}</p>
+                <div className={middleCell}>
+                  <Health connection={connection} isChecking={checkingId === connection.id} />
+                </div>
+                <div className={lastCell}>
+                  <Button variant="open" size="sm" className="min-w-22" onClick={() => setBrowsing(connection)} aria-label={`Browse ${connection.name}`}>
+                    Browse
+                  </Button>
+                  <ActionsMenu
+                    name={connection.name}
+                    items={[
+                      { icon: <RefreshCw />, name: 'Test', onClick: () => void check(connection) },
+                      { icon: <Trash2 />, name: 'Disconnect', isDanger: true, onClick: () => setToRemove(connection) },
+                    ]}
+                  />
+                </div>
+                {!isHealthy(connection) && connection.last_status && <p className="col-span-full text-sm text-red-700 [overflow-wrap:anywhere]">{connection.last_status}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {isAdding && <AddBucketDialog onClose={() => setIsAdding(false)} onAdded={reload} />}
@@ -142,7 +140,6 @@ export default function StoragePage() {
         confirmText="Disconnect"
         isDangerous
       />
-      </PageBody>
     </div>
   )
 }

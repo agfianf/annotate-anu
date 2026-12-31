@@ -29,9 +29,9 @@ export function TaskPicture({ taskId, batch, className }: TaskPictureProps) {
   const picture = data?.[taskId]?.[0]
   const isEmpty = !picture && (!batch || !!data || isError)
   return (
-    <span ref={box} aria-hidden="true" className={cn('block shrink-0 overflow-hidden rounded-lg', className)}>
+    <span ref={box} aria-hidden="true" className={cn('block shrink-0 overflow-hidden rounded-xs', className)}>
       {isEmpty ? (
-        <span className="flex size-full items-center justify-center bg-gray-100 text-gray-400">
+        <span className="flex size-full items-center justify-center bg-band text-gray-400">
           <Image className="size-6" />
         </span>
       ) : (

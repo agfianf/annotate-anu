@@ -229,6 +229,17 @@ async def test_shapes_keep_place_label_and_attributes(engine, cvat_url, share):
     ]
 
 
+async def test_annotations_are_as_old_as_their_image(engine, cvat_url, share):
+    """By this the count of annotations per day tells them from what people made here."""
+    await run(engine, cvat_url, share, 5, owner=await add_user(engine, "owner"), write=True)
+    for table in (detections, segmentations, image_tags):
+        made = select(table.c.created_at, images.c.created_at.label("image_created_at")).join(
+            images, images.c.id == table.c.image_id
+        )
+        found = await rows(engine, made)
+        assert found and all(row["created_at"] == row["image_created_at"] for row in found)
+
+
 async def test_what_has_no_place_is_listed_one_by_one(engine, cvat_url, share):
     (report,) = await run(engine, cvat_url, share, 5)
     assert [(item["kind"], item["cvat_id"], item["reason"]) for item in report.not_imported] == [

@@ -4,8 +4,9 @@ Role checks by project live in :mod:`app.dependencies.rbac`; the rules here are 
 """
 
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import Table
@@ -13,12 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.rbac import (
     ROLE_HIERARCHY,
+    allows_job,
     allows_task,
     has_role,
     resolve_projects_access,
 )
 from app.models.project import labels, project_members, projects
 from app.repositories.activity import ProjectActivityRepository
+from app.repositories.annotation_activity import AnnotationActivityRepository
 from app.repositories.job import JobRepository
 from app.repositories.project import LabelRepository, ProjectMemberRepository, ProjectRepository
 from app.repositories.tag_category import TagCategoryRepository
@@ -136,6 +139,44 @@ class ProjectService:
             if len(people) < OVERVIEW_MEMBERS and member["id"] != owners[project_id]["id"]:
                 people.append(_person(member))
         return list(overviews.values())
+
+    @staticmethod
+    async def count_annotations_by_day(
+        connection: AsyncConnection, user: UserBase, days: int, time_zone: ZoneInfo
+    ) -> list[dict]:
+        """How many annotations the user and everybody else made on each of the last `days` days in this time zone, today last.
+
+        It covers the projects of `list_overviews`, without archived projects and tasks. A member limited to some tasks or jobs gets only the annotations in those. Suggestions of a model count from when somebody accepts them, deleted annotations not at all, and imported ones neither, as an import would be one huge day. Older annotations have no author and count for the person their job is assigned to.
+        """
+        today = datetime.now(time_zone).date()
+        dates = [today - timedelta(days=ago) for ago in range(days - 1, -2, -1)]
+        # In UTC, because Postgres does not have to know the time zone, and a day can have 23 or 25 hours
+        edges = [
+            datetime.combine(date, time(), time_zone).astimezone(timezone.utc) for date in dates
+        ]
+        counts = [{"date": date, "mine": 0, "others": 0} for date in dates[:-1]]
+
+        found = await ProjectRepository.list_for_user(connection, user.id)
+        access = await resolve_projects_access(connection, [p["id"] for p in found], user)
+        open_jobs = [
+            job
+            for job in await AnnotationActivityRepository.jobs_changed_since(
+                connection, access, edges[0]
+            )
+            if allows_job(access[job.project_id][1], job.task_id, job.id)
+        ]
+        if open_jobs:
+            for row in await AnnotationActivityRepository.count_by_period(
+                connection,
+                [job.id for job in open_jobs],
+                [job.id for job in open_jobs if job.assignee_id == user.id],
+                edges,
+                user.id,
+            ):
+                day = counts[row.period - 1]
+                day["mine"] += row.mine
+                day["others"] += row.total - row.mine
+        return counts
 
     @staticmethod
     async def _listed_tasks(

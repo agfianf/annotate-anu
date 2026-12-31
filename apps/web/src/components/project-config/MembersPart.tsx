@@ -7,7 +7,7 @@ import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/button'
 import { Search, Trash2, UserPlus, Users } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
-import { ProgressLine } from '@/components/ui/ProgressBar'
+import { ProgressBar } from '@/components/ui/ProgressBar'
 import { useAuth } from '@/contexts/AuthContext'
 import { membersApi, type ProjectMember } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error'
@@ -18,7 +18,8 @@ import { cn } from '@/lib/utils'
 import { AddMemberPanel } from './AddMemberPanel'
 import { memberName, NEW, openJobsText, ownChangeText, roleName, ROLES, shownMembers } from './config-logic'
 import { RowsSkeleton } from './ConfigSkeleton'
-import { Choice, HeaderAction, ListBar, ListFrame, ListHead, RowName, SearchField } from './ListParts'
+import { Choice, HeaderAction, ListBar, ListFrame, ListHead, RowName } from './ListParts'
+import { SearchField } from '@/components/ui/SearchField'
 import { MemberPanel } from './MemberPanel'
 import { RowMenu } from './RowMenu'
 import { focusRow, neighbourOf, onRowClicked, rowClass } from './rows'
@@ -26,8 +27,8 @@ import type { PartProps } from './types'
 
 /** Without the numbers of the jobs their column is left out. */
 const COLUMNS = {
-  full: '@min-[520px]:grid-cols-[minmax(0,1fr)_130px_minmax(0,170px)_40px] @min-[720px]:grid-cols-[270px_150px_minmax(0,1fr)_56px]',
-  bare: '@min-[520px]:grid-cols-[minmax(0,1fr)_150px_56px]',
+  full: '@min-[520px]:grid-cols-[minmax(0,1fr)_144px_minmax(0,160px)_40px] @min-[720px]:grid-cols-[minmax(0,1fr)_176px_260px_64px]',
+  bare: '@min-[520px]:grid-cols-[minmax(0,1fr)_176px_64px]',
 }
 
 type Pending = { member: ProjectMember; role?: string }
@@ -131,7 +132,7 @@ export function MembersPart({ project, item, onChoose, onChanged }: PartProps) {
           </EmptyState>
         ) : (
           <>
-            <ListBar hint="These people can open the project and get jobs in it">
+            <ListBar>
               <SearchField label="Find a person" value={text} onChange={setText} />
               <span className="sr-only" aria-live="polite">
                 {appliedText && members && `${shown.length.toLocaleString()} of ${plural(members.length, 'person', 'people')}`}
@@ -168,10 +169,10 @@ export function MembersPart({ project, item, onChoose, onChanged }: PartProps) {
                         COLUMNS[layout]
                       )}
                     >
-                      <span className="flex min-w-0 items-center gap-[11px] pr-3">
+                      <span className="flex min-w-0 items-center gap-3 pr-4">
                         <Avatar name={name} className="size-9 text-xs" />
                         <span className="min-w-0">
-                          <RowName id={member.id} isChosen={isChosen} title={name} className="w-full text-sm font-semibold leading-5 text-gray-900">
+                          <RowName id={member.id} isChosen={isChosen} title={name} className="w-full type-name text-gray-900">
                             <span className="truncate">
                               {name}
                               {member.user_id === user?.id && <span className="font-normal text-gray-600"> (you)</span>}
@@ -184,9 +185,9 @@ export function MembersPart({ project, item, onChoose, onChanged }: PartProps) {
                           )}
                         </span>
                       </span>
-                      <span className="flex min-w-0 pr-2 @max-[520px]:order-3 @max-[520px]:pl-[47px]">
+                      <span className="flex min-w-0 pr-2 @max-[520px]:order-3 @max-[520px]:pl-12">
                         {mayChange ? (
-                          <Choice label={`Role of ${name}`} value={member.role} onChange={(role) => changeRole(member, role)} className="h-[30px] rounded-md pl-2.5 pr-[30px] text-[13px]">
+                          <Choice label={`Role of ${name}`} value={member.role} onChange={(role) => changeRole(member, role)} className="w-32">
                             {ROLES.map(({ id, label }) => (
                               <option key={id} value={id}>
                                 {label}
@@ -194,11 +195,11 @@ export function MembersPart({ project, item, onChoose, onChanged }: PartProps) {
                             ))}
                           </Choice>
                         ) : (
-                          <span className={cn('text-sm text-gray-900', canManage && 'pl-[11px] @max-[520px]:pl-0')}>{roleName(isOwner(member) ? 'owner' : member.role)}</span>
+                          <span className={cn('text-sm text-gray-900', canManage && 'pl-[13px] @max-[520px]:pl-0')}>{roleName(isOwner(member) ? 'owner' : member.role)}</span>
                         )}
                       </span>
                       {layout === 'full' && (
-                        <span className="min-w-0 max-w-[420px] @max-[520px]:order-4 @max-[520px]:col-span-2 @max-[520px]:pl-[47px]">
+                        <span className="min-w-0 @max-[520px]:order-4 @max-[520px]:col-span-2 @max-[520px]:pl-12">
                           <OpenJobs overview={overview?.get(member.user_id)} isCounting={overviewQuery.isFetching} />
                         </span>
                       )}
@@ -256,7 +257,19 @@ export function MembersPart({ project, item, onChoose, onChanged }: PartProps) {
 }
 
 function OpenJobs({ overview, isCounting }: { overview: MemberOverview | undefined; isCounting: boolean }) {
-  if (!overview) return isCounting && <span className="skeleton block h-4 w-full max-w-[280px]" />
-  if (overview.open_job_count === 0) return <span className="text-xs text-gray-600">No open jobs</span>
-  return <ProgressLine done={overview.annotated_images} total={overview.total_images} text={openJobsText(overview)} />
+  if (!overview) return isCounting && <span className="skeleton block h-8 w-full" />
+  if (overview.open_job_count === 0) return <span className="block text-xs text-gray-600">No open jobs</span>
+  const { open_job_count, annotated_images, total_images } = overview
+  return (
+    <span title={openJobsText(overview)} className="block">
+      <span className="mb-1.5 flex items-baseline justify-between gap-2">
+        <span className="truncate text-xs text-gray-600">{plural(open_job_count, 'job')}</span>
+        <span className="type-figure shrink-0 text-gray-900">
+          {annotated_images.toLocaleString()} <span className="text-gray-600">/ {total_images.toLocaleString()}</span>
+          <span className="sr-only"> images done</span>
+        </span>
+      </span>
+      <ProgressBar done={annotated_images} total={total_images} />
+    </span>
+  )
 }

@@ -79,6 +79,7 @@ class AnnotationService:
 
     @staticmethod
     async def create_many(connection, image: dict, kind: str, items: list[dict]) -> list[dict]:
+        """Create these annotations, made by the user that `image` was opened for."""
         await AnnotationService._check_labels(connection, image, items)
         if kind == "tags":
             items = [
@@ -90,6 +91,7 @@ class AnnotationService:
             {**item, "prediction_id": None} if item.get("prediction_id") in made else item
             for item in items
         ]
+        items = [{**item, "created_by": image.get("_user_id")} for item in items]
         rows = await AnnotationWriteRepository.create_many(connection, kind, image["id"], items)
         await PredictionService.settle(connection, kind, rows, image.get("_user_id"))
         return rows

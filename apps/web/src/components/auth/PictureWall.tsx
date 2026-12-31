@@ -65,7 +65,7 @@ export function PictureWall() {
 function Picture({ picture, width, at: [x, y] = [0.5, 0.5], zoom = 1, isOutlined }: Tile) {
   const layers = isOutlined ? [`${picture}.webp`, `${picture}-outlines.svg`] : [`${picture}.webp`];
   return (
-    <div className="relative overflow-hidden rounded bg-gray-200 ring-1 ring-gray-200" style={{ flex: `${width} 1 0%` }}>
+    <div className="relative overflow-hidden rounded-xs bg-gray-200 ring-1 ring-gray-200" style={{ flex: `${width} 1 0%` }}>
       {layers.map((file) => (
         <img
           key={file}

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/Modal'
+import { ProgressLine } from '@/components/ui/ProgressBar'
 import { plural } from '@/lib/format'
 import { fileTreeKeys } from '../../hooks/useFileTree'
 import { uploadImages, type UploadProgress, type UploadResult } from '../../utils/uploadImages'
@@ -70,21 +71,14 @@ export function UploadModal({ onClose, initialDestination }: UploadModalProps) {
         </div>
         {progress ? (
           <div role="status">
-            <p className="mb-1.5 text-sm text-gray-800">
-              Uploading {progress.done.toLocaleString()} of {plural(progress.total, 'image')}
-            </p>
-            <div className="h-2 overflow-hidden rounded-full bg-gray-200">
-              <div
-                className="h-full origin-left rounded-full bg-brand-500 transition-transform duration-200 ease-out"
-                style={{ transform: `scaleX(${progress.done / progress.total})` }}
-              />
-            </div>
+            <p className="mb-1 text-sm text-gray-900">Uploading</p>
+            <ProgressLine done={progress.done} total={progress.total} />
           </div>
         ) : (
           <DropZone onFilesAdded={(files) => void upload(files)} />
         )}
         {failed.length > 0 && (
-          <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <div role="alert" className="text-sm text-red-700">
             <p className="font-medium">{plural(failed.length, 'image')} could not be uploaded. Choose them again to retry.</p>
             <ul className="mt-1 max-h-32 overflow-y-auto">
               {failed.map((file, index) => (

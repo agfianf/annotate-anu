@@ -1,6 +1,7 @@
 import { Choice } from '@/components/ui/Choice'
 import { FilterMenu } from '@/components/ui/FilterMenu'
-import { Search } from '@/components/ui/icons'
+import { SearchField } from '@/components/ui/SearchField'
+import { Toolbar } from '@/components/ui/Toolbar'
 import Toggle from '@/components/Toggle'
 import type { MemberUserInfo, Task } from '@/lib/api-client'
 import { JOB_STATUSES, statusLabel } from '@/lib/status'
@@ -33,24 +34,13 @@ export function TasksBar({ tasks, shown, userId, filter, onFilterChange, sort, o
   const named = [...people.values()].sort((a, b) => Number(b.id === userId) - Number(a.id === userId) || personName(a).localeCompare(personName(b)))
 
   return (
-    <div className="flex flex-wrap items-center gap-2 bg-canvas px-4 py-3 lg:sticky lg:top-[69px] lg:z-20">
-      <label className="relative min-w-36 flex-1 @max-[480px]:basis-full @min-[480px]:max-w-80">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
-        <input
-          type="search"
-          aria-label="Find a task"
-          placeholder="Find a task"
-          value={filter.text}
-          onChange={(event) => onFilterChange({ ...filter, text: event.target.value })}
-          onKeyDown={(event) => {
-            // Escape empties the field first, and only then closes the details.
-            if (event.key !== 'Escape' || !filter.text) return
-            event.preventDefault()
-            onFilterChange({ ...filter, text: '' })
-          }}
-          className="field h-9 !py-0 !pl-9 text-sm"
-        />
-      </label>
+    <Toolbar className="lg:sticky lg:top-[69px] lg:z-20">
+      <SearchField
+        label="Find a task"
+        value={filter.text}
+        onChange={(text) => onFilterChange({ ...filter, text })}
+        className="flex-1 @max-[480px]:basis-full @min-[480px]:max-w-80"
+      />
       <FilterMenu
         count={[filter.status, filter.person, includeArchived].filter(Boolean).length}
         onClear={() => {
@@ -86,6 +76,6 @@ export function TasksBar({ tasks, shown, userId, filter, onFilterChange, sort, o
           ))}
         </Choice>
       </div>
-    </div>
+    </Toolbar>
   )
 }

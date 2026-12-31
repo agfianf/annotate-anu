@@ -1,9 +1,10 @@
-/** The tasks of one split, under a title that folds them away. */
+/** The tasks of one split under a strip, which folds them away and names the columns. */
 
 import { useState } from 'react';
+import { TASK_COLUMNS } from '@/components/tasks/columns';
 import type { TaskRowContext } from '@/components/tasks/types';
 import { ChevronDown } from '@/components/ui/icons';
-import { plural } from '@/lib/format';
+import { Count } from '@/components/ui/ListGroup';
 import { cn } from '@/lib/utils';
 import TaskTable from './TaskTable';
 import type { TableSectionProps } from './types';
@@ -25,32 +26,42 @@ function writeExpanded(storageKey: string, section: string, isExpanded: boolean)
   }
 }
 
-export default function TableSection({ config, tasks, isOnly, ...table }: TableSectionProps & TaskRowContext) {
+export default function TableSection({ config, tasks, isFirst, isOnly, ...table }: TableSectionProps & TaskRowContext) {
   const section = config.key ?? 'null';
   const storageKey = `tableExpandedSections-${table.projectId}`;
   const [isExpanded, setIsExpanded] = useState(() => readExpanded(storageKey, section));
 
-  // A title that everything stands under says nothing.
-  if (isOnly) return <TaskTable {...table} tasks={tasks} config={config} />;
-
   return (
-    <section aria-label={config.title} className="not-first:mt-5">
-      <h2 className="mb-1.5">
-        <button
-          type="button"
-          aria-expanded={isExpanded}
-          onClick={() => {
-            setIsExpanded(!isExpanded);
-            writeExpanded(storageKey, section, !isExpanded);
-          }}
-          className="-ml-1.5 flex h-8 items-center gap-1.5 rounded-md px-1.5 text-[13px] font-semibold text-gray-900 hover:bg-tint/5"
-        >
-          <ChevronDown className={cn('size-3.5 text-gray-600 transition-transform duration-150 motion-reduce:transition-none', !isExpanded && '-rotate-90')} />
-          {config.title}
-          <span className="ml-1 font-normal tabular-nums text-gray-600">{plural(tasks.length, 'task')}</span>
-        </button>
-      </h2>
-      {isExpanded && <TaskTable {...table} tasks={tasks} config={config} />}
+    <section aria-label={config.title}>
+      <div className={cn(TASK_COLUMNS, 'type-column h-10 border-b border-rule bg-band text-gray-600', isOnly && '@max-[760px]:hidden')}>
+        {isOnly ? (
+          // A title that everything stands under says nothing.
+          <span>Task</span>
+        ) : (
+          <h2 className="h-full min-w-0">
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              onClick={() => {
+                setIsExpanded(!isExpanded);
+                writeExpanded(storageKey, section, !isExpanded);
+              }}
+              className="flex h-full items-center gap-2 uppercase hover:text-gray-900 focus-visible:-outline-offset-2"
+            >
+              <ChevronDown className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', !isExpanded && '-rotate-90')} />
+              {config.title}
+              <Count>{tasks.length.toLocaleString()}</Count>
+            </button>
+          </h2>
+        )}
+        {isFirst && (
+          <>
+            <span className="@max-[760px]:hidden">Status</span>
+            <span className="@max-[760px]:hidden">Images done</span>
+          </>
+        )}
+      </div>
+      {(isOnly || isExpanded) && <TaskTable {...table} tasks={tasks} config={config} />}
     </section>
   );
 }

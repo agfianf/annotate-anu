@@ -128,7 +128,8 @@ await step('mark the job as done and accept it', async () => {
   await page.waitForSelector('[role=dialog], [role=alertdialog]')
   await wait(300)
   await page.evaluate(() => [...document.querySelectorAll('[role=dialog] button, [role=alertdialog] button')].pop().click())
-  await press('Accept')
+  await press(`Actions for job #${job}`)
+  await page.locator('::-p-aria([name="Accept"][role="menuitem"])').click()
   await until(() => api.call(`/jobs/${job}`), j => j.status === 'approved', 'the job to be accepted')
 })
 

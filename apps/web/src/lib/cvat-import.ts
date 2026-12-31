@@ -78,10 +78,3 @@ export function projectStateText({ state, step, done, total }: ImportedProject, 
   }
   return { waiting: 'Waiting', checked: 'Checked', imported: 'Imported', here: 'Here already', failed: 'Failed', stopped: 'Stopped' }[state]
 }
-
-/** "3 imported, 1 failed", for the list of earlier imports. */
-export function outcomeText({ states, project_count: count }: Pick<CvatImport, 'states' | 'project_count'>): string {
-  const names = { checked: 'checked', imported: 'imported', here: 'here already', failed: 'failed', stopped: 'stopped' } as const
-  const parts = (Object.keys(names) as (keyof typeof names)[]).filter((state) => states[state]).map((state) => `${states[state]!.toLocaleString()} ${names[state]}`)
-  return parts.length ? `${plural(count, 'project')}: ${parts.join(', ')}` : plural(count, 'project')
-}

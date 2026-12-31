@@ -8,17 +8,19 @@ import { useDetailsCover } from '@/components/tasks/details-cover'
 import { Button } from '@/components/ui/button'
 import { CheckCircle2, RotateCcw } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
+import { tabClass } from '@/components/ui/tab-class'
 import { plural } from '@/lib/format'
 import { calculateJustifiedLayout } from '@/lib/justified-layout'
-import { VERDICTS, type QCStats, type VerdictItem } from '@/lib/qc-client'
-import { countInTab, countOf, RESULT_TABS, VERDICT_ORDER, verdictsOf, type ResultTab } from '@/lib/review-list'
+import type { QCStats, VerdictItem } from '@/lib/qc-client'
+import { countInTab, countOf, RESULT_TABS, verdictsOf, type ResultTab } from '@/lib/review-list'
 import { reviewResultsQuery } from '@/lib/review-queries'
 import { cn } from '@/lib/utils'
 import { ResultTile } from './ResultTile'
 import { useWidth } from './useWidth'
+import { goodShare } from './share'
 import { VerdictBar, VerdictDot } from './verdicts'
 
-const GAP = 6
+const GAP = 4
 
 interface ResultsViewProps {
   sessionId: string
@@ -94,48 +96,36 @@ export function ResultsView({ sessionId, stats, total, left, thing, tab, onTab, 
   }
 
   return (
-    <div ref={setScroller} data-scroller className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-canvas p-2">
-      <section aria-label="How it was judged" className="rounded-xl border border-gray-200 bg-white px-5 pb-[18px] pt-4 max-sm:px-4">
-        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="text-lg font-semibold leading-6 tabular-nums text-gray-900">
-            {isAllJudged ? `All ${things} are judged` : total === null ? `${plural(judged, thing)} judged` : `${judged.toLocaleString()} of ${things} are judged`}
-          </h2>
-          <span className="text-sm tabular-nums text-gray-600">
-            {[needWork > 0 ? `${needWork.toLocaleString()} of them need work` : judged > 0 ? 'None of them needs work' : '', left ? `${left.toLocaleString()} left to judge` : ''].filter(Boolean).join(', ')}
-          </span>
-          {onContinue && (
-            <Button size="sm" className="ml-auto" onClick={onContinue}>
-              {onJudgeAgain ? 'Continue' : 'Look at the images'}
-            </Button>
-          )}
+    <div ref={setScroller} data-scroller className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white">
+      <section aria-label="How it was judged" className="px-4 pb-4 pt-5 sm:px-6">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h2 className="type-finding text-gray-900">{judged === 0 ? 'Nothing is judged yet' : `${goodShare(countOf(stats, 'good'), judged)}% of the judged ${thing}s are good`}</h2>
+            <p className="mt-0.5 text-sm text-gray-600">
+              {[
+                isAllJudged ? `All ${things} are judged` : total === null ? `${plural(judged, thing)} judged` : `${judged.toLocaleString()} of ${things} are judged`,
+                needWork > 0 && `${needWork.toLocaleString()} of them need work`,
+                // What is left for this person, where the numbers do not say it already
+                !!left && left !== (total ?? judged) - judged && `${left.toLocaleString()} left to judge`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+            </p>
+          </div>
+          {onContinue && <Button onClick={onContinue}>{onJudgeAgain ? 'Continue' : 'Look at the images'}</Button>}
         </div>
-        <VerdictBar stats={stats} total={total ?? judged} className="h-2.5 rounded-[3px]" />
-        <ul className="mt-[11px] flex flex-wrap gap-x-[22px] gap-y-1.5">
-          {VERDICT_ORDER.map((verdict) => (
-            <li key={verdict} className="flex items-center gap-[7px] text-sm tabular-nums text-gray-900">
-              <VerdictDot verdict={verdict} />
-              {VERDICTS[verdict].label} <b className="font-semibold">{countOf(stats, verdict).toLocaleString()}</b>
-            </li>
-          ))}
-        </ul>
+        {judged > 0 && <VerdictBar stats={stats} total={total ?? judged} className="h-2.5 *:rounded-xs" />}
       </section>
       {children}
 
-      <div className="sticky -top-2 z-20 mt-1.5 flex min-h-[52px] flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white p-[7px]">
-        <div role="group" aria-label="Show" className="flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-tint/5 p-[3px] [scrollbar-width:none] dark:bg-canvas">
+      <div className="sticky top-0 z-20 flex min-h-12 flex-wrap items-center gap-x-6 border-y border-rule bg-white px-4 sm:px-6">
+        {/* The numbers of the bar above stand here, on the way to the images behind them. */}
+        <div role="group" aria-label="Show" className="flex h-12 max-w-full gap-6 overflow-x-auto [scrollbar-width:none]">
           {RESULT_TABS.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={id === tab}
-              onClick={() => chooseTab(id)}
-              className={cn(
-                'flex h-8 shrink-0 items-center gap-[7px] rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:-outline-offset-2 max-sm:px-2',
-                id === tab ? 'bg-white text-brand-700 shadow-sm dark:bg-gray-200' : 'text-gray-600 hover:bg-white/60 hover:text-gray-900'
-              )}
-            >
+            <button key={id} type="button" aria-pressed={id === tab} onClick={() => chooseTab(id)} className={tabClass(id === tab)}>
+              {id !== 'needs' && <VerdictDot verdict={id} />}
               {label}
-              <span className="text-xs tabular-nums">{countInTab(stats, id).toLocaleString()}</span>
+              <span className="type-figure text-gray-600">{countInTab(stats, id).toLocaleString()}</span>
             </button>
           ))}
         </div>
@@ -145,7 +135,7 @@ export function ResultsView({ sessionId, stats, total, left, thing, tab, onTab, 
             value={reason}
             disabled={!reasons?.length && !reason}
             onChange={chooseReason}
-            className="max-w-56 disabled:cursor-default disabled:text-gray-500 disabled:hover:border-gray-300"
+            className="max-w-56 max-md:my-2 disabled:cursor-default disabled:text-gray-500 disabled:hover:border-(--control-line)"
           >
             <option value="">Any reason</option>
             {reason && !reasons?.some(({ tag }) => tag === reason) && <option value={reason}>{reason}</option>}
@@ -156,27 +146,23 @@ export function ResultsView({ sessionId, stats, total, left, thing, tab, onTab, 
             ))}
           </Choice>
         )}
-        {chosen.length > 0 ? (
-          <div className="ml-auto flex items-center gap-1.5 max-lg:fixed max-lg:inset-x-2 max-lg:bottom-2 max-lg:z-30 max-lg:justify-end max-lg:rounded-xl max-lg:border max-lg:border-gray-200 max-lg:bg-white max-lg:p-2 max-lg:shadow-xl">
-            <span role="status" className="px-1.5 text-sm font-medium tabular-nums text-gray-900 max-lg:mr-auto">
+        {chosen.length > 0 && (
+          <div className="ml-auto flex items-center gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:justify-end max-lg:border-t max-lg:border-rule max-lg:bg-white max-lg:px-4 max-lg:py-2">
+            <span role="status" className="px-1.5 text-sm text-gray-900 max-lg:mr-auto">
               {chosen.length.toLocaleString()} selected
             </span>
             <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())} disabled={isLeaving}>
               Clear
             </Button>
-            <Button size="sm" onClick={() => void judgeAgain()} isLoading={isLeaving} title="Take your verdicts back and judge them again">
+            <Button variant="outline" size="sm" onClick={() => void judgeAgain()} isLoading={isLeaving} title="Take your verdicts back and judge them again">
               {!isLeaving && <RotateCcw />}
               Judge again
             </Button>
           </div>
-        ) : (
-          <p className="ml-auto pr-2 text-xs text-gray-600 max-xl:hidden [@media(hover:none)]:hidden">
-            {onJudgeAgain ? 'Click the top half to select, the lower half to open' : 'Click an image to open it in Annotation'}
-          </p>
         )}
       </div>
 
-      <div className={cn('mt-1.5 rounded-xl border border-gray-200 bg-white p-2.5 max-sm:p-1.5', chosen.length > 0 && 'max-lg:mb-16')}>
+      <div className={cn('px-4 py-4 sm:px-6', chosen.length > 0 && 'max-lg:mb-16')}>
         {data ? (
           items.length === 0 ? (
             reason ? (
@@ -339,9 +325,9 @@ function Gallery({ place, scroller, items, sessionId, selected, onSelect, hasMor
 
 function GallerySkeleton() {
   return (
-    <div role="status" aria-label="Loading the list" className="flex flex-wrap gap-1.5">
+    <div role="status" aria-label="Loading the list" className="flex flex-wrap gap-1">
       {Array.from({ length: 12 }, (_, index) => (
-        <span key={index} className="skeleton h-[219px] min-w-[23%] flex-1 rounded-[5px] max-lg:h-[150px] max-sm:min-w-[45%]" />
+        <span key={index} className="skeleton h-[219px] min-w-[23%] flex-1 max-lg:h-[150px] max-sm:min-w-[45%]" />
       ))}
     </div>
   )

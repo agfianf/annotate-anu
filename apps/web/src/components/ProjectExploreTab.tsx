@@ -177,7 +177,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
 
   return (
     <AnalyticsPanelProvider projectId={projectId} onFilterUpdate={handlePanelFilterUpdate}>
-      <div className="even-borders flex h-full min-h-0 max-w-full flex-col gap-1.5 overflow-hidden">
+      <div className="even-borders kept-look flex h-full min-h-0 max-w-full flex-col gap-1.5 overflow-hidden">
         {pick === 'version' && canManage && <PickImagesBar projectId={projectId} count={hasSelection ? selectedCount : total} scope={chosenScope} isPending={isLoading || isPending} />}
         <ExploreToolbar
           filterState={filterState}

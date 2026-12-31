@@ -9,8 +9,8 @@ import type { KanbanTaskWithStats } from './types';
 export function DragOverlay({ ref, task, x, y }: { ref: Ref<HTMLDivElement>; task: KanbanTaskWithStats; x: number; y: number }) {
   return createPortal(
     <div ref={ref} aria-hidden="true" className="pointer-events-none fixed left-0 top-0 z-[9999] w-60 will-change-transform" style={{ transform: overlayPosition(x, y) }}>
-      <div className="-translate-x-1/2 -translate-y-6 rotate-2 rounded-lg border border-brand-400 bg-white p-2.5 shadow-xl motion-reduce:rotate-0">
-        <p className="truncate text-sm font-semibold text-gray-900">{task.name}</p>
+      <div className="-translate-x-1/2 -translate-y-6 rotate-2 rounded-xs border border-brand-500 bg-white p-3 shadow-xl motion-reduce:rotate-0">
+        <p className="type-name truncate text-gray-900">{task.name}</p>
         <CardFace task={task} />
       </div>
     </div>,

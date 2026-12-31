@@ -29,7 +29,7 @@ export function LabelCrop({ example, color, width, height, room = 1.25, strokeWi
   const outline = { fill: isColor(color) ? color : 'none', stroke: isColor(color) ? color : 'none', fillOpacity: 0.14, strokeWidth, strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' } as const
 
   return (
-    <span className={cn('relative block shrink-0 overflow-hidden bg-gray-200 ring-1 ring-gray-200', (!example || isLoading) && 'animate-pulse motion-reduce:animate-none', className)}>
+    <span className={cn('relative block shrink-0 overflow-hidden rounded-xs bg-gray-200 ring-1 ring-rule', (!example || isLoading) && 'animate-pulse motion-reduce:animate-none', className)}>
       {example && cut && blobUrl && (
         <svg {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} viewBox={`${cut.x} ${cut.y} ${cut.width} ${cut.height}`} preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full">
           <image href={blobUrl} width={picture.width} height={picture.height} preserveAspectRatio="none" />

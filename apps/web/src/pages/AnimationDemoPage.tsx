@@ -59,7 +59,7 @@ export default function AnimationDemoPage() {
           <div className="grid grid-cols-3 gap-6">
             <FadeIn delay={0} direction="up">
               <TiltCard tiltAngle={12}>
-                <div className="glass p-6 rounded-xl text-center">
+                <div className="glass p-6 rounded-xs text-center">
                   <Folder className="w-8 h-8 text-brand-600 mx-auto mb-2" />
                   <h3 className="text-sm text-gray-600 mb-1">Projects</h3>
                   <CountingNumber
@@ -73,7 +73,7 @@ export default function AnimationDemoPage() {
 
             <FadeIn delay={0.1} direction="up">
               <TiltCard tiltAngle={12}>
-                <div className="glass p-6 rounded-xl text-center">
+                <div className="glass p-6 rounded-xs text-center">
                   <Check className="w-8 h-8 text-brand-600 mx-auto mb-2" />
                   <h3 className="text-sm text-gray-600 mb-1">Tasks</h3>
                   <CountingNumber
@@ -87,7 +87,7 @@ export default function AnimationDemoPage() {
 
             <FadeIn delay={0.2} direction="up">
               <TiltCard tiltAngle={12}>
-                <div className="glass p-6 rounded-xl text-center">
+                <div className="glass p-6 rounded-xs text-center">
                   <Tag className="w-8 h-8 text-brand-600 mx-auto mb-2" />
                   <h3 className="text-sm text-gray-600 mb-1">Annotations</h3>
                   <CountingNumber
@@ -136,7 +136,7 @@ export default function AnimationDemoPage() {
               <FadeIn key={i} delay={i * 0.1}>
                 <TiltCard tiltAngle={8}>
                   <ImageZoom scale={1.08} shadow>
-                    <div className="w-full h-48 bg-gradient-to-br from-brand-400 to-brand-600 rounded-lg flex items-center justify-center text-white text-4xl font-bold">
+                    <div className="w-full h-48 bg-gradient-to-br from-brand-400 to-brand-600 rounded-xs flex items-center justify-center text-white text-4xl font-bold">
                       {i}
                     </div>
                   </ImageZoom>
@@ -154,10 +154,10 @@ export default function AnimationDemoPage() {
               <PulseGlow key={i} active={selectedCard === i} intensity={0.5}>
                 <div
                   onClick={() => setSelectedCard(i)}
-                  className="glass p-6 rounded-xl cursor-pointer hover:bg-white/80 transition-colors"
+                  className="glass p-6 rounded-xs cursor-pointer hover:bg-white/80 transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-brand-500 flex items-center justify-center text-white font-bold">
+                    <div className="w-10 h-10 rounded-xs bg-brand-500 flex items-center justify-center text-white font-bold">
                       {i}
                     </div>
                     <div>
@@ -182,7 +182,7 @@ export default function AnimationDemoPage() {
                 <input
                   type="email"
                   placeholder="Email address"
-                  className={`w-full px-4 py-2 border rounded-lg ${
+                  className={`w-full px-4 py-2 border rounded-xs ${
                     hasError ? 'border-red-500' : 'border-gray-300'
                   }`}
                 />
@@ -222,11 +222,11 @@ export default function AnimationDemoPage() {
           <div className="grid grid-cols-3 gap-6">
             <SkeletonCard />
             <div className="space-y-4">
-              <SkeletonLoader width="100%" height={40} rounded="rounded-lg" />
+              <SkeletonLoader width="100%" height={40} rounded="rounded-xs" />
               <SkeletonLoader lines={3} height={16} />
-              <SkeletonLoader width="60%" height={32} rounded="rounded-full" />
+              <SkeletonLoader width="60%" height={32} rounded="rounded-xs" />
             </div>
-            <div className="glass p-6 rounded-xl">
+            <div className="glass p-6 rounded-xs">
               <SkeletonLoader width="80%" height={24} className="mb-4" animation="pulse" />
               <SkeletonLoader lines={4} height={14} animation="wave" />
             </div>

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Avatar } from '@/components/ui/Avatar';
 import { Check, ChevronDown, Loader2, Search, UserCircle, UserPlus, X } from '@/components/ui/icons';
 import type { MemberUserInfo, ProjectMember } from '@/lib/api-client';
 import { membersQuery, projectQuery } from '@/lib/queries';
@@ -17,7 +18,6 @@ interface AssigneeDropdownProps {
   onChange: (userId: string | null) => void;
   placeholder?: string;
   disabled?: boolean;
-  size?: 'sm' | 'md' | 'lg';
   showClear?: boolean;
   /** Known details of the current value, shown before the member list has loaded. */
   assignedUser?: MemberUserInfo | null;
@@ -40,37 +40,12 @@ const MENU_HEIGHT = 340;
 const memberName = (member: ProjectMember): string =>
   member.user?.full_name || member.user?.username || member.user?.email || `Member ${member.user_id.slice(0, 8)}`;
 
-const initials = (name: string): string =>
-  name
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
-
-function Avatar({ name, className }: { name: string; className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[0.6875rem] font-semibold text-brand-700',
-        className
-      )}
-    >
-      {initials(name)}
-    </span>
-  );
-}
-
-const SIZES = { sm: 'h-9 px-2.5 text-sm', md: 'h-10 px-3 text-sm', lg: 'h-11 px-4 text-base' };
-
 export default function AssigneeDropdown({
   projectId,
   value,
   onChange,
   placeholder = 'Assign',
   disabled = false,
-  size = 'md',
   showClear = true,
   assignedUser,
   label = 'Assignee',
@@ -188,7 +163,7 @@ export default function AssigneeDropdown({
   };
 
   return (
-    <div className={cn('group/picker relative max-w-full', isQuiet ? '-ml-2.5' : 'min-w-40 @max-4xl:min-w-28')}>
+    <div className={cn('group/picker relative max-w-full', isQuiet ? '-ml-[11px]' : 'min-w-40 @max-4xl:min-w-28')}>
       <button
         ref={buttonRef}
         type="button"
@@ -198,10 +173,9 @@ export default function AssigneeDropdown({
         aria-expanded={isOpen}
         aria-label={`${label}: ${selectedName ?? noneLabel}`}
         className={cn(
-          'flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white text-left transition-colors',
-          'enabled:hover:border-brand-400 disabled:cursor-default disabled:border-transparent disabled:bg-transparent',
-          SIZES[size],
-          isQuiet && 'text-[13px] [&:not(:hover,:focus-visible,[aria-expanded=true])]:border-transparent [&:not(:hover,:focus-visible,[aria-expanded=true])]:bg-transparent'
+          'flex h-9 w-full items-center gap-2 rounded-xs border border-(--control-line) bg-white px-2.5 text-left text-sm transition-colors',
+          'enabled:hover:border-brand-300 disabled:cursor-default disabled:border-transparent disabled:bg-transparent',
+          isQuiet && '[&:not(:hover,:focus-visible,[aria-expanded=true])]:border-transparent [&:not(:hover,:focus-visible,[aria-expanded=true])]:bg-transparent'
         )}
       >
         {selectedName ? (
@@ -225,7 +199,7 @@ export default function AssigneeDropdown({
           onClick={() => onChange(null)}
           aria-label={`Clear ${label.toLowerCase()}`}
           title="Clear"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded bg-white p-1 text-gray-500 transition-colors hover:text-red-700"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xs bg-white p-1 text-gray-500 transition-colors hover:text-red-700"
         >
           <X className="h-4 w-4" />
         </button>
@@ -236,9 +210,9 @@ export default function AssigneeDropdown({
           <div
             ref={menuRef}
             style={{ ...position, width: MENU_WIDTH, maxHeight: MENU_HEIGHT }}
-            className="fixed z-[9999] flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white text-sm shadow-xl"
+            className="fixed z-[9999] flex flex-col overflow-hidden rounded-xs border border-rule bg-white text-sm shadow-xl"
           >
-            <div className="relative border-b border-gray-100 p-2">
+            <div className="relative border-b border-rule p-2">
               <Search className="pointer-events-none absolute left-4.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
               <input
                 type="text"
@@ -292,7 +266,7 @@ export default function AssigneeDropdown({
                       onPointerMove={() => setActive(index)}
                       className={cn(
                         'flex cursor-pointer items-center gap-2.5 px-3 py-2 text-gray-900',
-                        option.id === ADD && 'mt-1 border-t border-gray-100 pt-3 font-medium text-brand-700',
+                        option.id === ADD && 'mt-1 border-t border-rule pt-3 font-medium text-brand-700',
                         index === active && 'bg-brand-50'
                       )}
                     >

@@ -1,364 +1,280 @@
-/* Shared by the README editor and by its read-only view. */
+/* A README as a page to read. Shared by its view, the preview and the editor, so that all three look the same. */
 
-.readme-editor-wrapper {
-  border: 1px solid var(--edge, #e5e7eb);
-  border-radius: 0.75rem;
-  overflow: hidden;
-  background: hsl(var(--background) / 0.8);
-}
-
-.mode-toggle-bar {
-  background: linear-gradient(to bottom, var(--color-gray-50), var(--color-gray-100));
-  border-bottom: 1px solid var(--edge, #e5e7eb);
-  padding: 0.5rem 0.75rem;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
+.readme .prose {
+  max-width: 720px;
+  font: 400 0.875rem/1.5rem var(--font-sans);
+  color: var(--text-1, var(--color-gray-900));
+  overflow-wrap: anywhere;
 }
 
-.mode-toggle-group {
-  display: flex;
-  gap: 0.25rem;
-  background: var(--color-gray-200);
-  padding: 0.25rem;
-  border-radius: 0.5rem;
-}
-
-.mode-toggle-btn {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.75rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text-3, #4b5563);
-  background: transparent;
-  border: none;
-  border-radius: 0.375rem;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.mode-toggle-btn:hover {
-  color: var(--text-2, #374151);
-  background: hsl(var(--background) / 0.5);
-}
-
-.mode-toggle-btn.active {
-  color: hsl(var(--foreground));
-  background: hsl(var(--background));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.raw-editor {
-  width: 100%;
-  min-height: 400px;
-  padding: 1rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 0.875rem;
-  line-height: 1.6;
-  color: var(--text-1, #1f2937);
-  background: var(--readme-raw, #fafafa);
-  border: none;
-  outline: none;
-  resize: vertical;
-}
-
-.raw-editor::placeholder {
-  color: var(--text-4, #667080);
-}
-
-/* Toolbar styling */
-.readme-editor-wrapper [class*="_toolbarRoot"] {
-  background: linear-gradient(to bottom, var(--color-gray-50), var(--color-gray-100));
-  border-bottom: 1px solid var(--edge, #e5e7eb);
-  padding: 0.5rem;
-  gap: 0.25rem;
-  flex-wrap: wrap;
-}
-
-.readme-editor-wrapper [class*="_toolbarRoot"] button {
-  border-radius: 0.375rem;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.readme-editor-wrapper [class*="_toolbarRoot"] button:hover {
-  background: var(--color-brand-50);
-  color: var(--brand-text, var(--color-brand-700));
-}
-
-.readme-editor-wrapper [class*="_toolbarRoot"] button[data-active="true"] {
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-}
-
-/* Separator styling */
-.readme-editor-wrapper [class*="_toolbarRoot"] [class*="_separator"] {
-  background: var(--edge, #e5e7eb);
-  width: 1px;
-  height: 1.5rem;
-  margin: 0 0.25rem;
-}
-
-/* Dropdown styling */
-.readme-editor-wrapper select {
-  border-radius: 0.375rem;
-  border: 1px solid var(--edge, #e5e7eb);
-  padding: 0.25rem 0.5rem;
-  font-size: 0.8125rem;
-  background: hsl(var(--background));
-}
-
-.readme-editor-wrapper .prose {
-  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 1rem;
-  color: var(--text-2, #374151);
-  line-height: 1.75;
-  letter-spacing: -0.01em;
-}
-
-.readme-editor-wrapper .prose h1 {
-  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 2rem;
-  font-weight: 700;
-  color: hsl(var(--foreground));
-  margin-bottom: 1.25rem;
-  border-bottom: 1px solid hsl(var(--border));
-  padding-bottom: 0.75rem;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-}
-
-.readme-editor-wrapper .prose h2 {
-  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: hsl(var(--foreground));
-  margin-top: 2rem;
-  margin-bottom: 1rem;
-  letter-spacing: -0.02em;
-  line-height: 1.3;
-}
-
-.readme-editor-wrapper .prose h3 {
-  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: hsl(var(--foreground));
-  margin-top: 1.75rem;
-  margin-bottom: 0.75rem;
-  letter-spacing: -0.01em;
-  line-height: 1.4;
-}
-
-.readme-editor-wrapper .prose h4 {
-  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: hsl(var(--foreground));
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
-  line-height: 1.4;
-}
-
-.readme-editor-wrapper .prose p {
-  margin-bottom: 1.25rem;
-  line-height: 1.75;
-}
-
-.readme-editor-wrapper .prose ul,
-.readme-editor-wrapper .prose ol {
-  margin-left: 1.5rem;
-  margin-bottom: 1rem;
-}
-
-.readme-editor-wrapper .prose li {
-  margin-bottom: 0.375rem;
-  line-height: 1.7;
-}
-
-.readme-editor-wrapper .prose a {
-  color: var(--brand-text, var(--color-brand-600));
-  text-decoration: underline;
-  text-decoration-color: var(--color-brand-300);
-  text-underline-offset: 2px;
-}
-
-.readme-editor-wrapper .prose a:hover {
-  color: var(--brand-text, var(--color-brand-600));
-  text-decoration-color: var(--color-brand-500);
-}
-
-.readme-editor-wrapper .prose blockquote {
-  border-left: 3px solid var(--color-gray-300);
-  padding-left: 1rem;
-  color: var(--text-3, #4b5563);
-  font-style: italic;
-  margin: 1rem 0;
-  background: var(--color-gray-50);
-  padding: 0.75rem 1rem;
-  border-radius: 0 0.5rem 0.5rem 0;
-}
-
-.readme-editor-wrapper .prose code {
-  background: var(--color-gray-100);
-  padding: 0.125rem 0.375rem;
-  border-radius: 0.25rem;
-  font-size: 0.875rem;
-  color: var(--purple-text, #a21caf);
-}
-
-.readme-editor-wrapper .prose pre {
-  background: #1f2937;
-  border-radius: 0.5rem;
-  padding: 1rem;
-  overflow-x: auto;
-  margin: 1rem 0;
-}
-
-.readme-editor-wrapper .prose pre code {
-  background: transparent;
-  color: #e5e7eb;
-  padding: 0;
-}
-
-.readme-editor-wrapper .prose table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 1rem 0;
-}
-
-.readme-editor-wrapper .prose th,
-.readme-editor-wrapper .prose td {
-  border: 1px solid var(--edge, #e5e7eb);
-  padding: 0.5rem 0.75rem;
-  text-align: left;
-}
-
-.readme-editor-wrapper .prose th {
-  background: var(--color-gray-50);
-  font-weight: 600;
-}
-
-.readme-editor-wrapper .prose hr {
-  border: none;
-  border-top: 2px solid var(--edge, #e5e7eb);
-  margin: 1.5rem 0;
-}
-
-.readme-editor-wrapper .prose img {
-  max-width: 100%;
-  border-radius: 0.5rem;
-  margin: 1rem 0;
-}
-
-/* Admonition styles */
-.readme-editor-wrapper .prose [class*="admonition"] {
-  border-radius: 0.5rem;
-  padding: 1rem;
-  margin: 1rem 0;
-  border-left: 4px solid;
-}
-
-.readme-editor-wrapper .prose [class*="note"] {
-  background: rgba(59, 130, 246, 0.1);
-  border-color: #3b82f6;
-}
-
-.readme-editor-wrapper .prose [class*="tip"] {
-  background: var(--color-success-50);
-  border-color: var(--color-success-500);
-}
-
-.readme-editor-wrapper .prose [class*="info"] {
-  background: rgba(6, 182, 212, 0.1);
-  border-color: #06b6d4;
-}
-
-.readme-editor-wrapper .prose [class*="caution"] {
-  background: rgba(245, 158, 11, 0.1);
-  border-color: #f59e0b;
-}
-
-.readme-editor-wrapper .prose [class*="danger"] {
-  background: rgba(239, 68, 68, 0.1);
-  border-color: #ef4444;
-}
-
-/* Strikethrough */
-.readme-editor-wrapper .prose s,
-.readme-editor-wrapper .prose del {
-  text-decoration: line-through;
-  color: var(--text-4, #667080);
-}
-
-/* Subscript and Superscript */
-.readme-editor-wrapper .prose sub {
-  font-size: 0.75em;
-  vertical-align: sub;
-}
-
-.readme-editor-wrapper .prose sup {
-  font-size: 0.75em;
-  vertical-align: super;
-}
-
-/* Read-only mode styling */
-.readme-editor-wrapper [contenteditable="false"] {
-  cursor: default;
-}
-
-/* Placeholder styling */
-.readme-editor-wrapper [data-placeholder]::before {
-  color: var(--text-4, #667080);
-  font-style: italic;
-}
-
-/* CodeMirror styling */
-.readme-editor-wrapper .cm-editor {
-  border-radius: 0.5rem;
-  overflow: hidden;
-}
-
-.readme-editor-wrapper .cm-editor .cm-scroller {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-}
-
-.readme-editor-wrapper.readme-view {
-  border: none;
-  background: none;
-}
-.readme-view .prose {
-  max-width: 75ch;
-}
-.readme-view .prose > :first-child {
+.readme .prose > :first-child {
   margin-top: 0;
 }
-.readme-view .prose table {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  overflow-x: auto;
+.readme .prose :last-child {
+  margin-bottom: 0;
 }
-.readme-view .prose ul {
+
+.readme .prose :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--text-1, var(--color-gray-900));
+  scroll-margin-top: 1.5rem;
+  text-wrap: balance;
+}
+
+/* The strip above the preview stays on top of it */
+.readme-preview .prose :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 4rem;
+}
+
+.readme .prose h1 {
+  margin: 2.5rem 0 1rem;
+  font: 500 1.5rem/1.875rem var(--font-title);
+  letter-spacing: -0.01em;
+}
+
+.readme .prose h2 {
+  margin: 2.5rem 0 0.75rem;
+  font: 500 1.25rem/1.625rem var(--font-title);
+  letter-spacing: -0.005em;
+}
+
+.readme .prose :is(h3, h4, h5, h6) {
+  margin: 1.75rem 0 0.5rem;
+  font: 600 0.875rem/1.25rem var(--font-sans);
+}
+
+.readme .prose p {
+  margin: 0 0 1rem;
+}
+
+.readme .prose :is(ul, ol) {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+}
+.readme .prose ul {
   list-style: disc;
 }
-.readme-view .prose ol {
+.readme .prose ol {
   list-style: decimal;
 }
-.readme-view .prose li:has(> input) {
+.readme .prose li {
+  margin-bottom: 0.25rem;
+  padding-left: 0.25rem;
+}
+.readme .prose li > :is(ul, ol) {
+  margin: 0.25rem 0 0;
+}
+.readme .prose li::marker {
+  color: var(--text-3, var(--color-gray-600));
+}
+.readme .prose li:has(> input) {
+  margin-left: -1.25rem;
+  padding-left: 0;
   list-style: none;
 }
 
-/* A switch in the dark theme: the chosen part is the lighter one. */
-[data-theme='dark'] .mode-toggle-group {
-  background: var(--canvas);
+.readme .prose a {
+  color: var(--brand-text, var(--color-brand-700));
+  text-decoration: underline;
+  text-decoration-color: var(--color-brand-300);
+  text-underline-offset: 3px;
 }
-[data-theme='dark'] .mode-toggle-btn.active {
-  background: var(--color-gray-200);
+.readme .prose a:hover {
+  text-decoration-color: currentColor;
 }
 
-/* The editor's own menus and dialogs. They are drawn outside the page's wrapper. */
+.readme .prose blockquote {
+  margin: 1.25rem 0;
+  border-left: 2px solid var(--rule);
+  padding-left: 1rem;
+  color: var(--text-3, var(--color-gray-600));
+}
+
+.readme .prose code {
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--band);
+  padding: 0.0625rem 0.25rem;
+  font-family: var(--font-figure);
+  font-size: 0.75rem;
+  font-variant-ligatures: none;
+}
+
+.readme .prose pre {
+  margin: 1.25rem 0;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--band);
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  line-height: 1.25rem;
+}
+.readme .prose pre code {
+  border: 0;
+  padding: 0;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.readme .readme-table {
+  margin: 1.25rem 0;
+  overflow-x: auto;
+}
+.readme .prose table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.readme .prose :is(th, td) {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.readme .prose th {
+  border-top: 1px solid var(--rule);
+  background: var(--band);
+  font: 400 0.75rem/1.5rem var(--font-figure);
+  color: var(--text-3, var(--color-gray-600));
+  white-space: nowrap;
+}
+/* There the head has cells with buttons too. */
+.readme-editor .prose th {
+  background: none;
+  white-space: normal;
+}
+
+.readme .prose hr {
+  margin: 2rem 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.readme .prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+}
+
+.readme .prose :is(s, del) {
+  color: var(--text-3, var(--color-gray-600));
+}
+.readme .prose :is(sub, sup) {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
+/* A note: a line in its colour, and what kind it is in words */
+.readme .prose [class*='admonition' i] {
+  margin: 1.25rem 0;
+  border: 0;
+  border-left: 2px solid var(--kind, var(--color-brand-500));
+  border-radius: 0;
+  background: none;
+  padding: 0 0 0 1rem;
+}
+.readme .prose [class*='admonition' i]::before {
+  display: block;
+  font: 400 0.75rem/1.5rem var(--font-figure);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-3, var(--color-gray-600));
+  content: 'Note';
+}
+.readme .prose :is(.admonition.info, [class*='admonitionInfo']) {
+  --kind: var(--color-sky-500);
+}
+.readme .prose :is(.admonition.info, [class*='admonitionInfo'])::before {
+  content: 'Info';
+}
+.readme .prose :is(.admonition.tip, [class*='admonitionTip']) {
+  --kind: var(--color-success-600);
+}
+.readme .prose :is(.admonition.tip, [class*='admonitionTip'])::before {
+  content: 'Tip';
+}
+.readme .prose :is(.admonition.caution, [class*='admonitionCaution']) {
+  --kind: var(--color-amber-500);
+}
+.readme .prose :is(.admonition.caution, [class*='admonitionCaution'])::before {
+  content: 'Caution';
+}
+.readme .prose :is(.admonition.danger, [class*='admonitionDanger']) {
+  --kind: var(--color-red-600);
+}
+.readme .prose :is(.admonition.danger, [class*='admonitionDanger'])::before {
+  content: 'Danger';
+}
+
+/* ---------------------------------------------------------------- the editor */
+
+/* Twice the class, because the editor sets these on the same element. Its menus and dialogs are drawn outside the page. */
+.mdxeditor.mdxeditor,
+.mdxeditor-popup-container.mdxeditor-popup-container {
+  --font-body: var(--font-sans);
+  --font-mono: var(--font-figure);
+  --radius-base: 2px;
+  --radius-medium: 2px;
+  --radius-large: 2px;
+  --radius-extra-large: 2px;
+}
+
+/* It stays in sight, below the bar of the page and the strip with the ways to write. */
+.readme-editor [class*='_toolbarRoot'] {
+  top: 2.5rem;
+  z-index: 10;
+  flex-wrap: wrap;
+  row-gap: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: hsl(var(--background));
+  padding: 0.25rem 1rem;
+}
+@media (min-width: 1024px) {
+  .readme-editor [class*='_toolbarRoot'] {
+    top: calc(69px + 2.5rem);
+  }
+}
+.readme-editor [class*='_toolbarRoot'] :is(button, [role='combobox']) {
+  transition: background-color 120ms;
+}
+@media (hover: hover) {
+  .readme-editor [class*='_toolbarRoot'] :is(button, [role='combobox']):hover {
+    background: var(--band);
+  }
+}
+.readme-editor [class*='_toolbarRoot'] button[data-state='on'] {
+  background: var(--color-brand-50);
+}
+.readme-editor [class*='_toolbarRoot'] button[data-state='on'] svg {
+  color: var(--brand-text, var(--color-brand-700));
+}
+.readme-editor [class*='_toolbarRoot'] div[role='separator'] {
+  border-inline-end: 0;
+  border-color: var(--rule);
+}
+
+.readme-editor [class*='_markdownParseError'] {
+  margin: 1.5rem;
+  color: var(--red-text, var(--color-red-700));
+}
+/* Its own advice names tabs that are called differently here. */
+.readme-editor [class*='_markdownParseError'] p:last-child {
+  display: none;
+}
+.readme-editor [class*='_markdownParseError']::after {
+  content: 'Correct it under Markdown, then come back to Text.';
+}
+
+.readme-editor .cm-editor {
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+}
+.readme-editor .cm-editor .cm-scroller {
+  font: 400 0.75rem/1.25rem var(--font-figure);
+}
+
 [data-theme='dark'] :is(.mdxeditor, .mdxeditor-popup-container) {
   --basePageBg: hsl(var(--background));
   --baseBase: var(--color-gray-50);

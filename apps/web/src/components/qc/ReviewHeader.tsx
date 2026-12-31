@@ -22,13 +22,15 @@ interface ReviewHeaderProps {
   total: number | null
   mayPublish: boolean
   isResults: boolean
+  /** Something is left to judge, so that is the next step, and not to publish. */
+  isUnfinished: boolean
   /** Shows what was judged so far. */
   onResults: () => void
   /** Left out where nothing can be taken back step by step. */
   undo?: { isPossible: boolean; run: () => void }
 }
 
-export function ReviewHeader({ session, stats, total, mayPublish, isResults, onResults, undo }: ReviewHeaderProps) {
+export function ReviewHeader({ session, stats, total, mayPublish, isResults, isUnfinished, onResults, undo }: ReviewHeaderProps) {
   const [isPublishing, setIsPublishing] = useState(false)
   const { data: projects } = useQuery(projectsQuery())
   const judged = stats?.reviewed ?? 0
@@ -46,11 +48,17 @@ export function ReviewHeader({ session, stats, total, mayPublish, isResults, onR
               onClick={onResults}
               disabled={judged === 0}
               title={judged > 0 ? 'See what was judged' : undefined}
-              className="flex h-9 w-full items-center gap-3.5 rounded-lg px-2 text-sm tabular-nums enabled:hover:bg-tint/5"
+              className="flex h-9 w-full items-center gap-3 rounded-xs text-sm text-gray-600 transition-colors enabled:hover:text-gray-900 lg:h-full"
             >
-              <span className="shrink-0 text-gray-600">
-                <b className="font-semibold text-gray-900">{judged.toLocaleString()}</b>
-                {total !== null && ` of ${total.toLocaleString()}`} judged
+              <span className="shrink-0">
+                <span className="type-figure text-gray-900">{judged.toLocaleString()}</span>
+                {total !== null && (
+                  <>
+                    {' of '}
+                    <span className="type-figure">{total.toLocaleString()}</span>
+                  </>
+                )}
+                {' judged'}
               </span>
               <VerdictBar stats={stats} total={total} className="min-w-20 flex-1 lg:w-60 lg:flex-none" />
             </button>
@@ -64,7 +72,7 @@ export function ReviewHeader({ session, stats, total, mayPublish, isResults, onR
           </Button>
         )}
         {mayPublish && (
-          <Button variant={isResults ? 'default' : 'outline'} size="sm" onClick={() => setIsPublishing(true)} aria-label="Publish">
+          <Button variant={isResults && !isUnfinished ? 'default' : 'outline'} size="sm" onClick={() => setIsPublishing(true)} aria-label="Publish">
             <UploadCloud />
             <span className="max-sm:hidden">Publish</span>
           </Button>

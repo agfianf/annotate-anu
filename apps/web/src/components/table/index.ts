@@ -13,6 +13,5 @@ export type {
   TaskTableProps,
   Split,
   KanbanTaskWithStats,
-  ColumnStats,
   ColumnConfig,
 } from './types';

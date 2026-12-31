@@ -63,7 +63,7 @@ export function DataTable<Row extends RowData>({
     return (
       <>
         {data.length > 1 && (
-          <label className="flex items-center gap-2 border-b border-gray-200 bg-gray-50/80 px-4 py-2 text-xs font-medium text-gray-600">
+          <label className="flex items-center gap-2 border-b border-rule bg-band px-4 py-2 text-xs font-medium text-gray-600">
             Sort by
             <select
               className="field !w-auto !py-1 text-sm"
@@ -81,9 +81,9 @@ export function DataTable<Row extends RowData>({
             </select>
           </label>
         )}
-        <ul aria-label={label} className="divide-y divide-gray-200">
+        <ul aria-label={label} className="divide-y divide-rule">
           {table.getRowModel().rows.map((row) => (
-            <li key={row.id} className={cn('space-y-3 px-4 py-3.5', isDimmed?.(row.original) && 'bg-gray-50 text-gray-600')}>
+            <li key={row.id} className={cn('space-y-3 px-4 py-3.5', isDimmed?.(row.original) && 'bg-band text-gray-600')}>
               {renderCard(row.original)}
             </li>
           ))}
@@ -97,7 +97,7 @@ export function DataTable<Row extends RowData>({
       <table className="w-full text-sm" aria-label={label}>
         <thead>
           {table.getHeaderGroups().map((group) => (
-            <tr key={group.id} className="border-b border-gray-200 bg-gray-50/80">
+            <tr key={group.id} className="border-b border-rule bg-band">
               {group.headers.map((header) => {
                 const direction = header.column.getIsSorted();
                 const title = flexRender(header.column.columnDef.header, header.getContext());
@@ -107,13 +107,13 @@ export function DataTable<Row extends RowData>({
                     scope="col"
                     style={{ width: header.getSize() }}
                     aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : undefined}
-                    className={cn('px-1.5 py-2.5 first:pl-4 last:pr-4 @4xl:px-3 min-[1400px]:px-4 text-left text-xs font-medium text-gray-600', narrow(header.column.id))}
+                    className={cn('type-column h-10 px-1.5 text-left text-gray-600 first:pl-4 last:pr-4 @4xl:px-3 sm:first:pl-6 sm:last:pr-6', narrow(header.column.id))}
                   >
                     {header.column.getCanSort() ? (
                       <button
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
-                        className="-mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors hover:bg-gray-200/70 hover:text-gray-900"
+                        className="-mx-1.5 inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 uppercase transition-colors hover:text-gray-900"
                       >
                         {title}
                         {direction === 'asc' && <ArrowUp className="h-3 w-3 text-brand-600" />}
@@ -141,12 +141,12 @@ export function DataTable<Row extends RowData>({
                 onRowClick(row.original);
               }}
               className={cn(
-                'cursor-pointer border-b border-gray-100 transition-colors last:border-0 hover:bg-brand-50/60',
-                isDimmed?.(row.original) && 'bg-gray-50 text-gray-600'
+                'cursor-pointer border-b border-rule last:border-0 hover:bg-band',
+                isDimmed?.(row.original) && 'bg-band text-gray-600'
               )}
             >
               {row.getVisibleCells().map((cell) => (
-                <td key={cell.id} className={cn('px-1.5 py-3 first:pl-4 last:pr-4 @4xl:px-3 min-[1400px]:px-4', narrow(cell.column.id))}>
+                <td key={cell.id} className={cn('px-1.5 py-3 first:pl-4 last:pr-4 @4xl:px-3 sm:first:pl-6 sm:last:pr-6', narrow(cell.column.id))}>
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </td>
               ))}
@@ -161,11 +161,11 @@ export function DataTable<Row extends RowData>({
 export function TableSkeleton({ rows = 5 }: { rows?: number }) {
   return (
     <div role="status" aria-label="Loading">
-      <div className="h-9 border-b border-gray-200 bg-gray-50/80" />
+      <div className="h-10 border-b border-rule bg-band" />
       {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="flex h-14 items-center gap-6 border-b border-gray-100 px-4 last:border-0">
+        <div key={index} className="flex h-14 items-center gap-6 border-b border-rule px-4 last:border-0 sm:px-6">
           <div className="skeleton h-4 w-40" />
-          <div className="skeleton h-5 w-20 rounded-full" />
+          <div className="skeleton h-5 w-20" />
           <div className="skeleton hidden h-7 w-36 sm:block" />
           <div className="skeleton ml-auto h-3 w-32" />
         </div>

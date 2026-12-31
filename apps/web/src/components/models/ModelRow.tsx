@@ -1,18 +1,37 @@
-import { RefreshCw, Trash2 } from '@/components/ui/icons'
+import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { Button } from '@/components/ui/button'
+import { Trash2 } from '@/components/ui/icons'
+import { rowClass } from '@/components/ui/Panel'
 import { formatRelativeTime } from '@/lib/format'
-import type { ModelCapabilities, RegisteredModel } from '@/types/byom'
+import { modelEndpointUrl } from '@/lib/model-server-client'
+import { cn } from '@/lib/utils'
+import type { RegisteredModel } from '@/types/byom'
+import { columns, lastCell, middleCell } from './columns'
+import { StateDot } from '@/components/ui/StateDot'
+import { describeAbilities, describeModel } from './model-words'
 
-const ABILITY_NAMES: [keyof ModelCapabilities, string][] = [
-  ['supports_auto_detect', 'Finds objects by itself'],
-  ['supports_text_prompt', 'Text prompt'],
-  ['supports_bbox_prompt', 'Box prompt'],
-  ['supports_classification', 'Classification'],
-  ['supports_detect', 'Detection by description'],
-  ['supports_segment', 'Segmentation by description'],
-  ['supports_ocr', 'Text recognition'],
-  ['supports_query', 'Questions about an image'],
-]
+/** SAM3 is there without being registered, and nothing on this page tests it. */
+export function BuiltInRow() {
+  return (
+    <li className={cn(rowClass, columns, 'min-h-15')}>
+      <h3 className="type-name text-gray-900">SAM3</h3>
+      <p className={cn(middleCell, 'text-sm text-gray-900')}>{describeAbilities({ supports_text_prompt: true, supports_bbox_prompt: true })}</p>
+      <p className={cn(middleCell, 'text-sm text-gray-600')}>Built in</p>
+    </li>
+  )
+}
+
+const addressOf = ({ endpoint_url }: RegisteredModel) => {
+  if (endpoint_url.startsWith('internal://')) return 'Made-up results, no server'
+  return endpoint_url.startsWith(modelEndpointUrl('')) ? 'Runs on a YOLO file of this app' : endpoint_url
+}
+
+function Health({ model, isChecking }: { model: RegisteredModel; isChecking: boolean }) {
+  if (isChecking) return <StateDot tone="quiet">Checking</StateDot>
+  if (!model.is_active) return <StateDot tone="quiet">Turned off</StateDot>
+  if (model.is_healthy) return <StateDot tone="good">Answers</StateDot>
+  return model.last_health_check ? <StateDot tone="bad">Does not answer</StateDot> : <StateDot tone="quiet">Not checked yet</StateDot>
+}
 
 interface ModelRowProps {
   model: RegisteredModel
@@ -25,51 +44,31 @@ interface ModelRowProps {
 }
 
 export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: ModelRowProps) {
-  const abilities = ABILITY_NAMES.filter(([key]) => model.capabilities?.[key])
-  const isBuiltIn = model.endpoint_url.startsWith('internal://')
-  const state = !model.is_active
-    ? { text: 'Turned off', dot: 'bg-gray-500' }
-    : model.is_healthy
-      ? { text: 'Answers', dot: 'bg-success-600' }
-      : model.last_health_check
-        ? { text: 'Does not answer', dot: 'bg-red-600' }
-        : { text: 'Not checked yet', dot: 'bg-amber-600' }
-
+  const { does, note } = describeModel(model)
+  const address = addressOf(model)
   return (
-    <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
+    <li className={cn(rowClass, columns)}>
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="text-sm font-semibold text-gray-900">{model.name}</h3>
-          <span className="flex items-center gap-1.5 text-sm text-gray-700">
-            <span className={`h-2 w-2 rounded-full ${state.dot}`} />
-            {isChecking ? 'Checking' : state.text}
-          </span>
-          {model.last_health_check && <span className="text-sm text-gray-600">Checked {formatRelativeTime(model.last_health_check)}</span>}
-        </div>
-        {model.description && <p className="mt-0.5 text-sm text-gray-700">{model.description}</p>}
-        <p className="mt-0.5 break-all text-sm text-gray-600">{isBuiltIn ? 'Made-up results, no server' : model.endpoint_url}</p>
-        {problem && !model.is_healthy && <p className="mt-1 text-sm text-red-700">{problem}</p>}
-        {abilities.length > 0 && (
-          <ul aria-label="What it can do" className="mt-2 flex flex-wrap gap-1.5">
-            {abilities.map(([key, name]) => (
-              <li key={key} className="rounded-md bg-brand-50 px-2 py-0.5 text-xs text-brand-900">
-                {name}
-              </li>
-            ))}
-          </ul>
-        )}
+        <h3 className="type-name text-gray-900 [overflow-wrap:anywhere]">{model.name}</h3>
+        <p title={address} className="truncate text-xs text-gray-600">
+          {address}
+        </p>
       </div>
-      <div className="flex shrink-0 gap-1">
-        <Button variant="outline" size="sm" onClick={onCheck} disabled={isChecking}>
-          <RefreshCw className={isChecking ? 'animate-spin' : ''} />
+      <div className={middleCell}>
+        <p className="text-sm text-gray-900">{does}</p>
+        {note && <p className="text-xs text-gray-600 [overflow-wrap:anywhere]">{note}</p>}
+      </div>
+      <div className={cn(middleCell, 'max-md:flex max-md:items-baseline max-md:gap-3')}>
+        <Health model={model} isChecking={isChecking} />
+        {model.last_health_check && <p className="type-figure text-gray-600 md:pl-4">{formatRelativeTime(model.last_health_check)}</p>}
+      </div>
+      <div className={lastCell}>
+        <Button variant="open" size="sm" className="min-w-22" onClick={onCheck} disabled={isChecking} aria-label={`Check ${model.name}`}>
           Check
         </Button>
-        {onDelete && (
-          <Button variant="ghost-danger" size="icon" onClick={onDelete} aria-label={`Delete ${model.name}`} title={`Delete ${model.name}`}>
-            <Trash2 />
-          </Button>
-        )}
+        {onDelete && <ActionsMenu name={model.name} items={[{ icon: <Trash2 />, name: 'Delete', isDanger: true, onClick: onDelete }]} />}
       </div>
+      {problem && !model.is_healthy && <p className="col-span-full text-sm text-red-700 [overflow-wrap:anywhere]">{problem}</p>}
     </li>
   )
 }

@@ -73,10 +73,10 @@ export function DeleteUserDialog({ user, onClose, onDeleted, onDeactivate }: Del
         </>
       }
     >
-      <form id="delete-user" onSubmit={remove} className="space-y-4 leading-relaxed text-gray-700">
+      <form id="delete-user" onSubmit={remove} className="space-y-4 text-sm leading-relaxed text-gray-700">
         {owned ? (
           <>
-            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-red-900">
+            <div role="alert" className="rounded-xs border border-red-200 bg-red-50 px-3 py-2.5 text-red-900">
               <p className="font-semibold">
                 {owned.names ? `${name} ${owned.title}` : owned.title}
               </p>
@@ -103,7 +103,7 @@ export function DeleteUserDialog({ user, onClose, onDeleted, onDeactivate }: Del
           </p>
         )}
         {error && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-xs bg-red-50 px-3 py-2 text-red-700">
             {error}
           </p>
         )}

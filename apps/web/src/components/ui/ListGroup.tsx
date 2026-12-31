@@ -3,7 +3,7 @@ import { ChevronDown } from '@/components/ui/icons'
 import { cn } from '@/lib/utils'
 
 export const Count = ({ children }: { children: ReactNode }) => (
-  <span className="text-xs font-medium tabular-nums text-gray-600">{children}</span>
+  <span className="type-figure text-gray-600">{children}</span>
 )
 
 interface ListGroupProps {
@@ -20,19 +20,19 @@ interface ListGroupProps {
   className?: string
 }
 
-/** A grey header with a count, as in the list of the annotation page, and the rows below it. */
+/** A group of rows in a list, under a strip with its name and count. For the panels of a page use Panel. */
 export function ListGroup({ title, count, icon: Icon, iconClassName, note, onToggle, isOpen = true, children, className }: ListGroupProps) {
   const name = (
     <>
       {onToggle && <ChevronDown className={cn('size-3.5 shrink-0 text-gray-600 transition-transform duration-150 motion-reduce:transition-none', !isOpen && '-rotate-90')} />}
       {Icon && <Icon className={cn('size-4 shrink-0 text-gray-600', iconClassName)} />}
-      <span className="truncate text-[13px] font-semibold text-gray-900">{title}</span>
+      <span className="type-name truncate text-gray-900">{title}</span>
       {count !== undefined && <Count>{count.toLocaleString()}</Count>}
     </>
   )
   return (
     <section aria-label={title} className={className}>
-      <h2 className="flex h-8 items-center gap-3 border-y border-gray-200 bg-gray-100 px-4 -mt-px">
+      <h2 className="flex h-10 items-center gap-3 border-y border-rule bg-band px-4 -mt-px sm:px-6">
         {onToggle ? (
           <button type="button" onClick={onToggle} aria-expanded={isOpen} className="flex h-full min-w-0 flex-1 items-center gap-2 text-left focus-visible:-outline-offset-2">
             {name}
@@ -40,7 +40,7 @@ export function ListGroup({ title, count, icon: Icon, iconClassName, note, onTog
         ) : (
           <span className="flex min-w-0 flex-1 items-center gap-2">{name}</span>
         )}
-        {note && <span className="shrink-0 text-xs font-normal tabular-nums text-gray-600">{note}</span>}
+        {note && <span className="type-figure shrink-0 text-gray-600">{note}</span>}
       </h2>
       {isOpen && children}
     </section>

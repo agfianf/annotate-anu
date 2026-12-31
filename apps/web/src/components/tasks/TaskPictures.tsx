@@ -36,7 +36,7 @@ export function TaskPictures({ taskId, batch, count = ROW_PICTURES, className }:
           size="1x"
           isPlain
           picture={data || isError || !isNear ? (pictures[index] ?? null) : undefined}
-          className={cn('h-[42px] w-[54px] rounded-[3px]', (data || isError) && !pictures[index] && 'invisible', className)}
+          className={cn('h-[42px] w-[54px] rounded-xs', (data || isError) && !pictures[index] && 'invisible', className)}
         />
       ))}
     </span>

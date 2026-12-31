@@ -216,7 +216,7 @@ export class PhotoStage implements Stage {
         accent: { value: new Color().setStyle('#2b5cff', NoColorSpace) },
         page: { value: new Color().setStyle(options.dark ? '#0e0e10' : '#ffffff', NoColorSpace) },
         sheet: { value: new Vector2(SHEET.width, SHEET.height) },
-        corner: { value: 14 },
+        corner: { value: 2 },
       },
     }))
     this.mesh.frustumCulled = false
@@ -285,7 +285,6 @@ export class PhotoStage implements Stage {
     const most = Math.sqrt((this.options.light ? 2.1e6 : 6.5e6) / (this.width * this.height))
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2, Math.max(0.75, most)))
     this.renderer.setSize(this.width, this.height, false)
-    this.mesh.material.uniforms.corner.value = clamp(this.width * 0.0098, 9, 26)
     this.far = farAway(size, words, RATIOS)
     if (!this.started) return this.begin()
     this.aim(false)

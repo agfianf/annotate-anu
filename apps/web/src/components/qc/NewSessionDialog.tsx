@@ -84,7 +84,7 @@ export function NewSessionDialog({ projectId: initialProjectId, onClose, onCreat
         </>
       }
     >
-      <form id="new-session" onSubmit={create} className="space-y-5" noValidate>
+      <form id="new-session" onSubmit={create} className="-m-6 divide-y divide-rule *:px-6 *:py-5" noValidate>
         <div>
           <label htmlFor="qc-project" className={label}>
             Project
@@ -162,15 +162,15 @@ export function NewSessionDialog({ projectId: initialProjectId, onClose, onCreat
             </div>
           )}
         </div>
-        <fieldset>
-          <legend className={label}>Look at</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
+        <fieldset className="min-w-0">
+          <legend className={cn(label, 'float-left')}>Look at</legend>
+          <div className="clear-both grid gap-px border border-(--control-line) bg-(--control-line) sm:grid-cols-2">
             {MODES.map((option) => (
               <label
                 key={option.id}
                 className={cn(
-                  'cursor-pointer rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
-                  mode === option.id ? 'border-brand-600 bg-brand-50' : 'border-gray-300 hover:border-brand-400'
+                  'relative cursor-pointer p-3 transition-colors has-[:focus-visible]:z-10 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
+                  mode === option.id ? 'bg-brand-50 ring-1 ring-brand-600' : 'bg-white hover:bg-band'
                 )}
               >
                 <input
@@ -180,7 +180,7 @@ export function NewSessionDialog({ projectId: initialProjectId, onClose, onCreat
                   checked={mode === option.id}
                   onChange={() => setMode(option.id)}
                 />
-                <span className="block text-sm font-semibold text-gray-900">{option.name}</span>
+                <span className="type-name block text-gray-900">{option.name}</span>
                 <span className="block text-xs text-gray-600">{option.detail}</span>
               </label>
             ))}
@@ -188,7 +188,7 @@ export function NewSessionDialog({ projectId: initialProjectId, onClose, onCreat
         </fieldset>
         <TextField label="Name" value={name} placeholder={suggestedName} onChange={(event) => setName(event.target.value)} />
         {(error || loadError) && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="text-sm text-red-700">
             {error ?? describeError(loadError)}
           </p>
         )}

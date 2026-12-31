@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { Check, ChevronLeft, ChevronRight, ImageOff, RefreshCw, Trash2, X } from '@/components/ui/icons'
+import { PanelStrip } from '@/components/ui/Panel'
 import { getCachedImageUrl, useAuthenticatedImage } from '@/hooks/useAuthenticatedImage'
 import { useDialog } from '@/hooks/useDialog'
 import { formatDate } from '@/lib/format'
@@ -50,15 +51,15 @@ function Stage({ item }: { item: FileItem }) {
   return (
     <>
       <img src={url} alt={item.name} draggable={false} onError={() => setIsUnreadable(true)} className="absolute inset-0 size-full object-contain" />
-      {isMissing && <p className="absolute inset-x-0 bottom-3 mx-auto w-fit rounded-md bg-chip/90 px-2.5 py-1 text-xs text-white">Smaller copy. The full size could not be loaded.</p>}
+      {isMissing && <p className="absolute inset-x-0 bottom-3 mx-auto w-fit rounded-xs bg-chip/90 px-2.5 py-1 text-xs text-white">Smaller copy. The full size could not be loaded.</p>}
     </>
   )
 }
 
-const Detail = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="flex gap-3 py-[5px]">
-    <dt className="w-[100px] shrink-0 text-gray-600">{name}</dt>
-    <dd className="min-w-0 flex-1 break-words tabular-nums text-gray-900">{children}</dd>
+const Detail = ({ name, isFigure, children }: { name: string; isFigure?: boolean; children: ReactNode }) => (
+  <div className="flex items-baseline gap-4 py-1.5">
+    <dt className="w-24 shrink-0 text-gray-600">{name}</dt>
+    <dd className={cn('min-w-0 flex-1 text-gray-900 [overflow-wrap:anywhere]', isFigure && 'type-figure')}>{children}</dd>
   </div>
 )
 
@@ -66,13 +67,24 @@ function Details({ item }: { item: FileItem }) {
   const { data: info, isPending } = useImageInfo(item)
   const type = item.mimeType ?? info?.mimeType
   return (
-    <dl className="px-[18px] py-2 text-[13px] leading-5">
-      <Detail name="Name">{item.name}</Detail>
-      <Detail name="Folder">{getParentPath(item.path) || 'All files'}</Detail>
-      {(isPending || info) && <Detail name="Dimensions">{info ? `${info.width} × ${info.height} px` : <span className="skeleton block h-5 w-28" />}</Detail>}
-      {item.size !== undefined && <Detail name="Size">{formatFileSize(item.size)}</Detail>}
+    <dl className="px-4 py-3 text-sm sm:px-6">
+      <Detail name="Folder">{getParentPath(item.path)?.replaceAll('/', ' / ') || 'All files'}</Detail>
+      {(isPending || info) && (
+        <Detail name="Dimensions" isFigure>
+          {info ? `${info.width} × ${info.height} px` : <span className="skeleton block h-4 w-28" />}
+        </Detail>
+      )}
+      {item.size !== undefined && (
+        <Detail name="Size" isFigure>
+          {formatFileSize(item.size)}
+        </Detail>
+      )}
       {type && <Detail name="Type">{formatImageType(type)}</Detail>}
-      {item.modifiedAt && <Detail name="Changed">{formatDate(item.modifiedAt)}</Detail>}
+      {item.modifiedAt && (
+        <Detail name="Changed" isFigure>
+          {formatDate(item.modifiedAt)}
+        </Detail>
+      )}
     </dl>
   )
 }
@@ -121,17 +133,17 @@ export function FileViewer({ items, index, onMove, onClose, onToggle, onDelete }
       }}
       className="fixed inset-0 z-50 flex flex-col bg-white outline-none"
     >
-      <header className="flex min-h-[69px] shrink-0 items-center gap-1 border-b border-gray-200 pl-4 pr-2 lg:pr-4">
+      <header className="flex min-h-[69px] shrink-0 items-center gap-1 border-b border-rule py-2 pl-4 pr-2 sm:pl-6 lg:pr-4">
         <div id={titleId} aria-live="polite" className="mr-auto min-w-0 pr-2">
-          <p className="text-xs leading-4 tabular-nums text-gray-600">
+          <p className="type-figure text-gray-600">
             {(index + 1).toLocaleString()} of {items.length.toLocaleString()}
           </p>
-          <h2 title={item.name} className="truncate text-base font-semibold leading-[21px] text-gray-900">
+          <h2 title={item.name} className="type-finding line-clamp-5 lg:line-clamp-2 text-gray-900 [overflow-wrap:anywhere]">
             {item.name}
           </h2>
         </div>
         <Button variant="outline" size="sm" aria-pressed={isSelected} onClick={() => onToggle(item)} className="mr-1">
-          <span className={cn('grid size-[18px] place-items-center rounded border', isSelected ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-400 bg-white dark:border-control')}>
+          <span className={cn('grid size-[18px] place-items-center rounded-xs border', isSelected ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-400 bg-white dark:border-control')}>
             {isSelected && <Check className="!size-3" />}
           </span>
           {isSelected ? 'Selected' : 'Select'}
@@ -152,10 +164,12 @@ export function FileViewer({ items, index, onMove, onClose, onToggle, onDelete }
           {!isFirst && <Ahead item={items[index - 1]} />}
           {!isLast && <Ahead item={items[index + 1]} />}
         </div>
-        <aside aria-label="Details" className="max-h-[45%] shrink-0 overflow-y-auto border-gray-200 max-lg:border-t lg:max-h-none lg:w-[380px] lg:border-l">
-          <h3 className="flex h-11 items-center border-b border-gray-200 bg-gray-100 px-4 text-[13px] font-semibold text-gray-900 max-lg:hidden">Details</h3>
+        <aside aria-label="Details" className="max-h-[45%] shrink-0 overflow-y-auto border-rule max-lg:border-t lg:max-h-none lg:w-[380px] lg:border-l">
+          <PanelStrip className="max-lg:hidden">
+            <h3 className="type-column text-gray-600">Details</h3>
+          </PanelStrip>
           <Details key={item.path} item={item} />
-          <div className="px-[18px] pb-4 pt-1">
+          <div className="px-4 pb-5 pt-1 sm:px-6">
             <Button variant="outline" size="sm" className="text-red-700 hover:border-red-300 hover:bg-red-50 hover:text-red-800" onClick={() => onDelete([item.path])}>
               <Trash2 />
               Delete

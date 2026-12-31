@@ -7,9 +7,9 @@ import { cn } from '@/lib/utils'
 import { smallOf } from './pictures'
 import { useWidth } from './useWidth'
 
-export const VERDICT_ICONS: Record<ListedVerdict, typeof Wrench> = { good: CheckCircle2, refine: Wrench, bad: ThumbsDown, disputed: Users }
+const VERDICT_ICONS: Record<ListedVerdict, typeof Wrench> = { good: CheckCircle2, refine: Wrench, bad: ThumbsDown, disputed: Users }
 
-const GAP = 5.5
+const GAP = 4
 
 interface FilmStripProps {
   state: ReviewState
@@ -36,7 +36,7 @@ export function FilmStrip({ state, mayOnlyLook, placeholders, isNarrow, onShow }
   return (
     <ol ref={strip} aria-label="Images of this review" style={{ gap: GAP }} className="flex h-[66px] shrink-0 max-lg:h-10">
       {Array.from({ length: empty }, (_, index) => (
-        <li key={`empty-${index}`} className="w-[93px] shrink-0 rounded-[5px] bg-gray-300/50 max-lg:w-[54px]" />
+        <li key={`empty-${index}`} className="w-[93px] shrink-0 rounded-xs bg-band max-lg:w-[54px]" />
       ))}
       {[...last, ...next.slice(0, Math.max(0, count - last.length - empty))].map((item) => (
         <Frame key={item.item_key} item={item} verdict={mayOnlyLook ? undefined : votes.get(item.item_key)} isUnsaved={failed.includes(item.item_key)} isCurrent={item === current} onShow={onShow} />
@@ -64,13 +64,15 @@ const Frame = memo(function Frame({ item, verdict, isUnsaved, isCurrent, onShow 
         aria-current={isCurrent || undefined}
         aria-label={said ? `${item.filename}, ${said}` : item.filename}
         title={said ? `${item.filename}, ${said}` : item.filename}
-        className={cn('relative block h-full w-[93px] overflow-hidden rounded-[5px] max-lg:w-[54px]', isCurrent ? 'ring-3 ring-brand-500 dark:ring-brand-400' : 'ring-1 ring-gray-300 hover:ring-2 hover:ring-brand-400')}
+        className={cn('relative block h-full w-[93px] overflow-hidden rounded-xs max-lg:w-[54px]', isCurrent ? 'ring-3 ring-brand-500 dark:ring-brand-400' : 'hover:ring-2 hover:ring-brand-400')}
       >
         {/* Nothing here may move while images are judged by key. */}
         <Preview size="1x" strokeWidth={1} picture={smallOf(item)} className="size-full animate-none" />
         {Icon && (
-          <span aria-hidden="true" className={cn('absolute bottom-1 left-1 grid size-[21px] place-items-center rounded-full max-lg:bottom-0.5 max-lg:left-0.5 max-lg:size-4', isUnsaved ? 'bg-red-600 text-white' : verdict && VERDICTS[verdict].soft)}>
-            <Icon className="size-[13px] max-lg:size-2.5" />
+          <span aria-hidden="true" className={cn('absolute inset-x-0 bottom-0 h-[3px]', isUnsaved ? 'bg-red-600' : verdict && VERDICTS[verdict].full)}>
+            <span className={cn('absolute bottom-[3px] left-0 grid size-5 place-items-center max-lg:size-4', isUnsaved ? 'bg-red-600 text-white' : 'bg-white text-gray-900')}>
+              <Icon className="size-3.5 max-lg:size-2.5" />
+            </span>
           </span>
         )}
       </button>

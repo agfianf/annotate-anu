@@ -42,6 +42,7 @@ export class FlatStage implements Stage {
       }
       const scale = place.width / PHOTOS[photo].width
       card.style.opacity = String(show)
+      card.style.borderRadius = `${2 / scale}px`
       card.style.zIndex = ahead || photo === OPENS ? '1' : '0'
       card.style.transform = `translate(${place.x}px, ${place.y}px) translate(-50%, -50%) rotate(${-place.turn}rad) scale(${scale})`
     })

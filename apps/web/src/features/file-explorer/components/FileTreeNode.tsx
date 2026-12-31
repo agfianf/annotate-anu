@@ -20,11 +20,11 @@ interface FileTreeNodeProps {
 }
 
 // Rows that are not in sight are skipped by the browser, for folders with thousands of files.
-const rowClass = 'flex h-8 items-center px-2 cursor-pointer transition-colors hover:bg-brand-50/60 [content-visibility:auto] [contain-intrinsic-size:auto_2rem]'
+const rowClass = 'flex h-8 items-center px-2 cursor-pointer transition-colors hover:bg-band [content-visibility:auto] [contain-intrinsic-size:auto_2rem]'
 const indent = (depth: number) => ({ paddingLeft: depth * 20 + 8 })
 
 function Note({ children }: { children: ReactNode }) {
-  return <span className="mx-2 shrink-0 text-xs tabular-nums text-gray-600">{children}</span>
+  return <span className="type-figure mx-2 shrink-0 text-gray-600">{children}</span>
 }
 
 const FileNode = memo(function FileNode({ item, depth }: { item: FileItem; depth: number }) {
@@ -36,7 +36,7 @@ const FileNode = memo(function FileNode({ item, depth }: { item: FileItem; depth
   return (
     <div className={rowClass} style={indent(depth)} onClick={() => toggle(item)}>
       <SelectionCheckbox state={isSelected ? 'full' : 'none'} onChange={() => toggle(item)} className="ml-6 mr-2.5" label={`Select ${item.name}`} />
-      <Icon className="mr-2 size-4 shrink-0 text-gray-500" />
+      <Icon className="mr-2 size-4 shrink-0 text-gray-600" />
       <span title={item.name} className="min-w-0 flex-1 truncate text-sm text-gray-900">
         {item.name}
       </span>
@@ -74,13 +74,13 @@ function FolderNode({ item, depth, around, onToggleExpand, onNavigate, onMouseEn
           {isLoading ? (
             <span className="size-3 animate-spin rounded-full border border-gray-400 border-t-transparent motion-reduce:animate-none" />
           ) : (
-            <Chevron className="size-4 text-gray-500" />
+            <Chevron className="size-4 text-gray-600" />
           )}
         </span>
         <SelectionCheckbox state={state} onChange={() => toggle(item)} className="mr-2.5" label={`Select ${item.name}`} />
-        <Icon className="mr-2 size-4 shrink-0 text-brand-600" />
+        <Icon className="mr-2 size-4 shrink-0 text-gray-600" />
         {/* The button that keyboards and screen readers open the folder with */}
-        <button type="button" title={item.name} aria-expanded={isExpanded} className="min-w-0 flex-1 truncate rounded text-left text-sm text-gray-900">
+        <button type="button" title={item.name} aria-expanded={isExpanded} className="min-w-0 flex-1 truncate rounded-xs text-left text-sm text-gray-900">
           {item.name}
         </button>
         {item.childrenCount !== undefined && <Note>{plural(item.childrenCount, 'item')}</Note>}

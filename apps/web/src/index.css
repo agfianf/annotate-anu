@@ -5,6 +5,9 @@
 /* `dark:` is for the few places that differ by more than their colour. The rest follows from the colours below. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/* `quiet:` is for parts that Annotation and Explore share with the other pages: it applies everywhere but on those two. */
+@custom-variant quiet (:root:not(:has(.kept-look)) &);
+
 /* The colours of the app. To change them, change this block, the ink values in :root and the dark ones below it.
      brand    what is selected, linked or in focus, and hovers. 500 and darker carry text on white.
      success  what is good: approved, saved, healthy, done. It stays green in every theme.
@@ -41,6 +44,9 @@
    Tailwind 4 reads them from CSS; it does not load a tailwind.config.js. */
 @theme inline {
   --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  /* The other two voices, see rule 3 in DESIGN.md. Use them through the `type-*` utilities below. */
+  --font-title: 'Newsreader Variable', Newsreader, Georgia, serif;
+  --font-figure: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: var(--color-brand-500);
@@ -57,6 +63,11 @@
   --color-accent: var(--color-brand-50);
   --color-accent-foreground: var(--color-brand-700);
   --color-canvas: var(--canvas);
+  --color-band: var(--band);         /* the strip above a panel, and the row under the pointer */
+  --color-rule: var(--rule);         /* every line on a page */
+  --color-paper: var(--paper);       /* the dots behind a chart */
+  --color-track: var(--brand-track); /* the part of a meter that is not done yet */
+  --color-others: var(--others);     /* in a chart: everybody but you */
   --color-primary-hover: var(--primary-hover);
 
   /* What a shade is used for decides what it becomes in the dark theme. `:root[data-theme='dark']` below gives the values that
@@ -133,7 +144,14 @@
 :root {
   /* Light theme - for landing page and UI chrome */
   --background: 0 0% 100%;           /* #ffffff - white, the cards */
-  --canvas: #f6f6f8;                 /* the page behind the white cards */
+  --canvas: #ffffff;                 /* the page: one sheet, see rule 1 in DESIGN.md */
+  --band: #f6f7fa;
+  --rule: #d9dde8;
+  --paper: #dfe2ec;
+  --brand-track: #d3dcfa;
+  --others: #a4adc2;
+  --edge: var(--rule);
+  --control-line: #7f8799;           /* the edge of a field or a quiet button, 3 to 1 on white */
   --foreground: 240 7% 6%;           /* #0e0e10 - ink, as on the landing page */
   --card: 0 0% 98%;                  /* #f9fafb - gray-50 */
   --card-foreground: 222 47% 11%;
@@ -154,7 +172,7 @@
   --muted-foreground: 215 14% 40%;   /* #586374 */
 
   /* Borders & Inputs */
-  --border: 240 8% 90%;              /* #e4e4e8 */
+  --border: 224 25% 88%;             /* the same as --rule */
   --input: 240 8% 88%;
 
   /* Destructive (preserve red) */
@@ -162,7 +180,7 @@
   --destructive-foreground: 0 0% 100%;
 
   /* Border radius */
-  --radius: 0.75rem;  /* Increased for modern look */
+  --radius: 0.125rem;
 
   --shadow: 240 7% 6%;               /* under what floats */
   --field: #ffffff;
@@ -175,11 +193,38 @@
   --soft-text-share: 38%;
 }
 
+/* Annotation and Explore keep the look they had before DESIGN.md: rounder, with grey behind the panels. Their page has the class `kept-look`.
+   What they share with other pages, such as Button and Modal, takes its corners from these variables: `rounded-(--kept-lg,2px)`. The bar and the menu around Explore belong to every page, so they have the class `own-look` and do not take part. */
+:root:has(.kept-look) {
+  --canvas: #f6f6f8;
+  --border: 240 8% 90%;
+  --edge: initial;
+  --control-line: var(--color-gray-300);
+  --button-height: 2.5rem;
+  --field-min: 0;
+  --field-pad: 0.5rem;
+  --field-size: 1em;
+  --button-weight: 500;
+  --kept-sm: 0.25rem;
+  --kept-md: 0.375rem;
+  --kept-lg: 0.5rem;
+  --kept-xl: 0.75rem;
+  --kept-2xl: 1rem;
+  --kept-field: 0.625rem;
+  --kept-full: 999px;
+}
+
 /* The dark theme, "Ink". `lib/theme.ts` sets the attribute. Greys and pale colours turn dark, colours that text is written in turn
    light, and the full colours (500 to 900 as a ground) stay, because white text stands on them in both themes. */
 :root[data-theme='dark'] {
   --background: 240 6% 10%;          /* #17171a - cards, bars and menus */
-  --canvas: #0e0e10;                 /* the page behind them */
+  --canvas: #17171a;                 /* the page: one sheet */
+  --band: #1e1f25;
+  --rule: #34363f;
+  --paper: #2c2e37;
+  --brand-track: #2d3860;
+  --others: #5d6680;
+  --control-line: #74747f;
   --foreground: 240 9% 96%;          /* #f3f3f5 */
   --card: 240 6% 10%;
   --card-foreground: 240 9% 96%;
@@ -192,7 +237,7 @@
   --secondary-foreground: 240 9% 96%;
   --muted: 240 6% 16%;
   --muted-foreground: 240 7% 68%;
-  --border: 240 7% 18%;              /* #2b2b31 */
+  --border: 229 10% 23%;             /* the same as --rule */
   --input: 240 6% 28%;
   --shadow: 0 0% 0%;
   --field: #1d1d21;
@@ -202,7 +247,7 @@
   --tint: #ffffff;
   --knob: #f3f3f5;
   --track: #44444d;                  /* the empty part of a slider */
-  --edge: #2b2b31;
+  --edge: var(--rule);
   --edge-control: #74747f;           /* the edge of a checkbox */
   --brand-edge: #6d8eff;
   --night-1: #09090a;
@@ -250,6 +295,34 @@
   --soft-ground-share: 26%;
   --soft-text: #ffffff;
   --soft-text-share: 42%;
+}
+
+:root[data-theme='dark']:has(.kept-look) {
+  --canvas: #0e0e10;
+  --border: 240 7% 18%;
+  --edge: #2b2b31;
+  --control-line: var(--color-gray-300);
+}
+
+.own-look {
+  --border: 224 25% 88%;
+  --edge: var(--rule);
+  --control-line: #7f8799;
+  --button-height: initial;
+  --field-min: initial;
+  --field-pad: initial;
+  --field-size: initial;
+  --button-weight: initial;
+  --kept-sm: initial;
+  --kept-md: initial;
+  --kept-lg: initial;
+  --kept-xl: initial;
+  --kept-field: initial;
+  --kept-full: initial;
+}
+[data-theme='dark'] .own-look {
+  --border: 229 10% 23%;
+  --control-line: #74747f;
 }
 
 /* The border of anything that names no colour of its own. In a layer, so that `border-red-300` and the like win. */
@@ -350,7 +423,36 @@ body {
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;
-  box-shadow: -1px 0 var(--color-gray-200), 1px 0 var(--color-gray-200);
+  box-shadow: -1px 0 var(--rule), 1px 0 var(--rule);
+}
+
+/* The type of the app: four sizes and three voices, see rule 3 in DESIGN.md. The text of a page is `text-sm` in Inter, and a detail below a name `text-xs text-gray-600`. */
+@utility type-title { /* the one thing on a page: the next job, an empty page */
+  font: 500 1.5rem/1.875rem var(--font-title);
+  letter-spacing: -0.01em;
+}
+@utility type-finding { /* the name of a page, a dialog or a panel, and what a chart found */
+  font: 500 1.25rem/1.625rem var(--font-title);
+  letter-spacing: -0.005em;
+}
+@utility type-name { /* the name of a thing in a list */
+  font: 600 0.875rem/1.25rem var(--font-sans);
+}
+@utility type-figure { /* numbers, dates and axes */
+  font: 400 0.75rem/1rem var(--font-figure);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-column { /* the name of a panel or a column, three words at most */
+  font: 400 0.75rem/1rem var(--font-figure);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* The dotted paper behind a chart */
+@utility dotted-paper {
+  background-image: radial-gradient(circle at 1px 1px, var(--paper) 1px, transparent 1.2px);
+  background-size: 12px 12px;
 }
 
 /* Frosted glass. In a layer and without a border, so that `border-*` utilities next to it apply:
@@ -377,18 +479,20 @@ body {
     }
   }
 
-  /* The card of every page: held by its edge. */
+  /* What stands apart from the sheet: held by its edge. For panels on a page use Panel, whose lines are shared. */
   .surface {
     background: hsl(var(--background));
     border: 1px solid hsl(var(--border));
-    border-radius: 0.75rem;
+    border-radius: 2px;
   }
 
   .field {
     width: 100%;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--color-gray-300);
-    border-radius: 0.625rem;
+    min-height: var(--field-min, 2.25rem);
+    padding: var(--field-pad, 0.4375rem) 0.75rem;
+    border: 1px solid var(--control-line);
+    border-radius: var(--kept-field, 2px);
+    font-size: var(--field-size, 0.875rem);
     background: var(--field);
     color: var(--text-1, var(--color-gray-900));
     transition: border-color 150ms, box-shadow 150ms;
@@ -419,7 +523,7 @@ body {
   }
 
   .skeleton {
-    border-radius: 0.5rem;
+    border-radius: var(--kept-lg, 2px);
     background: hsl(var(--primary) / 0.07);
     animation: anu-skeleton 1.4s ease-in-out infinite;
   }

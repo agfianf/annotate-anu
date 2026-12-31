@@ -23,7 +23,7 @@ export function Choice({ label, value, onChange, isField, className, children }:
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cn(
-          'h-9 cursor-pointer appearance-none truncate rounded-lg border border-gray-300 bg-white pl-3 pr-8 text-sm font-medium text-gray-900 transition-colors hover:border-brand-300',
+          'h-9 cursor-pointer appearance-none truncate rounded-xs border border-(--control-line) bg-white pl-3 pr-8 text-sm text-gray-900 transition-colors hover:border-brand-300',
           isField ? 'w-full' : 'max-w-48 [field-sizing:content]',
           className
         )}
@@ -36,7 +36,7 @@ export function Choice({ label, value, onChange, isField, className, children }:
   if (!isField) return select
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[13px] text-gray-600">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-gray-800">{label}</span>
       {select}
     </label>
   )

@@ -8,12 +8,12 @@ export type Verdict = 'good' | 'refine' | 'bad'
 /** Votes of several people that did not agree end up as disputed. */
 export type ListedVerdict = Verdict | 'disputed'
 
-/** `soft` is for tags and buttons, `full` for bars and dots. */
-export const VERDICTS: Record<ListedVerdict, { label: string; soft: string; full: string }> = {
-  good: { label: 'Good', soft: 'bg-success-100 text-success-800', full: 'bg-success-500' },
-  refine: { label: 'Refine', soft: 'bg-amber-100 text-amber-900', full: 'bg-amber-500' },
-  bad: { label: 'Bad', soft: 'bg-red-100 text-red-800', full: 'bg-red-500' },
-  disputed: { label: 'Disputed', soft: 'bg-purple-100 text-purple-800', full: 'bg-purple-500' },
+/** `full` is for bars and dots. */
+export const VERDICTS: Record<ListedVerdict, { label: string; full: string }> = {
+  good: { label: 'Good', full: 'bg-success-500' },
+  refine: { label: 'Refine', full: 'bg-amber-500' },
+  bad: { label: 'Bad', full: 'bg-red-500' },
+  disputed: { label: 'Disputed', full: 'bg-purple-500' },
 }
 
 /** An image or crop that has its verdict. The fields of the image are null once it is gone. */

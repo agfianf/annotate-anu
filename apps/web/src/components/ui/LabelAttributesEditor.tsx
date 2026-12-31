@@ -68,7 +68,7 @@ export default function LabelAttributesEditor({ attributes, onChange, describe, 
       count={attributes.length}
       note={
         !disabled && (
-          <Button ref={addButton} type="button" variant="outline" size="sm" className="-mr-1 h-6 gap-1.5 rounded-md px-2.5 text-[13px]" onClick={add}>
+          <Button ref={addButton} type="button" variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 font-sans text-xs" onClick={add}>
             <Plus />
             Add
             <span className="sr-only">an attribute</span>
@@ -77,7 +77,7 @@ export default function LabelAttributesEditor({ attributes, onChange, describe, 
       }
     >
       {attributes.length === 0 ? (
-        <p className="border-b border-gray-200 px-[18px] py-3 text-xs text-gray-600">
+        <p className="border-b border-rule px-4 py-3 sm:px-6 text-xs text-gray-600">
           {disabled ? 'None.' : 'Attributes are extra fields that people can fill in for each annotation, such as “colour” or “plate”.'}
         </p>
       ) : (
@@ -86,7 +86,7 @@ export default function LabelAttributesEditor({ attributes, onChange, describe, 
             const { id, name } = attribute;
             const detail = describe(attribute);
             return (
-              <li key={id} className="flex min-h-[54px] items-center border-b border-gray-200 py-1.5 pl-[18px] pr-2.5">
+              <li key={id} className="flex min-h-[54px] items-center border-b border-rule py-1.5 pl-4 pr-4 sm:pl-6">
                 {editing?.id === id ? (
                   <>
                     <input

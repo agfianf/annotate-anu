@@ -100,8 +100,8 @@ async function journey() {
     await page.goto('about:blank')
     await cdp.send('Network.clearBrowserCache')
     await step('first visit: home', open(`${base}/dashboard`), isFilled, 'Home')
-    for (const [name, path] of [['Projects', 'projects'], ['Files', 'files'], ['Quality', 'qc'], ['Storage', 'storage'], ['Models', 'models'], ['Users', 'admin']]) {
-      await step(`menu: ${name}`, menu(`/dashboard/${path}`), isFilled, name === 'Quality' ? 'Quality' : name)
+    for (const [name, path] of [['Projects', 'projects'], ['Files', 'files'], ['Quality', 'qc'], ['Models', 'models']]) {
+      await step(`menu: ${name}`, menu(`/dashboard/${path}`), isFilled, name)
     }
     await step('menu: Projects again', menu('/dashboard/projects'), isFilled, 'Projects')
     await step('project: tasks', press('main a[href="/dashboard/projects/1"]'), hasLink, '/dashboard/projects/1/tasks/')

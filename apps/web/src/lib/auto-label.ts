@@ -147,13 +147,7 @@ export function imagesText({ which, task_count, images }: Pick<AutoLabelRun, 'wh
   return { unlabelled: `${count} without labels`, all: `${count}, the whole project`, tasks: `${count} in ${many(task_count, 'task')}`, chosen: `${count} from Explore` }[which]
 }
 
-export const STATUS_LOOK: Record<RunStatus, { name: string; tone: string }> = {
-  running: { name: 'Running', tone: 'bg-brand-100 text-brand-800' },
-  waiting: { name: 'Waiting', tone: 'bg-gray-200 text-gray-700' },
-  done: { name: 'Done', tone: 'bg-gray-200 text-gray-700' },
-  stopped: { name: 'Stopped', tone: 'bg-amber-100 text-amber-900' },
-  failed: { name: 'Failed', tone: 'bg-red-100 text-red-800' },
-}
+export const STATUS_NAMES: Record<RunStatus, string> = { running: 'Running', waiting: 'Waiting', done: 'Done', stopped: 'Stopped', failed: 'Failed' }
 
 /** What stands at the end of the progress line. */
 export function stateText({ status, seconds_left, ahead, stopped_by, images }: AutoLabelRun): string {

@@ -11,7 +11,7 @@ import { describeError } from '@/lib/api-error'
 import { PRESET_COLORS } from '@/lib/colors'
 import type { LabelOverview } from '@/lib/project-config'
 import { projectQuery } from '@/lib/queries'
-import { attributeDetail, cleanAttributes, colorName, isColor, isSameAttributes, isUnused, repeatedName, unusedText } from './config-logic'
+import { attributeDetail, cleanAttributes, colorName, isColor, isSameAttributes, isUnused, repeatedName } from './config-logic'
 import { ConfigPanel } from './ConfigPanel'
 import { LabelCrop } from './LabelCrop'
 import { LabelTag } from './LabelTag'
@@ -26,8 +26,6 @@ interface LabelPanelProps {
   overview: LabelOverview | undefined
   isCounting: boolean
   canChange: boolean
-  /** This person can open only some tasks of the project. */
-  isLimited: boolean
   /** Why nothing can be changed, when that is not clear by itself. */
   note?: string
   onDraft: (draft: Draft | null) => void
@@ -39,7 +37,7 @@ interface LabelPanelProps {
 /** The first preset colour that no label has yet. */
 const freeColor = (labels: Label[]) => PRESET_COLORS.find((color) => !labels.some((label) => label.color.toLowerCase() === color)) ?? PRESET_COLORS[labels.length % PRESET_COLORS.length]
 
-export function LabelPanel({ project, label, overview, isCounting, canChange, isLimited, note, onDraft, onSaved, onDelete, onClose }: LabelPanelProps) {
+export function LabelPanel({ project, label, overview, isCounting, canChange, note, onDraft, onSaved, onDelete, onClose }: LabelPanelProps) {
   const queryClient = useQueryClient()
   const formId = useId()
   // Only what was changed here, so that a change by somebody else is not taken for one.
@@ -118,37 +116,37 @@ export function LabelPanel({ project, label, overview, isCounting, canChange, is
         canChange && (
           <>
             {error && (
-              <p id={`${formId}-error`} role="alert" className="min-w-0 flex-1 pl-1.5 text-[13px] text-red-700">
+              <p id={`${formId}-error`} role="alert" className="min-w-0 flex-1 text-sm text-red-700">
                 {error.text}
               </p>
             )}
             {label ? (
-              <Button variant="ghost" className="h-9 px-2.5 text-red-800 hover:bg-red-50 hover:text-red-800" onClick={() => onDelete(label)} disabled={isSaving}>
+              <Button variant="ghost" className="-ml-4 text-red-700 hover:bg-red-50 hover:text-red-700" onClick={() => onDelete(label)} disabled={isSaving}>
                 Delete label
               </Button>
             ) : (
-              <Button variant="ghost" className="h-9 px-2.5" onClick={onClose} disabled={isSaving}>
+              <Button variant="ghost" className="-ml-4" onClick={onClose} disabled={isSaving}>
                 Done
               </Button>
             )}
-            <Button type="submit" form={formId} className="ml-auto h-9 px-[13px] disabled:bg-gray-200 disabled:text-gray-600 disabled:opacity-100" disabled={!!label && changeCount === 0} isLoading={isSaving}>
+            <Button type="submit" form={formId} className="ml-auto disabled:bg-gray-200 disabled:text-gray-600 disabled:opacity-100" disabled={!!label && changeCount === 0} isLoading={isSaving}>
               {label ? 'Save' : 'Add label'}
             </Button>
           </>
         )
       }
     >
-      <div className="px-[18px] pb-[18px] pt-3.5">
-        {label && <Look project={project} label={label} color={isColor(color) ? color : label.color} overview={overview} isCounting={isCounting} isLimited={isLimited} />}
-        {note && label && <p className="mt-3 text-xs text-gray-600">{note}</p>}
+      <div className="px-6 pb-6 pt-4">
+        {label && <Look project={project} label={label} color={isColor(color) ? color : label.color} overview={overview} isCounting={isCounting} />}
+        {note && label && <p className="text-xs text-gray-600">{note}</p>}
         {canChange && (
-          <form id={formId} onSubmit={submit} noValidate className={label && 'mt-4'}>
-            <div className="grid grid-cols-[minmax(0,1fr)_126px] gap-3 text-[13px] font-medium leading-[18px] text-gray-700">
+          <form id={formId} onSubmit={submit} noValidate>
+            <div className="grid grid-cols-[minmax(0,1fr)_126px] gap-3 text-sm font-medium text-gray-800">
               <label className="grid gap-1.5">
                 Name
                 <input
                   id="label-name"
-                  className="field h-[38px] !py-0 text-sm font-normal"
+                  className="field h-[38px] !py-0 font-normal"
                   maxLength={255}
                   autoComplete="off"
                   aria-invalid={error?.isName || undefined}
@@ -158,7 +156,7 @@ export function LabelPanel({ project, label, overview, isCounting, canChange, is
                   autoFocus={!label}
                 />
               </label>
-              <div className="grid content-start gap-1.5">
+              <div className="grid content-start gap-1.5 [&>button]:border-(--control-line)">
                 <span aria-hidden="true">Colour</span>
                 <ColorField value={color} onChange={(next) => edit({ color: next })} label={`Colour of ${name.trim() || 'the new label'}, ${colorName(color).toLowerCase()}`} text={colorName(color)} />
               </div>
@@ -172,18 +170,18 @@ export function LabelPanel({ project, label, overview, isCounting, canChange, is
 }
 
 /** What the label looks like on an image, and the way to all of them. */
-function Look({ project, label, color, overview, isCounting, isLimited }: { project: ProjectDetail; label: Label; color: string; overview: LabelOverview | undefined; isCounting: boolean; isLimited: boolean }) {
+function Look({ project, label, color, overview, isCounting }: { project: ProjectDetail; label: Label; color: string; overview: LabelOverview | undefined; isCounting: boolean }) {
   const example = overview?.examples[0]
-  if (isUnused(overview)) return <p className="text-xs text-gray-600">{unusedText(isLimited)}</p>
+  // The row says so already.
+  if (isUnused(overview)) return null
   return (
-    <>
-      {(example || isCounting) && <LabelCrop example={example} color={color} width={344} height={196} room={1.35} strokeWidth={2.4} label={`An example of ${label.name}, with its outline`} className="mb-2 aspect-[344/196] w-full rounded-lg" />}
-      <p className="text-xs text-gray-600">
-        {example && 'How it looks on an image. '}
-        <Link to="/dashboard/projects/$projectId" params={{ projectId: String(project.id) }} search={{ tab: 'explore', view: encodeExploreView({ filters: { labels: [label.id] } }) }} className="rounded font-medium text-brand-700 hover:underline">
+    <div className="mb-5">
+      {(example || isCounting) && <LabelCrop example={example} color={color} width={344} height={196} room={1.35} strokeWidth={2.4} label={`An example of ${label.name}, with its outline`} className="mb-2 aspect-[344/196] w-full" />}
+      <p className="text-sm">
+        <Link to="/dashboard/projects/$projectId" params={{ projectId: String(project.id) }} search={{ tab: 'explore', view: encodeExploreView({ filters: { labels: [label.id] } }) }} className="font-medium text-brand-700 hover:underline">
           {overview ? `See all ${overview.image_count.toLocaleString()} in Explore` : 'See its images in Explore'}
         </Link>
       </p>
-    </>
+    </div>
   )
 }

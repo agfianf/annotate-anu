@@ -1,4 +1,3 @@
-import { File, FolderUp, Upload } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useCallback, useRef } from 'react'
@@ -60,9 +59,9 @@ export function DropZone({
     <div
       {...getRootProps()}
       className={cn(
-        'rounded-xl border-2 border-dashed text-center transition-colors duration-150',
-        isCompact ? 'px-4 py-2.5' : 'px-6 py-8',
-        isDragActive ? 'border-brand-500 bg-brand-50' : 'border-gray-300'
+        'rounded-xs border border-dashed text-center transition-colors duration-150',
+        isCompact ? 'px-4 py-2.5' : 'px-6 py-10',
+        isDragActive ? 'border-brand-500 bg-brand-50' : 'border-(--control-line)'
       )}
     >
       <input {...getInputProps()} aria-label="Choose image files" />
@@ -77,17 +76,14 @@ export function DropZone({
         multiple
       />
       <div className={cn('flex items-center justify-center gap-x-4 gap-y-3', isCompact ? 'flex-wrap' : 'flex-col')}>
-        {!isCompact && <Upload className={cn('h-8 w-8', isDragActive ? 'text-brand-600' : 'text-gray-500')} />}
         <p className="text-sm font-medium text-gray-800">
           {isDragActive ? 'Drop the images here' : isCompact ? 'Drop more images here, or' : 'Drop images or a folder here, or'}
         </p>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={open}>
-            <File />
             Choose files
           </Button>
           <Button variant="outline" size="sm" onClick={handleFolderSelect}>
-            <FolderUp />
             Choose a folder
           </Button>
         </div>

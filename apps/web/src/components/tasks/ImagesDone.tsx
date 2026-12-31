@@ -1,16 +1,19 @@
-import { ProgressLine } from '@/components/ui/ProgressBar'
-import { isFinished } from '@/lib/status'
+import { ProgressBar, ProgressLine } from '@/components/ui/ProgressBar'
+import { imagesNote, type Work } from './task-list'
 
-interface Work {
-  status: string
-  annotated_images: number
-  total_images: number
-}
-
-/** How far a task is. Finished work with empty images shows no share, since those may have had nothing to mark. */
-export function ImagesDone({ work: { status, annotated_images: done, total_images: total } }: { work: Work }) {
-  const count = `${done.toLocaleString()} of ${total.toLocaleString()}`
+/** How far a task or a job is. */
+export function ImagesDone({ work }: { work: Work }) {
+  const { annotated_images: done, total_images: total } = work
+  const note = imagesNote(work)
   if (total === 0) return <p className="text-xs leading-4 text-gray-600">No images yet</p>
-  if (isFinished(status) && done < total) return <p className="text-xs leading-4 tabular-nums text-gray-600">{count} with annotations</p>
-  return <ProgressLine done={done} total={total} />
+  if (!note) return <ProgressLine done={done} total={total} />
+  return (
+    <span className="block min-w-0" title={note}>
+      <span className="sr-only">{note}</span>
+      <span aria-hidden="true" className="type-figure mb-1.5 block truncate text-gray-900">
+        {done.toLocaleString()} <span className="text-gray-600">/ {total.toLocaleString()}</span>
+      </span>
+      <ProgressBar done={done} total={total} isOver />
+    </span>
+  )
 }

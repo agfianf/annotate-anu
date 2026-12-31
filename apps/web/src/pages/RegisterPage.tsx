@@ -56,7 +56,6 @@ export default function RegisterPage() {
 
   const field = (name: Field) => ({
     id: name,
-    className: 'h-[42px] sm:text-sm',
     'data-part': 'Text field',
     value: values[name],
     error: errors[name],
@@ -150,8 +149,8 @@ export default function RegisterPage() {
                 <label
                   key={id}
                   className={cn(
-                    'cursor-pointer rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
-                    role === id ? 'border-brand-600 bg-brand-50' : 'border-gray-300 bg-white hover:border-brand-400'
+                    'cursor-pointer rounded-xs border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
+                    role === id ? 'border-brand-600 bg-brand-50' : 'border-(--control-line) bg-white hover:border-brand-300'
                   )}
                 >
                   <input
@@ -162,7 +161,7 @@ export default function RegisterPage() {
                     onChange={() => setRole(id)}
                     className="sr-only"
                   />
-                  <span className="block text-sm font-semibold text-gray-900">{name}</span>
+                  <span className="type-name block text-gray-900">{name}</span>
                   <span className="block text-xs text-gray-600">{detail}</span>
                 </label>
               ))}
@@ -172,13 +171,13 @@ export default function RegisterPage() {
         <PasswordField label="Password" autoComplete="new-password" showRules {...field('password')} />
         <PasswordField label="Password again" autoComplete="new-password" {...field('confirm_password')} />
         {failure && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-xs bg-red-50 px-3 py-2 text-sm text-red-700">
             {failure}
           </p>
         )}
         <Button
           type="submit"
-          className={cn('mt-4 h-[42px] w-full', isLoading && 'disabled:opacity-100')}
+          className={cn('mt-2 w-full', isLoading && 'disabled:opacity-100')}
           isLoading={isLoading}
           disabled={isPending}
           data-part="Button"
@@ -186,7 +185,7 @@ export default function RegisterPage() {
           {isLoading ? 'Creating account' : 'Create account'}
         </Button>
       </form>
-      {!isFirstUser && <p className="mt-[34px] text-sm text-gray-600">Already have an account? {signInLink}</p>}
+      {!isFirstUser && <p className="mt-8 text-sm text-gray-600">Already have an account? {signInLink}</p>}
     </AuthLayout>
   );
 }

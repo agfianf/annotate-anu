@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Copy, Plus } from '@/components/ui/icons';
 import { Modal } from '@/components/ui/Modal';
 import { ErrorState } from '@/components/ui/PageState';
+import { StateDot } from '@/components/ui/StateDot';
 import { TextField } from '@/components/ui/TextField';
 import { accessTokensApi, type AccessToken } from '@/lib/api-client';
 import { describeError } from '@/lib/api-error';
@@ -61,7 +62,7 @@ function CreateTokenDialog({ onClose }: { onClose: () => void }) {
         maxWidth="lg"
         footer={<Button onClick={onClose}>Done</Button>}
       >
-        <TextField label="Token" readOnly value={token} onFocus={(event) => event.target.select()} className="font-mono text-sm" />
+        <TextField label="Token" readOnly value={token} onFocus={(event) => event.target.select()} className="font-figure" />
         <Button
           variant="outline"
           className="mt-4"
@@ -80,7 +81,7 @@ function CreateTokenDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       blocking={isSaving}
       title="New access token"
-      description="Whoever has the token can do what you can do, so give it to programs you trust."
+      description="Whoever has the token can do what you can do, except change your password or create more tokens. Give it to programs you trust."
       maxWidth="md"
       footer={
         <>
@@ -131,24 +132,31 @@ function CreateTokenDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+const Figure = ({ children }: { children: string }) => <span className="type-figure">{children}</span>;
+
 function TokenRow({ token, onWithdraw }: { token: AccessToken; onWithdraw?: () => void }) {
-  const end = token.revoked_at
-    ? `Withdrawn ${formatDate(token.revoked_at)}`
-    : `${onWithdraw ? 'Expires' : 'Expired'} ${formatDate(token.expires_at)}`;
-  const use = token.last_used_at ? `Last used ${formatRelativeTime(token.last_used_at)}` : 'Never used';
+  const state = onWithdraw ? 'Active' : token.revoked_at ? 'Withdrawn' : 'Expired';
   return (
-    <li className="flex items-center gap-3 py-3">
-      <div className="min-w-0 flex-1 text-sm">
-        <p className="font-medium text-gray-900 [overflow-wrap:anywhere]">
-          {token.name}
-          {token.is_read_only && <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">Read only</span>}
-        </p>
-        <p className="text-gray-600">
-          {end}. {use}.
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+      <div className="min-w-0 flex-1 max-sm:basis-full">
+        <p className="type-name text-gray-900 [overflow-wrap:anywhere]">{token.name}</p>
+        <p className="mt-0.5 text-xs text-gray-600">
+          {token.is_read_only && 'Read only. '}
+          {onWithdraw ? 'Expires' : 'Worked until'} <Figure>{formatDate(token.revoked_at ?? token.expires_at)}</Figure>,{' '}
+          {token.last_used_at ? (
+            <>
+              last used <Figure>{formatRelativeTime(token.last_used_at)}</Figure>
+            </>
+          ) : (
+            'never used'
+          )}
         </p>
       </div>
+      <StateDot tone={onWithdraw ? 'good' : 'quiet'} className="w-24">
+        {state}
+      </StateDot>
       {onWithdraw && (
-        <Button variant="outline" size="sm" onClick={onWithdraw} aria-label={`Withdraw ${token.name}`}>
+        <Button variant="outline" className="max-sm:ml-auto" onClick={onWithdraw} aria-label={`Withdraw ${token.name}`}>
           Withdraw
         </Button>
       )}
@@ -176,12 +184,12 @@ export function AccessTokens() {
 
   return (
     <>
-      <p className="mb-4 text-sm text-gray-600">
-        With a token a script or an AI agent can work as you, without your password. It cannot change your password or create more tokens. Changing your password does not stop your tokens: withdraw those you no longer trust.
+      <p className="mb-5 text-sm text-gray-600">
+        With a token a script or an AI agent can work as you, without your password. A new password does not stop your tokens: withdraw those you no longer trust.
       </p>
       {tokens ? (
         active.length > 0 && (
-          <ul className="mb-4 divide-y divide-gray-200 border-y border-gray-200">
+          <ul className="mb-5 divide-y divide-rule border-y border-rule">
             {active.map((token) => (
               <TokenRow key={token.id} token={token} onWithdraw={() => setToWithdraw(token)} />
             ))}
@@ -192,14 +200,16 @@ export function AccessTokens() {
       ) : (
         <div className="skeleton mb-4 h-16" role="status" aria-label="Loading your tokens" />
       )}
-      <Button onClick={() => setIsCreating(true)}>
+      <Button variant="outline" onClick={() => setIsCreating(true)}>
         <Plus />
         New token
       </Button>
       {ended.length > 0 && (
-        <details className="mt-4 text-sm">
-          <summary className="cursor-pointer font-medium text-gray-700">Expired and withdrawn ({ended.length})</summary>
-          <ul className="mt-2 divide-y divide-gray-200">
+        <details className="mt-6 text-sm">
+          <summary className="w-fit cursor-pointer font-medium text-gray-700">
+            Expired and withdrawn <span className="type-figure ml-1 text-gray-600">{ended.length}</span>
+          </summary>
+          <ul className="mt-3 divide-y divide-rule border-y border-rule">
             {ended.map((token) => (
               <TokenRow key={token.id} token={token} />
             ))}

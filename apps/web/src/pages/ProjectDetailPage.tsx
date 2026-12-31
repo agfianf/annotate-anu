@@ -7,6 +7,7 @@ import ProjectTabs, { type ProjectTabId } from '@/components/ProjectTabs';
 import { ConfigSkeleton } from '@/components/project-config/ConfigSkeleton';
 import { TableSkeleton } from '@/components/table/DataTable';
 import { BackLink } from '@/components/ui/BackLink';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Boxes } from '@/components/ui/icons';
 import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
@@ -17,6 +18,7 @@ import { formatDate, plural } from '@/lib/format';
 import { projectQuery } from '@/lib/queries';
 import { TasksSkeleton } from '@/components/tasks/TasksSkeleton';
 import { cn } from '@/lib/utils';
+import { ProjectName, ProjectPath } from '@/components/projects/ProjectPath';
 import { PROJECT_ACTIONS_ID, PROJECT_PLACE_ID, PROJECT_TITLE_ID } from '@/components/projectActions';
 import {
   prefetchProjectTab,
@@ -32,15 +34,13 @@ function TabFallback({ tab }: { tab: ProjectTabId }) {
   if (tab === 'tasks') return <TasksSkeleton />;
   if (tab === 'configuration') return <ConfigSkeleton />;
   return (
-    <div className="surface overflow-hidden">
-      <TableSkeleton />
-    </div>
+    <TableSkeleton />
   );
 }
 
 function Facts({ project }: { project: ProjectDetail }) {
   const projectId = String(project.id);
-  const link = 'rounded underline-offset-2 hover:text-gray-900 hover:underline';
+  const link = 'underline-offset-2 hover:text-gray-900 hover:underline';
   return (
     <p className="flex gap-x-3 whitespace-nowrap text-xs text-gray-600 max-xl:hidden" title={`Created ${formatDate(project.created_at)}`}>
       <Link to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: 'tasks' }} className={link}>
@@ -74,7 +74,7 @@ export default function ProjectDetailPage() {
     activeTab === 'auto-label' && search.run === 'new' && canManage
       ? { tab: 'auto-label', section: 'Auto-label', all: 'All runs', title: 'New run', isWide: true }
       : activeTab === 'versions' && search.version === 'new' && canManage
-        ? { tab: 'versions', section: 'Versions', all: 'All versions', title: <>Create version <span id={PROJECT_TITLE_ID} /></> }
+        ? { tab: 'versions', section: 'Versions', all: 'All versions', title: <span className="block truncate">Create version <span id={PROJECT_TITLE_ID} /></span> }
         : activeTab === 'versions' && search.version && search.from
           ? { tab: 'versions', section: 'Versions', all: 'All versions', title: 'Compare', isWide: true }
           : null;
@@ -85,7 +85,7 @@ export default function ProjectDetailPage() {
     const backToProjects = (
       <Link
         to="/dashboard/projects"
-        className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+        className={buttonVariants()}
       >
         Go to your projects
       </Link>
@@ -127,7 +127,7 @@ export default function ProjectDetailPage() {
           back={
             <BackLink to="/dashboard/projects/$projectId" params={{ projectId }} search={{ tab: below.tab }} label={below.all} />
           }
-          small={project ? `${project.name}, ${below.section}` : <span className="skeleton block h-3 w-24" />}
+          path={<ProjectPath project={project} section={{ tab: below.tab, name: below.section }} />}
           title={below.title}
           tabs={below.title === 'Compare' && <div id={PROJECT_PLACE_ID} />}
         >
@@ -139,8 +139,7 @@ export default function ProjectDetailPage() {
           back={
             <BackLink to="/dashboard/projects" label="All projects" />
           }
-          small={project ? `Project #${project.id}` : <span className="skeleton block h-3 w-16" />}
-          title={project ? project.name : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}
+          title={project ? <ProjectName key={project.id} id={project.id} name={project.name} /> : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}
           tabs={<ProjectTabs projectId={projectId} activeTab={activeTab} onIntent={(tab) => void prefetchProjectTab(queryClient, projectId, tab)} />}
         >
           {/* The tasks, the labels, the members, the versions and the runs have their own action in this place. */}
@@ -148,7 +147,7 @@ export default function ProjectDetailPage() {
           {project && !hasOwnActions && <Facts project={project} />}
         </PageHeader>
       )}
-      <div className={cn(isExplore ? 'min-h-0 flex-1 p-2' : !isFlush && 'p-4', !isWide && (isFlush ? 'page-sheet' : 'page-frame'))}>
+      <div className={cn(isExplore ? 'min-h-0 flex-1 p-2' : !isFlush && 'p-4 sm:p-6', !isWide && (isFlush ? 'page-sheet' : 'page-frame'))}>
         {project?.description && activeTab === 'readme' && <p className="mb-4 max-w-3xl text-sm text-gray-700">{project.description}</p>}
         <Suspense fallback={isExplore ? null : <TabFallback tab={activeTab} />}>
           {isExplore ? (

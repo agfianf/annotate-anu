@@ -85,15 +85,15 @@ function TagsForm({ isOpen, project, projects, onClose, onSave }: Omit<EditTagsD
         <TagInput key={picks} value={tags} onChange={change} placeholder="Type a tag and press Enter" aria-label={`Tags of ${project.name}`} />
       </div>
       {problem ? (
-        <p role="alert" className="mt-2 text-sm text-red-600">
+        <p role="alert" className="mt-1.5 text-sm text-red-700">
           {problem}
         </p>
       ) : (
-        <p className="mt-2 text-sm text-gray-600">Everybody in the project sees these tags and can filter by them.</p>
+        <p className="mt-1.5 text-sm text-gray-600">Everybody in the project sees these tags and can filter by them.</p>
       )}
       {free.length > 0 && (
-        <div className="mt-5">
-          <h3 id="known-tags" className="mb-2 text-[13px] font-medium text-gray-800">
+        <div className="-mx-6 mt-6 border-t border-rule px-6 pt-5">
+          <h3 id="known-tags" className="mb-2 text-sm font-medium text-gray-800">
             Used on other projects
           </h3>
           <ul aria-labelledby="known-tags" className="flex flex-wrap gap-1.5">
@@ -107,7 +107,7 @@ function TagsForm({ isOpen, project, projects, onClose, onSave }: Omit<EditTagsD
                     change([...tags, tag])
                     setPicks(picks + 1)
                   }}
-                  className="flex h-7 min-w-0 items-center gap-1 rounded-full border border-gray-300 pl-2 pr-3 text-[13px] text-gray-700 transition-colors hover:border-brand-400 hover:text-brand-700"
+                  className="flex h-7 min-w-0 items-center gap-1 rounded-xs border border-rule px-2 text-sm text-gray-700 transition-colors hover:border-brand-500 hover:text-brand-700"
                 >
                   <Plus className="size-3.5 shrink-0" />
                   <span className="truncate">{tag}</span>

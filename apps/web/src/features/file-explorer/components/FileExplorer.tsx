@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { CheckSquare, FolderOpen, RefreshCw, Square } from '@/components/ui/icons'
+import { FolderOpen, RefreshCw } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -28,20 +28,19 @@ export function FileExplorer({ className }: FileExplorerProps) {
 
   return (
     // Contained, because a dialog with a fieldset would otherwise grow as wide as the longest name in the list.
-    <div className={cn('flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white [contain:inline-size]', className)}>
-      <div className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-gray-200 py-1.5 pl-3 pr-1.5">
+    <div className={cn('flex h-full flex-col overflow-hidden rounded-xs border border-rule bg-white [contain:inline-size]', className)}>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-rule bg-band py-0.5 pl-4 pr-1">
         <BreadcrumbNav currentPath={currentPath} onNavigate={setCurrentPath} className="flex-1 basis-40" />
         <div className="ml-auto flex items-center gap-1">
           {selection.size > 0 && (
-            <span className="text-sm tabular-nums text-gray-700" aria-live="polite">
+            <span className="text-sm tabular-nums text-gray-600" aria-live="polite">
               {plural(selection.size, 'item')} selected
             </span>
           )}
-          <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => (areAllSelected ? unchoose(items) : choose(items))} disabled={items.length === 0}>
-            {areAllSelected ? <CheckSquare /> : <Square />}
+          <Button type="button" variant="ghost" size="sm" onClick={() => (areAllSelected ? unchoose(items) : choose(items))} disabled={items.length === 0}>
             {areAllSelected ? 'Select none' : 'Select all'}
           </Button>
-          <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => void queryClient.invalidateQueries({ queryKey: fileTreeKeys.all })} aria-label="Refresh" title="Refresh">
+          <Button type="button" variant="ghost" size="icon" onClick={() => void queryClient.invalidateQueries({ queryKey: fileTreeKeys.all })} aria-label="Refresh" title="Refresh">
             <RefreshCw className={isFetching ? 'animate-spin motion-reduce:animate-none' : ''} />
           </Button>
         </div>
