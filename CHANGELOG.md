@@ -4,6 +4,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
 ### Added
 
 - **Home, new:** your next job with its one button, your jobs to do and to review, and four charts. *Waiting time* shows every job of yours as a square on the day since which it waits. *Progress* shows the projects that changed last, *Quality* how many of the judged images and crops are good, and *Annotations per day* what you and others made in the last 12 weeks. Every chart says in a sentence what it shows and leads to where you act on it.
@@ -265,7 +267,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/agfianf/annotate-anu/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/agfianf/annotate-anu/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/agfianf/annotate-anu/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/agfianf/annotate-anu/compare/v0.2.1...v0.3.0
