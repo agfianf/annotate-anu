@@ -4,6 +4,27 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Home, new:** your next job with its one button, your jobs to do and to review, and four charts. *Waiting time* shows every job of yours as a square on the day since which it waits. *Progress* shows the projects that changed last, *Quality* how many of the judged images and crops are good, and *Annotations per day* what you and others made in the last 12 weeks. Every chart says in a sentence what it shows and leads to where you act on it.
+- **Annotations remember who made them.** Until now only accepted suggestions did. In the chart, an older annotation counts as made by whoever its job is assigned to.
+- **README:** long ones have a list of their sections on the right, and links to a heading work. While you write, the finished page stands next to the text.
+- **API:** `GET /api/v1/projects/activity` counts the annotations of each day, yours and those of others.
+
+### Changed
+
+- **A new look for every page except Annotation and Explore:** one white sheet with thin lines instead of boxes, almost square corners, a serif for titles, ticks for progress, and a dot with a word for every status. The rules are in `DESIGN.md`.
+- **Main menu:** five entries instead of seven. Buckets are a tab of *Files*, and *Users* is in the account menu at the bottom left.
+- **Jobs:** *Accept* and *Return* are in the menu at the end of a row, and on the page of the job. The button in the row is *Review*.
+- **Projects:** *Show archived* is behind *Filter*. The number of a project is in the tooltip of its name.
+- **Users:** new accounts stand first in the list, with an *Approve* button. Deleting an account is in the menu at the end of its row.
+- **Profile:** the fields for a new password open with *Change password*.
+- **Home no longer has** the greeting, the number tiles, the donut, the shortcuts and the filter by status.
+
+### Upgrading
+
+- There is no migration. Rebuild the images of `api-core` and `frontend-prod` together. `api-core` has the new package `tzdata`, and the web app two new fonts, so a dev container needs `bun install` or a rebuild.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added

@@ -1,0 +1,66 @@
+# Design rules
+
+The pictures are loud. The app is quiet. People come here to look at images for hours, so everything around the images stays calm.
+
+These rules hold for every page except Annotation and Explore, which keep the look they have. The comment below a rule has the date and the words of the owner; when two rules seem to conflict, the newer one wins.
+
+Annotation and Explore have the class `kept-look` at their root. While it is on the page, `src/index.css` gives the colours, corners and buttons of before to everything, also to the parts they share with other pages. In such a part, write a corner as `rounded-(--kept-lg,2px)` and put `quiet:` before what must change only on the other pages.
+
+## Surfaces
+
+1. **Panels on a page share 1 px lines on one white sheet, with no shadow and no grey behind them.** Menus, dialogs and other things that float keep their shadow. A project in the list of projects keeps its roomy card.
+   Why: joined panels look planned and loose boxes look piled up.
+   <!-- 2026-12-31: "inspired from vals.ai design taste (not structure)", then "vals.ai ya" -->
+2. **Every corner is 2 px (`rounded-xs`).** Only people and status dots are round (`rounded-full`).
+   Why: one corner everywhere makes pages look related.
+   <!-- 2026-12-31: the same words -->
+
+## Type and colour
+
+3. **Newsreader for page titles and chart findings, Inter for working text, JetBrains Mono for numbers, dates and column names.** Never a serif for a name in a list, a button or a paragraph.
+   Why: the font tells you what kind of text it is.
+   <!-- 2026-12-31: the same words -->
+4. **Green is never a brand colour.** The brand is white, near-black and blue. Green means good (`success-*`), or belongs to labels and data.
+   Why: green came from an old palette that nobody chose.
+   <!-- 2026-12-24: "the green color is very bad just to be honest" -->
+5. **A status is a dot and a word (`StatusDot`, colours from `lib/status.ts`), never a coloured pill.**
+   Why: too many coloured badges competed.
+   <!-- 2026-12-29: the owner chose the calmer lists -->
+
+## Charts
+
+6. **Home always has charts. Each answers a question about the work and links to where you act on it.**
+   Why: Home without them feels lonely, and a chart has to be nice and useful. The link makes it useful.
+   <!-- 2026-12-31: "the dashboard home feels so lonely i hope can put nicely some charts or vizualizations nicely and usefull" -->
+7. **Progress is a row of ticks, never a plain bar. In a chart of jobs, one square is one job.**
+   Why: you can count it and check it.
+   <!-- 2026-12-31: "inspired from vals.ai design taste (not structure)", then "vals.ai ya" -->
+
+## Pages
+
+8. **A number, a name or an action appears once on a page.**
+   Why: repeats are what makes a page feel piled up. Home once said 40% three times.
+   <!-- 2026-12-31: "there is no consistency, semua asal numpuk" -->
+9. **Each item in a list has one button with a blue outline (variant `open`) that names the step: Open, Continue, Start, Fix, Review.** Filters sit behind one Filter button, rare actions in the menu at the end.
+   Why: too much competed, and it was not clear what opens an item.
+   <!-- 2026-12-29: the owner called the lists overwhelming -->
+10. **Lists and forms stop at 1440 px, in the middle, title included.** Pages of images fill the window. The menu can always collapse.
+    Why: in a very wide row the name, the status and the buttons are too far apart to follow.
+    <!-- 2026-12-26: approved by the owner -->
+11. **Home and the list of projects never show photos of a project, only its abstract picture.** A task may show one photo.
+    Why: the photos filled the screen and looked bad in the menu.
+    <!-- 2026-12-25: the owner chose small cards without photos -->
+
+## Parts
+
+Use these before you write your own. They are in `apps/web/src/components/ui/` unless a path is given.
+
+- **Page:** `PageHeader`, `Panel` and `PanelStrip` (a strip with a name, and rows below it), `Toolbar` above a list, `tabClass` for tabs, `SidePanel`, `Modal`. Everything starts 24 px from the left, in line with the title.
+- **List:** `SearchField`, `FilterMenu`, `Choice`, `Button` with the variant `open`, `ActionsMenu`. The black `Button` is for the one next step of a page.
+- **State:** `StatusDot` for tasks and jobs, `StateDot` for anything else, such as a bucket or a run. `ProgressBar` and `ProgressLine` draw ticks. `EmptyState`, `ErrorState`.
+- **Type:** `type-title`, `type-finding`, `type-name`, `type-figure`, `type-column`, then `text-sm`, and `text-xs text-gray-600` for details. No other sizes.
+- **Colour:** `bg-white` for the sheet, `bg-band` for strips and hovered rows, `border-rule` for every line, `bg-brand-50` for what is chosen.
+
+## Checks
+
+`apps/web/src/lib/design.test.ts` counts corners other than 2 px (rule 2) and status pills (rule 5) outside Annotation and Explore, and fails when there is one.

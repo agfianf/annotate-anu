@@ -100,6 +100,7 @@ Four rules that are easy to undo by accident:
 ## Conventions
 
 - **Routing is code-based.** TanStack Router routes are declared by hand in `apps/web/src/routes/__root.tsx`. There is no file-based route generation — a new page is not reachable until you add a `createRoute()` entry and wire it into `routeTree`.
+- **Before building or changing UI, read `DESIGN.md`.**
 - **Never build a new color picker.** Use `apps/web/src/components/ui/ColorPickerPopup.tsx` for every color selection UI.
 - **Backend layering is Router → Service → Repository → Model.** Do not query the database from a router.
 - Alembic migrations live in `apps/api-core/src/migrations`; run `alembic` from `apps/api-core/src` inside the api-core container.
@@ -126,6 +127,7 @@ To release:
 
 ## Docs
 
+- `DESIGN.md` — how the app looks, and why
 - `CHANGELOG.md` — what changed in each version
 - `docs/README.md` — documentation index
 - `docs/development/getting-started.md`, `docs/development/byom-integration.md`, `docs/development/api-specs.md`, `docs/development/mcp-server.md`, `docs/development/cvat-import.md`
