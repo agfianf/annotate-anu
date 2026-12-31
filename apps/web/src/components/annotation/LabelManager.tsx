@@ -89,17 +89,17 @@ export function LabelManager({ labels, store, onClose, onAdd, onUpdate, onRemove
 
   return (
     <Modal isOpen onClose={() => { if (labels.length > 0) onClose() }} showCloseButton={labels.length > 0} title={labels.length > 0 ? 'Labels' : 'Labels (Create one)'} maxWidth="md">
-      <ul className="even-borders space-y-2">
+      <ul className="empty:hidden border-y border-rule divide-y divide-rule">
         {labels.map(label => (
-          <li key={label.id} className="flex items-center gap-2 p-2 glass rounded border border-gray-200/30">
-            <span className="w-5 h-5 rounded shrink-0" style={{ backgroundColor: label.color }} />
+          <li key={label.id} className="flex items-center gap-2 py-2">
+            <span className="w-5 h-5 rounded-xs shrink-0" style={{ backgroundColor: label.color }} />
             <span className="flex-1 text-sm text-gray-900 truncate">{label.name}</span>
-            <span className="text-xs text-gray-700 bg-gray-100 px-2 py-0.5 rounded" title="Annotations with this label">{byLabel.get(label.id)?.length ?? 0}</span>
-            <button onClick={() => setEditing(label)} className="p-1 text-blue-700 hover:bg-blue-50 rounded transition-colors" title="Edit label" aria-label={`Edit ${label.name}`}><Edit3 className="w-3.5 h-3.5" /></button>
+            <span className="type-figure px-1 text-gray-600" title="Annotations with this label">{byLabel.get(label.id)?.length ?? 0}</span>
+            <button onClick={() => setEditing(label)} className="p-1 text-gray-600 hover:bg-band hover:text-gray-900 rounded-xs transition-colors" title="Edit label" aria-label={`Edit ${label.name}`}><Edit3 className="w-3.5 h-3.5" /></button>
             <button
               onClick={() => void remove(label)} disabled={isLast} aria-label={`Delete ${label.name}`}
               title={isLast ? 'Cannot delete last label with annotations' : 'Delete label'}
-              className="p-1 text-red-600 hover:bg-red-50 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="p-1 text-gray-600 hover:bg-red-50 hover:text-red-700 rounded-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -132,21 +132,21 @@ function LabelForm({ label, newColor, onSave, onCancel }: { label: Label | null;
   }
 
   return (
-    <form onSubmit={submit} className="even-borders mt-4 space-y-2">
+    <form onSubmit={submit} className="mt-4 space-y-2">
       <h3 className="text-sm font-medium text-gray-700">{label ? 'Edit Label' : 'Add New Label'}</h3>
       <div className="flex items-center gap-2">
         <input
           type="text" name="name" placeholder="Label name" aria-label="Label name" required value={name} onChange={event => setName(event.target.value)}
-          className="flex-1 px-2.5 py-1.5 text-sm bg-white/80 text-gray-900 rounded border border-gray-300 focus:border-brand-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
+          className="field min-w-0 flex-1"
         />
         <button
           ref={swatch} type="button" title="Choose color" aria-label="Choose color" onClick={() => setAnchor(open => open ? null : swatch.current)}
-          className="w-8 h-8 rounded border-2 border-gray-300 hover:border-brand-500 transition-colors shrink-0" style={{ backgroundColor: color }}
+          className="size-9 rounded-xs border-2 border-(--control-line) hover:border-brand-500 transition-colors shrink-0" style={{ backgroundColor: color }}
         />
       </div>
       {anchor && <ColorPickerPopup selectedColor={color} onColorChange={setChosenColor} isOpen onClose={() => setAnchor(null)} anchorEl={anchor} />}
-      <button type="submit" className="w-full px-3 py-1.5 text-sm bg-primary hover:bg-primary-hover text-primary-foreground rounded transition-colors">{label ? 'Update' : 'Add Label'}</button>
-      {label && <button type="button" onClick={onCancel} className="w-full px-3 py-1.5 text-sm glass hover:glass-strong text-gray-900 rounded transition-colors border border-gray-300">Cancel</button>}
+      <button type="submit" className={`${dialogButton.confirm} w-full`}>{label ? 'Update' : 'Add Label'}</button>
+      {label && <button type="button" onClick={onCancel} className={`${dialogButton.cancel} w-full`}>Cancel</button>}
     </form>
   )
 }

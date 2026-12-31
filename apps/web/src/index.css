@@ -5,7 +5,7 @@
 /* `dark:` is for the few places that differ by more than their colour. The rest follows from the colours below. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
-/* `quiet:` is for parts that Annotation and Explore share with the other pages: it applies everywhere but on those two. */
+/* `quiet:` is for parts that Explore shares with the other pages: it applies everywhere but there. */
 @custom-variant quiet (:root:not(:has(.kept-look)) &);
 
 /* The colours of the app. To change them, change this block, the ink values in :root and the dark ones below it.
@@ -193,8 +193,8 @@
   --soft-text-share: 38%;
 }
 
-/* Annotation and Explore keep the look they had before DESIGN.md: rounder, with grey behind the panels. Their page has the class `kept-look`.
-   What they share with other pages, such as Button and Modal, takes its corners from these variables: `rounded-(--kept-lg,2px)`. The bar and the menu around Explore belong to every page, so they have the class `own-look` and do not take part. */
+/* Explore keeps the look it had before DESIGN.md: rounder, with grey behind the panels. Its page has the class `kept-look`.
+   What it shares with other pages, such as Button and Modal, takes its corners from these variables: `rounded-(--kept-lg,2px)`. The bar and the menu around Explore belong to every page, so they have the class `own-look` and do not take part. */
 :root:has(.kept-look) {
   --canvas: #f6f6f8;
   --border: 240 8% 90%;
@@ -332,7 +332,7 @@
   }
 }
 
-/* The annotation page and Explore were made while the rule above beat every border colour, and they look right that way: every edge in them is this one pale grey. */
+/* Explore was made while the rule above beat every border colour, and it looks right that way: every edge in it is this one pale grey. */
 .even-borders,
 .even-borders * {
   border-color: hsl(var(--border));

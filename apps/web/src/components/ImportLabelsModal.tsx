@@ -92,7 +92,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Import YOLO Labels" maxWidth="2xl">
-      <div className="even-borders space-y-5">
+      <div className="space-y-5">
         <p className="text-sm text-gray-700">
           Select your labels folder (the .txt files) together with a data.yaml or classes.txt.
           Label files are matched to images already in this project by filename.
@@ -100,7 +100,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
 
         <div className="grid grid-cols-2 gap-3">
           <label className="cursor-pointer">
-            <div className="h-24 border-2 border-dashed border-gray-300 hover:border-brand-500 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors bg-white hover:bg-brand-50">
+            <div className="h-24 border-2 border-dashed border-(--control-line) hover:border-brand-500 rounded-xs flex flex-col items-center justify-center gap-1 transition-colors bg-white hover:bg-brand-50">
               <FolderOpen className="w-5 h-5 text-gray-400" />
               <span className="text-sm text-gray-700">Select folder</span>
             </div>
@@ -113,7 +113,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
           </label>
 
           <label className="cursor-pointer">
-            <div className="h-24 border-2 border-dashed border-gray-300 hover:border-brand-500 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors bg-white hover:bg-brand-50">
+            <div className="h-24 border-2 border-dashed border-(--control-line) hover:border-brand-500 rounded-xs flex flex-col items-center justify-center gap-1 transition-colors bg-white hover:bg-brand-50">
               <Upload className="w-5 h-5 text-gray-400" />
               <span className="text-sm text-gray-700">Select files</span>
             </div>
@@ -142,8 +142,8 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
                 ['Boxes', preview?.detectionCount ?? 0],
                 ['Polygons', preview?.segmentationCount ?? 0],
               ] as const).map(([label, count]) => (
-                <div key={label} className="glass rounded p-2 border border-gray-200/50">
-                  <div className="text-lg font-bold text-brand-600">{count}</div>
+                <div key={label} className="bg-white rounded-xs p-2 border border-rule">
+                  <div className="type-finding text-gray-900">{count}</div>
                   <div className="text-xs text-gray-600">{label}</div>
                 </div>
               ))}
@@ -179,7 +179,7 @@ export function ImportLabelsModal({ isOpen, onClose, images, labels, onImport }:
           </div>
         )}
 
-        <div className="flex justify-end gap-3 pt-2 border-t border-gray-200/50">
+        <div className="flex justify-end gap-3 pt-2 border-t border-rule">
           <Button variant="outline" onClick={handleClose}>Cancel</Button>
           <Button
             onClick={handleImport}

@@ -61,7 +61,7 @@ function CopyButton({ title, text, name }: { title: string; text: () => string; 
     }
   }
   return (
-    <button onClick={() => void copy()} className="p-1 shrink-0 text-gray-600 hover:text-gray-900 hover:bg-gray-200/60 rounded transition-colors" title={title} aria-label={title}>
+    <button onClick={() => void copy()} className="p-1 shrink-0 text-gray-600 hover:text-gray-900 hover:bg-band rounded-xs transition-colors" title={title} aria-label={title}>
       {isCopied ? <Check className="w-3.5 h-3.5 text-success-700" /> : <Copy className="w-3.5 h-3.5" />}
     </button>
   )
@@ -87,10 +87,10 @@ export function AnnotationTooltip({ annotation, label, box, image, onPointerEnte
   return createPortal(
     <div
       ref={element} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}
-      className="even-borders fixed z-[9999] rounded-lg shadow-xl px-3 py-2 text-xs space-y-1.5 min-w-[200px] max-w-[260px] border border-white/60 bg-white/85 backdrop-blur-md"
+      className="fixed z-[9999] rounded-xs shadow-xl px-3 py-2 text-xs space-y-1.5 min-w-[200px] max-w-[260px] border border-rule bg-white"
     >
       <div className="flex items-center gap-2 font-semibold text-gray-900">
-        <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: label?.color || FALLBACK_COLOR }} />
+        <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: label?.color || FALLBACK_COLOR }} />
         <span className="flex-1 truncate">{facts.label}</span>
         {annotation.isSuggestion && <span className="font-normal text-gray-700">Suggested</span>}
         <CopyButton title="Copy all info" name="Annotation JSON" text={() => JSON.stringify(facts, null, 2)} />
@@ -102,13 +102,13 @@ export function AnnotationTooltip({ annotation, label, box, image, onPointerEnte
         <Line name="Area">{facts.metrics.area.toLocaleString()} px² ({facts.metrics.areaPercent.toFixed(2)}%)</Line>
       </dl>
       {facts.attributes && (
-        <dl className="pt-1.5 border-t border-gray-300/60 space-y-1" aria-label="Attributes">
+        <dl className="pt-1.5 border-t border-rule space-y-1" aria-label="Attributes">
           {Object.entries(facts.attributes).map(([name, value]) => (
             <Line key={name} name={name}><span title={String(value)}>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}</span></Line>
           ))}
         </dl>
       )}
-      <div className="flex items-center justify-between pt-1 border-t border-gray-300/60">
+      <div className="flex items-center justify-between pt-1 border-t border-rule">
         <span className="text-gray-700 font-mono truncate">ID: {annotation.id.slice(0, 12)}...</span>
         <CopyButton title="Copy ID" name="ID" text={() => annotation.id} />
       </div>

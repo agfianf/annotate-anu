@@ -41,9 +41,11 @@ export function ProjectName({ id, name, className }: { id: number; name: string;
 interface ProjectPathProps {
   /** Missing while it loads. */
   project: { id: number; name: string } | undefined;
-  /** The part of the project that the page belongs to. */
-  section: { tab: ProjectTabId; name: string };
+  /** The part of the project that the page belongs to: a tab of it, or one of its tasks. */
+  section: { name: string } & ({ tab: ProjectTabId } | { taskId: string });
 }
+
+const sectionClass = 'mx-2 min-w-0 truncate rounded-xs text-xs font-medium text-gray-600 transition-colors hover:text-gray-900 lg:text-sm';
 
 export function ProjectPath({ project, section }: ProjectPathProps) {
   if (!project) return <span className="skeleton block h-4 w-40 max-lg:h-3" />;
@@ -54,9 +56,15 @@ export function ProjectPath({ project, section }: ProjectPathProps) {
         <ProjectName id={project.id} name={project.name} className="max-w-40 xl:max-w-64" />
       </Link>
       <span aria-hidden="true" className="project-path-line" />
-      <Link to="/dashboard/projects/$projectId" params={params} search={{ tab: section.tab }} className="mx-2 shrink-0 rounded-xs text-xs font-medium text-gray-600 transition-colors hover:text-gray-900 lg:text-sm">
-        {section.name}
-      </Link>
+      {'tab' in section ? (
+        <Link to="/dashboard/projects/$projectId" params={params} search={{ tab: section.tab }} className={cn(sectionClass, 'shrink-0')}>
+          {section.name}
+        </Link>
+      ) : (
+        <Link to="/dashboard/projects/$projectId/tasks/$taskId" params={{ ...params, taskId: section.taskId }} title={section.name} className={cn(sectionClass, 'max-w-40 xl:max-w-64')}>
+          {section.name}
+        </Link>
+      )}
       <span aria-hidden="true" className="project-path-line" />
     </nav>
   );

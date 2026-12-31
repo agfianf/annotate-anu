@@ -1,24 +1,25 @@
 import { Toaster } from 'react-hot-toast'
 
-const glass = (border: string) => ({
-  background: 'hsl(var(--background) / 0.9)',
-  backdropFilter: 'blur(12px)',
-  WebkitBackdropFilter: 'blur(12px)',
-  color: 'var(--text-1, #111827)',
-  border: `1px solid ${border}`,
-  boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.1)',
-})
-
-/** In the corner of the element around it, so that messages do not cover the controls beside the canvas. */
+/** In the corner of the element around it, so that messages do not cover the controls beside the canvas. They look like those of `AppToaster`. */
 export const PageToaster = () => (
   <Toaster
     position="bottom-right"
     containerStyle={{ position: 'absolute' }}
     toastOptions={{
       duration: 3000,
-      style: glass('rgba(59, 130, 246, 0.3)'),
-      success: { style: glass('color-mix(in srgb, var(--color-success-500) 30%, transparent)'), iconTheme: { primary: 'var(--color-success-600)', secondary: '#fff' } },
-      error: { style: glass('rgba(239, 68, 68, 0.3)'), iconTheme: { primary: '#ef4444', secondary: '#fff' } },
+      style: {
+        background: 'hsl(var(--background))',
+        border: '1px solid var(--edge)',
+        boxShadow: '0 8px 24px hsl(var(--shadow) / 0.14)',
+        color: 'var(--text-1, var(--color-gray-900))',
+        fontSize: '0.875rem',
+        fontWeight: 500,
+        maxWidth: '28rem',
+        padding: '10px 14px',
+        borderRadius: '2px',
+      },
+      success: { iconTheme: { primary: 'var(--color-success-600)', secondary: 'white' } },
+      error: { iconTheme: { primary: '#d8000b', secondary: 'white' } },
     }}
   />
 )

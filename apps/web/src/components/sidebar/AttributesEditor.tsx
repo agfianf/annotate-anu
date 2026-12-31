@@ -28,7 +28,7 @@ function besideAnchor(anchor: HTMLElement) {
   }
 }
 
-const fieldClass = 'min-w-0 px-1.5 py-1 text-xs rounded border border-gray-300 bg-white text-gray-800 focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600'
+const fieldClass = 'min-w-0 px-1.5 py-1 text-xs rounded-xs border border-(--control-line) bg-white text-gray-800 focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600'
 
 interface AttributesEditorProps {
   attributes: Record<string, AttributeValue>
@@ -47,16 +47,16 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
   const isRepeated = new Set(names).size < names.length
 
   return createPortal(
-    <div ref={element} role="dialog" aria-label="Attributes" className="even-borders fixed z-[9999] bg-white rounded-lg shadow-2xl border border-gray-200" style={{ width: WIDTH, ...position }}>
+    <div ref={element} role="dialog" aria-label="Attributes" className="fixed z-[9999] bg-white rounded-xs shadow-2xl border border-rule" style={{ width: WIDTH, ...position }}>
       <form
         onSubmit={event => {
           event.preventDefault()
           if (!isRepeated) onSave(Object.fromEntries(lines.filter(line => line.name.trim()).map(line => [line.name.trim(), line.value])))
         }}
       >
-        <div className="flex items-center justify-between px-3 py-2 border-b border-gray-200">
+        <div className="flex items-center justify-between px-3 py-2 border-b border-rule">
           <h3 className="text-xs font-medium text-gray-800">Attributes</h3>
-          <button type="button" onClick={onClose} className="p-0.5 rounded text-gray-600 hover:bg-gray-100" title="Close" aria-label="Close"><X className="w-3.5 h-3.5" /></button>
+          <button type="button" onClick={onClose} className="p-0.5 rounded-xs text-gray-600 hover:bg-band" title="Close" aria-label="Close"><X className="w-3.5 h-3.5" /></button>
         </div>
         <div className="p-3 space-y-2 max-h-64 overflow-y-auto">
           {lines.length === 0 && <p className="text-xs text-gray-600 text-center py-2">No attributes yet</p>}
@@ -82,21 +82,21 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
               ) : (
                 <input type="text" placeholder="Value" aria-label={`Value of attribute ${i + 1}`} value={String(value)} onChange={event => change(id, { value: event.target.value })} className={`flex-1 ${fieldClass}`} />
               )}
-              <button type="button" onClick={() => setLines(lines.filter(line => line.id !== id))} className="p-1 rounded text-gray-600 hover:text-red-700 hover:bg-red-50" title="Remove attribute" aria-label={`Remove attribute ${name || i + 1}`}><Trash2 className="w-3.5 h-3.5" /></button>
+              <button type="button" onClick={() => setLines(lines.filter(line => line.id !== id))} className="p-1 rounded-xs text-gray-600 hover:text-red-700 hover:bg-red-50" title="Remove attribute" aria-label={`Remove attribute ${name || i + 1}`}><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
           ))}
           <button
             type="button" onClick={() => setLines([...lines, { id: Math.max(-1, ...lines.map(line => line.id)) + 1, name: '', value: '', type: 'text' }])}
-            className="w-full py-1.5 text-xs font-medium rounded transition-colors text-brand-800 hover:bg-brand-50 flex items-center justify-center gap-1 border border-dashed border-brand-500"
+            className="w-full py-1.5 text-xs font-medium rounded-xs transition-colors text-brand-800 hover:bg-brand-50 flex items-center justify-center gap-1 border border-dashed border-brand-500"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Attribute
           </button>
           {isRepeated && <p role="alert" className="text-xs text-red-700">Two attributes have the same name</p>}
         </div>
-        <div className="flex gap-2 px-3 py-2 border-t border-gray-200 text-xs font-medium">
-          <button type="button" onClick={onClose} className="flex-1 py-1.5 rounded transition-colors text-gray-700 hover:bg-gray-100">Cancel</button>
-          <button type="submit" disabled={isRepeated} className="flex-1 py-1.5 rounded transition-colors bg-primary hover:bg-primary-hover disabled:bg-gray-400 text-primary-foreground flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" />Save</button>
+        <div className="flex gap-2 px-3 py-2 border-t border-rule text-xs font-medium">
+          <button type="button" onClick={onClose} className="flex-1 py-1.5 rounded-xs transition-colors text-gray-700 hover:bg-band">Cancel</button>
+          <button type="submit" disabled={isRepeated} className="flex-1 py-1.5 rounded-xs transition-colors bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" />Save</button>
         </div>
       </form>
     </div>,

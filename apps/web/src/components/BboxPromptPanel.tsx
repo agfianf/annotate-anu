@@ -51,13 +51,13 @@ export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, on
   }
 
   const blocked = !currentImage ? 'There is no image to work on' : promptBoxes.length === 0 ? 'Draw at least one box on the canvas' : promptBoxes.some(box => !box.labelId) && 'Assign a label to every box'
-  const common = { color: 'blue', disabled: isRunning } as const
+  const common = { disabled: isRunning } as const
 
   return (
     <Panel
-      color="blue" icon={Square} title="Bbox-Prompt" onClose={onClose}
+      icon={Square} title="Bbox-Prompt" onClose={onClose}
       intro="Draw boxes around objects with the rectangle tool, then run inference to segment everything like them."
-      footer={<RunButton color="blue" icon={Square} busy={isRunning && 'Processing...'} blocked={blocked} onClick={() => void run()}>Run Auto-Annotate</RunButton>}
+      footer={<RunButton icon={Square} busy={isRunning && 'Processing...'} blocked={blocked} onClick={() => void run()}>Run Auto-Annotate</RunButton>}
     >
       <div>
         <div className="flex items-center justify-between mb-2 text-sm">
@@ -65,26 +65,26 @@ export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, on
           {promptBoxes.length > 0 && <button type="button" onClick={() => onPromptBoxesChange([])} disabled={isRunning} className="text-xs text-red-700 hover:underline">Clear all</button>}
         </div>
         {promptBoxes.length === 0 ? (
-          <p className="p-4 text-center text-sm text-gray-600 bg-white rounded-lg">No bounding boxes drawn yet</p>
+          <p className="p-4 text-center text-sm text-gray-600 bg-white rounded-xs">No bounding boxes drawn yet</p>
         ) : (
-          <ul className="p-2 space-y-2 bg-white rounded-lg max-h-48 overflow-y-auto">
+          <ul className="max-h-48 divide-y divide-rule overflow-y-auto border-y border-rule">
             {promptBoxes.map((box, i) => (
-              <li key={box.id} className="p-2 rounded border border-gray-200 space-y-1.5">
+              <li key={box.id} className="space-y-1.5 py-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-gray-900 font-mono text-xs">Box {i + 1}: ({Math.round(box.x)}, {Math.round(box.y)}) - {Math.round(box.width)}×{Math.round(box.height)}</span>
+                  <span className="type-figure text-gray-900">Box {i + 1}: ({Math.round(box.x)}, {Math.round(box.y)}) - {Math.round(box.width)}×{Math.round(box.height)}</span>
                   <button
                     type="button" onClick={() => onPromptBoxesChange(promptBoxes.filter(({ id }) => id !== box.id))} disabled={isRunning}
-                    className="p-1 rounded text-gray-600 hover:bg-red-50 hover:text-red-700 transition-colors" title="Delete" aria-label={`Delete box ${i + 1}`}
+                    className="p-1 rounded-xs text-gray-600 hover:bg-red-50 hover:text-red-700 transition-colors" title="Delete" aria-label={`Delete box ${i + 1}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 shrink-0 rounded border border-gray-400/50" style={{ backgroundColor: labels.find(l => l.id === box.labelId)?.color }} />
+                  <span className="w-3 h-3 shrink-0 rounded-xs border border-gray-400/50" style={{ backgroundColor: labels.find(l => l.id === box.labelId)?.color }} />
                   <select
                     value={box.labelId} disabled={isRunning} aria-label={`Label of box ${i + 1}`}
                     onChange={event => onPromptBoxesChange(promptBoxes.map(other => other.id === box.id ? { ...other, labelId: event.target.value } : other))}
-                    className="flex-1 min-w-0 px-2 py-1 bg-white border border-gray-300 rounded text-gray-900 text-xs focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
+                    className="field [--field-min:1.75rem] [--field-pad:0.25rem] [--field-size:0.75rem] min-w-0 flex-1"
                   >
                     <option value="">Select label...</option>
                     {labels.map(label => <option key={label.id} value={label.id}>{label.name}</option>)}

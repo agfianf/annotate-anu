@@ -40,7 +40,7 @@ async function shoot(base, look, zoomed) {
   const [x0, y0] = await p.at(0, 0)
   const [x1, y1] = await p.at(image.width, image.height)
   if (zoomed) {
-    for (let i = 0; i < 3; i++) await p.page.click('button[title*="Zoom In" i], button[aria-label*="Zoom In" i]')
+    for (let i = 0; i < 3; i++) await p.key('+')
     await p.page.mouse.move(700, 20)
   }
   if (look.draw) {

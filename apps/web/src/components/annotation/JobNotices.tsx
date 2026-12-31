@@ -17,7 +17,7 @@ export function ReturnedNote({ reason }: { reason: string }) {
     <div role="note" className="shrink-0 flex items-start gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950">
       <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
       <p className="min-w-0 flex-1 max-h-24 overflow-y-auto whitespace-pre-line break-words"><strong className="font-semibold">Returned:</strong> {reason}</p>
-      <button onClick={() => setRead(reason)} title="Hide this note" aria-label="Hide the reviewer's note" className="-my-0.5 shrink-0 rounded p-1 text-amber-800 transition-colors hover:bg-amber-100 hover:text-amber-950"><X className="h-4 w-4" /></button>
+      <button onClick={() => setRead(reason)} title="Hide this note" aria-label="Hide the reviewer's note" className="-my-0.5 shrink-0 rounded-xs p-1 text-amber-800 transition-colors hover:bg-amber-100 hover:text-amber-950"><X className="h-4 w-4" /></button>
     </div>
   )
 }
@@ -37,7 +37,7 @@ function ImageToLookAt({ image, position, count, onOpen }: { image: ImageData; p
   const url = useThumbnail(image)
   return (
     <button type="button" onClick={onOpen} title={image.displayName} aria-label={`Open image ${position}, ${plural(count, 'suggestion')}`} className="group min-w-0 text-left text-xs text-gray-600">
-      <span className="relative block aspect-[3/2] overflow-hidden rounded-md bg-gray-200 ring-gray-400 group-hover:ring-2">
+      <span className="relative block aspect-[3/2] overflow-hidden rounded-xs bg-gray-200 ring-gray-400 group-hover:ring-2">
         {url && <img src={url} alt="" className="h-full w-full object-cover" />}
         <SuggestionCount count={count} />
       </span>

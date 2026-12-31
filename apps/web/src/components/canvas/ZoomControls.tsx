@@ -15,7 +15,7 @@ interface ZoomControlsProps {
   size: Size
 }
 
-const button = 'h-7 min-w-7 px-1.5 grid place-items-center rounded text-[#e5e7eb] hover:bg-[#2a2a30] hover:text-[#ffffff] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ffffff]'
+const button = 'h-7 min-w-7 px-1.5 grid place-items-center rounded-xs text-[#e5e7eb] hover:bg-[#2a2a30] hover:text-[#ffffff] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ffffff]'
 
 /** In the corner of the canvas: how large the image is shown, and with it zoomed in a map to move around on. */
 export function ZoomControls({ view, image, size }: ZoomControlsProps) {
@@ -24,7 +24,7 @@ export function ZoomControls({ view, image, size }: ZoomControlsProps) {
   return (
     <div className="absolute bottom-3 left-3 flex flex-col items-start gap-2">
       {isMapShown && image && <Minimap view={view} image={image} size={size} />}
-      <div role="group" aria-label="Zoom" className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0e0e10]/90 text-xs font-medium shadow-lg shadow-black/35">
+      <div role="group" aria-label="Zoom" className="flex items-center gap-0.5 p-0.5 rounded-xs bg-[#0e0e10]/90 text-xs font-medium shadow-lg shadow-black/35">
         <button type="button" onClick={() => view.zoomTo(view.get().zoom / 1.25)} className={button} title="Smaller (-)" aria-label="Show the image smaller"><Minus className="w-3.5 h-3.5" /></button>
         <button type="button" onClick={() => view.reset()} className={`${button} w-12 tabular-nums`} title="Fit the image to the screen (0)" aria-label={`${percent}% of its real size. Fit to the screen`}>{percent}%</button>
         <button type="button" onClick={() => view.zoomTo(view.get().zoom * 1.25)} className={button} title="Larger (+)" aria-label="Show the image larger"><Plus className="w-3.5 h-3.5" /></button>
@@ -74,7 +74,7 @@ function Minimap({ view, image, size }: { view: CanvasView; image: CanvasImage; 
   return (
     <div
       data-minimap aria-hidden="true" title="Press or drag to move around"
-      className="relative overflow-hidden rounded-md border border-[#ffffff]/40 bg-[#000000] shadow-lg shadow-black/35 cursor-crosshair touch-none"
+      className="relative overflow-hidden rounded-xs border border-[#ffffff]/40 bg-[#000000] shadow-lg shadow-black/35 cursor-crosshair touch-none"
       style={{ width, height, boxSizing: 'content-box' }}
       onPointerDown={event => {
         if (event.button !== 0) return

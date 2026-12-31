@@ -3,16 +3,16 @@ import { ChevronDown } from '@/components/ui/icons'
 import type { Annotation, Label } from '@/types/annotations'
 import { LabelMenu } from './LabelMenu'
 
-const buttonClass = 'flex h-7 min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded px-[7px] text-xs font-medium ring-1 ring-inset transition-colors'
-const plain = 'bg-white text-gray-700 ring-border hover:bg-gray-100'
+const buttonClass = 'flex h-7 min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded-xs px-[7px] text-xs font-medium ring-1 ring-inset transition-colors'
+const plain = 'bg-white text-gray-700 ring-rule hover:bg-band'
 const chosen = 'bg-primary text-primary-foreground ring-primary hover:bg-primary-hover'
 
 function LabelFace({ label, position }: { label: Label; position: number }) {
   return (
     <>
-      <span aria-hidden className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: label.color }} />
+      <span aria-hidden className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: label.color }} />
       <span className="max-w-40 truncate">{label.name}</span>
-      {position < 9 && <span aria-hidden className="text-[11px] opacity-75">{position + 1}</span>}
+      {position < 9 && <span aria-hidden className="type-figure opacity-75">{position + 1}</span>}
     </>
   )
 }
@@ -51,7 +51,7 @@ export function LabelButtons({ labels, selectedLabelId, shown, room, annotations
   const hidden = labels.length - shown.length
   const isSingle = shown.length === 0
   return (
-    <div role="group" aria-label="Label for new shapes" className="flex min-w-0 items-center gap-1 border-l border-gray-300 pl-3 max-md:pl-2">
+    <div role="group" aria-label="Label for new shapes" className="flex min-w-0 items-center gap-1 border-l border-rule pl-3 max-md:pl-2">
       {shown.map(position => {
         const label = labels[position]
         if (!label) return null
@@ -81,7 +81,7 @@ export function LabelButtons({ labels, selectedLabelId, shown, room, annotations
         >
           {isSingle && inUse ? (
             <>
-              <span aria-hidden className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: inUse.color }} />
+              <span aria-hidden className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: inUse.color }} />
               <span className="truncate">{inUse.name}</span>
               <ChevronDown className="size-3 shrink-0" strokeWidth={2.5} />
             </>

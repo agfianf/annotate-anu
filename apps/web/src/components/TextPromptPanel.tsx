@@ -187,14 +187,14 @@ export function TextPromptPanel({
     if (isBatch) setIsChoosing(true)
     else void run()
   }
-  const common = { color: 'purple', disabled: isRunning } as const
+  const common = { disabled: isRunning } as const
 
   return (
     <>
       <Panel
-        color="purple" icon={Bot} title="Text-Prompt" onClose={onClose}
+        icon={Bot} title="Text-Prompt" onClose={onClose}
         intro={`Describe what objects you want to detect in natural language. The AI will automatically ${onlyBoxes ? 'find them and draw a box around each' : 'find and segment them'}.`}
-        footer={<RunButton color="purple" icon={Bot} busy={isRunning && 'Processing...'} blocked={blocked} onClick={start}>{isBatch ? 'Select Images & Process' : 'Run Auto-Annotate'}</RunButton>}
+        footer={<RunButton icon={Bot} busy={isRunning && 'Processing...'} blocked={blocked} onClick={start}>{isBatch ? 'Select Images & Process' : 'Run Auto-Annotate'}</RunButton>}
       >
         <TextField {...common} field={field} name="Text Prompt" placeholder="e.g., person, car, truck plate" value={text} onChange={changeText} onEnter={start} />
         <LabelField {...common} name="Assign Label" hint={labelHint} labels={labels} value={labelId} onChange={setLabelId} />

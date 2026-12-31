@@ -38,7 +38,7 @@ export function LabelMappingSection({
         </label>
         <button
           onClick={onReset}
-          className="flex items-center gap-1 text-xs text-orange-600 hover:text-orange-700"
+          className="flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-900"
           title="Reset to auto-matched defaults"
         >
           <RotateCcw className="w-3 h-3" />
@@ -49,7 +49,7 @@ export function LabelMappingSection({
         Map model classes to your project labels.{' '}
         <span className="font-medium">{mappedCount}/{modelClasses.length}</span> mapped.
       </p>
-      <div className="max-h-48 overflow-y-auto space-y-1.5 border border-gray-200 rounded-(--kept-lg,2px) p-2">
+      <div className="max-h-48 overflow-y-auto space-y-1.5 rounded-xs border border-rule p-2">
         {modelClasses.map((cls) => {
           const current = mapping[cls]
           const selectedValue =
@@ -59,14 +59,14 @@ export function LabelMappingSection({
 
           return (
             <div key={cls} className="flex items-center gap-2">
-              <span className="text-xs font-mono bg-gray-100 text-gray-700 px-2 py-1 rounded-(--kept-sm,2px) flex-shrink-0 min-w-0 truncate max-w-[120px]" title={cls}>
+              <span className="text-xs rounded-xs bg-band px-2 py-1 text-gray-700 flex-shrink-0 min-w-0 truncate max-w-[120px]" title={cls}>
                 {cls}
               </span>
               <span className="text-gray-400 text-xs">&rarr;</span>
               <select
                 value={selectedValue}
                 onChange={(e) => handleChange(cls, e.target.value)}
-                className="flex-1 text-xs border border-gray-300 rounded-(--kept-sm,2px) px-2 py-1 bg-white focus:ring-1 focus:ring-orange-500 focus:border-orange-500"
+                className="field [--field-min:1.75rem] [--field-pad:0.25rem] [--field-size:0.75rem] min-w-0 flex-1"
               >
                 <option value="__skip__">Skip (ignore)</option>
                 {projectLabels.map((label) => (
@@ -77,7 +77,7 @@ export function LabelMappingSection({
               </select>
               {selectedValue !== '__skip__' && (
                 <div
-                  className="w-3 h-3 rounded-(--kept-sm,2px) flex-shrink-0 border border-gray-300"
+                  className="w-3 h-3 shrink-0 rounded-xs border border-gray-400/50"
                   style={{
                     backgroundColor:
                       projectLabels.find((l) => l.id === selectedValue)?.color || '#ccc',

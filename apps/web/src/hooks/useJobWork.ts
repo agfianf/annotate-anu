@@ -112,7 +112,10 @@ export function useJobWork(job: JobDetail | null, saveNow: () => Promise<void>, 
 
   return {
     status: job?.status,
+    taskId,
     taskName: task?.name,
+    /** Undefined until it is loaded. */
+    project: project && { id: project.id, name: project.name },
     readme: projectId !== null && project?.readme?.trim() ? projectId : null,
     returnedBecause: job && isReturned(job) ? job.rejection_reason : null,
     goBack, isFromReview: reviewId !== undefined,

@@ -22,7 +22,7 @@ export function ConfidenceSlider({ byPercent, percent, onChange, height, isLarge
     <div>
       <div className="flex items-baseline justify-between">
         <label htmlFor={id}>Accept from this confidence up</label>
-        <output htmlFor={id} className={`font-semibold tabular-nums text-gray-900 ${isLarge ? 'text-xl' : 'text-sm'}`}>{value}%</output>
+        <output htmlFor={id} className={`font-semibold tabular-nums text-gray-900 ${isLarge ? 'type-finding' : 'text-sm'}`}>{value}%</output>
       </div>
       <div aria-hidden className="flex items-end gap-[3px]" style={{ height }}>
         {bars.map((count, i) => {
@@ -32,8 +32,8 @@ export function ConfidenceSlider({ byPercent, percent, onChange, height, isLarge
       </div>
       {/* The slider reaches half a handle beyond the bars, so that the handle stands exactly between two of them */}
       <div className="group relative -mt-1.5 h-4">
-        <div className="absolute inset-x-0 top-1.5 h-1 rounded-full bg-gray-200" />
-        <div className="absolute right-0 top-1.5 h-1 rounded-full bg-brand-600 dark:bg-[#6d8eff]" style={{ left: place }} />
+        <div className="absolute inset-x-0 top-1.5 h-1 bg-gray-200" />
+        <div className="absolute right-0 top-1.5 h-1 bg-brand-600 dark:bg-[#6d8eff]" style={{ left: place }} />
         <div className="absolute top-0 -ml-2 h-4 w-4 rounded-full border-2 border-brand-600! bg-[#ffffff] shadow group-has-[:focus-visible]:ring-2 group-has-[:focus-visible]:ring-brand-500 group-has-[:focus-visible]:ring-offset-1 dark:border-[#6d8eff]!" style={{ left: place }} />
         <input
           id={id} type="range" min={from} max={100} value={value} onChange={event => onChange(+event.target.value)} aria-valuetext={`${value}%`}

@@ -30,7 +30,7 @@ function Example({ jobId, example: { id, confidence, outline }, label, isPale }:
   const line = { points, strokeWidth: 2, strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' } as const
   return (
     <figure className="min-w-0">
-      <div className="relative aspect-square overflow-hidden rounded-md bg-gray-200">
+      <div className="relative aspect-square overflow-hidden rounded-xs bg-gray-200">
         {blobUrl && <img src={blobUrl} alt={`${name} up close`} className="h-full w-full object-cover" />}
         {error && <span className="absolute inset-0 grid place-items-center p-2 text-center text-xs text-gray-600">No picture</span>}
         {blobUrl && (
@@ -102,7 +102,7 @@ export function JobSuggestionsDialog({ jobId, labels, percent, onPercentChange, 
       {list?.length === 0 ? <p className="text-sm text-gray-600">There are none.</p> : (
         <div className="grid grid-cols-3 gap-2.5">
           {list?.map(example => <Example key={example.id} jobId={jobId} example={example} label={labelsById.get(example.label_id)} isPale={isPale} />)
-            ?? Array.from({ length: 6 }, (_, i) => <div key={i} className="mb-5 aspect-square animate-pulse rounded-md bg-gray-200" />)}
+            ?? Array.from({ length: 6 }, (_, i) => <div key={i} className="mb-5 aspect-square animate-pulse rounded-xs bg-gray-200" />)}
         </div>
       )}
     </section>
@@ -134,10 +134,10 @@ export function JobSuggestionsDialog({ jobId, labels, percent, onPercentChange, 
               return (
                 <button
                   key={label_id} type="button" role="checkbox" aria-checked={isOn} onClick={() => toggle(label_id)}
-                  className="flex h-8 items-center gap-1.5 rounded-md border border-gray-300 px-2.5 text-[13px] font-medium text-gray-900 hover:bg-gray-50"
+                  className="flex h-8 items-center gap-1.5 rounded-xs border border-(--control-line) px-2.5 text-sm font-medium text-gray-900 hover:bg-band"
                 >
-                  <span className={`grid h-[15px] w-[15px] place-items-center rounded ${isOn ? 'bg-primary text-primary-foreground' : 'border border-gray-400'}`}>{isOn && <Check className="h-[11px] w-[11px]" strokeWidth={3} />}</span>
-                  <span className="h-[9px] w-[9px] rounded-[2px]" style={{ backgroundColor: label?.color }} />
+                  <span className={`grid h-[15px] w-[15px] place-items-center rounded-xs ${isOn ? 'bg-primary text-primary-foreground' : 'border border-gray-400'}`}>{isOn && <Check className="h-[11px] w-[11px]" strokeWidth={3} />}</span>
+                  <span className="h-[9px] w-[9px] rounded-xs" style={{ backgroundColor: label?.color }} />
                   <span className="max-w-40 truncate">{label?.name ?? 'Unknown'}</span>
                   <span className="font-normal text-gray-600 tabular-nums">{open.toLocaleString()}</span>
                 </button>

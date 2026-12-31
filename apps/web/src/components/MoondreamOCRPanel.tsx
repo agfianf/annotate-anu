@@ -55,31 +55,31 @@ export function MoondreamOCRPanel({ labels, selectedLabelId, currentImage, onAnn
     setText(currentImage.id, null)
   }
 
-  const common = { color: 'indigo', disabled: isRunning } as const
+  const common = { disabled: isRunning } as const
   return (
     <Panel
-      color="indigo" icon={FileText} title="Moondream OCR" onClose={onClose}
+      icon={FileText} title="Moondream OCR" onClose={onClose}
       intro="Extract text from images using AI. Great for documents, signs, labels, and any visible text."
-      footer={text && isAnnotating && <RunButton color="primary" icon={Check} blocked={!labelId && 'Select a label first'} onClick={add}>Add Annotation with Text</RunButton>}
+      footer={text && isAnnotating && <RunButton icon={Check} blocked={!labelId && 'Select a label first'} onClick={add}>Add Annotation with Text</RunButton>}
     >
       <Choices {...common} name="Extraction Mode" options={MODES} value={mode} onChange={setMode} />
       {mode === 'custom' && <TextField {...common} name="Question" placeholder="e.g., What numbers are on the license plate?" value={customQuestion} onChange={setCustomQuestion} onEnter={() => void extract()} />}
-      <RunButton color="indigo" icon={FileText} busy={isRunning && 'Extracting...'} blocked={blocked} onClick={() => void extract()}>Extract Text</RunButton>
+      <RunButton icon={FileText} busy={isRunning && 'Extracting...'} blocked={blocked} onClick={() => void extract()}>Extract Text</RunButton>
       {text && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-medium text-gray-700">Extracted Text</h3>
             <button
               onClick={() => void copyText(text).then(() => toast.success('Copied to clipboard'), () => toast.error('Failed to copy to clipboard'))}
-              className="text-xs text-indigo-700 hover:underline flex items-center gap-1"
+              className="text-xs font-medium text-brand-700 hover:text-brand-900 flex items-center gap-1"
             >
               <Copy className="w-3 h-3" />
               Copy
             </button>
           </div>
-          <pre className="p-3 bg-gray-50 rounded-lg border border-gray-200 max-h-48 overflow-y-auto text-sm text-gray-800 whitespace-pre-wrap font-mono">{text}</pre>
+          <pre className="p-3 bg-band rounded-xs border border-rule max-h-48 overflow-y-auto text-sm text-gray-800 whitespace-pre-wrap font-mono">{text}</pre>
           <label className="flex items-center gap-3 text-sm text-gray-700">
-            <input type="checkbox" checked={isAnnotating} onChange={event => setIsAnnotating(event.target.checked)} className="w-4 h-4 accent-indigo-600" />
+            <input type="checkbox" checked={isAnnotating} onChange={event => setIsAnnotating(event.target.checked)} className="w-4 h-4 accent-brand-600" />
             Create annotation with OCR text attribute
           </label>
           {isAnnotating && <LabelField {...common} name="Assign Label" labels={labels} value={labelId} onChange={setLabelId} />}

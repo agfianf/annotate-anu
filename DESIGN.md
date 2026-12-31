@@ -2,9 +2,9 @@
 
 The pictures are loud. The app is quiet. People come here to look at images for hours, so everything around the images stays calm.
 
-These rules hold for every page except Annotation and Explore, which keep the look they have. The comment below a rule has the date and the words of the owner; when two rules seem to conflict, the newer one wins.
+These rules hold for every page except Explore, which keeps the look it has. The comment below a rule has the date and the words of the owner; when two rules seem to conflict, the newer one wins.
 
-Annotation and Explore have the class `kept-look` at their root. While it is on the page, `src/index.css` gives the colours, corners and buttons of before to everything, also to the parts they share with other pages. In such a part, write a corner as `rounded-(--kept-lg,2px)` and put `quiet:` before what must change only on the other pages.
+Explore has the class `kept-look` at its root. While it is on the page, `src/index.css` gives the colours, corners and buttons of before to everything, also to the parts they share with other pages. In such a part, write a corner as `rounded-(--kept-lg,2px)` and put `quiet:` before what must change only on the other pages.
 
 ## Surfaces
 
@@ -63,6 +63,15 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 - **Type:** `type-title`, `type-finding`, `type-name`, `type-figure`, `type-column`, then `text-sm`, and `text-xs text-gray-600` for details. No other sizes.
 - **Colour:** `bg-white` for the sheet, `bg-band` for strips and hovered rows, `border-rule` for every line, `bg-brand-50` for what is chosen.
 
+## The annotation page
+
+- **The table of annotations keeps its columns and colours.**
+- **A look for the shapes is chosen from pictures.** The sliders are behind *Details*.
+- **The label of a shape is chosen at the tool that draws it.**
+- **The model stands on the left, at the head of the AI tools that ask it.**
+- **As long as nothing is wrong, saving is a cloud without words.**
+  <!-- 2027-01-01: "annotations/objects table details i think no need to change", "appearence need add some preset to select [...] easy to grab", "label can select when selct rect/polygon like CVAT method/way", "models can move to left sidebar", "upda to date can be more compact" -->
+
 ## Checks
 
-`apps/web/src/lib/design.test.ts` counts corners other than 2 px (rule 2) and status pills (rule 5) outside Annotation and Explore, and fails when there is one.
+`apps/web/src/lib/design.test.ts` counts corners other than 2 px (rule 2) and status pills (rule 5) outside Explore, and fails when there is one.

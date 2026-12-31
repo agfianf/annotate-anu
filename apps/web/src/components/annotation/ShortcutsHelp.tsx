@@ -38,7 +38,7 @@ const Keys = ({ keys }: { keys: string }) => (
         {way.split(' + ').map((key, i) => (
           <Fragment key={key}>
             {i > 0 && '+'}
-            <kbd className="px-2 py-1 font-sans font-semibold text-gray-800 bg-white border border-gray-300 rounded shadow-sm min-w-7 text-center whitespace-nowrap">{key === 'Command' ? COMMAND : key}</kbd>
+            <kbd className="px-2 py-1 font-sans font-semibold text-gray-800 bg-white border border-(--control-line) rounded-xs min-w-7 text-center whitespace-nowrap">{key === 'Command' ? COMMAND : key}</kbd>
           </Fragment>
         ))}
       </Fragment>
@@ -48,13 +48,13 @@ const Keys = ({ keys }: { keys: string }) => (
 
 export const ShortcutsHelp = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => (
   <Modal isOpen={isOpen} onClose={onClose} title="Keyboard Shortcuts" maxWidth="4xl">
-    <div className="even-borders md:columns-2 gap-8">
+    <div className="md:columns-2 gap-8">
       {GROUPS.map(({ title, keys }) => (
         <section key={title} className="mb-5 break-inside-avoid">
-          <h3 className="text-sm font-semibold text-brand-800 mb-1">{title}</h3>
+          <h3 className="type-column mb-1 border-b border-rule pb-2 text-gray-600">{title}</h3>
           <dl>
             {keys.map(([keys, action]) => (
-              <div key={keys + action} className="flex flex-row-reverse items-center justify-between gap-4 py-1.5 border-b border-gray-200 last:border-0">
+              <div key={keys + action} className="flex flex-row-reverse items-center justify-between gap-4 py-1.5 border-b border-rule last:border-0">
                 <Keys keys={keys} />
                 <dd className="text-sm text-gray-800">{action}</dd>
               </div>

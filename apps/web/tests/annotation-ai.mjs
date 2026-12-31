@@ -147,7 +147,8 @@ const tests = {
     await wait(1000)
     await p.click(200, 200)
     await p.key('f')
-    await p.ready(images[1])
+    // `ready` would take as long as the pause after which this image is prepared as well
+    await until(() => p.header(), h => h?.number === images[1].sequence_number + 1, 'the second image')
     for (const key of 'fff') await p.page.keyboard.press(key)
     for (const key of 'ddd') await p.page.keyboard.press(key)
     await wait(2500)

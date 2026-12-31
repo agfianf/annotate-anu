@@ -3,13 +3,15 @@ import { Link } from '@tanstack/react-router'
 import { CrystalLogo } from '@/components/crystal/CrystalLogo'
 import { Button } from '@/components/ui/button'
 import { ArrowLeft, BookOpen, Check, Download, RotateCcw, Tags, Trash2, Upload } from '@/components/ui/icons'
-import { StatusBadge } from '@/components/ui/StatusBadge'
-import { plural } from '@/lib/plural'
-import { MoreMenu } from './MoreMenu'
+import { StatusDot } from '@/components/ui/StatusDot'
+import { ProjectPath } from '@/components/projects/ProjectPath'
+import { MoreMenu, type MenuItem } from './MoreMenu'
 
 interface JobInfo {
   id: string
-  /** Undefined until it is loaded. */
+  /** Undefined until they are loaded. */
+  project: { id: number; name: string } | undefined
+  taskId: string
   taskName: string | undefined
   status: string | undefined
   /** Project whose README says how to work, if it has one. */
@@ -27,11 +29,8 @@ interface JobInfo {
 interface PageHeaderProps {
   /** Undefined for images that are kept in this browser. */
   job?: JobInfo
-  imageNumber: number
-  imageCount: number
-  annotationCount: number
-  /** Save state and model choice. */
-  children: ReactNode
+  /** Save state. */
+  children?: ReactNode
   /** Why there is nothing to export, import or delete yet. */
   exportBlocked?: string
   importBlocked?: string
@@ -51,72 +50,81 @@ const Action = ({ icon, name, title, blocked, isPrimary, onClick }: { icon: Reac
   </Button>
 )
 
-const JobTitle = ({ id, taskName, status, readme, onBack, isFromReview }: JobInfo) => (
+/** The way here, as on the pages before this one: the project in its box, the task, the job. */
+const JobTitle = ({ id, project, taskId, taskName, status, readme, onBack, isFromReview }: JobInfo) => (
   <>
-    {/* On a phone the status is above the number, where the name of the task would be */}
-    <div className="min-w-0 flex items-center gap-1 max-sm:flex-col-reverse max-sm:items-start max-sm:gap-0">
-      <button onClick={onBack} title={isFromReview ? 'Back to the review' : 'Back to the job list'} aria-label={isFromReview ? 'Back to the review' : `Back to the jobs of ${taskName ?? 'the task'}`} className="group min-w-0 flex items-center gap-2 rounded-lg py-0.5 pr-2 text-left hover:bg-tint/5 transition-colors">
-        <ArrowLeft className="w-5 h-5 ml-1 shrink-0 text-gray-600 group-hover:text-gray-900" />
-        <CrystalLogo size={40} className="max-sm:hidden" />
-        <span className="min-w-0 leading-tight">
-          <span className="block truncate text-xs text-gray-600 max-sm:hidden">{taskName ?? '\u00a0'}</span>
-          <span className="block truncate font-semibold text-gray-900">Job #{id}</span>
-        </span>
-      </button>
-      {status && <StatusBadge status={status} className="shrink-0 max-sm:ml-7" />}
+    <button
+      type="button" onClick={onBack} title={isFromReview ? 'Back to the review' : 'Back to the job list'} aria-label={isFromReview ? 'Back to the review' : `Back to the jobs of ${taskName ?? 'the task'}`}
+      className="grid size-9 shrink-0 place-items-center rounded-xs text-gray-600 transition-colors hover:bg-band hover:text-gray-900"
+    >
+      <ArrowLeft className="size-5" />
+    </button>
+    <div className="min-w-0 lg:flex lg:items-center lg:gap-2">
+      <ProjectPath project={project} section={{ taskId, name: taskName ?? 'Task' }} />
+      <span className="flex items-center gap-3 lg:contents">
+        <h1 className="type-finding shrink-0 whitespace-nowrap text-gray-900">Job {id}</h1>
+        {status && <StatusDot status={status} className="shrink-0 lg:ml-2" />}
+      </span>
     </div>
     {readme !== null && (
       <Link
         to="/dashboard/projects/$projectId" params={{ projectId: String(readme) }} search={{ tab: 'readme' }} target="_blank" title="How to work in this project (opens in a new tab)" aria-label="README of the project"
-        className="shrink-0 h-9 px-2 flex items-center gap-1.5 rounded-lg text-sm font-medium text-brand-800 hover:bg-brand-50 transition-colors"
+        className="flex h-9 shrink-0 items-center gap-1.5 rounded-xs px-2 text-sm font-medium text-gray-600 transition-colors hover:bg-band hover:text-gray-900"
       >
-        <BookOpen className="w-4 h-4" />
+        <BookOpen className="size-4" />
         <span className="max-xl:hidden">README</span>
       </Link>
     )}
   </>
 )
 
-export function PageHeader({ job, imageNumber, imageCount, annotationCount, children, exportBlocked, importBlocked, isLoading, onExport, onImport, onDelete, onManageLabels }: PageHeaderProps) {
+/** As high as the bar of the other pages, with the crystal in the same corner. */
+export function PageHeader({ job, children, exportBlocked, importBlocked, isLoading, onExport, onImport, onDelete, onManageLabels }: PageHeaderProps) {
+  const rare: MenuItem[] = []
+  if (job) rare.push({ icon: <Download />, name: 'Export', blocked: exportBlocked, onClick: onExport })
+  if (onDelete && !isLoading) rare.push({ icon: <Trash2 />, name: job ? 'Delete all annotations of this job' : 'Delete annotations, labels or images', isDanger: true, onClick: onDelete })
   return (
-    <header className="shrink-0 bg-white border-b border-gray-200 px-4 max-sm:px-2 py-3 flex max-lg:flex-wrap items-center gap-x-3 gap-y-2">
-      <div className="flex-1 min-w-0 flex items-center gap-1">
-        {job ? <JobTitle {...job} /> : (
-          <Link to="/" className="flex items-center gap-2 hover:opacity-90 transition-opacity" title="Return to home" aria-label="AnnotateANU - Return to home">
-            <CrystalLogo size={40} />
-            <span className="text-xl font-bold text-foreground max-lg:hidden">AnnotateANU</span>
-          </Link>
-        )}
-      </div>
-      {/* In a row of its own on a narrow window */}
-      <div className="min-w-0 flex items-center gap-3 max-lg:order-last max-lg:w-full max-lg:justify-end">
-        {imageCount > 0 && <span className="text-gray-600 text-sm tabular-nums whitespace-nowrap max-xl:hidden max-lg:block max-lg:mr-auto max-md:hidden">Image {imageNumber} of {imageCount}, {plural(annotationCount, 'annotation')}</span>}
-        {children}
-      </div>
-      <div className="shrink-0 flex items-center gap-2">
-        <Action icon={<Download />} name="Export" title="Export annotations to COCO JSON or YOLO format" blocked={exportBlocked} isPrimary={!job} onClick={onExport} />
-        {onImport && <Action icon={<Upload />} name="Import" title="Import YOLO label files for the images in this project" blocked={importBlocked} onClick={onImport} />}
-        {onManageLabels && <Action icon={<Tags />} name="Manage Labels" title="Create, edit, and delete labels" onClick={onManageLabels} />}
-        {job?.onFinish && (
-          <Button size="sm" onClick={job.onFinish} isLoading={job.isBusy} title="Save everything and hand the job in for review" aria-label="Mark as done">
-            {!job.isBusy && <Check />}
-            <span className="max-sm:hidden">Mark as done</span>
-            <span className="sm:hidden">Done</span>
-          </Button>
-        )}
-        {job?.onReturn && (
-          <Button size="sm" variant="outline" onClick={job.onReturn} disabled={job.isBusy} title="Send the job back to its annotator with a note" aria-label="Return">
-            <RotateCcw className="sm:hidden" />
-            <span className="max-sm:hidden">Return</span>
-          </Button>
-        )}
-        {job?.onAccept && (
-          <Button size="sm" onClick={job.onAccept} isLoading={job.isBusy} title="Approve the job" aria-label="Accept">
-            {!job.isBusy && <Check />}
-            <span className="max-sm:hidden">Accept</span>
-          </Button>
-        )}
-        {onDelete && !isLoading && (!job || imageCount > 0) && <MoreMenu items={[{ icon: <Trash2 />, name: job ? 'Delete all annotations of this job' : 'Delete annotations, labels or images', isDanger: true, onClick: onDelete }]} />}
+    <header className="flex min-h-[69px] shrink-0 items-center border-b border-rule bg-white">
+      {job && (
+        <Link to="/" aria-label="AnnotateANU, to the front page" title="AnnotateANU" className="grid w-[72px] shrink-0 place-items-center self-stretch border-r border-rule focus-visible:-outline-offset-2 max-lg:hidden">
+          <CrystalLogo size={40} />
+        </Link>
+      )}
+      <div className="flex min-w-0 flex-1 items-center gap-x-3 px-4 py-2 max-sm:gap-x-1 max-sm:px-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {job ? <JobTitle {...job} /> : (
+            <Link to="/" className="flex items-center gap-2 rounded-xs" title="Return to home" aria-label="AnnotateANU - Return to home">
+              <CrystalLogo size={40} />
+              <span className="type-finding text-gray-900 max-lg:hidden">AnnotateANU</span>
+            </Link>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2 max-sm:gap-1">
+          {children}
+          {!job && <Action icon={<Download />} name="Export" title="Export annotations to COCO JSON or YOLO format" blocked={exportBlocked} isPrimary onClick={onExport} />}
+          {onImport && <Action icon={<Upload />} name="Import" title="Import YOLO label files for the images in this project" blocked={importBlocked} onClick={onImport} />}
+          {onManageLabels && <Action icon={<Tags />} name="Manage Labels" title="Create, edit, and delete labels" onClick={onManageLabels} />}
+          {job?.onFinish && (
+            <Button size="sm" onClick={job.onFinish} isLoading={job.isBusy} title="Save everything and hand the job in for review" aria-label="Mark as done">
+              {!job.isBusy && <Check />}
+              <span className="max-sm:hidden">Mark as done</span>
+              <span className="sm:hidden">Done</span>
+            </Button>
+          )}
+          {job?.onReturn && (
+            <Button size="sm" variant="outline" onClick={job.onReturn} disabled={job.isBusy} title="Send the job back to its annotator with a note" aria-label="Return">
+              <RotateCcw className="sm:hidden" />
+              <span className="max-sm:hidden">Return</span>
+            </Button>
+          )}
+          {job?.onAccept && (
+            <Button size="sm" onClick={job.onAccept} isLoading={job.isBusy} title="Approve the job" aria-label="Accept">
+              {!job.isBusy && <Check />}
+              <span className="max-sm:hidden">Accept</span>
+            </Button>
+          )}
+          {rare.length > 0 && <MoreMenu items={rare} />}
+        </div>
       </div>
     </header>
   )

@@ -25,7 +25,7 @@ interface AnnotationContextMenuProps {
 
 const itemClass = 'w-full px-3 py-1.5 flex items-center gap-2 text-xs text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600'
 
-const Swatch = ({ color }: { color: string }) => <span className="w-3 h-3 rounded-sm shrink-0 border border-gray-400/50" style={{ backgroundColor: color }} />
+const Swatch = ({ color }: { color: string }) => <span className="w-3 h-3 rounded-xs shrink-0 border border-gray-400/50" style={{ backgroundColor: color }} />
 
 /** How far the outline may move, as a share of the diagonal of the shape. */
 const SIMPLER: Array<[name: string, tolerance: number]> = [['Simplify', 0.002], ['Simplify more', 0.01]]
@@ -74,7 +74,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
   const definitions = label?.attributeDefinitions ?? []
   const attributeCount = Object.keys(annotation.attributes ?? {}).length
   return createPortal(
-    <div ref={element} className="even-borders fixed z-[9999] w-56 rounded-lg shadow-xl border border-gray-200 bg-white overflow-hidden">
+    <div ref={element} className="fixed z-[9999] w-56 rounded-xs shadow-xl border border-rule bg-white overflow-hidden">
       {isEditing ? (
         <DefinedAttributes
           definitions={definitions} attributes={annotation.attributes ?? {}} onCancel={() => setIsEditing(false)}
@@ -94,15 +94,15 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
             else if (labels[shortcut]) choose(labels[shortcut].id)
           }}
         >
-          <p className="px-3 py-1.5 flex items-center gap-2 text-xs font-medium text-gray-800 border-b border-gray-200">
+          <p className="px-3 py-1.5 flex items-center gap-2 text-xs font-medium text-gray-800 border-b border-rule">
             <Swatch color={label?.color || FALLBACK_COLOR} />
             <span className="truncate">{label?.name || 'Unknown'}</span>
           </p>
           {definitions.length > 0 && (
-            <button ref={editItem} role="menuitem" onClick={() => setIsEditing(true)} className={`${itemClass} text-gray-700 hover:bg-gray-100`}>
+            <button ref={editItem} role="menuitem" onClick={() => setIsEditing(true)} className={`${itemClass} text-gray-700 hover:bg-band`}>
               <Edit3 className="w-3.5 h-3.5" />
               Edit Attributes
-              {attributeCount > 0 && <span className="ml-auto px-1.5 bg-purple-100 text-purple-800 rounded">{attributeCount}</span>}
+              {attributeCount > 0 && <span className="type-figure ml-auto text-gray-600">{attributeCount}</span>}
             </button>
           )}
           <p id="change-label" className="px-3 pt-2 pb-1 text-xs text-gray-600 font-medium">Change Label</p>
@@ -111,7 +111,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
               const isCurrent = id === annotation.labelId
               return (
                 <button
-                  key={id} role="menuitemradio" aria-checked={isCurrent} className={`${itemClass} ${isCurrent ? 'bg-brand-50 text-brand-800' : 'text-gray-700 hover:bg-gray-100'}`}
+                  key={id} role="menuitemradio" aria-checked={isCurrent} className={`${itemClass} ${isCurrent ? 'bg-brand-50 text-brand-800' : 'text-gray-700 hover:bg-band'}`}
                   aria-label={name} aria-keyshortcuts={i < 9 ? `${i + 1}` : undefined} onClick={() => choose(id)}
                 >
                   <Swatch color={color} />
@@ -125,10 +125,10 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
             })}
           </div>
           {simpler.length > 0 && (
-            <div className="mt-1 border-t border-gray-200">
+            <div className="mt-1 border-t border-rule">
               {simpler.map(({ name, points }) => (
                 <button
-                  key={name} role="menuitem" className={`${itemClass} text-gray-700 hover:bg-gray-100`} title="Leave out points that hardly change the outline"
+                  key={name} role="menuitem" className={`${itemClass} text-gray-700 hover:bg-band`} title="Leave out points that hardly change the outline"
                   onClick={() => { onUpdate([{ ...annotation, points } as PolygonAnnotation]); onClose() }}
                 >
                   <Pentagon className="w-3.5 h-3.5" />
@@ -138,7 +138,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
               ))}
             </div>
           )}
-          <button role="menuitem" onClick={remove} className={`${itemClass} mt-1 border-t border-gray-200 text-red-700 hover:bg-red-50`}>
+          <button role="menuitem" onClick={remove} className={`${itemClass} mt-1 border-t border-rule text-red-700 hover:bg-red-50`}>
             <Trash2 className="w-3.5 h-3.5" />
             Delete
           </button>
@@ -149,7 +149,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
   )
 }
 
-const fieldClass = 'w-full px-2 py-1 text-xs bg-white border border-gray-300 rounded focus:outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600'
+const fieldClass = 'w-full px-2 py-1 text-xs bg-white border border-(--control-line) rounded-xs focus:outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600'
 
 function AttributeField({ definition: { name, type, options, min, max }, value, onChange }: { definition: LabelAttributeDefinition; value: AttributeValue | undefined; onChange: (value: AttributeValue | undefined) => void }) {
   const text = value === undefined ? '' : String(value)
@@ -189,8 +189,8 @@ function DefinedAttributes({ definitions, attributes, onSave, onCancel }: { defi
         ))}
       </div>
       <div className="flex justify-end gap-1.5 text-xs">
-        <button type="button" onClick={onCancel} className="px-2 py-1 text-gray-700 hover:bg-gray-100 rounded">Cancel</button>
-        <button type="submit" className="px-2 py-1 bg-primary text-primary-foreground rounded hover:bg-primary-hover">Save</button>
+        <button type="button" onClick={onCancel} className="px-2 py-1 text-gray-700 hover:bg-band rounded-xs">Cancel</button>
+        <button type="submit" className="px-2 py-1 bg-primary text-primary-foreground rounded-xs hover:bg-primary-hover">Save</button>
       </div>
     </form>
   )
