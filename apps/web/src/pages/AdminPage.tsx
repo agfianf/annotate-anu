@@ -30,9 +30,10 @@ export default function AdminPage() {
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [selected, setSelected] = useState<User | null>(null);
   const [toDelete, setToDelete] = useState<User | null>(null);
-  // Who could not sign in when the list came stands first. Nobody moves when that changes afterwards.
-  const [first, setFirst] = useState<Set<string>>();
-  if (users && !first) setFirst(new Set(users.filter((user) => !user.is_active).map((user) => user.id)));
+  // Who could not sign in when their account first came with the list stands first. Nobody moves when that changes afterwards.
+  const [first, setFirst] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const unknown = users?.filter((user) => !first.has(user.id));
+  if (unknown?.length) setFirst(new Map([...first, ...unknown.map((user) => [user.id, !user.is_active] as const)]));
 
   /** They get the switch from then on, also when somebody turns it off again. */
   const [approved, setApproved] = useState<string[]>([]);
@@ -73,7 +74,7 @@ export default function AdminPage() {
   const inactive = users?.filter((user) => !user.is_active).length ?? 0;
   const shown = users
     ?.filter((user) => [user.full_name, user.username, user.email].some((text) => text?.toLowerCase().includes(query)))
-    .sort((a, b) => Number(!!first?.has(b.id)) - Number(!!first?.has(a.id)));
+    .sort((a, b) => Number(!!first.get(b.id)) - Number(!!first.get(a.id)));
 
   return (
     <div>
@@ -99,7 +100,7 @@ export default function AdminPage() {
           shown.length > 0 ? (
             <UsersTable
               users={shown}
-              isWaiting={(user) => !user.is_active && !!first?.has(user.id) && !approved.includes(user.id)}
+              isWaiting={(user) => !user.is_active && !!first.get(user.id) && !approved.includes(user.id)}
               currentUserId={currentUser?.id ?? ''}
               onUserClick={setSelected}
               onRoleChange={(user, role) =>

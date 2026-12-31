@@ -32,7 +32,7 @@ import {
   UndoRedo,
 } from '@mdxeditor/editor';
 import '@mdxeditor/editor/style.css';
-import { forwardRef, useDeferredValue, useImperativeHandle, useState } from 'react';
+import { forwardRef, useDeferredValue, useImperativeHandle, useState, type MouseEvent } from 'react';
 import { PanelStrip } from '@/components/ui/Panel';
 import { tabClass } from '@/components/ui/tab-class';
 import { useTheme } from '@/hooks/useTheme';
@@ -117,6 +117,20 @@ const MODES: { mode: EditorMode; label: string }[] = [
   { mode: 'raw', label: 'Markdown' },
 ];
 
+/** A link to a section scrolls there and leaves the address alone, because a new address counts as leaving the page with unsaved text. */
+function goToSection(event: MouseEvent<HTMLElement>) {
+  const href = (event.target as Element).closest('a')?.getAttribute('href');
+  if (!href?.startsWith('#') || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  let id = href.slice(1);
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // A lone % in the link: look for it as written
+  }
+  if (id) event.currentTarget.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView();
+}
+
 const ProjectReadmeEditor = forwardRef<ProjectReadmeEditorHandle, ProjectReadmeEditorProps>(({ markdown, onChange }, ref) => {
   const [mode, setMode] = useState<EditorMode>('richtext');
   /** On a narrow window the preview takes the place of the text. */
@@ -183,7 +197,7 @@ const ProjectReadmeEditor = forwardRef<ProjectReadmeEditorHandle, ProjectReadmeE
             Preview
           </h2>
         </PanelStrip>
-        <div className="p-4 sm:p-6">
+        <div className="readme-preview p-4 sm:p-6" onClick={goToSection}>
           <ReadmeView markdown={shown} />
         </div>
       </section>

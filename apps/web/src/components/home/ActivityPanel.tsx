@@ -6,7 +6,7 @@ import { ACTIVITY_WEEKS } from '@/lib/activity';
 import { plural } from '@/lib/format';
 import { axisSteps, dateOf, weekFinding, type DayCount } from '@/lib/home-figures';
 import { cn } from '@/lib/utils';
-import { Finding, MarkTip } from './parts';
+import { Finding, MarkTip, PanelError, type Failed } from './parts';
 
 const HEIGHT = 168;
 const YOU = 'bg-brand-500 dark:bg-(--brand-edge)';
@@ -81,11 +81,13 @@ function Plot({ days }: { days: DayCount[] }) {
   );
 }
 
-export function ActivityPanel({ days, className }: { /** Missing while they load. */ days: DayCount[] | undefined; className?: string }) {
+export function ActivityPanel({ days, failed, className }: { /** Missing while they load. */ days: DayCount[] | undefined; failed?: Failed; className?: string }) {
   const isEmpty = !!days && days.every(({ mine, others }) => mine + others === 0);
   return (
-    <Panel id="activity-heading" title="Annotations per day" className={className} isPadded end={<span className="type-figure text-gray-600">{plural(ACTIVITY_WEEKS, 'week')}</span>}>
-      {!days ? (
+    <Panel id="activity-heading" title="Annotations per day" className={className} isPadded={!failed} end={<span className="type-figure text-gray-600">{plural(ACTIVITY_WEEKS, 'week')}</span>}>
+      {failed ? (
+        <PanelError title="Could not load the annotations per day" query={failed} />
+      ) : !days ? (
         <div role="status" aria-label="Loading">
           <div className="skeleton mb-4 h-6 w-80 max-w-full" />
           <div className="skeleton" style={{ height: HEIGHT + 27 }} />

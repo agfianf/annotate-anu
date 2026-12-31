@@ -17,7 +17,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWarmUp } from '@/hooks/useWarmUp';
-import { activityQuery } from '@/lib/activity';
+import { activityQuery, isWithoutActivity } from '@/lib/activity';
 import { longestFirst, waitingJobs, type MyWork } from '@/lib/my-work';
 import { projectOverviewQuery } from '@/lib/previews';
 import { myWorkQuery, projectsQuery, reviewsQuery } from '@/lib/queries';
@@ -54,7 +54,7 @@ export default function DashboardPage() {
   const hasJobs = plan ? plan.next.step !== 'none' : !work.isError;
   const hasList = hasJobs && plan?.hasList !== false;
   // An older server does not count them, and then quality has the row for itself
-  const hasActivity = !activity.isError || !!activity.data;
+  const hasActivity = !!activity.data || !isWithoutActivity(activity.error);
 
   // Until the numbers are there or failed, the order of the projects is not known
   const sorted = useMemo(
@@ -110,7 +110,7 @@ export default function DashboardPage() {
           />
           {hasList && (plan ? <JobsPanel tabs={plan.tabs} now={now} className="max-lg:order-2" /> : <JobsSkeleton className="max-lg:order-2" />)}
           <QualityPanel reviews={reviews.data} failed={reviews.isError && !reviews.data ? reviews : undefined} isWide={!hasActivity} className={`max-lg:order-5 ${hasActivity ? '' : 'lg:col-span-2'}`} />
-          {hasActivity && <ActivityPanel days={activity.data} className="max-lg:order-6" />}
+          {hasActivity && <ActivityPanel days={activity.data} failed={activity.isError && !activity.data ? activity : undefined} className="max-lg:order-6" />}
         </div>
       )}
 

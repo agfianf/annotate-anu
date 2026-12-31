@@ -755,8 +755,69 @@ check('Home tells numbers it could not read apart from zero', ADMIN, async page 
   await text(page, 'Could not load your jobs')
   await text(page, 'Could not load the progress')
   await text(page, 'Could not load the reviews')
+  await text(page, 'Could not load the annotations per day')
   const panels = await page.$eval('main', element => element.innerText)
   assert(!/no job|no images yet|judged yet|\b0\b/i.test(panels), `The panels read "${panels.replace(/\s+/g, ' ')}"`)
+})
+
+check('Home leaves out the annotations per day where the server is too old to count them', ADMIN, async page => {
+  await answer(page, { '/projects/activity': 422 })
+  await page.goto(`${base}/dashboard`)
+  await until(page, () => document.querySelector('#quality-heading') && !document.querySelector('#activity-heading'), 'The panel stays, or quality is missing')
+})
+
+check('an account that registers between two visits of the users page can be approved', ADMIN, async page => {
+  const { access_token } = await newSession(api, ADMIN.as)
+  const { data: users } = await (await fetch(`${api}/api/v1/admin/users`, { headers: { Authorization: `Bearer ${access_token}` } })).json()
+  const added = { ...users[0], id: '00000000-0000-4000-8000-000000000001', email: 'new@example.com', username: 'new', full_name: 'New Person', role: 'annotator', is_active: false }
+  await page.goto(`${base}/dashboard/admin`)
+  await text(page, 'annotator1@example.com')
+  await page.evaluate(() => document.querySelector('a[href="/dashboard"]').click())
+  await until(page, () => location.pathname === '/dashboard', 'Home did not open')
+  await answer(page, { '/api/v1/admin/users': { status: 200, body: { data: [...users, added] } } })
+  // The list that was read before is no longer fresh
+  await page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 60_000 })
+  await page.evaluate(() => history.back())
+  await text(page, 'New Person')
+  await until(page, () => [...document.querySelectorAll('main button')].some(button => button.innerText.trim() === 'Approve'), 'The new account has no button to approve it')
+  const names = await page.$$eval('main tbody tr', rows => rows.map(row => row.innerText))
+  assert(names[0].includes('New Person'), `First stands ${names[0]}`)
+})
+
+check('a link to a section in the README preview scrolls there and does not leave the page', ADMIN, async page => {
+  await page.goto(`${base}/dashboard/projects/1?tab=readme`)
+  await click(page, 'Write the README')
+  await click(page, 'Markdown')
+  await page.click('textarea')
+  await page.keyboard.down('Control')
+  await page.keyboard.press('a')
+  await page.keyboard.up('Control')
+  await page.evaluate(value => document.execCommand('insertText', false, value), `[Go there](#the-labels)\n\n${'A line.\n\n'.repeat(60)}## The labels\n\n${'A line.\n\n'.repeat(60)}`)
+  await until(page, () => document.querySelector('.readme-preview #the-labels'), 'The preview has no heading')
+  const before = page.url()
+  await page.evaluate(() => { window.isSamePage = true })
+  await click(page, 'Go there')
+  await wait(1500)
+  const place = await page.evaluate(() => ({ isSamePage: window.isSamePage, dialogs: document.querySelectorAll('[role=dialog], [role=alertdialog]').length, top: document.querySelector('.readme-preview #the-labels')?.getBoundingClientRect().top, scrolled: scrollY }))
+  assert(place.isSamePage && place.dialogs === 0 && page.url() === before, `The page was left: ${JSON.stringify(place)} ${page.url()}`)
+  assert(place.top >= 109 && place.top < 200, `The heading stands at ${place.top} px: ${JSON.stringify(place)}`)
+})
+
+check('progress is shown, also by a browser that cannot round it', ADMIN, async page => {
+  const widths = () => page.$$eval('main .text-brand-500.absolute', marks => marks.map(mark => mark.getBoundingClientRect().width))
+  await page.goto(`${base}/dashboard`)
+  await until(page, () => document.querySelector('main .text-brand-500.absolute'), 'Home shows no progress')
+  assert((await widths()).some(width => width > 0), 'Every bar is empty')
+  await page.evaluate(() => {
+    const drop = rules => {
+      for (let index = rules.length - 1; index >= 0; index--) {
+        if (rules[index] instanceof CSSSupportsRule && rules[index].conditionText.includes('round(')) rules[index].parentRule ? rules[index].parentRule.deleteRule(index) : rules[index].parentStyleSheet.deleteRule(index)
+        else if (rules[index].cssRules?.length) drop(rules[index].cssRules)
+      }
+    }
+    for (const sheet of document.styleSheets) drop(sheet.cssRules)
+  })
+  assert((await widths()).some(width => width > 0), 'Every bar is empty without round()')
 })
 
 check('Home waits for the projects before it says that none matches', ADMIN, async page => {
