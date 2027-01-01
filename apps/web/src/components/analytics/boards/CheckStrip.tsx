@@ -30,9 +30,14 @@ export function CheckStrip({ projectId, check, isActive }: { projectId: string; 
   const startProblem = job.startError?.message || (job.isFailed ? 'The check stopped with an error.' : null);
   const problem = isProcessing ? job.cancelError?.message : waiting > 0 ? startProblem : null;
   if (!isProcessing && waiting === 0 && failed === 0) return null;
+  const standstill = !job.isStalled
+    ? null
+    : job.status === 'pending'
+      ? 'The check has waited for more than a minute and did not begin. The background worker is busy or not running.'
+      : `The check has not moved for more than a minute. ${mayCheck ? 'Stop it and start it again: the images it has checked are kept.' : 'The images it has checked are kept.'}`;
 
   const state = isProcessing
-    ? `Checked ${job.processed.toLocaleString()} of ${plural(job.total, 'image')}`
+    ? `Checked ${(job.processed + job.failed).toLocaleString()} of ${plural(job.total, 'image')}`
     : waiting > 0 && older === waiting
       ? `${plural(older, 'image')} to check again, for the sharpness of sharp images and the colors of all pixels`
       : `${measured.toLocaleString()} of ${plural(images, 'image')} checked`;
@@ -64,6 +69,11 @@ export function CheckStrip({ projectId, check, isActive }: { projectId: string; 
       {failed > 0 && !isProcessing && (
         <Remark tone="bad" className="mt-2">
           {plural(failed, 'image')} could not be checked.
+        </Remark>
+      )}
+      {standstill && (
+        <Remark tone="warning" role="status" className="mt-2">
+          {standstill}
         </Remark>
       )}
       {problem && (

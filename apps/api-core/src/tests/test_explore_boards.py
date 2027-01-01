@@ -572,10 +572,8 @@ async def test_images_of_an_earlier_version_are_measured_once_more(engine, tmp_p
         assert (await board(client, old, "images", {}))["check"] == before
         for root, folder in (("away", ""), ("", "cvat-share/")):
             monkeypatch.setattr(settings, "SHARE_ROOT", tmp_path / root)
-            async with engine.begin() as conn:
-                item = {"shared_image_id": ids["there.png"], "file_path": f"{folder}there.png"}
-                with pytest.raises(FileNotFoundError):
-                    await ImageQualityService._complete_measures(conn, item)
+            with pytest.raises(FileNotFoundError):
+                ImageQualityService.measure_again(f"{folder}there.png")
         assert (await board(client, old, "images", {}))["check"] == before
         async with engine.begin() as conn:
             outcome = await ImageQualityService.process_pending_for_project(conn, old.project_id)

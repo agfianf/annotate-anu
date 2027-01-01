@@ -24,11 +24,15 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Explore, annotations:** lines are sharp at every size and have a thin dark edge, so that they stay visible on any picture. Names no longer cover each other.
 - **Explore, the bar of the selection** has a light ground, a blue edge and coloured buttons, so that it stands out from the images below it.
 - **Explore, tags on the images** are smaller, without the coloured square before the name, so that more names fit.
+- **Image quality, the check is much faster:** 369 photos of up to 12 megapixels take about 20 seconds instead of about 22 minutes, with the same results. The worker measures up to 8 images at once and needs about 2 GB of memory meanwhile.
 - **Explore is faster:** thumbnails come 24 at a time instead of one by one, which fills the first screen sooner far away from the server. With small tiles, scrolling is more than twice as smooth and shows half as many empty tiles.
+- **API:** `GET …/analytics/quality-progress` has `is_stalled`, which is true when the check has not moved for a minute, and `progress_pct` counts the images that could not be read too. `POST …/analytics/start-quality-job` replaces such a check.
 - **API:** the filters `longer_side_min` and `longer_side_max` are new. In `dimension_histogram`, `max` now belongs to the bar, so that a bar ends at 639 when the next one starts at 640. The same goes for `aspect_ratio_histogram`, in steps of 0.001.
 
 ### Fixed
 
+- **Image quality, the check moves and can be stopped:** with large photos, *Checked 0 of 369 images* stood still for minutes, and *Stop* threw away everything that had been measured. The number now moves after every image or every second, *Stop* keeps what was checked, and the next *Check* goes on with the rest. When nothing has moved for a minute, for example because the worker was restarted, the page says so, and the check can be started again. Before, such a check blocked every later one. *Stop* also works for the check that starts by itself after an upload, where it answered with an error.
+- **Image quality, near-duplicates:** both images of a pair are marked, also when they were measured at different times. Before, only the later one was.
 - **Explore, charts opened several times:** *Add chart* now goes to a chart that is already open. Layouts that had one several times are cleaned up when they load.
 - **Explore, the charts follow the filters.** Before, they always counted all images of the project.
 - **Image quality, sharpness:** it was cut off at 1.00, which nearly every sharp photo reached. The chart uses the uncut value now.
@@ -41,7 +45,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Upgrading
 
 - There is a database migration, which adds three columns to `project_images` for the verdicts. A second migration adds measures of the images and of the polygons, and fills those of the polygons that exist already. It takes about half a minute for 100,000 polygons, and nobody can save annotations meanwhile. Run both before the new version starts: `docker compose -f docker/docker-compose.yml run --rm api-core sh -c 'cd src && uv run alembic upgrade head'`, with a second `-f docker/docker-compose.override.yml` if you have one. Then rebuild the images of `api-core`, `frontend-prod` and, if you use it, `mcp-server`.
-- Images that were checked before are checked once more, for the uncut sharpness and the colors of all pixels. It starts with *Check* above the charts in Explore, and with the next upload to the project. Until then *All pixels* leaves those images out, and *Sharpness* the sharpest of them. All other charts work at once. Restart `api-core-worker` with the new version.
+- Images that were checked before are checked once more, for the uncut sharpness and the colors of all pixels. It starts with *Check* above the charts in Explore, and with the next upload to the project. Until then *All pixels* leaves those images out, and *Sharpness* the sharpest of them. All other charts work at once. Restart `api-core-worker` with the new version, together with `api-core`: *Stop* and the progress of the check need both.
 
 ## [0.7.0] - 2027-01-01
 

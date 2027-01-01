@@ -33,6 +33,8 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     task_acks_late=True,
     task_reject_on_worker_lost=True,
+    # In kB. A process that needed more, such as for the check of large photos, is replaced after its task, so that no memory stays behind
+    worker_max_memory_per_child=500_000,
 )
 
 

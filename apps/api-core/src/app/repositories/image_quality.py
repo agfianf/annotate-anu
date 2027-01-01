@@ -23,8 +23,22 @@ NOT_MEASURED = or_(
 )
 
 
+#: First half of the lock that the check of a project holds; the second one is the project
+WORK_LOCK = 7_301_230
+
+
 class ImageQualityRepository:
     """Async repository for image quality metrics operations."""
+
+    @staticmethod
+    async def try_lock(connection: AsyncConnection, project_id: int) -> bool:
+        """Whether this connection may check the project now. It keeps the lock across commits, until `unlock` or its end."""
+        lock = func.pg_try_advisory_lock(WORK_LOCK, project_id)
+        return (await connection.execute(select(lock))).scalar_one()
+
+    @staticmethod
+    async def unlock(connection: AsyncConnection, project_id: int) -> None:
+        await connection.execute(select(func.pg_advisory_unlock(WORK_LOCK, project_id)))
 
     @staticmethod
     async def get_by_id(connection: AsyncConnection, metric_id: UUID) -> dict | None:

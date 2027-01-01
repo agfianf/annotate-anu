@@ -399,10 +399,9 @@ async def get_quality_progress(
     """
     Get real-time quality processing progress.
 
-    Checks Redis first for real-time progress updates,
-    falls back to database if Redis is unavailable.
+    A job that somebody started has its progress in the database, the check after an upload in Redis. `is_stalled` says that an active job has shown no sign of life for a minute; starting a job then replaces it.
 
-    Poll this endpoint every 2 seconds while processing is active.
+    Poll this endpoint every second while processing is active.
     """
     data, message = await QualityJobService.progress(connection, project["id"])
     return JsonResponse(data=data, message=message, status_code=status.HTTP_200_OK)
@@ -420,7 +419,7 @@ async def cancel_quality_job(
     1. Finds the active job for this project
     2. Revokes the Celery task
     3. Updates job status to 'cancelled'
-    4. Clears Redis progress key
+    4. Lets a worker that is at it save what it measured and end by itself
     """
     data = await QualityJobService.cancel(connection, project["id"])
     return JsonResponse(

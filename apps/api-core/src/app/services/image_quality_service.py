@@ -1,9 +1,16 @@
 """Service for computing image quality metrics."""
 
+import asyncio
 import logging
+import os
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
+from threading import Condition
+from time import monotonic
 from typing import Any
 from uuid import UUID
 
@@ -28,6 +35,44 @@ BRIGHTNESS_HIGH_THRESHOLD = 0.85  # Above this = overexposed
 CONTRAST_THRESHOLD = 0.15  # Below this = low contrast
 UNIQUENESS_THRESHOLD = 0.1  # Below this = near-duplicate
 
+#: How many images are measured at the same time. Each takes about 200 MB meanwhile when it has 12 megapixels
+IMAGES_AT_ONCE = min(8, os.cpu_count() or 1)
+#: Always the same threads, because each one keeps memory of its own for the next image. They start with the first image, so after a worker has divided into processes
+_measuring = ThreadPoolExecutor(
+    IMAGES_AT_ONCE,
+    thread_name_prefix="measure",
+    # Several images are measured at once, so none of them needs more than one core
+    initializer=cv2.setNumThreads,
+    initargs=(1,),
+)
+#: How many pixels are measured at the same time, which takes about 1.6 GB. Eight photos of 12 megapixels fit, four of 24, and a larger image than this is measured alone
+PIXELS_AT_ONCE = 100_000_000
+_pixels_at_work = 0
+_room = Condition()
+
+
+class _TooLateError(Exception):
+    """An image had to wait until the time of its batch was over. It is left for the next one."""
+
+
+@contextmanager
+def _room_for(img: Image.Image, until: float | None) -> Iterator[None]:
+    """Wait until there is memory for this image, whose pixels are not read yet. One that is measured at once is never too late, so a batch always gets on."""
+    global _pixels_at_work
+    pixels = min(img.width * img.height, PIXELS_AT_ONCE)
+    with _room:
+        while _pixels_at_work + pixels > PIXELS_AT_ONCE:
+            _room.wait()
+            if until is not None and monotonic() >= until:
+                raise _TooLateError
+        _pixels_at_work += pixels
+    try:
+        yield
+    finally:
+        with _room:
+            _pixels_at_work -= pixels
+            _room.notify_all()
+
 
 def _is_gone(file_path: str) -> bool:
     """Whether a file that was not found is missing for good. The image folder and the folders right below it can be network shares (`cvat-share` is one), and a share that is not mounted is an empty folder."""
@@ -41,83 +86,46 @@ class ImageQualityService:
     """Service for computing and managing image quality metrics."""
 
     @staticmethod
-    def compute_laplacian_variance(image_array: np.ndarray) -> float:
-        """How sharp an image is, without an upper end. Photos have a few hundred to several thousand.
+    def measure_pixels(image_array: np.ndarray) -> dict[str, Any]:
+        """What is counted over all pixels of an RGB image (H, W, 3).
 
-        Args:
-            image_array: RGB image as numpy array
+        - `laplacian_variance`: how sharp it is, without an upper end. Photos have a few hundred to several thousand.
+        - `brightness` and `contrast`: mean and standard deviation of all values (0-1). A brightness of 0.3-0.7 is optimal.
+        - `red_avg`, `green_avg`, `blue_avg`: mean of each channel (0-1).
+        - `pixel_histogram`: of 10,000 pixels, how many are in each of 32 steps of red, then of green, then of blue.
+
+        All but the first come from how often each of the 256 values occurs, so the pixels are read once and no copy with decimals is made of them, which took most of the time before.
         """
-        # Convert to grayscale
-        if len(image_array.shape) == 3:
-            gray = cv2.cvtColor(image_array, cv2.COLOR_RGB2GRAY)
-        else:
-            gray = image_array
+        gray = cv2.cvtColor(image_array, cv2.COLOR_RGB2GRAY)
+        # Whole numbers hold every result: it is between -1020 and 1020
+        _, deviation = cv2.meanStdDev(cv2.Laplacian(gray, cv2.CV_16S))
 
-        # Compute Laplacian and its variance
-        return float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        counts = np.array(
+            [cv2.calcHist([image_array], [n], None, [256], [0, 256]).ravel() for n in range(3)],
+            dtype=np.float64,
+        )
+        pixels = counts.sum(axis=1, keepdims=True)
+        values = np.arange(256)
+        means = (counts / pixels) @ values
+        brightness = means.mean()
+        variance = ((counts / pixels) @ values**2).mean() - brightness**2
+        steps = counts.reshape(3, 32, 8).sum(axis=2)
+        red, green, blue = (means / 255.0).tolist()
+        return {
+            "laplacian_variance": float(deviation[0, 0]) ** 2,
+            "brightness": float(brightness / 255.0),
+            # The largest deviation that 8 bits can have is 127.5
+            "contrast": float(np.sqrt(max(variance, 0.0)) / 127.5),
+            "red_avg": red,
+            "green_avg": green,
+            "blue_avg": blue,
+            "pixel_histogram": np.round(steps / pixels * 10_000).astype(int).ravel().tolist(),
+        }
 
     @staticmethod
     def compute_sharpness(laplacian_variance: float) -> float:
         """The sharpness score (0-1) that the overall quality and the blur issue are made from. Most photos reach its end."""
         return min(laplacian_variance / 500.0, 1.0)
-
-    @staticmethod
-    def compute_pixel_histogram(image_array: np.ndarray) -> list[int]:
-        """Of 10,000 pixels, how many are in each of 32 steps of red, then of green, then of blue.
-
-        Args:
-            image_array: RGB image as numpy array (H, W, 3)
-        """
-        shares = []
-        for channel in range(3):
-            steps = np.bincount((image_array[:, :, channel] >> 3).ravel(), minlength=32)
-            shares += np.round(steps / steps.sum() * 10_000).astype(int).tolist()
-        return shares
-
-    @staticmethod
-    def compute_brightness(image_array: np.ndarray) -> float:
-        """Compute brightness score as mean pixel intensity.
-
-        Args:
-            image_array: RGB image as numpy array
-
-        Returns:
-            Brightness score (0-1), 0.3-0.7 is optimal
-        """
-        return float(np.mean(image_array) / 255.0)
-
-    @staticmethod
-    def compute_contrast(image_array: np.ndarray) -> float:
-        """Compute contrast score as standard deviation of pixels.
-
-        Args:
-            image_array: RGB image as numpy array
-
-        Returns:
-            Contrast score (0-1), higher = more contrast
-        """
-        # Max theoretical std dev is ~127.5 for 8-bit images
-        return float(np.std(image_array) / 127.5)
-
-    @staticmethod
-    def compute_channel_averages(image_array: np.ndarray) -> tuple[float, float, float]:
-        """Compute average intensity for each RGB channel.
-
-        Args:
-            image_array: RGB image as numpy array (H, W, 3)
-
-        Returns:
-            Tuple of (red_avg, green_avg, blue_avg), each 0-1
-        """
-        if len(image_array.shape) != 3 or image_array.shape[2] != 3:
-            # Grayscale image - return same value for all channels
-            avg = float(np.mean(image_array) / 255.0)
-            return (avg, avg, avg)
-
-        red_avg = float(np.mean(image_array[:, :, 0]) / 255.0)
-        green_avg = float(np.mean(image_array[:, :, 1]) / 255.0)
-        blue_avg = float(np.mean(image_array[:, :, 2]) / 255.0)
-        return (red_avg, green_avg, blue_avg)
 
     @staticmethod
     def compute_perceptual_hash(pil_image: Image.Image) -> str:
@@ -224,42 +232,23 @@ class ImageQualityService:
         return issues
 
     @staticmethod
-    async def process_single_image(file_path: Path) -> dict[str, Any]:
-        """Compute all quality metrics for a single image file.
-
-        Args:
-            file_path: Absolute path to the image file
-
-        Returns:
-            Dict with all computed metrics
-
-        Raises:
-            Exception: If image cannot be loaded or processed
-        """
-        # Load image
-        with Image.open(file_path) as img:
+    def measure_file(file_path: Path, until: float | None = None) -> dict[str, Any]:
+        """All measures of an image file that need no other image. Blocking. Raises when it cannot be read, and `_TooLateError` when there was no memory for it until `until`."""
+        with Image.open(file_path) as img, _room_for(img, until):
             pil_image = colours(img)
-        image_array = np.array(pil_image)
+            measures = ImageQualityService.measure_pixels(np.asarray(pil_image))
+            return {
+                **measures,
+                "sharpness": ImageQualityService.compute_sharpness(measures["laplacian_variance"]),
+                "perceptual_hash": ImageQualityService.compute_perceptual_hash(pil_image),
+            }
 
-        # Compute metrics
-        laplacian_variance = ImageQualityService.compute_laplacian_variance(image_array)
-        sharpness = ImageQualityService.compute_sharpness(laplacian_variance)
-        brightness = ImageQualityService.compute_brightness(image_array)
-        contrast = ImageQualityService.compute_contrast(image_array)
-        red_avg, green_avg, blue_avg = ImageQualityService.compute_channel_averages(image_array)
-        perceptual_hash = ImageQualityService.compute_perceptual_hash(pil_image)
-
-        return {
-            "sharpness": sharpness,
-            "laplacian_variance": laplacian_variance,
-            "pixel_histogram": ImageQualityService.compute_pixel_histogram(image_array),
-            "brightness": brightness,
-            "contrast": contrast,
-            "red_avg": red_avg,
-            "green_avg": green_avg,
-            "blue_avg": blue_avg,
-            "perceptual_hash": perceptual_hash,
-        }
+    @staticmethod
+    async def process_single_image(file_path: Path, until: float | None = None) -> dict[str, Any]:
+        """`measure_file` in a thread, so that others can be measured meanwhile."""
+        return await asyncio.get_running_loop().run_in_executor(
+            _measuring, ImageQualityService.measure_file, file_path, until
+        )
 
     @staticmethod
     async def compute_uniqueness_for_batch(
@@ -269,7 +258,7 @@ class ImageQualityService:
     ) -> dict[UUID, float]:
         """Compute uniqueness scores for a batch of new images.
 
-        Compares new image hashes against existing project hashes.
+        Compares new image hashes against existing project hashes. An image measured before that has a nearer neighbour now gets a new score too, so that the result does not depend on which images were measured together.
 
         Args:
             connection: Database connection
@@ -277,7 +266,7 @@ class ImageQualityService:
             new_hashes: Dict mapping shared_image_id to perceptual_hash
 
         Returns:
-            Dict mapping shared_image_id to uniqueness score (0-1)
+            Dict mapping shared_image_id to uniqueness score (0-1), for the new images and for those measured before whose score goes down
         """
         if not new_hashes:
             return {}
@@ -301,6 +290,7 @@ class ImageQualityService:
         place = {id_: n for n, id_ in enumerate(ids)}
 
         uniqueness_scores = {}
+        closest = np.full(len(ids), 64, dtype=np.uint8)
         for image_id, new_hash in new_hashes.items():
             if not new_hash or len(ids) == 1:
                 uniqueness_scores[image_id] = 1.0
@@ -309,42 +299,80 @@ class ImageQualityService:
             # Not compared with itself
             different[place[image_id]] = 64
             uniqueness_scores[image_id] = int(different.min()) / 64
+            np.minimum(closest, different, out=closest)
+
+        for metric in existing_metrics:
+            image_id, before = metric["shared_image_id"], metric["uniqueness"]
+            if image_id in place and image_id not in new_hashes:
+                now = int(closest[place[image_id]]) / 64
+                if before is None or now < before:
+                    uniqueness_scores[image_id] = now
 
         return uniqueness_scores
 
     @staticmethod
-    async def _complete_measures(connection: AsyncConnection, item: dict) -> str:
-        """Add what an earlier version did not measure to a finished record, and change nothing else in it. An image that is gone or broken keeps its numbers and is not tried again. Any other error ends the run, and the images that are left wait for the next one."""
-        image_id, file_path = item["shared_image_id"], item["file_path"]
+    def measure_again(file_path: str, until: float | None = None) -> dict[str, Any] | None:
+        """What an earlier version did not measure of an image; None when it is gone or broken. Any other error ends the run, and the images that are left wait for the next one. Blocking."""
         try:
             content = (settings.SHARE_ROOT / file_path).read_bytes()
         except PermissionError:
-            content = b""
+            return None
         except FileNotFoundError:
             if not _is_gone(file_path):
                 raise
-            content = b""
+            return None
         try:
-            with Image.open(BytesIO(content)) as img:
-                image_array = np.array(colours(img))
-            measures = {
-                "laplacian_variance": ImageQualityService.compute_laplacian_variance(image_array),
-                "pixel_histogram": ImageQualityService.compute_pixel_histogram(image_array),
-            }
+            with Image.open(BytesIO(content)) as img, _room_for(img, until):
+                measures = ImageQualityService.measure_pixels(np.asarray(colours(img)))
+        except _TooLateError:
+            raise
         except Exception as e:
-            logger.warning(f"Could not measure image {image_id} again: {e}")
-            await ImageQualityRepository.update_metrics(
-                connection, image_id, {"pixel_histogram": []}
-            )
-            return "failed"
-        await ImageQualityRepository.update_metrics(connection, image_id, measures)
-        return "processed"
+            logger.warning(f"Could not measure {file_path} again: {e}")
+            return None
+        return {key: measures[key] for key in ("laplacian_variance", "pixel_histogram")}
+
+    @staticmethod
+    async def _measure_all(
+        items: list[dict], seconds: float | None
+    ) -> list[tuple[dict, dict[str, Any] | Exception | None]]:
+        """Measure several images at a time. Returns those that were begun before the time was over, each with its measures or with what went wrong."""
+        waiting = iter(items)
+        measured = []
+        began = False
+        until = None if seconds is None else monotonic() + seconds
+
+        async def one_after_the_other() -> None:
+            nonlocal began
+            while not (began and until is not None and monotonic() >= until):
+                if (item := next(waiting, None)) is None:
+                    return
+                began = True
+                path = item["file_path"]
+                try:
+                    if item.get("status") == "completed":
+                        found = await asyncio.get_running_loop().run_in_executor(
+                            _measuring, ImageQualityService.measure_again, path, until
+                        )
+                    else:
+                        found = await ImageQualityService.process_single_image(
+                            settings.SHARE_ROOT / path, until
+                        )
+                except _TooLateError:
+                    return
+                except Exception as error:
+                    found = error
+                measured.append((item, found))
+
+        await asyncio.gather(*(one_after_the_other() for _ in range(IMAGES_AT_ONCE)))
+        # Saved in this order. Two checks that save the same images in different orders, such as those of two projects that share them, would wait for each other until the database ends one
+        return sorted(measured, key=lambda pair: pair[0]["shared_image_id"])
 
     @staticmethod
     async def process_batch(
         connection: AsyncConnection,
         project_id: int,
         batch_items: list[dict],
+        seconds: float | None = None,
     ) -> dict[str, int]:
         """Process a batch of images for quality metrics.
 
@@ -352,6 +380,7 @@ class ImageQualityService:
             connection: Database connection
             project_id: Project ID
             batch_items: List of dicts with 'shared_image_id' and 'file_path'
+            seconds: Begin no further image after this time. The first one is always measured, and those that are left stay pending
 
         Returns:
             Dict with counts: processed, failed, skipped
@@ -361,55 +390,33 @@ class ImageQualityService:
         if not batch_items:
             return results
 
-        again = [item for item in batch_items if item.get("status") == "completed"]
-        for item in again:
-            outcome = await ImageQualityService._complete_measures(connection, item)
-            results[outcome] += 1
-        batch_items = [item for item in batch_items if item.get("status") != "completed"]
-
         # First pass: compute individual metrics
         computed_metrics: dict[UUID, dict] = {}
-        for item in batch_items:
-            # Use shared_image_id from the quality metrics record
+        for item, found in await ImageQualityService._measure_all(batch_items, seconds):
             shared_image_id = item["shared_image_id"]
-            file_path = item.get("file_path")
 
-            if not file_path:
-                results["skipped"] += 1
-                continue
+            if item.get("status") == "completed":
+                if isinstance(found, Exception):
+                    raise found
+                # One that is gone or broken keeps its numbers and is not tried again
+                await ImageQualityRepository.update_metrics(
+                    connection, shared_image_id, found or {"pixel_histogram": []}
+                )
+                results["processed" if found else "failed"] += 1
 
-            full_path = settings.SHARE_ROOT / file_path
-
-            if not full_path.exists():
-                logger.warning(f"Image file not found: {full_path}")
+            elif isinstance(found, Exception):
+                if isinstance(found, FileNotFoundError):
+                    message = f"File not found: {item['file_path']}"
+                else:
+                    message = public_message(found, f"measuring image {shared_image_id}")
+                logger.warning(f"Failed to process image {shared_image_id}: {found}")
                 await ImageQualityRepository.update_status(
-                    connection,
-                    shared_image_id,
-                    "failed",
-                    error_message=f"File not found: {file_path}",
+                    connection, shared_image_id, "failed", error_message=message[:500]
                 )
                 results["failed"] += 1
-                continue
 
-            try:
-                # Mark as processing
-                await ImageQualityRepository.update_status(
-                    connection, shared_image_id, "processing"
-                )
-
-                # Compute metrics
-                metrics = await ImageQualityService.process_single_image(full_path)
-                computed_metrics[shared_image_id] = metrics
-
-            except Exception as e:
-                logger.error(f"Failed to process image {shared_image_id}: {e}")
-                await ImageQualityRepository.update_status(
-                    connection,
-                    shared_image_id,
-                    "failed",
-                    error_message=public_message(e, f"measuring image {shared_image_id}")[:500],
-                )
-                results["failed"] += 1
+            else:
+                computed_metrics[shared_image_id] = found
 
         # Second pass: compute uniqueness scores using perceptual hashes
         new_hashes = {
@@ -470,6 +477,27 @@ class ImageQualityService:
                 )
                 results["failed"] += 1
 
+        # Fourth pass: images measured before that have a nearer neighbour now
+        nearer = sorted(uniqueness_scores.keys() - computed_metrics.keys())
+        before = await ImageQualityRepository.bulk_get_by_shared_image_ids(connection, nearer)
+        for image_id in nearer:
+            metrics = before[image_id]
+            scores = (
+                metrics["sharpness"] or 0.0,
+                metrics["brightness"] or 0.0,
+                metrics["contrast"] or 0.0,
+                uniqueness_scores[image_id],
+            )
+            await ImageQualityRepository.update_metrics(
+                connection,
+                image_id,
+                {
+                    "uniqueness": uniqueness_scores[image_id],
+                    "overall_quality": ImageQualityService.compute_overall_quality(*scores),
+                    "issues": ImageQualityService.detect_issues(*scores),
+                },
+            )
+
         return results
 
     @staticmethod
@@ -498,6 +526,7 @@ class ImageQualityService:
         connection: AsyncConnection,
         project_id: int,
         batch_size: int = 50,
+        seconds: float | None = None,
     ) -> dict[str, int]:
         """Process pending quality metrics for a project.
 
@@ -507,6 +536,7 @@ class ImageQualityService:
             connection: Database connection
             project_id: Project ID
             batch_size: Number of images to process per batch
+            seconds: End the batch early after this time, see `process_batch`
 
         Returns:
             Dict with processing results
@@ -531,7 +561,7 @@ class ImageQualityService:
             return {"processed": 0, "failed": 0, "skipped": 0, "remaining": 0}
 
         # Process batch
-        results = await ImageQualityService.process_batch(connection, project_id, pending)
+        results = await ImageQualityService.process_batch(connection, project_id, pending, seconds)
 
         # Get remaining count using accurate COUNT queries
         remaining_without = await ImageQualityRepository.count_images_without_metrics(

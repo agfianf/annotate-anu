@@ -14,7 +14,7 @@ interface UseQualityProgressOptions {
 
 /**
  * Hook to track quality processing progress with automatic polling.
- * Polls every 2 seconds while processing is active.
+ * Polls every second while processing is active.
  */
 export function useQualityProgress({
   projectId,
@@ -33,12 +33,12 @@ export function useQualityProgress({
     queryKey: ['quality-progress', projectId],
     queryFn: () => analyticsApi.getQualityProgress(projectId),
     enabled: enabled && !!projectId,
-    // Poll every 2 seconds while processing is active, stop when done
+    // Poll every second, which is how often the numbers change, while processing is active, stop when done
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status === 'processing' || status === 'pending' ? 2000 : false;
+      return status === 'processing' || status === 'pending' ? 1000 : false;
     },
-    staleTime: 1000, // Consider stale after 1 second
+    staleTime: 500,
     gcTime: 60000, // Keep in cache for 1 minute
   });
 
@@ -106,5 +106,6 @@ export function useQualityProgress({
     status: progress?.status ?? 'idle',
     jobId: progress?.job_id ?? null,
     startedAt: progress?.started_at ?? null,
+    isStalled: isProcessing && (progress?.is_stalled ?? false),
   };
 }
