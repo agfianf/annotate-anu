@@ -271,6 +271,187 @@ check('a review in Explore marks images by a drag, approves the others that were
   await arrived(4, 'The verdict of the large view was not sent')
 })
 
+/** A gallery that keeps verdicts like the server does. `beforeReview` can hold an answer back or make it fail. */
+async function keepVerdicts(page, count, verdictOf = () => null) {
+  const gallery = {
+    sent: [], reads: 0, beforeReview: async () => 200,
+    images: Array.from({ length: count }, (_, index) => ({
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, filename: `frame_${index}.jpg`, file_path: `frame_${index}.jpg`, width: 400, height: 300, file_size_bytes: 1, mime_type: 'image/jpeg', thumbnail_url: null, tags: [], review_state: verdictOf(index),
+    })),
+  }
+  await page.setRequestInterception(true)
+  page.on('request', async request => {
+    const url = new URL(request.url())
+    const respond = (status, data) => request.respond({ status, headers: { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }, contentType: 'application/json', body: JSON.stringify(status < 400 ? { data } : { message: 'Simulated failure' }) }).catch(() => {})
+    if (request.method() === 'GET' && url.pathname.endsWith('/projects/1/explore')) {
+      const wanted = url.searchParams.getAll('review')
+      const [number, size] = ['page', 'page_size'].map(name => Number(url.searchParams.get(name)))
+      const found = gallery.images.filter(({ review_state }) => wanted.length === 0 || wanted.includes(review_state ?? 'unreviewed'))
+      gallery.reads++
+      return respond(200, { images: found.slice((number - 1) * size, number * size), total: found.length, page: number, page_size: size, filters_applied: {} })
+    }
+    if (request.method() === 'PUT' && url.pathname.endsWith('/images/review')) {
+      const wish = JSON.parse(request.postData())
+      gallery.sent.push(wish)
+      const status = await gallery.beforeReview(wish)
+      const meant = gallery.images.filter(({ id }) => wish.scope ? !wish.scope.excluded_image_ids?.includes(id) : wish.shared_image_ids.includes(id))
+      if (status < 400) for (const image of meant) image.review_state = wish.state
+      return respond(status, { images_affected: meant.length, images_changed: meant.length })
+    }
+    return request.continue()
+  })
+  return gallery
+}
+const holds = async (condition, message) => { for (let tries = 0; !condition(); tries++) { assert(tries < 100, message); await wait(100) } }
+const NOT_REVIEWED = `${EXPLORE}&mode=review&view=${Buffer.from(JSON.stringify({ v: 1, filters: { review: ['unreviewed'] } })).toString('base64url')}`
+/** The keys work once the page knows that the person may review, and so does this button. */
+const mayReview = page => until(page, () => [...document.querySelectorAll('button')].some(button => button.innerText.trim().startsWith('Review')), 'There is no button for the review')
+const shown = page => page.evaluate(() => [...document.querySelectorAll('[data-image-id]')].map(({ dataset }) => dataset.imageId))
+
+check('a sweep that loads the next page keeps the verdicts on it', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 250, index => (index >= 100 && index % 10 === 0 ? 'needs_fix' : null))
+  await page.goto(`${EXPLORE}&mode=review`)
+  await page.waitForSelector('[data-index="6"]')
+  await text(page, 'Drag over the images that need a fix')
+  const readsBefore = gallery.reads
+  const [x, y] = await half(page, 0, 'upper')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, 895, { steps: 4 })
+  await holds(() => gallery.reads > readsBefore, 'The drag did not reach the next page')
+  await wait(300)
+  await page.mouse.move(x + 40, 450, { steps: 4 })
+  await wait(200)
+  await page.mouse.up()
+  await holds(() => gallery.sent.length > 0, 'The sweep was not sent')
+  await wait(500)
+  assert(!gallery.sent.some(({ state }) => state === null), `The sweep took ${gallery.sent.find(({ state }) => state === null)?.shared_image_ids.length} verdicts away`)
+  assert(gallery.images.every(({ review_state }, index) => index < 100 || index % 10 !== 0 || review_state === 'needs_fix'), 'A verdict of the next page is gone')
+})
+
+check('a sweep keeps its first image when reviewed ones leave the list meanwhile', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 250)
+  await page.goto(NOT_REVIEWED)
+  await page.waitForSelector('[data-index="6"]')
+  await drag(page, 0, 5)
+  await holds(() => gallery.sent.length === 1, 'The first sweep was not sent')
+  await wait(300)
+  const first = await page.$eval('[data-index="8"]', ({ dataset }) => dataset.imageId)
+  const [x] = await half(page, 8, 'upper')
+  await page.mouse.move(...await half(page, 8, 'upper'))
+  await page.mouse.down()
+  const readsBefore = gallery.reads
+  await page.mouse.move(x + 40, 895, { steps: 4 })
+  await holds(() => gallery.reads > readsBefore, 'The list was not read again')
+  await wait(500)
+  await page.mouse.move(x + 40, 450, { steps: 4 })
+  await wait(200)
+  await page.mouse.up()
+  await holds(() => gallery.sent.length === 2, 'The second sweep was not sent')
+  const ids = new Set(gallery.sent[1].shared_image_ids)
+  const places = gallery.images.flatMap(({ id }, index) => (ids.has(id) ? [index] : []))
+  assert(gallery.images[places[0]].id === first, `The sweep began at image ${places[0]}, not at ${gallery.images.findIndex(({ id }) => id === first)}`)
+  assert(places.every((place, index) => place === places[0] + index), 'The sweep left images out')
+})
+
+check('images whose approval is undone come back to the list of those not reviewed', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 8)
+  await page.goto(NOT_REVIEWED)
+  await text(page, 'Approve 8 seen')
+  await click(page, 'Approve 8 seen')
+  await until(page, () => !document.querySelector('[data-image-id]'), 'The approved images did not leave the list')
+  await click(page, 'Undo')
+  await until(page, () => document.querySelectorAll('[data-image-id]').length === 8, 'The images did not come back')
+  assert(gallery.images.every(({ review_state }) => review_state === null), 'The undo did not arrive')
+})
+
+check('no image is left out when the next page is due while a verdict is on its way', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 130)
+  await page.goto(NOT_REVIEWED)
+  await page.waitForSelector('[data-index="6"]')
+  await text(page, 'Drag over the images that need a fix')
+  const answers = []
+  gallery.beforeReview = () => new Promise(resolve => answers.push(() => resolve(200)))
+  await page.mouse.click(...await half(page, 0, 'upper'))
+  await holds(() => answers.length === 1, 'The verdict was not sent')
+  const readsBefore = gallery.reads
+  await page.$eval('[aria-label="Image gallery"]', view => view.scrollTo(0, view.scrollHeight))
+  await wait(700)
+  assert(gallery.reads === readsBefore, 'The list was read before the verdict had arrived')
+  answers[0]()
+  const seen = new Set()
+  for (let tries = 0; !seen.has(gallery.images.at(-1).id); tries++) {
+    assert(tries < 60, 'The end of the list was not reached')
+    await page.$eval('[aria-label="Image gallery"]', view => view.scrollBy(0, 400))
+    await wait(100)
+    for (const id of await shown(page)) seen.add(id)
+  }
+  const around = gallery.images.slice(92, 110).filter(({ id }) => !seen.has(id)).map(({ filename }) => filename)
+  assert(around.length === 0, `${around.join(', ')} never appeared`)
+})
+
+check('a verdict on all matching images stands, and a failed one keeps the selection', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 130)
+  const isMarked = verdict => until(page, word => document.querySelector('[data-index="1"]').getAttribute('aria-label').includes(word), `The image is not shown as "${verdict}"`, verdict)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await mayReview(page)
+  await page.mouse.move(...await half(page, 1, 'upper'))
+  await page.keyboard.press('2')
+  await isMarked('needs a fix')
+  await holds(() => gallery.sent.length === 1, 'The single verdict was not sent')
+  await page.keyboard.press('1')
+  await holds(() => gallery.sent.length === 2, 'The second verdict was not sent')
+  await page.keyboard.press('2')
+  await holds(() => gallery.sent.length === 3, 'The third verdict was not sent')
+  await click(page, 'Select all 130')
+  await text(page, 'All 130 matching images')
+  gallery.beforeReview = async () => 500
+  await click(page, 'Good')
+  await text(page, 'Simulated failure')
+  await wait(300)
+  await text(page, 'All 130 matching images')
+  gallery.beforeReview = async () => 200
+  await click(page, 'Good')
+  await until(page, () => !document.body.innerText.includes('All 130 matching images'), 'The selection stayed')
+  await wait(700)
+  await isMarked('reviewed as good')
+})
+
+check('two quick verdicts that both fail leave the image as the server has it', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 12)
+  gallery.beforeReview = async () => { await wait(300); return 500 }
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="3"]')
+  await mayReview(page)
+  await page.mouse.move(...await half(page, 1, 'upper'))
+  await page.keyboard.press('1')
+  await page.keyboard.press('2')
+  await holds(() => gallery.sent.length === 2, 'The verdicts were not sent')
+  await text(page, 'Simulated failure')
+  await wait(300)
+  const name = await page.$eval('[data-index="1"]', tile => tile.getAttribute('aria-label'))
+  assert(name === 'frame_1.jpg', `The image is shown as "${name}"`)
+})
+
+check('the keyboard selects at once after a drag that ended outside of the gallery', ADMIN, async page => {
+  await keepVerdicts(page, 30)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await page.mouse.move(...await half(page, 1, 'upper'))
+  await page.mouse.down()
+  await page.mouse.move(...await half(page, 3, 'upper'), { steps: 5 })
+  await page.mouse.move(700, 30, { steps: 5 })
+  await page.mouse.up()
+  const count = () => page.evaluate(() => Number(document.body.innerText.match(/(\d+) images? selected/)?.[1] ?? 0))
+  const before = await count()
+  assert(before > 0, 'The drag selected nothing')
+  await page.focus('[data-index="5"] [data-tile-control="select"]')
+  await page.keyboard.press('Space')
+  await wait(300)
+  assert(await count() === before + 1, `Space led to ${await count()} selected images, not ${before + 1}`)
+})
+
 check('a verdict that cannot be saved is taken back and explained', ADMIN, async page => {
   await answer(page, { 'images/review': 500 })
   await page.goto(`${EXPLORE}&mode=review`)

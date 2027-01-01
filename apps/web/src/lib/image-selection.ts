@@ -32,6 +32,8 @@ export interface SelectionStore {
   settled: () => ImageSelectionState
   set: (next: ImageSelectionState, isDragging?: boolean) => void
   settle: () => void
+  /** Selects images that came in the middle of a drag, as if they had been selected before it. */
+  join: (ids: Iterable<string>) => void
   subscribe: (listener: () => void) => () => void
 }
 
@@ -51,6 +53,12 @@ export function createSelectionStore(): SelectionStore {
     settle: () => {
       if (settled === live) return
       settled = live
+      tell()
+    },
+    join: (ids) => {
+      const added = [...ids]
+      settled = withImages(settled, added, true)
+      live = withImages(live, added, true)
       tell()
     },
     subscribe: (listener) => {

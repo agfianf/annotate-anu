@@ -17,8 +17,7 @@ test('a verdict changes only the image it is about, and the page that holds it',
 })
 
 test('a sweep marks what is new and takes back what it went over again', () => {
-  const images = [image('a'), image('b', 'needs_fix'), image('c', 'good'), image('d', 'needs_fix')]
-  assert.deepEqual([...sweptVerdicts(images, new Set(['a', 'c', 'd']))], [['a', 'needs_fix'], ['b', null], ['c', 'needs_fix']])
+  assert.deepEqual([...sweptVerdicts(new Set(['b', 'd']), new Set(['a', 'c', 'd']))], [['a', 'needs_fix'], ['c', 'needs_fix'], ['b', null]])
 })
 
 test('the counts follow at once', () => {

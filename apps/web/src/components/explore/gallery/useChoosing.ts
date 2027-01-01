@@ -5,10 +5,10 @@ import type { SharedImage } from '@/lib/data-management-client';
 import { isSelectedIn, withImages, type ImageSelectionState, type SelectionStore } from '@/lib/image-selection';
 import type { TileDragOptions } from '@/hooks/useTileDrag';
 
-export type Choosing = Pick<TileDragOptions<ImageSelectionState>, 'rangeStart' | 'isSelected' | 'snapshot' | 'restore' | 'dragOver' | 'onEnd' | 'toggle'> & { store: SelectionStore };
+export type Choosing = Pick<TileDragOptions<ImageSelectionState>, 'rangeStart' | 'idAt' | 'indexOf' | 'isSelected' | 'snapshot' | 'restore' | 'dragOver' | 'onEnd' | 'toggle'> & { store: SelectionStore };
 
-/** `onChosen` runs once a click or a drag is over, and only when it changed something. */
-export function useChoosing(store: SelectionStore, images: readonly SharedImage[], onChosen?: () => void): Choosing {
+/** `onChosen` runs once a click or a drag is over, and only when it changed something. It gets the choice before and after. */
+export function useChoosing(store: SelectionStore, images: readonly SharedImage[], onChosen?: (before: ImageSelectionState, now: ImageSelectionState) => void): Choosing {
   const current = useRef({ images, onChosen });
   useEffect(() => {
     current.current = { images, onChosen };
@@ -18,22 +18,28 @@ export function useChoosing(store: SelectionStore, images: readonly SharedImage[
   return useMemo(() => {
     const imageAt = (index: number) => current.current.images[index];
     const settle = () => {
-      if (store.settled() === store.live()) return;
+      const before = store.settled();
+      const now = store.live();
+      if (before === now) return;
       store.settle();
-      current.current.onChosen?.();
+      current.current.onChosen?.(before, now);
     };
+    const indexOf = (wanted: string) => current.current.images.findIndex(({ id }) => id === wanted);
     return {
       store,
+      idAt: (index) => imageAt(index)?.id,
+      indexOf,
       rangeStart: (index) => {
-        const last = anchor.current === null ? -1 : current.current.images.findIndex(({ id }) => id === anchor.current);
+        const last = anchor.current === null ? -1 : indexOf(anchor.current);
         return last >= 0 ? last : index;
       },
       isSelected: (index) => !!imageAt(index) && isSelectedIn(store.live(), imageAt(index).id),
       snapshot: store.live,
-      restore: (before) => store.set(before, true),
-      dragOver: (before, from, to, isChoosing) => {
+      // The store knows the choice before the drag, also with what joined it since
+      restore: () => store.set(store.settled(), true),
+      dragOver: (_before, from, to, isChoosing) => {
         const ids = current.current.images.slice(Math.min(from, to), Math.max(from, to) + 1).map(({ id }) => id);
-        store.set(withImages(before, ids, isChoosing), true);
+        store.set(withImages(store.settled(), ids, isChoosing), true);
       },
       onEnd: (from) => {
         if (from !== null) anchor.current = imageAt(from)?.id ?? null;

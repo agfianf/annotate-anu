@@ -54,6 +54,8 @@ export function useDragSelect({ view, content, items, grid, top, onOpen }: DragS
       )
     },
     rangeStart,
+    idAt: (index) => items[index]?.path,
+    indexOf: (wanted) => items.findIndex(({ path }) => path === wanted),
     isSelected: (index) => isChosen(useFileSelectionStore.getState().selection, items[index].path),
     snapshot: () => useFileSelectionStore.getState().selection,
     restore: (before) => useFileSelectionStore.getState().setSelection(before),

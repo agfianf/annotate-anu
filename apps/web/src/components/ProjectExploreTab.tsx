@@ -141,7 +141,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const { viewerImage, currentImageIndex, openImageViewer, resumeImage, dismissResume, setViewerImageSnapshot } = viewer;
 
   const giveToSelection = (verdict: ReviewVerdict) => {
-    if (selection.selectionScope) void review.giveAll(selection.selectionScope, verdict).then(clearSelection);
+    if (selection.selectionScope) void review.giveAll(selection.selectionScope, verdict).then((isSaved) => isSaved && clearSelection());
     else {
       give(new Map(selectedImageIds.map((id) => [id, verdict])));
       clearSelection();
@@ -347,7 +347,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
               shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
             />
             {isReviewing ? (
-              images.length > 0 && <ReviewBar review={review} isPending={isPending || (isFetching && !isFetchingNextPage)} onClose={toggleReview} />
+              (images.length > 0 || review.canUndo) && <ReviewBar review={review} isPending={isPending || (isFetching && !isFetchingNextPage)} onClose={toggleReview} />
             ) : (
               <SelectionBar
                 selection={selection}

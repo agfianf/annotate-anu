@@ -17,6 +17,7 @@ interface Wish {
   /** Pictures of one address and size can come together. */
   kind: string
   isAhead: boolean
+  signal: AbortSignal
   give: (picture: Blob | Promise<Blob>) => void
   /** Set once the picture is there or nobody wants it any more. */
   isOver: boolean
@@ -84,7 +85,7 @@ function plan() {
 const alone = (wish: Wish) => {
   if (wish.isOver) return
   wish.isOver = true
-  wish.give(fetchImageAsBlob(wish.url, undefined, wish.isAhead ? 'low' : undefined))
+  wish.give(fetchImageAsBlob(wish.url, wish.signal, wish.isAhead ? 'low' : undefined))
 }
 
 async function fetchPack(wishes: Wish[]) {
@@ -129,6 +130,7 @@ export function fetchPicture(address: string, signal: AbortSignal, priority?: Fe
       path: decodeURIComponent(url.pathname.slice(ONE.length)),
       kind: `${url.origin} ${url.searchParams.get('size')}`,
       isAhead: priority === 'low',
+      signal,
       give: resolve,
       isOver: false,
     }

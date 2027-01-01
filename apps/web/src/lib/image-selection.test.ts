@@ -31,3 +31,11 @@ test('during a drag the page keeps the selection from before it', () => {
   store.settle()
   assert.equal(told, 2)
 })
+
+test('images that join during a drag count as selected before it', () => {
+  const store = createSelectionStore()
+  store.set(withImages(store.live(), ['a'], true), true)
+  store.join(['late'])
+  assert.deepEqual([...store.settled().selected], ['late'])
+  assert.deepEqual([...store.live().selected], ['a', 'late'])
+})

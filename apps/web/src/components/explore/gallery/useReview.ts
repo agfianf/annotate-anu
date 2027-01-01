@@ -69,10 +69,20 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
   useEffect(() => {
     current.current = { images, isFilteredByVerdict, refetch };
   });
-  const news = useRef(new Map<string, { verdict: ReviewVerdict | null; before: ReviewVerdict | null; at: number }>());
+  const news = useRef(new Map<string, { verdict: ReviewVerdict | null; at: number }>());
   /** Some loaded images may not match the filters any more. The places of the next page count without them. */
   const isOutdated = useRef(false);
   const startsOver = useRef(false);
+  /** The loaded pages are to be read again as soon as every verdict has arrived. Earlier, the server would count without the ones on their way. */
+  const readsWhenSent = useRef(false);
+  const isReading = useRef(false);
+
+  const readAgain = useCallback(async () => {
+    isOutdated.current = false;
+    isReading.current = true;
+    await current.current.refetch();
+    isReading.current = false;
+  }, []);
 
   const write = useCallback(
     (verdicts: Verdicts) => {
@@ -98,22 +108,22 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
       // eslint-disable-next-line react-hooks/refs -- the queue calls these once an answer is there, never while rendering
       createVerdictQueue({
         send: (verdict, ids) => projectImagesApi.review(projectId, verdict, ids),
-        onFailed: (ids, error) => {
-          if (ids.length === 0) return;
-          const before = new Map(ids.map((id) => [id, news.current.get(id)?.before ?? null]));
-          ids.forEach((id) => news.current.delete(id));
-          write(before);
-          toast.error(getApiErrorMessage(error, `The verdict on ${plural(ids.length, 'image')} could not be saved`));
+        onFailed: (stored, error) => {
+          if (stored.size === 0) return;
+          for (const id of stored.keys()) news.current.delete(id);
+          write(stored);
+          toast.error(getApiErrorMessage(error, `The verdict on ${plural(stored.size, 'image')} could not be saved`));
         },
         onIdle: () => {
           settleQueries();
-          if (!startsOver.current) return;
+          const [isStartingOver, isReadingAgain] = [startsOver.current, readsWhenSent.current];
           startsOver.current = false;
-          isOutdated.current = false;
-          void current.current.refetch().then(() => setTopKey((key) => key + 1));
+          readsWhenSent.current = false;
+          if (isStartingOver) void readAgain().then(() => setTopKey((key) => key + 1));
+          else if (isReadingAgain) void readAgain();
         },
       }),
-    [projectId, write, settleQueries]
+    [projectId, write, settleQueries, readAgain]
   );
 
   const change = useCallback(
@@ -122,10 +132,10 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
       const changed = new Map([...verdicts].filter(([id, verdict]) => before.get(id) !== verdict));
       if (changed.size === 0) return null;
       const at = Date.now();
-      for (const [id, verdict] of changed) news.current.set(id, { verdict, before: before.get(id) ?? null, at });
+      for (const [id, verdict] of changed) news.current.set(id, { verdict, at });
       if (current.current.isFilteredByVerdict) isOutdated.current = true;
       write(changed);
-      queue(changed);
+      queue.add(changed, before);
       return new Map([...changed.keys()].map((id) => [id, before.get(id) ?? null]));
     },
     [write, queue]
@@ -149,6 +159,9 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
     const last = undoable.at(-1);
     if (!last) return;
     setUndoable(undoable.slice(0, -1));
+    // Images that left the list with their verdict match the filters again, so they come back with it
+    const loaded = new Set(current.current.images.map(({ id }) => id));
+    if (current.current.isFilteredByVerdict && (isReading.current || [...last.keys()].some((id) => !loaded.has(id)))) readsWhenSent.current = true;
     change(last, current.current.images);
   }, [undoable, change]);
 
@@ -163,16 +176,21 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
     toast.success(`${plural(rest.length, 'image')} approved`);
   };
 
-  /** Everything that matches the filters, which only the server knows. */
-  const giveAll = async (scope: ImageSelectionScope, verdict: ReviewVerdict) => {
+  /** Everything that matches the filters, which only the server knows. Says whether it was saved. */
+  const giveAll = async (scope: ImageSelectionScope, verdict: ReviewVerdict): Promise<boolean> => {
+    const start = Date.now();
     try {
       const { images_affected } = await projectImagesApi.review(projectId, verdict, scope);
       toast.success(`${plural(images_affected, 'image')} marked as ${REVIEW_WORDS[verdict].toLowerCase()}`);
       setUndoable([]);
+      // What the server says now is newer than the single verdicts before it
+      for (const [id, { at }] of news.current) if (at <= start) news.current.delete(id);
       await queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY, projectId] });
       settleQueries();
+      return true;
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'The verdict could not be saved'));
+      return false;
     }
   };
 
@@ -189,21 +207,28 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
     if (missed.size > 0) queryClient.setQueriesData<InfiniteData<ExploreResponse>>({ queryKey: [EXPLORE_QUERY_KEY, projectId], predicate: canTakeTags }, (data) => withVerdicts(data, missed));
   }, [images, queryClient, projectId]);
 
-  // The marks of the sweep are the images that need a fix. During a drag, the drag has the word.
+  // The marks of the sweep are the images that need a fix. During a drag, the drag has the word, and only the marks of images that came meanwhile join in.
+  const known = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    if (!isReviewing || marks.live() !== marks.settled()) return;
-    marks.set({ ...NOTHING_SELECTED, selected: new Set(images.filter(({ review_state }) => review_state === 'needs_fix').map(({ id }) => id)) });
+    if (!isReviewing) return;
+    const marked = images.filter(({ review_state }) => review_state === 'needs_fix').map(({ id }) => id);
+    if (marks.live() === marks.settled()) marks.set({ ...NOTHING_SELECTED, selected: new Set(marked) });
+    else {
+      const late = marked.filter((id) => !known.current.has(id));
+      if (late.length > 0) marks.join(late);
+    }
+    known.current = new Set(images.map(({ id }) => id));
   }, [isReviewing, images, marks]);
-  const sweeping = useChoosing(marks, images, () => give(sweptVerdicts(current.current.images, marks.live().selected)));
+  const sweeping = useChoosing(marks, images, (before, now) => give(sweptVerdicts(before.selected, now.selected)));
 
   useEffect(() => seen.clear(), [seen, committedFilterKey, isReviewing]);
 
   /** The next page, or all of them again when some loaded images do not match any more: the server counts the places without them, so the next page would leave as many out. */
   const fetchMore = useCallback(() => {
     if (!isOutdated.current) return fetchNextPage();
-    isOutdated.current = false;
-    void refetch();
-  }, [fetchNextPage, refetch]);
+    if (queue.isSending()) readsWhenSent.current = true;
+    else void readAgain();
+  }, [fetchNextPage, queue, readAgain]);
 
   return { seen, marks, sweeping, give, giveOne, giveAll, undo, canUndo: undoable.length > 0, unmarked, approveRest, fetchMore, topKey };
 }

@@ -8,6 +8,9 @@ export interface TileDragOptions<Before> {
   indexAt: (x: number, y: number) => number
   /** Where a range up to this image begins: at the image chosen last, or at itself. */
   rangeStart: (index: number) => number
+  /** What stays the same when the list changes, and the place of it now, or -1. */
+  idAt: (index: number) => string | undefined
+  indexOf: (id: string) => number
   isSelected: (index: number) => boolean
   /** The selection as it is now, to go back to. */
   snapshot: () => Before
@@ -22,7 +25,9 @@ export interface TileDragOptions<Before> {
 
 interface Drag<Before> {
   from: number
-  to: number | null
+  /** The list can change during a drag, and the places with it. */
+  fromId: string | undefined
+  toId: string | null | undefined
   before: Before
   isChoosing: boolean
   /** A press on the lower half is only a drag once it reaches another image: until then it may be a click that opens. */
@@ -58,13 +63,19 @@ export function useTileDrag<Before>(given: TileDragOptions<Before>) {
     let frame = 0
     let last = performance.now()
 
+    /** Where the first image is now. Once it is gone, its old place has to do. */
+    const startIndex = () => {
+      const index = drag.fromId === undefined ? -1 : options.current.indexOf(drag.fromId)
+      return index >= 0 ? index : drag.from
+    }
     const paint = () => {
       const index = options.current.indexAt(drag.pointer.x, drag.pointer.y)
-      if (index === drag.to || (!drag.isPainting && index === drag.from)) return
+      const id = options.current.idAt(index)
+      if (id === drag.toId || (!drag.isPainting && id === drag.fromId)) return
       drag.isPainting = true
-      drag.to = index
+      drag.toId = id
       element.setAttribute('data-dragging', '')
-      options.current.dragOver(drag.before, drag.from, index, drag.isChoosing)
+      options.current.dragOver(drag.before, startIndex(), index, drag.isChoosing)
     }
     const stop = () => {
       listeners.abort()
@@ -72,7 +83,7 @@ export function useTileDrag<Before>(given: TileDragOptions<Before>) {
       element.removeAttribute('data-dragging')
       stopDrag.current = null
       wasDrag.current = drag.isPainting
-      options.current.onEnd(drag.isPainting ? drag.from : null)
+      options.current.onEnd(drag.isPainting ? startIndex() : null)
     }
     // Painting waits for the frame, however many times the pointer moves in between
     const tick = (now: number) => {
@@ -137,11 +148,13 @@ export function useTileDrag<Before>(given: TileDragOptions<Before>) {
     if (event.pointerType !== 'mouse') return
 
     stopDrag.current?.()
-    const { rangeStart, isSelected, snapshot } = options.current
+    const { rangeStart, idAt, isSelected, snapshot } = options.current
     const pointer = { x: event.clientX, y: event.clientY }
+    const from = event.shiftKey ? rangeStart(index) : index
     startDrag({
-      from: event.shiftKey ? rangeStart(index) : index,
-      to: null,
+      from,
+      fromId: idAt(from),
+      toId: null,
       before: snapshot(),
       isChoosing: event.shiftKey || !isSelected(index),
       isPainting: half === 'select',
@@ -151,6 +164,11 @@ export function useTileDrag<Before>(given: TileDragOptions<Before>) {
   }
 
   const onClick = (event: MouseEvent) => {
+    // From the keyboard or a screen reader. The last press may have ended outside of the gallery, which got no click then
+    if (event.detail === 0) {
+      pressed.current = null
+      wasDrag.current = false
+    }
     const press = pressed.current
     pressed.current = null
     if (wasDrag.current) {

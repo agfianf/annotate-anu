@@ -21,6 +21,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Fixed
 
 - **Explore:** a click to open an image could hit the button that takes a tag off, which appears under the pointer. That button now waits half a second before it takes a click.
+- **Files:** after a drag that ended outside of the images, the next press of Space on an image did nothing. It selects again.
 
 ### Upgrading
 

@@ -63,3 +63,18 @@ test('a picture that scrolled away before the request is not asked for', async (
   await Promise.all(kept)
   assert.deepEqual(asked[0].searchParams.getAll('path'), ['b', 'c'])
 })
+
+test('a picture that is asked for alone is stopped when nobody wants it any more', async () => {
+  let asked: AbortSignal | undefined
+  globalThis.fetch = ((_input: string | URL, init?: RequestInit) => {
+    asked = init!.signal!
+    return new Promise((_, reject) => asked!.addEventListener('abort', () => reject(asked!.reason)))
+  }) as typeof fetch
+  const gone = new AbortController()
+  const lost = fetchPicture(thumbnail('only'), gone.signal)
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.equal(asked?.aborted, false)
+  gone.abort()
+  await assert.rejects(lost, { name: 'AbortError' })
+  assert.equal(asked?.aborted, true)
+})
