@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     API_CORE_HOST: str = Field(default="0.0.0.0", description="API host")
     API_CORE_PORT: int = Field(default=8001, description="API port")
     API_CORE_DEBUG: bool = Field(default=False, description="Debug mode")
-    API_CORE_VERSION: str = Field(default="0.8.0", description="API version")
+    API_CORE_VERSION: str = Field(default="0.9.0", description="API version")
 
     # Database settings (PostgreSQL)
     DATABASE_URL: str = Field(

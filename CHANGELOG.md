@@ -4,6 +4,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-02
+
 ### Added
 
 - **Sets, to repair images of many jobs in one go:** *Annotate N images* in Explore opens everything that the filters found, or what you selected, together on the annotation page, whatever tasks and jobs the images are in. The boxes and polygons that met the filters are selected when an image opens, and *Zoom to matches* brings them close. The left and right arrow keys, or `D` and `F`, go from image to image; an arrow key moves a shape only after you clicked one. Every change is saved in the job of its image. A job that is approved can only be looked at, except by those who may approve it. An image stays in the set after it is fixed. The set opens in a tab of its own, which says that it is temporary and how many days are left. *Finish set* asks first, says how many images you opened, and marks them as good if you leave that ticked; the jobs keep their status. *Add to set* puts more images into a set, says what was added and can take it back.
@@ -358,7 +360,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/agfianf/annotate-anu/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/agfianf/annotate-anu/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/agfianf/annotate-anu/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/agfianf/annotate-anu/compare/v0.5.0...v0.6.0
