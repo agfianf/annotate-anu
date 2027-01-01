@@ -22,7 +22,7 @@ interface ObjectGridProps {
 }
 
 export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridProps) {
-  const { objects, hasNextPage, isFetching, isFetchingNextPage, nextPageError, fetchNextPage, isBlack, openObject, refetch, openIndex } = state;
+  const { objects, hasNextPage, isFetching, isFetchingNextPage, nextPageError, fetchNextPage, isBlack, openObject, refetch, openIndex, openPlace } = state;
   const view = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
@@ -67,7 +67,7 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
   const shown = rows.getVirtualItems();
   const lastRow = shown.at(-1)?.index ?? -1;
   useEffect(() => {
-    if (rowCount > 0 && lastRow >= rowCount - 2 && hasNextPage && !isFetching && !nextPageError) void fetchNextPage();
+    if (rowCount > 0 && lastRow >= rowCount - 2 && hasNextPage && !isFetching && !nextPageError) fetchNextPage();
   }, [lastRow, rowCount, hasNextPage, isFetching, nextPageError, fetchNextPage]);
   useEffect(() => {
     if (lastRow < 0) return;
@@ -77,13 +77,25 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
 
   /** Gets the focus once its row is in the page. */
   const wanted = useRef<number | null>(null);
-  useEffect(() => {
+  const focusWanted = useCallback(() => {
     if (wanted.current === null) return;
     const tile = view.current?.querySelector<HTMLElement>(`[data-object="${wanted.current}"]`);
     if (!tile) return;
     wanted.current = null;
     tile.focus({ preventScroll: true });
-  }, [shown, activeIndex]);
+  }, []);
+  useEffect(focusWanted, [focusWanted, shown, activeIndex]);
+  // After some steps in the large view, the place to go on is the object that was shown last. The view gives the focus back to the tile it was opened from, and this comes after it.
+  const lastOpen = useRef<number | null>(null);
+  useEffect(() => {
+    if (openPlace === null && lastOpen.current !== null) {
+      wanted.current = Math.min(lastOpen.current, objects.length - 1);
+      setActive(wanted.current);
+      focusWanted();
+    }
+    lastOpen.current = openPlace;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the view opens, steps or closes
+  }, [openPlace, focusWanted]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.metaKey) return;
@@ -150,7 +162,7 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
                     <AlertCircle className="size-4 text-red-600" />
                     More objects could not be loaded. The ones above still work.
                   </span>
-                  <Button variant="outline" size="sm" onClick={() => void fetchNextPage()}>
+                  <Button variant="outline" size="sm" onClick={fetchNextPage}>
                     <RefreshCw />
                     Try again
                   </Button>

@@ -24,7 +24,7 @@ interface ObjectTileProps {
 
 /** One object on black, or with what is around it. */
 export const ObjectTile = memo(function ObjectTile({ projectId, object, index, width, isBlack, isActive, onOpen, round, onRetry }: ObjectTileProps) {
-  const [attempt, setAttempt] = useState(round);
+  const [attempt, setAttempt] = useState(0);
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const { blobUrl, error } = useAuthenticatedImage(projectImagesApi.cropUrl(projectId, object, attempt));
   if (error && attempt !== round) setAttempt(round);

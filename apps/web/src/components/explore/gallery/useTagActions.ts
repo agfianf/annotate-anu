@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { refreshBoards } from '@/lib/board-queries';
-import { canTakeTags, EXPLORE_QUERY_KEY, isLoadingMore, MOST_IMAGES_TO_REFRESH, needsPagesAgain, withTags } from '@/lib/explore-cache';
+import { canTakeTags, EXPLORE_QUERY_KEY, isLoadingMore, MOST_IMAGES_TO_REFRESH, needsPagesAgain, outdateObjects, withTags } from '@/lib/explore-cache';
 import { plural } from '@/lib/format';
 import {
     projectImagesApi,
@@ -57,6 +57,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
 
   /** Gets the server's tags of the changed images. Reading every loaded page again instead takes seconds for somebody far down the gallery. */
   const refreshTags = async (imageIds: string[] | undefined) => {
+    outdateObjects(queryClient, projectId, 'tag_ids');
     if (!imageIds || imageIds.length > MOST_IMAGES_TO_REFRESH) {
       void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY] });
       return;

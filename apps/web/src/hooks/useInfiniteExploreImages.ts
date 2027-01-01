@@ -28,6 +28,8 @@ interface UseInfiniteExploreImagesResult {
   total: number;
   /** Whether initial data is loading */
   isLoading: boolean;
+  /** The images are still those of the filters before. */
+  isPlaceholderData: boolean;
   /** Whether data is being fetched (including refetches) */
   isFetching: boolean;
   /** Whether more pages are being fetched */
@@ -86,6 +88,7 @@ export function useInfiniteExploreImages({
     images,
     total,
     isLoading: query.isLoading,
+    isPlaceholderData: query.isPlaceholderData,
     isFetching: query.isFetching,
     isFetchingNextPage: query.isFetchingNextPage,
     hasNextPage: query.hasNextPage ?? false,

@@ -5,6 +5,7 @@ import { lastGridLayout } from '@/components/explore/toolbar/gridSize';
 import { prefetchImage } from '@/hooks/useAuthenticatedImage';
 import { loadVisibility } from '@/hooks/useExploreVisibility';
 import { projectImagesApi, tagCategoriesApi, tagsApi, type ExploreFilters, type SharedImage } from './data-management-client';
+import { OBJECTS_QUERY_KEY } from './explore-cache';
 import { buildImageFilterContract, DEFAULT_FILTERS, filterContractKey, toFilterContract, type ImageFilterContract } from './explore-filter-contract';
 import { layoutGallery } from './justified-layout';
 import { rowThumbnailUrls } from './thumbnail-tier';
@@ -46,7 +47,7 @@ const OBJECTS_PAGE = 200;
 export const exploreObjectsQuery = (projectId: string, filters: ImageFilterContract) => {
   const contract = toFilterContract(filters);
   return infiniteQueryOptions({
-    queryKey: ['project-explore-objects', projectId, filterContractKey(contract)],
+    queryKey: [OBJECTS_QUERY_KEY, projectId, filterContractKey(contract)],
     queryFn: ({ pageParam, signal }) => projectImagesApi.objects(projectId, contract, pageParam, OBJECTS_PAGE, signal),
     getNextPageParam: ({ page, page_size, total }) => (page * page_size < total ? page + 1 : undefined),
     initialPageParam: 1,

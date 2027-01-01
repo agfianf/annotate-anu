@@ -95,19 +95,15 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const openImage = useMemo(() => ({ image_uids: openObject ? [openObject.image_id] : [] }), [openObject]);
 
   const {
-    images, total, isLoading, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch, error, nextPageError,
+    images, total, isLoading, isPlaceholderData, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch, error, nextPageError,
   } = useInfiniteExploreImages({ projectId, filters: isObjects ? openImage : filters, enabled: !!projectId && (!isObjects || !!openObject), includeBboxes, includePolygons });
   const { shown: openObjectShown, isWaiting: isObjectWaiting } = useOpenObject(objects, images);
   const marked = useMemo(() => openObjectShown && shapeOfObject(openObjectShown.object), [openObjectShown]);
 
   /**
-   * A filter change is committed but its images have not arrived yet (G17). A next-page fetch sets
-   * `isFetching` too, so the test is whether the committed filters are those of the images on
-   * screen; until then, actions that describe a set of images stay disabled.
+   * A filter change is committed but its images have not arrived yet (G17), or the objects were shown until now, for which the gallery held nothing but the open image. Until they are there, actions that describe a set of images stay disabled.
    */
-  const [resolvedFilterKey, setResolvedFilterKey] = useState<string | null>(null);
-  if (!isFetching && resolvedFilterKey !== committedFilterKey) setResolvedFilterKey(committedFilterKey);
-  const isPending = !isLoading && resolvedFilterKey !== committedFilterKey;
+  const isPending = !isObjects && isPlaceholderData;
 
   /** Announced rather than only drawn (G02). */
   const resultsAnnouncement = isObjects
@@ -290,7 +286,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onCopyViewLink={handleCopyViewLink}
           onRefresh={handleRefresh}
           resume={
-            resumeImage && !viewerImage
+            resumeImage && !viewerImage && !isObjects
               ? {
                   filename: resumeImage.filename,
                   onResume: () => {
@@ -471,7 +467,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           availableModels={allModels}
         />
 
-        {isObjectWaiting && !openObjectShown && <OpeningObject error={error} isMissing={!isFetching && !error} onClose={objects.close} />}
+        {isObjectWaiting && (!openObjectShown || !isFetching) && <OpeningObject error={error} isMissing={!isFetching && !error} onClose={objects.close} />}
         {(openObjectShown || (viewerImage && !isObjects)) && (
           <ImageDetailDialog
             {...(openObjectShown
@@ -485,9 +481,9 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
                   onShow: () => {},
                   onPrevious: () => objects.step(-1),
                   onNext: () => objects.step(1),
-                  hasPrevious: objects.openIndex > 0,
-                  hasNext: objects.openIndex >= 0 && objects.openIndex < objects.objects.length - 1,
-                  isAdvancing: isObjectWaiting,
+                  hasPrevious: objects.hasPrevious,
+                  hasNext: objects.hasNext,
+                  isAdvancing: isObjectWaiting || objects.isAdvancing,
                   restoreFocusTo: objects.opener,
                 }
               : {
