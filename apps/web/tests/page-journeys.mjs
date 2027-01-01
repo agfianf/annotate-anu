@@ -1225,6 +1225,24 @@ check('the check of the images can be started above the charts, which then read 
   }
 })
 
+check('a check that does not move says so, and can be stopped', ADMIN, async page => {
+  const progress = values => ({ status: 200, body: { success: true, message: 'ok', data: { job_id: 'made-up', total: 369, processed: 0, failed: 0, remaining: 369, status: 'processing', progress_pct: 0, started_at: null, is_stalled: false, ...values } } })
+  const replies = { '/quality-progress': progress({}), '/cancel-quality-job': { status: 200, body: { success: true, message: 'ok', data: { cancelled: true, message: '' } } } }
+  await answer(page, replies)
+  await openCharts(page, ['dataset-stats'])
+  await text(page, 'Checked 0 of 369 images')
+  assert(!await page.evaluate(() => document.body.innerText.includes('has not moved')), 'It warns about a check that has just begun')
+  // Images that cannot be read are behind it as well
+  replies['/quality-progress'] = progress({ processed: 3, failed: 2, is_stalled: true })
+  await text(page, 'Checked 5 of 369 images')
+  await text(page, 'The check has not moved for more than a minute')
+  replies['/quality-progress'] = progress({ status: 'pending', is_stalled: true })
+  await text(page, 'The background worker is busy or not running')
+  replies['/quality-progress'] = progress({ status: 'cancelled' })
+  await click(page, 'Stop')
+  await text(page, '10,000 images to check again')
+})
+
 check('charts say when they cannot be read, and when there is nothing to show', ADMIN, async page => {
   await answer(page, { '/boards/images': 500 })
   await openCharts(page, ['dataset-stats'])
