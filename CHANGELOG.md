@@ -4,6 +4,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-02
+
 ### Added
 
 - **Annotation page, several points of a polygon at once:** select the polygon, hold `Ctrl` (`⌘` on a Mac) and drag a frame around points to choose them. With `Shift` too, the frame takes points out again, and a click with `Ctrl` adds or takes out one. Drag one of them, or use the arrow keys, to move them all; `Delete` removes them. Each of these is one step to undo.
@@ -14,6 +16,11 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Changed
 
 - **Annotation page, `Ctrl` and a double-click no longer remove a point of a polygon.** A double-click without `Ctrl` still does.
+
+### Upgrading
+
+- There is no migration and no new setting. Rebuild `api-core` and the web app together: *Simplify* needs the new endpoints.
+- Polygons that *Simplify* changes lose the measures of their objects. Press *Measure* in Explore again afterwards, if you use these charts.
 
 ## [0.9.0] - 2027-01-02
 
@@ -371,7 +378,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/agfianf/annotate-anu/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/agfianf/annotate-anu/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/agfianf/annotate-anu/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/agfianf/annotate-anu/compare/v0.6.0...v0.7.0
