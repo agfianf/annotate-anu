@@ -17,7 +17,7 @@ These rules hold for every page. The comment below a rule has the date and the w
 
 ## Type and colour
 
-3. **Newsreader for page titles and chart findings, Inter for working text, JetBrains Mono for numbers, dates and column names.** Never a serif for a name in a list, a button or a paragraph.
+3. **Newsreader for page titles and the findings of Home, Inter for working text, JetBrains Mono for numbers, dates and column names.** Never a serif for a name in a list, a button or a paragraph.
    Why: the font tells you what kind of text it is.
    <!-- 2026-12-31: the same words -->
 4. **Green is never a brand colour.** The brand is white, near-black and blue. Green means good (`success-*`), or belongs to labels and data.
@@ -36,7 +36,8 @@ These rules hold for every page. The comment below a rule has the date and the w
    Why: you can count it and check it.
    <!-- 2026-12-31: "inspired from vals.ai design taste (not structure)", then "vals.ai ya" -->
 
-The charts of Explore have colors of their own (`--chart-*` in `index.css`), and use them for nothing else: red, green and blue for the three channels, blue for images, objects and boxes, amber for polygons, `--others` for all images behind the chosen ones, stripes (`chart-zone`) for what counts as a problem. Boxes and polygons stay apart for people who see no red or no green. Each chart has one sentence on top that says what it shows, and a click in it always filters.
+The charts of Explore have colors of their own (`--chart-*` in `index.css`), and use them for nothing else: red, green and blue for the three channels, blue for images, objects and boxes, amber for polygons, `--others` for all images behind the chosen ones, stripes (`chart-zone`) for what counts as a problem. Boxes and polygons stay apart for people who see no red or no green. The name of each chart is its title, bold and near-black (`type-name`), and the one sentence that says what it shows is a small grey line below it. A click in a chart always filters.
+<!-- 2027-01-02: "title titlenya kurang terhighlight jadi susah baca chartsnya [...] text bawah kotak merah itu terlalu gede dan terlalu mencolok" -->
 
 A chart of numbers in Explore has counts at the side, real values below, a range bar with two handles, and fields for exact numbers. What is chosen is blue and the rest grey. All images behind a filter are a thin line on a scale of its own, so that 18 of 369 can be read too.
 <!-- 2027-01-01: "grafiknya ngg user friendly stylenya, bingung cara pakainya"; of two drawings the owner chose "A. Batang + slider" -->
@@ -85,7 +86,8 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
   <!-- 2027-01-01: "untuk yang terfilter object/images harusnya terhighlight" -->
 - **Filters are on the left, Analytics on the right,** each behind a folded strip at its edge. Width, height, channels and file size are in Analytics only.
   <!-- 2027-01-01: "+ Add chart seharusnya bisa hilang, di adakan aja di rightside untuk buka analytics" -->
-- **What was filtered or selected can be annotated together as a set,** across tasks and jobs. A set is a temporary list. The annotations stay those of the jobs, and an image that is fixed stays in the set.
+- **What was filtered or selected can be annotated together as a set,** across tasks and jobs. A set is a temporary list. The annotations stay those of the jobs, and an image that is fixed stays in the set. It has a tab of its own, says that it is temporary and how long it is kept, and ends only when somebody confirms it.
+  <!-- 2027-01-02: "enable auto-process but i still like to confirm set is okay [...] it will open new tabs! and its clear like temporary sets!" -->
   <!-- 2027-01-01: "Harus ada temporary annotate page yang bisa nampung hasil filter, atau selected images/objects [...] meskipun beda task/jobs!" -->
 - **A review happens in the grid or in the large view, with the same two verdicts and the same keys.** In the grid only the bad images are marked; the rest is approved at once, and only what was on the screen counts as seen.
 - **A verdict is a small square with a tick or an exclamation mark,** so that it is not told by its colour alone. During a review it stands where the checkbox is.
