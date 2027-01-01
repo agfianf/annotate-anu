@@ -75,6 +75,7 @@ function getConfig(): BenchConfig {
 // ---------------------------------------------------------------------------
 
 const visibility: VisibilityState = {
+  version: 2,
   tags: {},
   categories: {},
   metadata: {
