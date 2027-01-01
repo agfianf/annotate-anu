@@ -40,8 +40,6 @@ You need Docker with Compose, an NVIDIA GPU with the [Container Toolkit](https:/
 git clone https://github.com/agfianf/annotate-anu.git
 cd annotate-anu
 cp apps/api-inference/.env.example apps/api-inference/.env
-cp apps/api-core/.env.example apps/api-core/.env
-cp apps/web/.env.example apps/web/.env
 ```
 
 Put your token in `apps/api-inference/.env` as `HF_TOKEN=hf_...`, then start it:
@@ -56,7 +54,7 @@ Open **http://localhost:18712** and create an account. The first one becomes the
 > No GPU? `make docker-up-lite` starts everything except SAM3 and the model server, and needs no token. To try the AI tools with invented results, run `make backend-run-mock` next to it, which needs [uv](https://docs.astral.sh/uv/).
 
 > [!IMPORTANT]
-> Set your own `JWT_SECRET_KEY` in `apps/api-core/.env` before other people can reach the server.
+> Before other people can reach the server, [set your own keys](docker/README.md#your-own-keys). The ones in this repository are public, so anybody could sign in as you with them.
 
 ## Work with an AI agent (MCP)
 
