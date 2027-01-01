@@ -4,7 +4,7 @@
  */
 
 import { lazy } from 'react';
-import { BarChart3, Target } from '@/components/ui/icons';
+import { BarChart3, Shapes, Target } from '@/components/ui/icons';
 import type { PanelDefinition, PanelType } from '@/types/analytics';
 
 export type { BoardProps } from '@/types/analytics';
@@ -19,6 +19,13 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
     description: 'Red, green and blue, brightness, sharpness, sizes, problems and tags',
     icon: BarChart3,
     component: lazy(() => import('./boards/ImageBoard')),
+  },
+  'object-stats': {
+    type: 'object-stats',
+    name: 'Objects',
+    description: 'The pixels inside each box and polygon: red, green and blue, brightness, sharpness and size',
+    icon: Shapes,
+    component: lazy(() => import('./boards/ObjectBoard')),
   },
   'annotation-analysis': {
     type: 'annotation-analysis',

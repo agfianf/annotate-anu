@@ -3,10 +3,11 @@
  * API calls for analytics endpoints
  */
 
-import type { AnnotationBoardData, ImageBoardData, ImageValues } from '@/types/explore-boards';
+import type { AnnotationBoardData, ImageBoardData, ImageValues, ObjectBoardData, ObjectMeasuring } from '@/types/explore-boards';
 import dataClient from './data-management-client';
 import { filterContractToSearchParams, type ImageFilterContract } from './explore-filter-contract';
 
+const measures = (projectId: string) => `/api/v1/projects/${projectId}/analytics/object-measures`;
 const boards = (projectId: string) => `/api/v1/projects/${projectId}/analytics/boards`;
 
 /**
@@ -25,6 +26,30 @@ export const analyticsApi = {
   async getAnnotationBoard(projectId: string, filters: ImageFilterContract, signal?: AbortSignal): Promise<AnnotationBoardData> {
     const response = await dataClient.get<{ data: AnnotationBoardData }>(`${boards(projectId)}/annotations`, { params: filterContractToSearchParams(filters), signal });
     return response.data.data;
+  },
+
+  /** Statistics of the pixels inside the boxes and polygons. */
+  async getObjectBoard(projectId: string, filters: ImageFilterContract, withPixels: boolean, signal?: AbortSignal): Promise<ObjectBoardData> {
+    const params = filterContractToSearchParams(filters);
+    if (withPixels) params.append('pixels', 'true');
+    const response = await dataClient.get<{ data: ObjectBoardData }>(`${boards(projectId)}/objects`, { params, signal });
+    return response.data.data;
+  },
+
+  /** Measures every object that was not measured since it got its shape, in the background. */
+  async startMeasuringObjects(projectId: string): Promise<ObjectMeasuring> {
+    const response = await dataClient.post<{ data: ObjectMeasuring }>(measures(projectId));
+    return response.data.data;
+  },
+
+  async getMeasuringOfObjects(projectId: string, signal?: AbortSignal): Promise<ObjectMeasuring> {
+    const response = await dataClient.get<{ data: ObjectMeasuring }>(measures(projectId), { signal });
+    return response.data.data;
+  },
+
+  /** What was measured is kept. */
+  async stopMeasuringObjects(projectId: string): Promise<void> {
+    await dataClient.delete(measures(projectId));
   },
 
   /** Where single images stand in the charts, by their id. */

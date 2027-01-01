@@ -216,7 +216,7 @@ The filter `review` (`good`, `needs_fix`, `unreviewed`) belongs to the filter co
 - **When pictures are made.** When somebody looks at them, or ahead of time by the worker once a job is completed. An edit makes none. The name of the file follows from the photo and the place of the box: after a move, a new picture is cut at the next look, and a change of the label or of the outline inside the same box needs none.
 - **What it costs.** A photo is opened once for all its objects on the way, at most 6 at the same time in api-core and 2 in the worker. The files are in `SHARE_THUMBNAIL_CACHE_DIR/objects`, 320 px at most. Those that nobody looked at for 30 days are deleted, once a day at most. Without a worker everything still works, only the first look takes longer.
 - **Who may see them.** The pictures come from a route with a sign-in, which looks up each object in the project and takes the box and the file from the database. An object of another project, a deleted one and one that was moved since all get the same empty answer.
-- **Charts.** With charts open, *Objects* brings *Annotations* to the front, and *Images* the board of before (`followGallery` in `components/analytics/panel-tabs.ts`). A board that somebody chose in the meantime stays, and where no chart is open, none opens.
+- **Charts.** With charts open, *Objects* brings the board *Objects* to the front, and *Images* the board of before (`followGallery` in `components/analytics/panel-tabs.ts`). A board that somebody chose in the meantime stays, and where no chart is open, none opens.
 - **Large view.** A click opens the image with the object marked. The arrows step through the objects. Coming back from *Annotate*, the grid stands where it was.
 
 ## The image dialog
@@ -260,13 +260,13 @@ The export execution resolves images through the same canonical query as the pre
 
 ## Charts
 
-*Add chart* opens two boards beside the gallery: *Images* and *Annotations*. Each is open once or not at all, which is why `panel-tabs.ts` knows a board by its type and nothing else.
+*Add chart* opens three boards beside the gallery: *Images* for whole images, *Objects* for the pixels inside each box and polygon, and *Annotations* for where the objects are and which shape and label they have. Each is open once or not at all, which is why `panel-tabs.ts` knows a board by its type and nothing else.
 
 **A bar is a filter.** What a bar, a cell or an area counts is what the gallery finds when it is chosen. That is why the API sends with every bar its edges and its largest number (`edges`, `highs`), and the page turns them into a filter without any arithmetic of its own (`barsFilter` in `board-logic.ts`). The first bar has everything below it and the last one everything above, so their filters are open on that side.
 
 **A chart leaves out its own filter and follows all others.** So a chosen range stays one among others and can be moved or widened. `OWN_FILTERS` in `services/explore_board.py` says which filters belong to which chart.
 
-**Images are counted on one board, objects on the other.** An image can have objects in several bars, so a bar of objects also says on how many images they are, which is the number the gallery then shows.
+**Images are counted on one board, objects on the two others.** An image can have objects in several bars, so a bar of objects also says on how many images they are, which is the number the gallery then shows.
 
 **Scales come from the whole project.** Bars do not move when a filter changes, and the grey bars of all images stay comparable. Edges fall on the limits of the quality check, so a striped area always covers whole bars.
 
@@ -276,17 +276,27 @@ One request answers a board, in three steps with a file each:
 2. `services/board_counts.py` puts the bits together for each chart, without its own filter, and counts. It knows no database.
 3. `services/explore_board.py` says which chart counts what, and `services/board_scales.py` where its bars begin and end.
 
-So one more filter costs next to nothing. On 10,000 images with 74,000 objects a board takes between 0.1 and 0.25 seconds, most of it for reading the rows.
+So one more filter costs next to nothing. On 10,000 images with 74,000 objects a board takes between 0.1 and 0.3 seconds, most of it for reading the rows.
 
 The older endpoints (`dataset-stats`, `enhanced-dataset-stats`, `annotation-analysis` and the others) are still there for other programs, such as the MCP server. The web app no longer asks them.
 
 The sidebar aggregation endpoint (`/explore/sidebar`) is a separate path, but it takes the same filters. Its facet semantics are described under [Sidebar facets](#sidebar-facets-what-the-numbers-describe).
 
+### What is measured of an object
+
+The board *Objects* has the numbers of the image check, but of the pixels inside one box or outline (`services/object_measures.py`).
+
+- **When.** When somebody presses *Measure*. A task of the worker then measures every object of the project that has no numbers, and what people draw meanwhile. One photo is opened once for all its objects, at most 8 at the same time. With photos of 12 megapixels that are about 16 photos per second with 10 objects on each.
+- **What counts.** The pixels in their original size, since a smaller copy of an object looks sharper. The sharpness at the edge looks one pixel beyond it. An object smaller than a pixel has one.
+- **Where it is kept.** In `detection_measures` and `segmentation_measures`, one row for each object. A row without numbers belongs to a photo that could not be read, so that it is not tried again and again. When an object gets another place or shape, a trigger of the database deletes its row, whoever made the change. The label and the confidence may change.
+- **How far it is** stands in Redis and not in a table. A task goes on only while the record there names it, so *Stop* deletes the record. What was measured is kept.
+- **Filters.** `object_*` are about one object, box or polygon. Together with `labels`, `box_*` or `polygon_*` they ask for the same object: with `object_brightness_max` and a label, an image matches when an object of this label is that dark. The list of single objects shows exactly those.
+
 ### Adding a chart
 
 1. A filter for it, if there is none: `RANGE_NAMES` in `lib/explore-filter-contract.ts` and `ImageFilterParams` in api-core. The compiler then asks for its name in `filterChips.tsx` and `exportScopes.ts`.
 2. Its bars: the number in `repositories/project_image.py` or `repositories/shape_filters.py`, its scale in `services/board_scales.py`, and both in the board of `services/explore_board.py`. A filter that is not called like its chart goes into `OWN_FILTERS`, and every filter of a chart into `IMAGE_FILTERS` or `OBJECT_FILTERS`.
-3. A file in `components/analytics/boards/image/` or `annotation/`, or a line in `quality-charts.ts` or `ObjectTile.tsx` if it only shows one more number. It is a `Tile` with a `Histogram`, `Heatmap`, `Scatter` or `Rows` from `components/analytics/boards/`, which bring the keyboard, the tooltip and the choice along.
+3. A file in `components/analytics/boards/image/` or `annotation/`, or a line in `quality-charts.ts`, which *Images* and *Objects* share, or `ObjectTile.tsx` if it only shows one more number. It is a `Tile` with a `Histogram`, `Heatmap`, `Scatter` or `Rows` from `components/analytics/boards/`, which bring the keyboard, the tooltip and the choice along.
 4. A title that says what is counted, a finding in one sentence, and the median or the scale.
 5. `test_explore_boards.py` checks every bar against the gallery. Add the chart to the list in `page-journeys.mjs`, which does the same in a browser for some of them.
 

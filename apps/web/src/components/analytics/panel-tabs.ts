@@ -18,11 +18,11 @@ export function closeTab({ open, active }: PanelTabs, type: PanelType): PanelTab
 }
 
 /**
- * The boards follow what the gallery shows: images have one, and boxes and polygons the other. Only where a board is open already, since not everybody wants one. Back at the images the board of before returns, unless somebody chose a board in the meantime.
+ * The boards follow what the gallery shows: whole images have one, and single objects another. Only where a board is open already, since not everybody wants one. Back at the images the board of before returns, unless somebody chose a board in the meantime.
  */
 export function followGallery(tabs: PanelTabs, isObjects: boolean): PanelTabs {
   const { open, active, isMoved } = tabs;
-  if (isObjects) return active === 'dataset-stats' ? { ...openTab(tabs, 'annotation-analysis'), isMoved: true } : tabs;
+  if (isObjects) return active === 'dataset-stats' ? { ...openTab(tabs, 'object-stats'), isMoved: true } : tabs;
   return { open, active: isMoved ? 'dataset-stats' : active };
 }
 

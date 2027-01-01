@@ -76,6 +76,15 @@ export const RANGES: Record<RangeName, RangeWords> = {
   polygon_size: { name: 'Polygon size', format: pixels, unit: ' px' },
   polygon_points: { name: 'Polygon points' },
   polygon_fill: { name: 'Polygon fill', format: share, unit: '%' },
+  object_size: { name: 'Object size', format: pixels, unit: ' px' },
+  object_red: { name: 'Object red', format: score, icon: Palette },
+  object_green: { name: 'Object green', format: score, icon: Palette },
+  object_blue: { name: 'Object blue', format: score, icon: Palette },
+  object_brightness: { name: 'Object brightness', format: score },
+  object_contrast: { name: 'Object contrast', format: score },
+  object_laplacian: { name: 'Object sharpness', format: pixels },
+  object_colorfulness: { name: 'Object colorfulness', format: score },
+  object_warmth: { name: 'Object red minus blue', format: score, icon: Palette },
 };
 
 const range = (min?: number, max?: number, format = (value: number) => String(value)) => {

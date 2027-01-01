@@ -4,7 +4,7 @@ import type { IconComponent } from '@/components/ui/icons';
 import type { ImageFilterContract } from '@/lib/explore-filter-contract';
 
 /** The boards of charts. Saved layouts name them, so these words stay. */
-export type PanelType = 'dataset-stats' | 'annotation-analysis';
+export type PanelType = 'dataset-stats' | 'object-stats' | 'annotation-analysis';
 
 /** What a chart may change. A field that is there without a value takes its filter off, and one that is left out stays as it is. */
 export type ChartFilters = Omit<ImageFilterContract, 'search' | 'task_ids' | 'job_id' | 'is_annotated'>;

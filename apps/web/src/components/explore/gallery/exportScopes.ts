@@ -18,6 +18,9 @@ const FILTER_NAMES: Record<FilterName, string> = {
   polygon_count: 'polygon count', labels_together: 'labels together', laplacian: 'sharpness', colorfulness: 'colorfulness', warmth: 'color',
   box_region: 'place of the boxes', box_size: 'box size', box_ratio: 'box shape', box_width: 'box width', box_height: 'box height',
   polygon_region: 'place of the polygons', polygon_size: 'polygon size', polygon_points: 'polygon points', polygon_fill: 'polygon fill',
+  object_size: 'object size', object_red: 'red of the objects', object_green: 'green of the objects', object_blue: 'blue of the objects',
+  object_brightness: 'object brightness', object_contrast: 'object contrast', object_laplacian: 'object sharpness',
+  object_colorfulness: 'object colorfulness', object_warmth: 'object color',
 };
 
 export function exportScopes(filters: ImageFilterContract, selectedImageIds: ReadonlySet<string>): ExportScope[] {

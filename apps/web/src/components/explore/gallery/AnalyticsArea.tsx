@@ -31,7 +31,7 @@ function savedWidth(): number | null {
 }
 
 interface AnalyticsAreaProps extends Omit<BoardProps, 'isActive'> {
-  /** The images that are loaded, in their order. */
+  /** The images that are loaded, or those with the loaded objects, in their order. */
   imageIds: string[];
 }
 

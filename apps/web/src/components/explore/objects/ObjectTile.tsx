@@ -65,6 +65,8 @@ export const ObjectTile = memo(function ObjectTile({ projectId, object, index, w
       <button
         type="button"
         data-object={index}
+        data-object-id={object.id}
+        data-on-image={object.image_id}
         tabIndex={isActive ? 0 : -1}
         onClick={() => onOpen(object)}
         aria-label={[name, pixels, object.filename].filter(Boolean).join(', ')}

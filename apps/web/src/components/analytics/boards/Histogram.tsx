@@ -91,8 +91,8 @@ export const BarsOf = memo(function BarsOf({ counts, all, first = 0, last = Infi
 function Marks({ name, edges }: { name: RangeOf; edges: number[] }) {
   const image = usePointedImage();
   if (!image) return null;
-  const [, kind, field] = /^(box|polygon)_(size|ratio|width|height|points|fill)$/.exec(name) ?? [];
-  const values = kind ? image.objects.filter((object) => object.kind === kind).map((object) => object[field as 'size']) : [name === 'object_count' ? image.objects.length : image.numbers[name]];
+  const [, kind, field] = /^(box|polygon|object)_(size|ratio|width|height|points|fill|red|green|blue|brightness|contrast|laplacian|colorfulness)$/.exec(name) ?? [];
+  const values = kind ? image.objects.filter((object) => kind === 'object' || object.kind === kind).map((object) => object[field as 'size']) : [image.numbers[name]];
   const places = [...new Set(values.filter((value) => value != null).map((value) => placeOf(edges, value)))];
   return places.map((place) => (
     <span key={place} aria-hidden="true" className={cn('pointer-events-none absolute -bottom-1 z-10 -ml-px w-0.5 bg-(--chart-mark)', kind ? 'top-2/3' : 'top-0')} style={{ left: `${100 * place}%` }} />

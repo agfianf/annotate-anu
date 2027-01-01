@@ -1080,6 +1080,7 @@ const imagesIn = said => /([\d,]+) images?$/.exec(said)?.[1]
 
 for (const [board, charts] of [
   ['dataset-stats', ['Red', 'Brightness', 'Colorfulness', 'Overall quality', 'Aspect ratio', 'File size']],
+  ['object-stats', ['Red', 'Brightness', 'Sharpness', 'Contrast', 'Colorfulness', 'Object size']],
   ['annotation-analysis', ['Box size', 'Polygon size', 'Box shape', 'Polygon points', 'Polygon fill', 'Objects in an image']],
 ]) check(`every bar of ${board} finds the images it counts`, ADMIN, async page => {
   await openCharts(page, [board])
@@ -1213,23 +1214,81 @@ check('the charts follow the switch between images and objects', ADMIN, async pa
   await openCharts(page, ['dataset-stats'])
   await inFront('Images')
   await page.keyboard.press('o')
-  await inFront('Annotations')
+  await inFront('Objects')
   await page.reload()
   await page.waitForSelector('[aria-label="Charts"]')
-  await inFront('Annotations')
+  await inFront('Objects')
   await page.keyboard.press('o')
   await inFront('Images')
   await page.keyboard.press('o')
-  await inFront('Annotations')
+  await inFront('Objects')
   await (await page.waitForSelector('[aria-label="Charts"] ::-p-text(Images)')).click()
   await inFront('Images')
   await page.keyboard.press('o')
   await until(page, () => !location.search.includes('show=objects'), 'The images are not back')
   assert(await front() === 'Images', `The chosen chart gave way to ${await front()}`)
-  for (const name of ['Images', 'Annotations']) await click(page, `Close ${name}`)
+  for (const name of ['Images', 'Objects']) await click(page, `Close ${name}`)
   await page.keyboard.press('o')
   await until(page, () => location.search.includes('show=objects'), 'The objects are not shown')
   assert(!await front(), 'A chart opened where there was none')
+})
+
+check('the charts of the objects count what the list of single objects shows', ADMIN, async page => {
+  await openCharts(page, ['object-stats'], `${EXPLORE}&show=objects`)
+  const listed = count => until(page, count => document.querySelector('[aria-label="Charts"]').innerText.includes(`${count} of `) && document.body.innerText.includes(`${count} object`), `The list does not have the ${count} objects of the chart`, count)
+  for (const name of ['Brightness', 'Blue']) {
+    const { x, y, width, height } = await chartOf(page, name)
+    await page.mouse.move(x + width * 0.3, y + height / 2)
+    await until(page, name => document.querySelector('.fixed.bg-chip')?.innerText.startsWith(name), `${name} says nothing about its bar`, name)
+    const [, count] = /([\d,]+) objects? in/.exec(await tooltip(page))
+    await page.mouse.click(x + width * 0.3, y + height / 2)
+    // The tooltip has the number too
+    await page.mouse.move(700, 5)
+    await listed(count)
+    await click(page, 'Clear filters')
+    await until(page, () => !/ of [\d,]+ objects on/.test(document.querySelector('[aria-label="Charts"]').innerText), 'The filter was not taken away')
+  }
+  // Every chart marks the one object under the pointer, and not the others on its image
+  const marks = () => page.evaluate(() => document.querySelectorAll('[role=slider][aria-label="Object size"] .bg-\\(--chart-mark\\)').length)
+  await chartOf(page, 'Object size')
+  await page.hover('[data-object="2"]')
+  for (let tries = 0; await marks() !== 1; tries++) {
+    assert(tries < 100, `There are ${await marks()} marks for one object`)
+    await wait(100)
+  }
+})
+
+check('the objects can be measured above their charts, and that can be stopped', ADMIN, async page => {
+  const progress = (status, done) => ({ status: 200, body: { success: true, message: 'ok', data: { status, done, total: 3000 } } })
+  const replies = { '/object-measures': progress('idle', 0) }
+  await answer(page, replies)
+  await openCharts(page, ['object-stats'])
+  await text(page, ' objects measured')
+  let boards = 0
+  page.on('request', request => { if (request.url().includes('/boards/objects')) boards++ })
+  const begin = async () => {
+    replies['/object-measures'] = progress('waiting', 0)
+    await (await page.waitForSelector('[aria-label="Measuring the objects"] button:not([disabled])')).click()
+    await text(page, 'Waiting for the background worker')
+    replies['/object-measures'] = progress('running', 1200)
+    await text(page, 'Measured 1,200 of 3,000 objects')
+  }
+  const readsAgain = async before => {
+    for (let tries = 0; boards === before; tries++) {
+      assert(tries < 100, 'The charts did not read the new numbers')
+      await wait(100)
+    }
+  }
+  await begin()
+  let before = boards
+  replies['/object-measures'] = progress('idle', 0)
+  await click(page, 'Stop')
+  await readsAgain(before)
+  await begin()
+  before = boards
+  replies['/object-measures'] = progress('failed', 1200)
+  await text(page, 'The measuring stopped with an error')
+  await readsAgain(before)
 })
 
 check('each object of Explore has a tile of its own shape, and the keys go from row to row', ADMIN, async page => {
@@ -1343,6 +1402,8 @@ check('charts say when they cannot be read, and when there is nothing to show', 
   await openCharts(page, ['dataset-stats', 'annotation-analysis'], empty)
   await text(page, 'No images yet')
   await click(page, 'Annotations')
+  await text(page, 'Nothing is annotated yet')
+  await openCharts(page, ['object-stats'], empty)
   await text(page, 'Nothing is annotated yet')
 })
 

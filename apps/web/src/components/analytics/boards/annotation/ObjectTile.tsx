@@ -3,21 +3,17 @@ import type { Bars, ObjectBars } from '@/types/explore-boards';
 import { countBelow, countChosen, percentOf, placeOf, sum } from '../board-logic';
 import { Histogram, type ChartWords } from '../Histogram';
 import { AxisWords, Tile } from '../Tile';
-import { KINDS, pixels, type PartProps } from './parts';
+import { KINDS, pixels, SIZE_INFO, SIZE_LIMITS, sizeWords, type PartProps } from './parts';
 
 /** 1:2 is twice as tall as wide. */
 const shape = (ratio: number) => (ratio < 1 ? `1:${(1 / ratio).toFixed(1)}` : `${ratio.toFixed(1)}:1`);
 
-/** As the COCO benchmark divides them: small below 32 pixels, large from 96. */
-const SIZE_LIMITS = [32, 96];
-const SIZE_INFO = 'The side of a square with the same area, in pixels of the image. The lines are where COCO begins to call an object medium (32) and large (96). The scale is logarithmic.';
 
 interface ObjectChart extends ChartWords {
   words: (edges: number[]) => [number, string][];
   finding: (bars: Bars) => string;
 }
 
-const sizeWords = (edges: number[]): [number, string][] => [[4, '4 px'], [32, '32'], [96, '96'], [edges.at(-1)!, Math.round(edges.at(-1)!).toLocaleString()]];
 const share = (bars: Bars, limit: number, say: string) => (sum(bars.counts) === 0 ? 'None in these images' : `${percentOf(countBelow(bars, limit), sum(bars.counts))} ${say}`);
 
 const CHARTS: Record<ObjectBars, ObjectChart> = {

@@ -1,4 +1,4 @@
-/** What the two boards of charts in Explore read. The API describes each field, see `schemas/explore_board.py`. */
+/** What the three boards of charts in Explore read. The API describes each field, see `schemas/explore_board.py`. */
 
 /** Bar `n` goes from `edges[n]` up to `edges[n + 1]`, and `highs[n]` is the largest number in it. The first bar also has what is below it, the last one what is above. */
 export interface Bars {
@@ -53,6 +53,33 @@ export interface ImageBoardData {
   tags: NamedCount[];
 }
 
+/** What is measured of an image, and in the same way of the pixels inside an object. */
+export type PixelBars = 'red' | 'green' | 'blue' | 'brightness' | 'contrast' | 'laplacian' | 'colorfulness';
+
+/** The charts of colors need no more of either board. */
+export interface ColorData extends Pick<ImageBoardData, 'colors' | 'strongest' | 'pixels'> {
+  bars: Record<PixelBars, Bars>;
+}
+
+export interface ObjectBoardData extends Pick<ImageBoardData, 'colors' | 'strongest' | 'pixels'> {
+  /** Images with one of these objects. */
+  total: number;
+  check: {
+    objects: number;
+    measured: number;
+    failed: number;
+    /** Not measured since they got their shape. */
+    waiting: number;
+  };
+  bars: Record<`object_${PixelBars | 'size'}`, Bars>;
+}
+
+export interface ObjectMeasuring {
+  status: 'idle' | 'waiting' | 'running' | 'failed';
+  done: number;
+  total: number;
+}
+
 export type ObjectBars = 'box_size' | 'box_ratio' | 'polygon_size' | 'polygon_points' | 'polygon_fill';
 
 export interface LabelStatistics {
@@ -94,6 +121,7 @@ export interface ImageValues {
   numbers: Record<string, number | null>;
   objects: {
     kind: 'box' | 'polygon';
+    id: string;
     label: string;
     around: (number | null)[];
     size: number | null;
@@ -102,5 +130,13 @@ export interface ImageValues {
     height: number | null;
     points: number | null;
     fill: number | null;
+    red: number | null;
+    green: number | null;
+    blue: number | null;
+    brightness: number | null;
+    contrast: number | null;
+    laplacian: number | null;
+    colorfulness: number | null;
+    warmth: number | null;
   }[];
 }

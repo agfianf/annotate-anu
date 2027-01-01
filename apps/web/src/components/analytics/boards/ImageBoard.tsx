@@ -7,15 +7,17 @@ import { plural } from '@/lib/format';
 import type { ImageBars } from '@/types/explore-boards';
 import { PanelSkeleton } from '../PanelSkeleton';
 import type { BoardProps } from '../panelRegistry';
-import { capital, chosenBars, percentOf, placeOf, sum } from './board-logic';
+import { capital, chosenBars, percentOf, sum } from './board-logic';
 import { BoardHead, Swatch } from './BoardHead';
 import { CheckStrip } from './CheckStrip';
 import { Histogram, type ChartWords } from './Histogram';
 import { ColorTile, type Counted } from './image/ColorTile';
 import { CountTile } from './image/CountTile';
 import { chosenImages, score } from './image/parts';
-import { QUALITY_CHARTS } from './image/quality-charts';
+import { IMAGE_CHARTS } from './image/quality-charts';
+import { QualityTile } from './image/QualityTile';
 import { SizeTile } from './image/SizeTile';
+import { IMAGES } from './image/subject';
 import { ToneTile } from './image/ToneTile';
 import { AxisWords, Board, Tile } from './Tile';
 import { useBoard } from './useBoard';
@@ -34,7 +36,7 @@ const ISSUES: Record<string, string> = { blur: 'Blurred', low_brightness: 'Too d
 const side = '@min-[560px]:col-span-3';
 
 export default function ImageBoard({ projectId, filters, onFilterUpdate, isActive }: BoardProps) {
-  const [counts, setCounts] = useState<Counted>('images');
+  const [counts, setCounts] = useState<Counted>('each');
   const { board, all, isFiltered, isUpdating, error, retry, isRetrying } = useBoard(projectId, filters, isActive, (asked) => imageBoardQuery(projectId, asked, counts === 'pixels'));
 
   if (error) return <ErrorState title="Could not load the charts" error={error} onRetry={retry} isRetrying={isRetrying} />;
@@ -59,13 +61,10 @@ export default function ImageBoard({ projectId, filters, onFilterUpdate, isActiv
       <Board>
         {isChecked && (
           <>
-            <ColorTile board={board} all={all} counts={counts} onCountsChange={setCounts} {...shared} />
-            <ToneTile board={board} all={isFiltered ? all : undefined} {...shared} />
-            {QUALITY_CHARTS.map(({ name, words, zones, finding, ...chart }) => (
-              <Tile key={name} title={chart.title} info={chart.info} finding={isChosen(name) ? chosenImages(board) : bars[name].median === null ? (board.total === 0 ? 'No images' : 'Not measured yet') : finding(bars[name])} end={medianOf(name, chart.format)} className={side}>
-                <Histogram name={name} words={chart} bars={bars[name]} all={all.bars[name]} zones={zones} className="min-h-32" {...shared} />
-                <AxisWords words={words.map(([value, word]) => [placeOf(bars[name].edges, value), word] as const)} />
-              </Tile>
+            <ColorTile of={IMAGES} board={board} all={all} counts={counts} onCountsChange={setCounts} {...shared} />
+            <ToneTile of={IMAGES} count={board.total} board={board} all={isFiltered ? all : undefined} {...shared} />
+            {IMAGE_CHARTS.map((chart) => (
+              <QualityTile key={chart.name} of={IMAGES} chart={chart} bars={bars[chart.name]} all={all.bars[chart.name]} className={side} {...shared} />
             ))}
           </>
         )}

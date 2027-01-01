@@ -1,6 +1,6 @@
-/** The image under the pointer in the gallery: every chart shows where it stands. */
+/** The image or the single object under the pointer in the gallery: every chart shows where it stands. */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { imageValuesQuery } from '@/lib/board-queries';
 import { PointedImage } from './pointed-image-context';
@@ -9,11 +9,13 @@ import { PointedImage } from './pointed-image-context';
 const BATCH = 50;
 
 export function PointedImageProvider({ projectId, imageIds, children }: { projectId: string; imageIds: string[]; children: ReactNode }) {
-  const [pointed, setPointed] = useState<string | null>(null);
+  const [tile, setTile] = useState<HTMLElement | null>(null);
+  const pointed = tile?.dataset.imageId ?? tile?.dataset.onImage ?? null;
+  const objectId = tile?.dataset.objectId;
 
   useEffect(() => {
-    const look = ({ target }: Event) => setPointed((target as Element).closest?.('[data-image-id]')?.getAttribute('data-image-id') ?? null);
-    const leave = () => setPointed(null);
+    const look = ({ target }: Event) => setTile((target as Element).closest?.<HTMLElement>('[data-image-id], [data-object-id]') ?? null);
+    const leave = () => setTile(null);
     document.addEventListener('pointerover', look);
     document.addEventListener('focusin', look);
     document.documentElement.addEventListener('pointerleave', leave);
@@ -32,5 +34,11 @@ export function PointedImageProvider({ projectId, imageIds, children }: { projec
     placeholderData: keepPreviousData,
   });
 
-  return <PointedImage value={(pointed && data?.[pointed]) || null}>{children}</PointedImage>;
+  const values = (pointed && data?.[pointed]) || null;
+  const value = useMemo(
+    () => values && { numbers: { ...values.numbers, object_count: values.objects.length }, objects: objectId ? values.objects.filter(({ id }) => id === objectId) : values.objects },
+    [values, objectId]
+  );
+
+  return <PointedImage value={value}>{children}</PointedImage>;
 }

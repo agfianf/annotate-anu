@@ -18,6 +18,7 @@ import type { FilterSnapshot } from '@/types/export';
 export const RANGE_NAMES = [
   'longer_side', 'aspect_ratio', 'object_count', 'bbox_count', 'polygon_count', 'quality', 'sharpness', 'laplacian', 'brightness', 'contrast', 'colorfulness', 'warmth',
   'uniqueness', 'red', 'green', 'blue', 'box_size', 'box_ratio', 'box_width', 'box_height', 'polygon_size', 'polygon_points', 'polygon_fill',
+  'object_size', 'object_red', 'object_green', 'object_blue', 'object_brightness', 'object_contrast', 'object_laplacian', 'object_colorfulness', 'object_warmth',
 ] as const;
 
 export type RangeName = (typeof RANGE_NAMES)[number];

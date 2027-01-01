@@ -129,6 +129,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
 
   const selection = useImageSelection({ images, total, filters, committedFilterKey, announce: setStatusMessage });
   const imageIds = useMemo(() => images.map(({ id }) => id), [images]);
+  const chartedIds = useMemo(() => (isObjects ? [...new Set(objects.objects.map(({ image_id }) => image_id))] : imageIds), [isObjects, objects.objects, imageIds]);
   const { selectionMode, selectedImages, excludedImageIds, selectedCount, hasSelection, clearSelection } = selection;
   const selectedImageIds = useMemo(() => Array.from(selectedImages), [selectedImages]);
   // The AI dialogs work on selected images, so a visit without a selection asks for no models. They open once the models are known, or they would say that there are none.
@@ -401,7 +402,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
             )}
           </section>
 
-          <AnalyticsArea projectId={projectId} filters={filters} imageIds={imageIds} onFilterUpdate={handlePanelFilterUpdate} />
+          <AnalyticsArea projectId={projectId} filters={filters} imageIds={chartedIds} onFilterUpdate={handlePanelFilterUpdate} />
         </div>
 
         {dialog === 'addTags' && (
