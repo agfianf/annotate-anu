@@ -1276,9 +1276,11 @@ test('Ctrl and a drag choose points of the selected polygon, which are moved and
   await until(() => p.text(), t => t.includes(`${right.length} points`), 'the same with the key of a Mac')
   // In the menu of a shape, Delete and Escape are about the menu
   await p.click(900, 500, { button: 'right' })
-  await until(() => p.text(), t => /change label/i.test(t), 'the menu')
+  const hasMenu = () => p.page.evaluate(() => document.querySelector('[role=menu]') !== null)
+  await until(hasMenu, Boolean, 'the menu')
   await p.key('Escape')
-  await until(() => p.text(), t => !/change label/i.test(t) && t.includes(`${right.length} points`), 'the menu closed, and the points still chosen')
+  await until(hasMenu, isOpen => !isOpen, 'the menu to close')
+  assert.ok((await p.text()).includes(`${right.length} points`), 'the points are still chosen')
   // Without points, the same key is about the polygon again
   await p.key('Escape')
   await p.click(900, 500)
