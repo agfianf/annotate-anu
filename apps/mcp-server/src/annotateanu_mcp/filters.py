@@ -10,6 +10,7 @@ from .geometry import Share
 from .lookups import project_labels, tag_ids
 
 Issue = Literal["blur", "low_brightness", "high_brightness", "low_contrast", "duplicate"]
+Review = Literal["good", "needs_fix", "unreviewed"]
 
 
 class ImageFilter(BaseModel):
@@ -34,6 +35,9 @@ class ImageFilter(BaseModel):
     all_tags: bool = Field(False, description="Ask for all of `tags` instead of any")
     is_annotated: bool | None = Field(None, description="Has a label of any kind")
     has_suggestions: bool | None = Field(None, description="Has suggestions nobody decided about")
+    review: list[Review] | None = Field(
+        None, description="Any of these verdicts of the review in Explore"
+    )
     min_objects: int | None = Field(None, ge=0, description="Boxes and outlines per image")
     max_objects: int | None = Field(None, ge=0)
     issues: list[Issue] | None = Field(
@@ -65,6 +69,7 @@ class ImageFilter(BaseModel):
             "include_match_mode": "AND" if self.all_tags else None,
             "is_annotated": self.is_annotated,
             "has_suggestions": self.has_suggestions,
+            "review": self.review,
             "object_count_min": self.min_objects,
             "object_count_max": self.max_objects,
             "issues": self.issues,

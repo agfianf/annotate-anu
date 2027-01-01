@@ -13,13 +13,14 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config import settings
 from app.dependencies.auth import get_current_active_user, only_reads
 from app.dependencies.database import get_async_conn
 from app.helpers.errors import unexpected_message
-from app.helpers.kept_file import kept_by_browser
+from app.helpers.kept_file import FOR_A_DAY, kept_by_browser
 from app.helpers.logger import logger
 from app.helpers.response_api import JsonResponse
 from app.schemas.auth import UserBase
@@ -225,6 +226,31 @@ async def get_thumbnail(
     except RuntimeError:
         # The thumbnail service has logged why
         raise HTTPException(status_code=500, detail="Failed to generate thumbnail")
+
+
+@router.get("/thumbnails")
+async def get_thumbnails(
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    path: Annotated[list[str], Query(min_length=1, max_length=60)],
+    thumb: ThumbnailService = Depends(get_thumbnail_service),
+    size: str = Query(default="2x", pattern="^(1x|2x|3x|4x)$"),
+):
+    """Several thumbnails in one answer, for a gallery far away from the server: a screen of pictures takes one round trip and not one each.
+
+    The answer is a row of `<place in path><bytes><JPEG>`, both numbers 32 bits with the big end first, in the order in which the pictures are ready. A picture that cannot be shown has 0 bytes; ask for it on its own to hear why.
+    """
+    # Kept like a single thumbnail, but only when nothing can be missing from it
+    ready = await thumb.all_ready(path, size)
+    return StreamingResponse(
+        thumb.pack(path, size),
+        media_type="application/octet-stream",
+        headers={
+            "Cache-Control": FOR_A_DAY if ready else "no-store",
+            # Already JPEG. Without this the gzip middleware would press it again and hold the first pictures back
+            "Content-Encoding": "identity",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/original/{path:path}")

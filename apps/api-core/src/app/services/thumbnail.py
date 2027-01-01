@@ -5,6 +5,7 @@ import hashlib
 import logging
 import os
 from pathlib import Path
+from typing import AsyncIterator
 from uuid import uuid4
 
 from PIL import Image
@@ -14,6 +15,9 @@ from app.helpers.images import colours, on_its_side, upright, upright_size
 from app.services.image_file import resolve_image_path
 
 logger = logging.getLogger(__name__)
+
+#: How many thumbnails of one pack are made or read at the same time, as many as a browser would ask for one by one
+PACK_AT_ONCE = 6
 
 # Single-flight locks keyed by cache path so concurrent requests for the same uncached thumbnail
 # decode and resize the image once instead of racing in parallel threads.
@@ -114,6 +118,45 @@ class ThumbnailService:
         finally:
             if not lock.locked() and _in_flight_locks.get(lock_key) is lock:
                 _in_flight_locks.pop(lock_key, None)
+
+    async def all_ready(self, paths: list[str], size_key: str) -> bool:
+        """Whether every thumbnail exists already and is up to date."""
+
+        def look() -> bool:
+            try:
+                return all(
+                    _check_thumbnail_fresh(
+                        resolve_image_path(path, self.base_path),
+                        self._get_cache_path(path, size_key),
+                    )
+                    for path in paths
+                )
+            except (ValueError, FileNotFoundError):
+                return False
+
+        return await asyncio.to_thread(look)
+
+    async def pack(self, paths: list[str], size_key: str) -> AsyncIterator[bytes]:
+        """Several thumbnails in one answer, each as soon as it is there: its place in `paths` and its size in bytes as two 32-bit numbers, big end first, and then the JPEG. One that cannot be made has the size 0."""
+        at_once = asyncio.Semaphore(PACK_AT_ONCE)
+
+        async def one(place: int, path: str) -> bytes:
+            async with at_once:
+                try:
+                    kept = await self.get_or_create_thumbnail(path, size_key)
+                    picture = await asyncio.to_thread(kept.read_bytes)
+                except (ValueError, OSError, RuntimeError):
+                    picture = b""
+            return place.to_bytes(4) + len(picture).to_bytes(4) + picture
+
+        jobs = [asyncio.create_task(one(place, path)) for place, path in enumerate(paths)]
+        try:
+            for job in asyncio.as_completed(jobs):
+                yield await job
+        finally:
+            # The browser went away, as when somebody scrolls past the pictures
+            for job in jobs:
+                job.cancel()
 
     async def _generate_thumbnail(self, source: Path, target: Path, size: tuple[int, int]) -> None:
         """Generate thumbnail image.

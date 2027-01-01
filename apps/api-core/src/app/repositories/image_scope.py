@@ -188,6 +188,20 @@ class ImageScopeRepository:
         return await ImageScopeRepository.count_scope(connection, found.distinct())
 
     @staticmethod
+    async def review_counts(
+        connection: AsyncConnection, project_id: int, ids_query: Select | None = None
+    ) -> dict[str, int]:
+        """How many images of the scope have each verdict, and how many have none yet."""
+        stmt = (
+            select(func.coalesce(project_images.c.review_state, "unreviewed"), func.count())
+            .where(project_images.c.project_id == project_id)
+            .group_by(project_images.c.review_state)
+        )
+        if ids_query is not None:
+            stmt = stmt.where(project_images.c.shared_image_id.in_(scope_ids(ids_query)))
+        return {state: count for state, count in (await connection.execute(stmt)).all()}
+
+    @staticmethod
     async def any_suggestion(connection: AsyncConnection, project_id: int) -> bool:
         """Whether the project has an open suggestion at all."""
         found = with_open_suggestions(project_id, ImageFilterParams()).limit(1)

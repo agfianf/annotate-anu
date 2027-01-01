@@ -664,6 +664,14 @@ class ComputedFieldsAggregation(BaseModel):
     file_size_stats: NumericAggregation | None = None
 
 
+class ReviewCounts(BaseModel):
+    """How many of the images found have each verdict of a review."""
+
+    good: int = 0
+    needs_fix: int = 0
+    unreviewed: int = 0
+
+
 class SidebarAggregationResponse(BaseModel):
     """Response for sidebar aggregation endpoint."""
 
@@ -677,6 +685,7 @@ class SidebarAggregationResponse(BaseModel):
     has_suggestions: bool = Field(
         default=False, description="Whether any image of the project has one, whatever the filters"
     )
+    review: ReviewCounts = Field(default_factory=ReviewCounts)
     categorical_attributes: list[CategoricalAggregation] = Field(default_factory=list)
     numeric_attributes: list[NumericAggregation] = Field(default_factory=list)
     computed: ComputedFieldsAggregation = Field(default_factory=ComputedFieldsAggregation)
