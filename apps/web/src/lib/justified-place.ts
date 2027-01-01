@@ -24,7 +24,7 @@ export function placesOf(rows: readonly LayoutRow[], spacing: number): RowPlaces
 }
 
 /** The last place whose start is not past the value. */
-function lastAtOrBefore(starts: readonly number[], value: number): number {
+export function lastAtOrBefore(starts: readonly number[], value: number): number {
   let low = 0
   let high = starts.length - 1
   while (low < high) {

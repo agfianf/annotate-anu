@@ -1,6 +1,7 @@
 // Checks the pages around the canvas in a real browser, against a stack seeded by apps/api-core/bench/seed_realistic.py, such as the one of tests/stack.sh. It writes nothing, so the checks run several at a time: states that need a fresh install or a failing server are made by answering the browser's own requests.
 //
 //   node tests/page-journeys.mjs --base http://localhost:28743 --api http://localhost:28753 [--only "part of a name"] [--workers 8]
+import { readFileSync } from 'node:fs'
 import { arg, launch, wait } from './annotation-driver.mjs'
 import { PASSWORD, newSession, remember, runAll } from './parallel.mjs'
 
@@ -1204,6 +1205,94 @@ check('a chart opens once, and a layout that has it several times is cleaned up'
   await page.reload()
   await page.waitForSelector('[aria-label="Charts"]')
   assert((await tabs()).join() === 'Annotations,Images', `After a reload it has ${await tabs()}`)
+})
+
+check('the charts follow the switch between images and objects', ADMIN, async page => {
+  const front = () => page.evaluate(() => document.querySelector('[aria-label="Charts"] button[aria-pressed=true]')?.innerText)
+  const inFront = name => until(page, name => document.querySelector('[aria-label="Charts"] button[aria-pressed=true]')?.innerText === name, `${name} is not in front`, name)
+  await openCharts(page, ['dataset-stats'])
+  await inFront('Images')
+  await page.keyboard.press('o')
+  await inFront('Annotations')
+  await page.reload()
+  await page.waitForSelector('[aria-label="Charts"]')
+  await inFront('Annotations')
+  await page.keyboard.press('o')
+  await inFront('Images')
+  await page.keyboard.press('o')
+  await inFront('Annotations')
+  await (await page.waitForSelector('[aria-label="Charts"] ::-p-text(Images)')).click()
+  await inFront('Images')
+  await page.keyboard.press('o')
+  await until(page, () => !location.search.includes('show=objects'), 'The images are not back')
+  assert(await front() === 'Images', `The chosen chart gave way to ${await front()}`)
+  for (const name of ['Images', 'Annotations']) await click(page, `Close ${name}`)
+  await page.keyboard.press('o')
+  await until(page, () => location.search.includes('show=objects'), 'The objects are not shown')
+  assert(!await front(), 'A chart opened where there was none')
+})
+
+check('each object of Explore has a tile of its own shape, and the keys go from row to row', ADMIN, async page => {
+  // The objects of the seed all have one shape, so here each gets one of four
+  await page.setRequestInterception(true)
+  page.on('request', async request => {
+    if (request.method() !== 'GET' || !request.url().includes('/explore/objects?')) return void request.continue()
+    const { authorization } = request.headers()
+    const body = await (await fetch(request.url(), { headers: { authorization } })).json()
+    body.data.objects.forEach((object, place) => {
+      const [x, y] = [[45, 5], [30, 10], [20, 20], [5, 20]][place % 4]
+      object.outline = [[50, y], [100 - x, 40], [90 - x, 100 - y], [x + 5, 90 - y], [x, 45]]
+    })
+    await request.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': base, 'access-control-allow-credentials': 'true' }, body: JSON.stringify(body) })
+  })
+  await page.goto(`${EXPLORE}&show=objects`)
+  await page.waitForSelector('[aria-label="Objects"] img')
+  const tiles = () => page.evaluate(() => [...document.querySelectorAll('[data-object]')].map(button => {
+    const { left, right, top, height } = button.parentElement.getBoundingClientRect()
+    return { index: Number(button.dataset.object), left, right, top, height, width: right - left }
+  }))
+  for (const ground of ['Black', 'Original']) {
+    await click(page, ground)
+    const all = await tiles()
+    const rows = Object.values(Object.groupBy(all, ({ top }) => Math.round(top)))
+    const ends = rows.slice(0, 3).map(row => Math.round(Math.max(...row.map(({ right }) => right))))
+    assert(Math.max(...ends) - Math.min(...ends) <= 1, `${ground}: the rows end at ${ends}`)
+    assert(ground === 'Original' || new Set(all.map(({ width }) => Math.round(width / 10))).size > 3, `${ground}: the tiles all have the same width`)
+    assert(rows.every(row => row.every(({ height }) => height === row[0].height)), `${ground}: the tiles of a row differ in height`)
+    // What is seen of each picture reaches all four edges, apart from shapes like a line
+    const gaps = await page.evaluate(() => [...document.querySelectorAll('[data-object]')].map(button => {
+      const ground = button.parentElement.firstElementChild, picture = ground.firstElementChild
+      if (!picture) return 0
+      const tile = ground.getBoundingClientRect(), { left, top, width, height } = picture.getBoundingClientRect()
+      const ratio = tile.width / tile.height
+      if (ratio < 0.45 || ratio > 2.4) return 0
+      const clip = getComputedStyle(picture.querySelector('img')).clipPath
+      const corners = clip === 'none' ? [[0, 0], [100, 100]] : [...clip.matchAll(/([\d.-]+)% ([\d.-]+)%/g)].map(([, x, y]) => [Number(x), Number(y)])
+      const [across, down] = [corners.map(([x]) => left + width * x / 100), corners.map(([, y]) => top + height * y / 100)]
+      return Math.max(Math.min(...across) - tile.left, tile.right - Math.max(...across), Math.min(...down) - tile.top, tile.bottom - Math.max(...down))
+    }))
+    assert(Math.max(...gaps) <= 2, `${ground}: up to ${Math.max(...gaps)} px are left beside an object`)
+  }
+  const focused = () => page.evaluate(() => Number(document.activeElement.dataset.object))
+  await page.focus('[data-object="1"]')
+  await page.keyboard.press('ArrowDown')
+  const one = (await tiles()).find(({ index }) => index === 1)
+  const at = await focused(), reached = (await tiles()).find(({ index }) => index === at)
+  assert(reached.top > one.top && reached.left < one.right && reached.right > one.left - 10, `Down went from 1 to ${at}`)
+  await page.keyboard.press('ArrowUp')
+  assert((await tiles()).find(({ index }) => index === 1).top === (await page.evaluate(() => document.activeElement.parentElement.getBoundingClientRect().top)), 'Up did not come back to the first row')
+})
+
+check('the menu shows the version under the name, and folds with it', { ...ADMIN, width: 1600 }, async page => {
+  await page.goto(`${base}/dashboard`)
+  const badge = await page.waitForSelector('aside a[href$="CHANGELOG.md"]')
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const text = await badge.evaluate(element => element.innerText)
+  assert(text === `v${version}`, `It says ${text}`)
+  const isOnTop = await badge.evaluate(element => { const { left, top, width, height } = element.getBoundingClientRect(); return element.contains(document.elementFromPoint(left + width / 2, top + height / 2)) })
+  assert(isOnTop, 'Something covers it')
+  await click(page, 'Collapse the menu')
+  await until(page, () => !document.querySelector('aside a[href$="CHANGELOG.md"]'), 'It is still there in the narrow menu')
 })
 
 check('the check of the images can be started above the charts, which then read the new numbers', ADMIN, async page => {

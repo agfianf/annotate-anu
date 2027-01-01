@@ -1,19 +1,23 @@
-/** Every object as a square of the same size. Only the rows on screen are in the page. */
+/** Every object in a tile of its own shape, in rows that fill the width. Only the rows on screen are in the page. */
 
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, RefreshCw } from '@/components/ui/icons';
 import { prefetchImages } from '@/hooks/useAuthenticatedImage';
 import { projectImagesApi } from '@/lib/data-management-client';
-import type { ExploreObject } from '@/lib/object-crops';
+import { calculateJustifiedLayout } from '@/lib/justified-layout';
+import { imageAt, lastAtOrBefore, placesOf } from '@/lib/justified-place';
+import { tileRatioOf, widthsOf, type ExploreObject } from '@/lib/object-crops';
 import { GRID_SPACING, type GridSize } from '../toolbar/gridSize';
 import { CAPTION, ObjectTile } from './ObjectTile';
 import type { Objects } from './useObjects';
 
-/** The least width of a tile, in px. The largest is about as large as the pictures the server makes. */
+/** The height of a full row, in px. The largest is about as large as the pictures the server makes. */
 const TILES: Record<GridSize, number> = { xs: 72, s: 108, m: 150, l: 210, xl: 290 };
 const ROWS_A_PAGE = 5;
+/** Between the pictures of two rows. */
+const BETWEEN_ROWS = CAPTION + GRID_SPACING;
 
 interface ObjectGridProps {
   projectId: string;
@@ -31,17 +35,24 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
     return () => observer.disconnect();
   }, []);
 
-  const columns = Math.max(1, Math.floor((room + GRID_SPACING) / (TILES[gridSize] + GRID_SPACING)));
-  // Whole pixels, so that no picture is drawn between two
-  const width = Math.max(1, Math.floor((room - GRID_SPACING * (columns - 1)) / columns));
-  const rowHeight = width + CAPTION + GRID_SPACING;
-  const rowCount = room > 0 ? Math.ceil(objects.length / columns) : 0;
+  const target = TILES[gridSize];
+  const ratios = useMemo(() => objects.map((object) => tileRatioOf(object, isBlack)), [objects, isBlack]);
+  const { layout, places, rowsOfWidths } = useMemo(() => {
+    const shapes = room > 0 ? objects.map(({ id }, index) => ({ id, width: 0, height: 0, aspectRatio: ratios[index] })) : [];
+    // Whole pixels, so that no picture is drawn between two
+    const layout = calculateJustifiedLayout(shapes, { containerWidth: room, targetRowHeight: target, spacing: GRID_SPACING }).rows.map((row) => ({ ...row, exact: row.height, height: Math.max(1, Math.round(row.height)) }));
+    const places = placesOf(layout, BETWEEN_ROWS);
+    const rowsOfWidths = layout.map(({ images, exact }, row) => widthsOf(ratios.slice(places.firsts[row], places.firsts[row] + images.length), exact, GRID_SPACING));
+    return { layout, places, rowsOfWidths };
+  }, [objects, ratios, room, target]);
+  const rowCount = layout.length;
+  const rowOf = (index: number) => lastAtOrBefore(places.firsts, index);
 
   // eslint-disable-next-line react-hooks/incompatible-library -- As in VirtualizedImageGrid: the React Compiler is not part of this build.
   const rows = useVirtualizer({
     count: rowCount + (hasNextPage && rowCount > 0 ? 1 : 0),
     getScrollElement: () => view.current,
-    estimateSize: () => rowHeight,
+    estimateSize: (row) => (layout[row]?.height ?? target) + BETWEEN_ROWS,
     overscan: 2,
     useFlushSync: false,
   });
@@ -49,20 +60,31 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
   /** The object that has the tab stop. */
   const [active, setActive] = useState(() => Math.max(0, objects.findIndex(({ id }) => id === state.startAt)));
   const activeIndex = Math.min(active, Math.max(0, objects.length - 1));
-  // Another size of the tiles leaves the same object in sight, and the first layout begins at the one that was open last
-  const activeRef = useRef(activeIndex);
   useEffect(() => {
-    activeRef.current = activeIndex;
+    rows.measure();
+  }, [layout, rows]);
+  // Other tiles leave the same object in sight: the one with the tab stop, or else the first on screen. The first layout begins at the one that was open last.
+  const inSight = useRef({ active: activeIndex, from: activeIndex, to: activeIndex });
+  const placesRef = useRef(places);
+  useEffect(() => {
+    placesRef.current = places;
   });
   useEffect(() => {
     if (room === 0) return;
-    rows.measure();
-    if (activeRef.current > 0) rows.scrollToIndex(Math.floor(activeRef.current / columns), { align: 'center' });
-  }, [room, rowHeight, columns, rows]);
+    const { active, from, to } = inSight.current;
+    const isActiveSeen = active >= from && active <= to;
+    const at = isActiveSeen ? active : from;
+    if (at > 0) rows.scrollToIndex(lastAtOrBefore(placesRef.current.firsts, at), { align: isActiveSeen ? 'center' : 'start' });
+  }, [room, target, isBlack, rows]);
+  useEffect(() => {
+    if (!rows.range || rowCount === 0) return;
+    const { startIndex, endIndex } = rows.range;
+    inSight.current = { active: activeIndex, from: places.firsts[Math.min(startIndex, rowCount - 1)], to: (places.firsts[endIndex + 1] ?? objects.length) - 1 };
+  });
   // Stepping through the objects in the large view takes the grid along
   useEffect(() => {
-    if (openIndex >= 0) rows.scrollToIndex(Math.floor(openIndex / columns), { align: 'auto' });
-  }, [openIndex, columns, rows]);
+    if (openIndex >= 0) rows.scrollToIndex(lastAtOrBefore(places.firsts, openIndex), { align: 'auto' });
+  }, [openIndex, places, rows]);
 
   const shown = rows.getVirtualItems();
   const lastRow = shown.at(-1)?.index ?? -1;
@@ -71,9 +93,11 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
   }, [lastRow, rowCount, hasNextPage, isFetching, nextPageError, fetchNextPage]);
   useEffect(() => {
     if (lastRow < 0) return;
-    const next = objects.slice((lastRow + 1) * columns, (lastRow + 3) * columns).slice(0, 60);
+    const from = places.firsts[lastRow + 1];
+    if (from === undefined) return;
+    const next = objects.slice(from, places.firsts[lastRow + 3]).slice(0, 60);
     return prefetchImages(next.map((object) => projectImagesApi.cropUrl(projectId, object)));
-  }, [lastRow, columns, objects, projectId]);
+  }, [lastRow, places, objects, projectId]);
 
   /** Gets the focus once its row is in the page. */
   const wanted = useRef<number | null>(null);
@@ -99,17 +123,26 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.metaKey) return;
-    const inRow = activeIndex % columns;
     const end = objects.length - 1;
+    const row = rowOf(activeIndex);
+    const first = places.firsts[row];
+    /** The object above or below, where the middle of this one is. */
+    const across = (by: number) => {
+      const other = Math.min(Math.max(row + by, 0), rowCount - 1);
+      if (other === row) return activeIndex;
+      const { height } = layout[row];
+      const middle = ratios.slice(first, activeIndex).reduce((left, ratio) => left + ratio * height + GRID_SPACING, 0) + (ratios[activeIndex] * height) / 2;
+      return imageAt(middle, places.tops[other], layout, places, GRID_SPACING, (index) => ratios[index]);
+    };
     const to: Record<string, number> = {
       ArrowRight: activeIndex + 1,
       ArrowLeft: activeIndex - 1,
-      ArrowDown: activeIndex + columns,
-      ArrowUp: activeIndex - columns,
-      PageDown: activeIndex + columns * ROWS_A_PAGE,
-      PageUp: activeIndex - columns * ROWS_A_PAGE,
-      Home: event.ctrlKey ? 0 : activeIndex - inRow,
-      End: event.ctrlKey ? end : activeIndex - inRow + columns - 1,
+      ArrowDown: across(1),
+      ArrowUp: across(-1),
+      PageDown: across(ROWS_A_PAGE),
+      PageUp: across(-ROWS_A_PAGE),
+      Home: event.ctrlKey ? 0 : first,
+      End: event.ctrlKey ? end : first + layout[row].images.length - 1,
     };
     if (!(event.key in to)) return;
     event.preventDefault();
@@ -117,7 +150,7 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
     if (next === activeIndex) return;
     wanted.current = next;
     setActive(next);
-    rows.scrollToIndex(Math.floor(next / columns), { align: 'auto' });
+    rows.scrollToIndex(rowOf(next), { align: 'auto' });
   };
 
   const open = useRef(openObject);
@@ -149,13 +182,14 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
         {shown.map(({ index: row, start }) =>
           row < rowCount ? (
             <div key={row} className="absolute left-0 top-0 flex" style={{ gap: GRID_SPACING, transform: `translateY(${start}px)` }}>
-              {objects.slice(row * columns, (row + 1) * columns).map((object, column) => {
-                const index = row * columns + column;
-                return <ObjectTile key={object.id} projectId={projectId} object={object} index={index} width={width} isBlack={isBlack} isActive={index === activeIndex} onOpen={onOpen} round={round} onRetry={onRetry} />;
+              {rowsOfWidths[row].map((width, column) => {
+                const index = places.firsts[row] + column;
+                const object = objects[index];
+                return <ObjectTile key={object.id} projectId={projectId} object={object} index={index} width={width} height={layout[row].height} isBlack={isBlack} isActive={index === activeIndex} onOpen={onOpen} round={round} onRetry={onRetry} />;
               })}
             </div>
           ) : (
-            <div key="more" className="absolute left-0 top-0 flex w-full items-center justify-center" style={{ height: rowHeight, transform: `translateY(${start}px)` }}>
+            <div key="more" className="absolute left-0 top-0 flex w-full items-center justify-center" style={{ height: target + BETWEEN_ROWS, transform: `translateY(${start}px)` }}>
               {nextPageError ? (
                 <div role="alert" className="flex flex-wrap items-center justify-center gap-3 px-4 text-sm text-gray-900">
                   <span className="flex items-center gap-2">
@@ -168,7 +202,7 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
                   </Button>
                 </div>
               ) : (
-                isFetchingNextPage && <ObjectSkeletons count={columns} width={width} />
+                isFetchingNextPage && <ObjectSkeletons count={Math.floor((room + GRID_SPACING) / (target + GRID_SPACING))} width={target} />
               )}
             </div>
           )

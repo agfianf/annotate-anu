@@ -33,24 +33,51 @@ export interface ExploreObjects {
   page_size: number
 }
 
-/** Between a picture with its surroundings and the edge of its tile. On black there is none: the object reaches the edge. */
-const AROUND = 7
-/** An object of a few pixels does not get clearer by being larger. */
-const MOST_ENLARGED = 4
+type Cropped = Pick<ExploreObject, 'crop_width' | 'crop_height' | 'outline'>
 
-/** Where the picture of an object lies in a square tile. With `isBlack` the object itself reaches from edge to edge, since what the picture shows around it is not seen, and the picture may be larger than the tile. `natural` is what the picture itself says: the size in the database can be unknown, or from before a camera's turn was applied. */
-export function placeInTile({ crop_width, crop_height, outline }: Pick<ExploreObject, 'crop_width' | 'crop_height' | 'outline'>, tile: number, isBlack: boolean, natural?: { width: number; height: number } | null) {
-  let [width, height] = [crop_width ?? natural?.width ?? 1, crop_height ?? natural?.height ?? 1]
-  if (natural && (natural.width - natural.height) * (width - height) < 0) [width, height] = [height, width]
-  // What has to be seen, as shares of the picture
-  const [across, down] = [0, 1].map((side) => {
+/** What has to be seen of a picture, as shares of it: all of it, or on black only the object, since what is around it is not drawn. */
+const seenOf = ({ outline }: Cropped, isBlack: boolean) =>
+  [0, 1].map((side) => {
     const ends = isBlack ? outline.map((point) => point[side] / 100) : [0, 1]
     return { from: Math.min(...ends), to: Math.max(...ends) }
   })
-  const scale = Math.min((isBlack ? tile : tile - 2 * AROUND) / Math.max((across.to - across.from) * width, (down.to - down.from) * height), MOST_ENLARGED)
+
+/** A line would get a tile of a few pixels, or one as wide as the window. Only such a shape has black left beside it. */
+const [NARROWEST, WIDEST] = [0.4, 2.5]
+
+/** Width over height of a tile that has the shape of what is seen in it. */
+export function tileRatioOf(object: Cropped, isBlack: boolean) {
+  const [across, down] = seenOf(object, isBlack)
+  const [width, height] = [(across.to - across.from) * (object.crop_width ?? 1), (down.to - down.from) * (object.crop_height ?? 1)]
+  // A single point has no shape
+  return Math.min(Math.max(width / height || 1, NARROWEST), WIDEST)
+}
+
+/** Where the picture of an object lies in its tile, so that what is seen of it reaches from edge to edge. On black the picture itself can be larger than the tile. `natural` is what the picture itself says: the size in the database can be unknown, or from before a camera's turn was applied. */
+export function placeInTile(object: Cropped, tile: { width: number; height: number }, isBlack: boolean, natural?: { width: number; height: number } | null) {
+  let [width, height] = [object.crop_width ?? natural?.width ?? 1, object.crop_height ?? natural?.height ?? 1]
+  if (natural && (natural.width - natural.height) * (width - height) < 0) [width, height] = [height, width]
+  const [across, down] = seenOf(object, isBlack)
+  const scales = [tile.width / ((across.to - across.from) * width || 1), tile.height / ((down.to - down.from) * height || 1)]
+  const [small, large] = [Math.min(...scales), Math.max(...scales)]
+  // Tiles are whole pixels, so their shape is not quite that of the object. A hair of it goes under the edge then, instead of a line of black beside it.
+  const scale = large / small < 1.05 ? large : small
   const drawn = { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
-  const start = (length: number, { from, to }: typeof across) => Math.round((tile - (from + to) * length) / 2)
-  return { left: start(drawn.width, across), top: start(drawn.height, down), ...drawn }
+  const start = (room: number, length: number, { from, to }: typeof across) => Math.round((room - (from + to) * length) / 2)
+  return { left: start(tile.width, drawn.width, across), top: start(tile.height, drawn.height, down), ...drawn }
+}
+
+/** The widths of a row of tiles in whole pixels, which end where the row ends. */
+export function widthsOf(ratios: readonly number[], height: number, spacing: number) {
+  let [exact, drawn] = [0, 0]
+  return ratios.map((ratio) => {
+    exact += ratio * height
+    const width = Math.max(1, Math.round(exact) - drawn)
+    drawn += width
+    exact += spacing
+    drawn += spacing
+    return width
+  })
 }
 
 /** Cuts away everything outside of the outline. */

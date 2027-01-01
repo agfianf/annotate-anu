@@ -219,8 +219,14 @@ export default function DashboardLayout() {
                 className="flex h-[69px] min-w-0 shrink-0 items-center gap-2 rounded-xs"
               >
                 <CrystalLogo size={40} live />
-                {isNavOpen && <span data-nav="label" className="truncate text-[15px] font-semibold text-gray-900">AnnotateANU</span>}
+                {isNavOpen && <span data-nav="label" className="truncate pb-[18px] text-[15px] font-semibold text-gray-900">AnnotateANU</span>}
               </Link>
+              {/* Under the name, and beside its link because it is one of its own */}
+              {isNavOpen && (
+                <span data-nav="label" className="absolute left-[63px] top-[37px] flex">
+                  <VersionBadge isSmall />
+                </span>
+              )}
               {!isFullView && <NavToggle isOpen={isNavOpen} onToggle={toggleNav} className={isNavOpen ? 'ml-auto' : 'absolute inset-0 m-auto bg-band text-gray-900 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'} />}
             </div>
             <nav aria-label="Main" className={cn('flex w-full min-h-0 flex-1 flex-col overflow-y-auto pb-2 pt-2', isNavOpen ? 'gap-1 px-2' : 'items-center gap-2.5')}>

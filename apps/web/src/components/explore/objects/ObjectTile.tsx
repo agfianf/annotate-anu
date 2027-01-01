@@ -13,6 +13,8 @@ interface ObjectTileProps {
   object: ExploreObject;
   index: number;
   width: number;
+  /** Of the picture, without the line below it. */
+  height: number;
   isBlack: boolean;
   /** Has the one tab stop of the grid. */
   isActive: boolean;
@@ -23,7 +25,7 @@ interface ObjectTileProps {
 }
 
 /** One object on black, or with what is around it. */
-export const ObjectTile = memo(function ObjectTile({ projectId, object, index, width, isBlack, isActive, onOpen, round, onRetry }: ObjectTileProps) {
+export const ObjectTile = memo(function ObjectTile({ projectId, object, index, width, height, isBlack, isActive, onOpen, round, onRetry }: ObjectTileProps) {
   const [attempt, setAttempt] = useState(0);
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const { blobUrl, error } = useAuthenticatedImage(projectImagesApi.cropUrl(projectId, object, attempt));
@@ -32,10 +34,10 @@ export const ObjectTile = memo(function ObjectTile({ projectId, object, index, w
   const pixels = sizeOf(object);
 
   return (
-    <div className="relative shrink-0 [contain:strict]" style={{ width, height: width + CAPTION }}>
-      <div className="relative overflow-hidden rounded-xs bg-black" style={{ height: width }}>
+    <div className="relative shrink-0 [contain:strict]" style={{ width, height: height + CAPTION }}>
+      <div className="relative overflow-hidden rounded-xs bg-black" style={{ height }}>
         {blobUrl && (
-          <div className="absolute" style={placeInTile(object, width, isBlack, natural)}>
+          <div className="absolute" style={placeInTile(object, { width, height }, isBlack, natural)}>
             <img
               src={blobUrl}
               alt=""
@@ -58,7 +60,7 @@ export const ObjectTile = memo(function ObjectTile({ projectId, object, index, w
       <p aria-hidden="true" className="flex items-center gap-1.5 px-0.5 text-xs text-gray-900" style={{ height: CAPTION }}>
         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: object.label_color }} />
         <span className="truncate">{name}</span>
-        {pixels && width >= 90 && <span className="type-figure ml-auto shrink-0 text-gray-600">{pixels}</span>}
+        {pixels && width >= 100 && <span className="type-figure ml-auto shrink-0 text-gray-600">{pixels}</span>}
       </p>
       <button
         type="button"
@@ -70,7 +72,7 @@ export const ObjectTile = memo(function ObjectTile({ projectId, object, index, w
         className="absolute inset-0 cursor-pointer rounded-xs ring-inset hover:ring-2 hover:ring-brand-500 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
       />
       {error && (
-        <div className="absolute inset-x-0 top-0 grid place-content-center justify-items-center gap-1.5 text-white" style={{ height: width }}>
+        <div className="absolute inset-x-0 top-0 grid place-content-center justify-items-center gap-1.5 text-white" style={{ height }}>
           <ImageOff className="size-5 text-white/70" />
           <button
             type="button"

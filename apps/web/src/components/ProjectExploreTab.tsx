@@ -253,7 +253,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     : `${plural(selectedImages.size, 'image')} selected`;
 
   return (
-    <AnalyticsPanelProvider projectId={projectId}>
+    <AnalyticsPanelProvider projectId={projectId} isObjects={isObjects}>
       <div className="flex h-full min-h-0 max-w-full flex-col overflow-hidden bg-white">
         {pick === 'version' && canManage && <PickImagesBar projectId={projectId} count={hasSelection ? selectedCount : total} scope={chosenScope} isPending={isLoading || isPending} />}
         <ExploreToolbar
