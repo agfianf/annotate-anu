@@ -57,10 +57,10 @@ export function SaveStatus(props: SaveStatusProps) {
       >
         {icon}
         {isWaiting && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-2 rounded-full bg-amber-500" />}
-        <span role="status" className={cn('whitespace-nowrap', !tone && 'sr-only')}>{text}</span>
+        <span role="status" className={cn('whitespace-nowrap', tone ? 'max-md:sr-only' : 'sr-only')}>{text}</span>
       </button>
-      {/* Otherwise it is saved by itself */}
-      {hasFailed && <Button size="sm" variant="outline" onClick={onSaveNow} disabled={saveState.phase === 'saving'}>Sync now</Button>}
+      {/* Otherwise it is saved by itself. Without room for the button, the cloud has it */}
+      {hasFailed && <Button size="sm" variant="outline" className="max-lg:hidden" onClick={onSaveNow} disabled={saveState.phase === 'saving'}>Sync now</Button>}
       {anchor && <SaveDetails {...props} anchor={anchor} onClose={() => setAnchor(null)} />}
     </div>
   )

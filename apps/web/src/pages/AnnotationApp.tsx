@@ -313,7 +313,7 @@ function AnnotationApp() {
     <div className="relative flex h-screen flex-col overflow-hidden bg-white">
       <PageHeader
         job={jobId ? {
-          id: jobId, project: work.project, taskId: work.taskId, taskName: work.taskName, status: work.status, readme: work.readme, onBack: leaving.leave, isFromReview: work.isFromReview,
+          id: jobId, project: error ? work.project ?? null : work.project, taskId: work.taskId, taskName: work.taskName, status: work.status, readme: work.readme, onBack: leaving.leave, isFromReview: work.isFromReview,
           onFinish: work.canFinish ? () => void work.handIn(false) : undefined, onAccept: work.accept, onReturn: work.askToReturn, isBusy: work.isBusy,
         } : undefined}
         exportBlocked={loading ? 'Still loading' : images.length === 0 ? 'There are no images yet' : !isJobMode && store.all().length === 0 ? 'There are no annotations to export yet' : undefined}
@@ -321,7 +321,7 @@ function AnnotationApp() {
         onExport={() => void openExport()}
         onImport={isJobMode ? undefined : () => setDialog({ name: 'import' })}
         isLoading={loading}
-        onDelete={isReadOnly ? undefined : isJobMode ? () => void askToDeleteAll() : () => setDialog({ name: 'reset' })}
+        onDelete={isReadOnly || (isJobMode && images.length === 0) ? undefined : isJobMode ? () => void askToDeleteAll() : () => setDialog({ name: 'reset' })}
         onManageLabels={isJobMode ? undefined : () => setDialog({ name: 'labels' })}
       >
         {isJobMode && !loading && !error && (

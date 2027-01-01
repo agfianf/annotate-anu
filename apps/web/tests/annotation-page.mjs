@@ -486,6 +486,81 @@ test('a look is one click away, also beside the closed list, and the one set by 
   await until(kept, s => s.strokeWidth === 1, 'the fine look, from beside the closed list')
 }, { writes: false })
 
+test('the name of a switch turns it on as well', async ({ p }) => {
+  await p.clickButton('Appearance')
+  const press = () => p.page.evaluate(() => {
+    const name = [...document.querySelectorAll('section[aria-label="Appearance"] label')].find(l => l.innerText.trim() === 'Show Labels')
+    name.click()
+    return name.control.checked
+  })
+  assert.equal(await press(), true)
+  assert.equal(await press(), false)
+}, { writes: false })
+
+/** Answers of the server as they are, but for what `edit` changes in them. */
+async function withAnswers(p, edit) {
+  await p.page.setRequestInterception(true)
+  p.page.on('request', async r => {
+    const path = new URL(r.url()).pathname
+    if (/annotations\/sync/.test(path) && edit.failsToSave) return r.respond({ status: 500, headers: cors, body: '{}' })
+    const kind = r.method() === 'GET' && /\/api\/v1\/(project|task|job)s\/\d+$/.exec(path)?.[1]
+    if (!kind || !edit[kind]) return r.continue()
+    const change = edit[kind]
+    if (change === 'fails') return r.respond({ status: 404, headers: cors, contentType: 'application/json', body: '{"detail":"Not found"}' })
+    const answer = await api.call(path.replace('/api/v1', ''))
+    await r.respond({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ data: { ...answer, ...change(answer) }, message: '', status_code: 200, meta: null }) })
+  })
+}
+const cors = { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }
+
+test('a digit searches the labels when a name has it in it', async ({ p, image }) => {
+  await withAnswers(p, { job: ({ labels }) => ({ labels: labels.map((label, i) => ({ ...label, name: `grade ${i + 1}` })) }) })
+  await p.open(image.job_id, image)
+  await pressButton(p, 'Rectangle')
+  await p.key('2')
+  await wait(200)
+  assert.ok(await isListOpen(p), 'nothing is chosen yet')
+  assert.deepEqual(await p.page.$$eval('[role=option] span[title]', all => all.map(e => e.title)), labels.map((_, i) => `grade ${i + 1}`).filter(name => name.includes('2')).sort())
+}, { writes: false })
+
+test('nothing in the header lies on something else: long names, a narrow window, a failed save', async ({ p, image }) => {
+  await withAnswers(p, {
+    failsToSave: true,
+    project: () => ({ name: 'Warehouse pallets and forklifts, spring 2026', readme: '# How to' }),
+    task: () => ({ name: 'Loading dock camera 3, night shift, batch 12' }),
+    job: () => ({ status: 'in_progress' }),
+  })
+  await p.open(image.job_id, image)
+  await p.click(880, 400)
+  await p.key('ArrowRight')
+  await until(() => p.page.$eval('header [role=status]', e => e.textContent), text => text === 'Save failed', 'the failed save')
+  for (const width of [1440, 1280, 1024, 800, 640, 375]) {
+    await p.page.setViewport({ width, height: 900 })
+    await wait(300)
+    const covered = await p.page.evaluate(() => {
+      const parts = [...document.querySelectorAll('header button, header a, header h1, header h1 + span')].map(e => [e.getAttribute('aria-label') ?? e.innerText.trim(), e.getBoundingClientRect()]).filter(([, r]) => r.width > 0)
+      return parts.flatMap(([name, a], i) => [
+        ...a.left < 0 || a.right > innerWidth ? [`${name} leaves the window`] : [],
+        ...parts.slice(i + 1).filter(([, b]) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(([other]) => `${name} and ${other}`),
+      ])
+    })
+    assert.deepEqual(covered, [], `at ${width} px`)
+  }
+})
+
+test('a job or a project that cannot be loaded leaves no loading bar, and nothing to delete', async ({ p, image }) => {
+  await withAnswers(p, { project: 'fails' })
+  await p.open(image.job_id, image)
+  const { task_id } = await api.call(`/jobs/${image.job_id}`), { name } = await api.call(`/tasks/${task_id}`)
+  await until(() => p.page.$eval('header', e => e.innerText), text => text.includes(name), 'the name of the task', 20000)
+  assert.equal(await p.page.$('header .skeleton'), null)
+  await p.page.goto(`${base}/annotation?jobId=99999999`)
+  await until(() => p.text(), text => text.includes('This job could not be opened'), 'the message', 20000)
+  await until(() => p.page.$('header .skeleton'), bar => bar === null, 'the loading bar to go')
+  await p.clickButton('More actions')
+  assert.ok(!(await p.page.$eval('[role=menu]', e => e.innerText)).includes('Delete'))
+}, { writes: false })
+
 test('the cloud says whether everything is stored, and has the rest behind it', async ({ p }) => {
   const status = () => p.page.$eval('header [role=status]', e => e.textContent)
   const width = () => p.page.$eval('header [role=status]', e => e.closest('button').offsetWidth)

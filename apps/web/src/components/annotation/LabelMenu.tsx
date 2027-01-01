@@ -78,8 +78,8 @@ export function LabelMenu({ labels, selectedLabelId, annotations, anchor, hasNoK
     // Back to the button first, so that the key goes on from there
     if (event.key === 'Tab') return flushSync(onClose)
     if (found.length === 0 || event.nativeEvent.isComposing) return
-    // The numbers beside the names work here too, as long as nothing is searched for and no name begins with that number
-    if (!hasNoKeys && search === '' && /^[1-9]$/.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey && found[+event.key - 1] && !labels.some(({ name }) => name.startsWith(event.key))) {
+    // The numbers beside the names work here too, as long as nothing is searched for and no name has that number in it
+    if (!hasNoKeys && search === '' && /^[1-9]$/.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey && found[+event.key - 1] && !labels.some(({ name }) => name.includes(event.key))) {
       event.preventDefault()
       event.stopPropagation()
       return choose(found[+event.key - 1].label.id)

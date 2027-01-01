@@ -135,12 +135,15 @@ export function Slider({ name, hint, disabled, value, onChange, min = 0, max = 1
   )
 }
 
-export const Switch = ({ name, disabled, value, onChange }: FieldProps & { value: boolean; onChange: (value: boolean) => void }) => (
-  <div className="flex items-center justify-between gap-2 text-sm font-medium text-gray-700">
-    <span aria-hidden="true">{name}</span>
-    <Toggle size="sm" aria-label={name} checked={value} onChange={onChange} disabled={disabled} />
-  </div>
-)
+export function Switch({ name, disabled, value, onChange }: FieldProps & { value: boolean; onChange: (value: boolean) => void }) {
+  const id = useId()
+  return (
+    <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
+      <label htmlFor={id} className={`flex-1 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>{name}</label>
+      <Toggle id={id} size="sm" aria-label={name} checked={value} onChange={onChange} disabled={disabled} />
+    </div>
+  )
+}
 
 /** Side by side, with the explanation of the chosen one only. */
 export function Choices<T extends string>({ name, disabled, options, value, onChange }: FieldProps & { options: ReadonlyArray<{ value: T; name: string; description: string }>; value: T; onChange: (value: T) => void }) {

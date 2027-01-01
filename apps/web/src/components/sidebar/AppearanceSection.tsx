@@ -33,12 +33,15 @@ function Slider({ label, value, min, max, step, unit, onChange }: {
   )
 }
 
-const Switch = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) => (
-  <div className="flex items-center justify-between gap-3 text-xs text-gray-700">
-    <span aria-hidden="true">{label}</span>
-    <Toggle size="sm" aria-label={label} checked={checked} onChange={onChange} />
-  </div>
-)
+function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const id = useId()
+  return (
+    <div className="flex items-center gap-3 text-xs text-gray-700">
+      <label htmlFor={id} className="flex-1 cursor-pointer">{label}</label>
+      <Toggle id={id} size="sm" aria-label={label} checked={checked} onChange={onChange} />
+    </div>
+  )
+}
 
 /** Keeps what is typed until it is a usable number, so that "0.5" can be typed although 0 is not allowed. */
 function NumberField({ label, icon, value, step, invalid = false, onChange }: {

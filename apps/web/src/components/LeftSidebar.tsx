@@ -81,7 +81,8 @@ export function LeftSidebar({
                 swatch={tool !== 'select' && current === tool ? inUse?.color : undefined} isListOpen={hasList ? list?.tool === tool : undefined}
                 // The tool is ready at once: whoever wants the label in use draws, and that closes the list
                 onClick={anchor => {
-                  tools.chooseTool(tool)
+                  // In use already, it only offers the labels: choosing it again would close the bbox prompt and lose its boxes
+                  if (current !== tool || !hasList) tools.chooseTool(tool)
                   setList(hasList && list?.tool !== tool ? { tool, name, anchor } : null)
                 }}
                 blocked={blocked ?? (tool === 'select' ? undefined : readOnly) ?? (tool === 'polygon' && open === 'bbox-prompt' ? 'The bbox prompt takes rectangles only. Close its panel to draw polygons.' : undefined)}

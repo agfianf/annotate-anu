@@ -1,6 +1,8 @@
 import { cn } from '@/lib/utils';
 
 interface ToggleProps {
+    /** For a label somewhere else. */
+    id?: string;
     checked: boolean;
     onChange: (checked: boolean) => void;
     label?: string;
@@ -16,12 +18,13 @@ const SIZES = {
     lg: { track: 'h-8 w-14', knob: 'h-6 w-6 group-has-checked:translate-x-6', text: 'text-base' },
 };
 
-export default function Toggle({ checked, onChange, label, 'aria-label': ariaLabel, size = 'md', disabled = false }: ToggleProps) {
+export default function Toggle({ id, checked, onChange, label, 'aria-label': ariaLabel, size = 'md', disabled = false }: ToggleProps) {
     const sizes = SIZES[size];
     return (
         <label className={cn('group flex items-center gap-2.5', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')}>
             <span className="relative flex items-center">
                 <input
+                    id={id}
                     type="checkbox"
                     role="switch"
                     aria-label={ariaLabel}

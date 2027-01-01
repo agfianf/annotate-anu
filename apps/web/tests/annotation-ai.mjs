@@ -240,6 +240,12 @@ const tests = {
     await p.drag([50, 60], [200, 180])
     await until(() => p.text(), t => t.includes('Drawn Bounding Boxes (1)'), 'the drawn box in the panel')
     assert.equal((await p.header()).annotations, 0)
+    // The tool in use only offers the labels; the panel and its boxes stay
+    await p.clickButton('Rectangle')
+    await until(() => p.page.$('[role=listbox]'), Boolean, 'the labels')
+    await p.key('Escape')
+    await until(() => p.page.$('[role=listbox]'), list => !list, 'the list to close')
+    assert.ok((await p.text()).includes('Drawn Bounding Boxes (1)'), 'the boxes are still there')
     await p.clickButton('Run Auto-Annotate')
     await until(() => kept(p), list => list.length === 1, 'the shape')
     const [[x1, y1, x2, y2, positive]] = JSON.parse(requests.to('/inference/bbox')[0].field('bounding_boxes'))

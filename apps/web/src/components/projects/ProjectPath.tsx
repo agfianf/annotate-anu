@@ -51,7 +51,7 @@ export function ProjectPath({ project, section }: ProjectPathProps) {
   if (!project) return <span className="skeleton block h-4 w-40 max-lg:h-3" />;
   const params = { projectId: String(project.id) };
   return (
-    <nav key={project.id} aria-label="Path" style={colorOf(project.id)} className="project-path flex min-w-0 items-center max-lg:mb-1 lg:shrink-0">
+    <nav key={project.id} aria-label="Path" style={colorOf(project.id)} className={cn('project-path flex min-w-0 items-center max-lg:mb-1', 'tab' in section && 'lg:shrink-0')}>
       <Link to="/dashboard/projects/$projectId" params={params} className="flex min-w-0 rounded-xs text-xs text-gray-900 lg:type-finding">
         <ProjectName id={project.id} name={project.name} className="max-w-40 xl:max-w-64" />
       </Link>

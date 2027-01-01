@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/button'
 import { ArrowLeft, BookOpen, Check, Download, RotateCcw, Tags, Trash2, Upload } from '@/components/ui/icons'
 import { StatusDot } from '@/components/ui/StatusDot'
 import { ProjectPath } from '@/components/projects/ProjectPath'
+import { statusLabel } from '@/lib/status'
 import { MoreMenu, type MenuItem } from './MoreMenu'
 
 interface JobInfo {
   id: string
-  /** Undefined until they are loaded. */
-  project: { id: number; name: string } | undefined
+  /** Undefined until they are loaded, and null for a project that could not be. */
+  project: { id: number; name: string } | null | undefined
   taskId: string
   taskName: string | undefined
   status: string | undefined
@@ -60,10 +61,11 @@ const JobTitle = ({ id, project, taskId, taskName, status, readme, onBack, isFro
       <ArrowLeft className="size-5" />
     </button>
     <div className="min-w-0 lg:flex lg:items-center lg:gap-2">
-      <ProjectPath project={project} section={{ taskId, name: taskName ?? 'Task' }} />
-      <span className="flex items-center gap-3 lg:contents">
+      {project !== null ? <ProjectPath project={project} section={{ taskId, name: taskName ?? 'Task' }} /> : taskName && <span className="block truncate text-xs font-medium text-gray-600 lg:text-sm" title={taskName}>{taskName}</span>}
+      <span className="flex shrink-0 items-center gap-3">
         <h1 className="type-finding shrink-0 whitespace-nowrap text-gray-900">Job {id}</h1>
-        {status && <StatusDot status={status} className="shrink-0 lg:ml-2" />}
+        {/* On a phone there is room for the dot only */}
+        {status && <span title={statusLabel(status)} className="flex max-sm:w-2 max-sm:overflow-hidden"><StatusDot status={status} className="shrink-0" /></span>}
       </span>
     </div>
     {readme !== null && (
