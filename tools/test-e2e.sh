@@ -3,6 +3,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/../apps/web"
 
+# Otherwise Ctrl+C ends only the script that runs, and the next one starts
+trap 'exit 130' INT
+
 failed=0
 # These need no stack: they show parts of the app with the answers of the API made up. --only names a test of the scripts below
 if [[ " $* " != *" --only "* ]]; then
