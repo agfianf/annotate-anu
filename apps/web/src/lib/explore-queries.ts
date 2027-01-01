@@ -41,6 +41,21 @@ export const exploreImagesQuery = (projectId: string, filters: ExploreFilters, {
     gcTime: 5 * 60_000,
   });
 
+const OBJECTS_PAGE = 200;
+
+export const exploreObjectsQuery = (projectId: string, filters: ImageFilterContract) => {
+  const contract = toFilterContract(filters);
+  return infiniteQueryOptions({
+    queryKey: ['project-explore-objects', projectId, filterContractKey(contract)],
+    queryFn: ({ pageParam, signal }) => projectImagesApi.objects(projectId, contract, pageParam, OBJECTS_PAGE, signal),
+    getNextPageParam: ({ page, page_size, total }) => (page * page_size < total ? page + 1 : undefined),
+    initialPageParam: 1,
+    // Somebody who comes back from correcting an annotation wants to see the correction, at the place they left
+    staleTime: 0,
+    gcTime: 30 * 60_000,
+  });
+};
+
 /** The key is the whole contract and not the ids of the tags: with those alone, a tag that turns from included to excluded would keep its old counts. */
 export const sidebarCountsQuery = (projectId: string, contract: ImageFilterContract) =>
   queryOptions({

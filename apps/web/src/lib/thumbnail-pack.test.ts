@@ -78,3 +78,30 @@ test('a picture that is asked for alone is stopped when nobody wants it any more
   await assert.rejects(lost, { name: 'AbortError' })
   assert.equal(asked?.aborted, true)
 })
+
+const crop = (name: string, image: string) => `http://server.test/api/v1/projects/1/explore/crops?object=${name}#${image}`
+
+test('objects of one image are asked for together, also when a pack gets larger by it', async () => {
+  const asked: string[][] = []
+  globalThis.fetch = (async (input: string | URL) => {
+    const url = new URL(input)
+    assert.equal(url.pathname + url.hash, '/api/v1/projects/1/explore/crops')
+    const names = url.searchParams.getAll('object')
+    asked.push(names)
+    return new Response(joined(...names.map((name, place) => framed(place, name))))
+  }) as typeof fetch
+  const names = Array.from({ length: 50 }, (_, place) => `o${place}`)
+  const pictures = await Promise.all(names.map((name, place) => fetchPicture(crop(name, place < 20 ? 'a' : 'b'), never)))
+  assert.deepEqual(await Promise.all(pictures.map((picture) => picture.text())), names)
+  assert.deepEqual(asked.map(({ length }) => length), [50])
+})
+
+test('an object without a picture fails and is not asked for again', async () => {
+  let count = 0
+  globalThis.fetch = (async () => {
+    count++
+    return new Response(framed(0, ''))
+  }) as typeof fetch
+  await assert.rejects(fetchPicture(crop('gone', 'a'), never), /could not be shown/)
+  assert.equal(count, 1)
+})

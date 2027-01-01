@@ -53,9 +53,37 @@ interface AnnotationOverlayProps {
   onlyLabel?: string | null;
   /** The shape below the pointer: filled, and with its name. */
   pointed?: DrawnShape | null;
+  /** The shape one came for. It is drawn in any case, and a ring shows where a tiny one is. */
+  marked?: DrawnShape | null;
 }
 
-export const AnnotationOverlay = memo(function AnnotationOverlay({ shapes, width, height, display, taken, onlyLabel = null, pointed = null }: AnnotationOverlayProps) {
+/** In px. An object smaller than this gets the ring. */
+const TINY = 28;
+const RING = 44;
+
+function Marked({ shape, width, height, line }: { shape: DrawnShape; width: number; height: number; line: number }) {
+  const path = pathOf(shape, width, height);
+  const middle = { x: ((shape.left + shape.right) / 2) * width, y: ((shape.top + shape.bottom) / 2) * height };
+  const isTiny = Math.max((shape.right - shape.left) * width, (shape.bottom - shape.top) * height) < TINY;
+  // A tiny one has no room for a name of its own, so it stands at the ring
+  const [across, down] = [RING / 2 / width, RING / 2 / height];
+  const named = isTiny ? { ...shape, left: middle.x / width - across, right: middle.x / width + across, top: middle.y / height - down, bottom: middle.y / height + down } : shape;
+  const [name] = placeNames([named], width, height, { size: 12, withConfidence: true });
+  const edge = getTextColorForBackground(shape.color);
+  return (
+    <g fill="none" strokeLinejoin="round">
+      {[{ stroke: edge, strokeOpacity: 0.7, strokeWidth: line + 4 }, { stroke: shape.color, strokeWidth: line + 1.5 }].map((look) => (
+        <g key={look.strokeWidth} {...look}>
+          <path d={path} strokeWidth={isTiny ? look.strokeWidth - line - 0.5 : undefined} />
+          {isTiny && <circle cx={middle.x} cy={middle.y} r={RING / 2} />}
+        </g>
+      ))}
+      {name && <Name {...name} size={12} />}
+    </g>
+  );
+}
+
+export const AnnotationOverlay = memo(function AnnotationOverlay({ shapes, width, height, display, taken, onlyLabel = null, pointed = null, marked = null }: AnnotationOverlayProps) {
   const maskId = useId();
   const isLow = height < LOW;
   const line = LINE[display.strokeWidth] * (isLow ? 0.7 : 1);
@@ -72,7 +100,7 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({ shapes, width
   const pointedName = pointed && placeNames([pointed], width, height, { size: 12, withConfidence: true })[0];
 
   // Darkening counts for images without annotations too: that is how they stand out
-  if (shapes.length === 0 && !highlightMode) return null;
+  if (shapes.length === 0 && !highlightMode && !marked) return null;
   return (
     <svg aria-hidden="true" width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="pointer-events-none absolute left-0 top-0">
       {highlightMode && (
@@ -87,6 +115,7 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({ shapes, width
       {behind.length > 0 && <g opacity="0.22"><Shapes shapes={behind} width={width} height={height} line={line} display={display} /></g>}
       <Shapes shapes={inFront} width={width} height={height} line={line} display={display} />
       {names.map((name, index) => <Name key={index} {...name} size={size} />)}
+      {marked && <Marked shape={marked} width={width} height={height} line={line} />}
       {pointed && (
         <>
           <path d={pathOf(pointed, width, height)} fill={pointed.color} fillOpacity="0.28" stroke={pointed.color} strokeWidth={line + 1} strokeLinejoin="round" />

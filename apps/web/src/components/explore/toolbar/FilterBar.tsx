@@ -4,8 +4,10 @@ import { Bot, Eye, EyeOff, Link as LinkIcon, Maximize2, Minimize2, RefreshCw, X 
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import type { ReviewState, Tag } from '@/lib/data-management-client';
+import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ExploreFilterChipKey, FilterChip } from './filterChips';
+import { ViewSwitch } from './ViewSwitch';
 
 export interface GalleryResults {
   /** Images that match the filters. */
@@ -45,8 +47,21 @@ interface FilterBarProps {
   onToggleOverlays?: () => void;
   resume?: { filename: string; onResume: () => void };
   isReviewing: boolean;
+  /** Images or the single objects on them. Without it there is only the gallery. */
+  view?: { isObjects: boolean; onChange: (isObjects: boolean) => void };
+  /** Set while the objects are shown: then the numbers are theirs, and what is about a selection of images is gone. */
+  objects?: { total: number; imageTotal: number; isBlack: boolean; onBlackChange: (isBlack: boolean) => void };
   reviewCounts?: Record<ReviewState, number>;
 }
+
+const VIEWS = [
+  { value: 'images', name: 'Images', hint: 'The whole images (O)' },
+  { value: 'objects', name: 'Objects', hint: 'Every box and polygon on its own (O)' },
+] as const;
+const GROUNDS = [
+  { value: 'black', name: 'Black', hint: 'Everything outside of the object is black (H)' },
+  { value: 'original', name: 'Original', hint: 'With what is around the object (H)' },
+] as const;
 
 const chipClass = 'inline-flex h-6 max-w-full items-center gap-1.5 rounded-xs border border-rule bg-white pl-2 text-xs text-gray-900';
 const textButton =
@@ -124,25 +139,29 @@ function ReviewProgress({ counts: { good, needs_fix, unreviewed } }: { counts: R
 export function FilterBar({
   results, chips, filters, allTags, labels, onRemoveFilter, onRemoveTag, onRemoveLabel, onClearAll, selectedCount, isAllMatchingSelected,
   onSelectLoaded, onSelectAllMatching, onClearSelection, onAutoLabel, onCopyViewLink, onRefresh, isFullView, onToggleFullView, showOverlays, onToggleOverlays, resume,
-  isReviewing, reviewCounts,
+  isReviewing, view, objects, reviewCounts,
 }: FilterBarProps) {
   const { matching, loaded, isLoading, isPending, isRefreshing } = results;
   const hasFilters = chips.length > 0 || Object.keys(filters.tagFilters).length > 0 || Object.keys(filters.labelRanges).length > 0;
   const noun = matching === 1 ? 'image' : 'images';
+  const count = objects
+    ? `${plural(objects.total, 'object')} in ${plural(objects.imageTotal, 'image')}`
+    : `${matching.toLocaleString()} ${noun}${hasFilters ? (matching === 1 ? ' matches' : ' match') : ''}`;
   const isAllLoadedSelected = loaded > 0 && selectedCount >= loaded;
 
   return (
     <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule bg-band px-4 py-1 sm:px-6">
+      {view && <ViewSwitch label="What is shown" value={objects ? 'objects' : 'images'} choices={VIEWS} onChange={(value) => view.onChange(value === 'objects')} />}
       <span
         className={cn('text-sm font-medium tabular-nums', isPending ? 'text-gray-600' : 'text-gray-900')}
-        title={`${loaded.toLocaleString()} loaded so far`}
+        title={objects ? undefined : `${loaded.toLocaleString()} loaded so far`}
       >
-        {isLoading ? 'Loading images' : isPending ? 'Updating' : `${matching.toLocaleString()} ${noun}${hasFilters ? (matching === 1 ? ' matches' : ' match') : ''}`}
+        {isLoading ? `Loading ${objects ? 'objects' : 'images'}` : isPending ? 'Updating' : count}
       </span>
 
       {isReviewing && reviewCounts && <ReviewProgress counts={reviewCounts} />}
 
-      {matching > 0 && !isLoading && !isReviewing && (
+      {matching > 0 && !isLoading && !isReviewing && !objects && (
         <div className="flex flex-wrap items-center">
           {selectedCount > 0 && (
             <button type="button" className={textButton} onClick={onClearSelection}>
@@ -195,7 +214,8 @@ export function FilterBar({
             <span className="truncate">Resume at {resume.filename}</span>
           </button>
         )}
-        {onToggleOverlays && (
+        {objects && <ViewSwitch label="Around the object" value={objects.isBlack ? 'black' : 'original'} choices={GROUNDS} onChange={(value) => objects.onBlackChange(value === 'black')} />}
+        {onToggleOverlays && !objects && (
           <button
             type="button"
             aria-pressed={showOverlays}
