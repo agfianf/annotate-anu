@@ -23,7 +23,7 @@ from app.models.image import images
 from app.models.image_quality import image_quality_metrics
 from app.repositories.project_image import (
     ProjectImageRepository,
-    aspect_ratio,
+    aspect_ratio_within,
     has_dimensions,
     longer_side,
     rounded_ratio,
@@ -243,19 +243,18 @@ class AnalyticsRepository:
         if not bins:
             return []
         ids = _filtered_ids(project_id, filters).subquery()
-        # OFFSET 0 makes Postgres compute the ratio once per image. Without it the expression is copied into every comparison below, and the rounding is most of what this query costs.
-        ratios = (
-            select(aspect_ratio().label("ratio"))
+        stmt = (
+            select(
+                *(
+                    func.count().filter(aspect_ratio_within(low, high)).label(f"bucket_{index}")
+                    for index, (low, high) in enumerate(bins)
+                )
+            )
+            .select_from(shared_images)
             .where(shared_images.c.id.in_(select(ids.c.id)))
             .where(has_dimensions())
-            .offset(0)
-            .subquery()
         )
-        columns = [
-            func.count().filter(ratios.c.ratio.between(low, high)).label(f"bucket_{index}")
-            for index, (low, high) in enumerate(bins)
-        ]
-        row = await _scalars(connection, select(*columns).select_from(ratios))
+        row = await _scalars(connection, stmt)
         return [row.get(f"bucket_{index}", 0) or 0 for index in range(len(bins))]
 
     @staticmethod

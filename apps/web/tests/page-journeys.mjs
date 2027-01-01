@@ -737,7 +737,7 @@ check('a job that is known already says so when it cannot be opened', ADMIN, asy
 for (const [place, chart, histogram, filter, said] of [
   [0, 'size', 'dimension_histogram', 'Longer side', (min, max) => `${min} to ${max} px`],
   [1, 'aspect ratio', 'aspect_ratio_histogram', 'Aspect ratio', (min, max) => `${min.toFixed(2)} to ${max.toFixed(2)}`],
-]) check(`a bar of the ${chart} chart finds the images it counts, and a link keeps them`, ADMIN, async page => {
+]) check(`a bar of the ${chart} chart finds the images it counts, and a link and the export keep them`, ADMIN, async page => {
   const charts = []
   page.on('response', async response => {
     if (response.ok() && response.request().method() === 'GET' && response.url().includes('enhanced-dataset-stats')) charts.push((await response.json()).data[histogram])
@@ -756,6 +756,10 @@ for (const [place, chart, histogram, filter, said] of [
   await finds(count)
   await text(page, said(min, max))
   await until(page, () => location.search.includes('view='), 'The link does not have the filter')
+  await click(page, 'Export')
+  await page.waitForSelector('[role=dialog]')
+  await until(page, name => [...document.querySelectorAll('[role=dialog] option')].some(option => option.textContent.includes(`match the filters (${name})`)), 'The export does not offer the images of the bar', filter.toLowerCase())
+  await until(page, count => document.querySelector('[role=dialog]').innerText.includes(count), `The export does not have the ${count} images of the bar`, count.toLocaleString('en-US'))
   await page.goto(page.url())
   await finds(count)
   await (await page.waitForSelector(`[aria-label="Remove the filter ${filter}"]`)).click()

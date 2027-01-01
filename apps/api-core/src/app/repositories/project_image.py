@@ -1,5 +1,7 @@
 """Repository layer for ProjectImage (project pool) data access."""
 
+from decimal import Decimal
+from math import ceil, floor
 from uuid import UUID
 
 from sqlalchemy import (
@@ -118,21 +120,44 @@ def longer_side() -> ColumnElement[int]:
     return func.greatest(shared_images.c.width, shared_images.c.height)
 
 
+def longer_side_within(low: int | None, high: int | None) -> ColumnElement[bool]:
+    """Whether the longer side is from `low` to `high`, both included. It compares the columns and not `longer_side()`, for which Postgres has no statistics: it then expects far too few images and plans the charts for them."""
+    width, height = shared_images.c.width, shared_images.c.height
+    conditions = [has_dimensions()]
+    if low is not None:
+        conditions.append(or_(width >= low, height >= low))
+    if high is not None:
+        conditions += [width <= high, height <= high]
+    return and_(*conditions)
+
+
 def has_dimensions() -> ColumnElement[bool]:
     """Whether the size of an image is known. The charts count no other images, so a filter set from them must not find any."""
     return and_(shared_images.c.width > 0, shared_images.c.height > 0)
 
 
 def rounded_ratio(ratio: ColumnElement) -> ColumnElement[float]:
-    """A ratio to three decimals. Rounded here and never in Python, which takes 0.5625, the ratio of 9:16, the other way."""
+    """A ratio to three decimals, rounded as in `aspect_ratio_within`. Python takes 0.5625, the ratio of 9:16, the other way."""
     return func.round(ratio.cast(Numeric), 3).cast(Float)
 
 
-def aspect_ratio() -> ColumnElement[float]:
-    """Width divided by height, to three decimals. Computed, because the column `aspect_ratio` has the same number only for images from before it was added and is empty for all others."""
-    return rounded_ratio(
-        shared_images.c.width.cast(Float) / func.nullif(shared_images.c.height, 0).cast(Float)
-    )
+def aspect_ratio_within(low: float | None, high: float | None) -> ColumnElement[bool]:
+    """Whether width divided by height, rounded to three decimals, is from `low` to `high`, both included.
+
+    The column `aspect_ratio` is no help: a migration filled it once, and it is empty for all images since. The rounding is done on the limits instead of on every image, which is most of what it costs: a ratio rounds to at least 1.25 when it is at least 1.2495, that is when 2000 widths are at least 2499 heights. These are whole numbers, so nothing is lost in a float.
+    """
+    width, height = (side.cast(Float) for side in (shared_images.c.width, shared_images.c.height))
+
+    def thousandths(limit: float) -> Decimal:
+        # No ratio of two integer columns gets this high, and infinity cannot be rounded
+        return Decimal(str(min(limit, 1e10))) * 1000
+
+    conditions = [has_dimensions()]
+    if low is not None:
+        conditions.append(width * 2000.0 >= height * float(2 * ceil(thousandths(low)) - 1))
+    if high is not None:
+        conditions.append(width * 2000.0 < height * float(2 * floor(thousandths(high)) + 1))
+    return and_(*conditions)
 
 
 class ProjectImageRepository:
@@ -444,11 +469,9 @@ class ProjectImageRepository:
             base_query = base_query.where(shared_images.c.height <= filters.height_max)
 
         if filters.longer_side_min is not None or filters.longer_side_max is not None:
-            base_query = base_query.where(has_dimensions())
-            if filters.longer_side_min is not None:
-                base_query = base_query.where(longer_side() >= filters.longer_side_min)
-            if filters.longer_side_max is not None:
-                base_query = base_query.where(longer_side() <= filters.longer_side_max)
+            base_query = base_query.where(
+                longer_side_within(filters.longer_side_min, filters.longer_side_max)
+            )
 
         if filters.file_size_min is not None:
             base_query = base_query.where(shared_images.c.file_size_bytes >= filters.file_size_min)
@@ -456,11 +479,9 @@ class ProjectImageRepository:
             base_query = base_query.where(shared_images.c.file_size_bytes <= filters.file_size_max)
 
         if filters.aspect_ratio_min is not None or filters.aspect_ratio_max is not None:
-            base_query = base_query.where(has_dimensions())
-            if filters.aspect_ratio_min is not None:
-                base_query = base_query.where(aspect_ratio() >= filters.aspect_ratio_min)
-            if filters.aspect_ratio_max is not None:
-                base_query = base_query.where(aspect_ratio() <= filters.aspect_ratio_max)
+            base_query = base_query.where(
+                aspect_ratio_within(filters.aspect_ratio_min, filters.aspect_ratio_max)
+            )
 
         # Object count filtering (detections + segmentations)
         if filters.object_count_min is not None or filters.object_count_max is not None:
