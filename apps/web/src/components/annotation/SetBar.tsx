@@ -28,7 +28,15 @@ export function SetBar({ image, work: { name, job, why, asked, left, showMatches
         </span>
       )}
       {asked > 0 && (
-        <button type="button" onClick={showMatches} disabled={left === 0} title={left === 0 ? why : `${why}. Select and zoom to ${left === 1 ? 'it' : 'them'}`} className="ml-auto flex min-w-0 items-center gap-1.5 rounded-xs text-gray-900 enabled:hover:text-brand-700 disabled:text-gray-600">
+        <button
+          type="button" disabled={left === 0}
+          onClick={event => {
+            showMatches()
+            // After the mouse, the arrow keys belong to the canvas again. Somebody who came with the Tab key stays here
+            if (event.detail > 0) event.currentTarget.blur()
+          }}
+          title={left === 0 ? why : `${why}. Select and zoom to ${left === 1 ? 'it' : 'them'}`}
+          className="ml-auto flex min-w-0 items-center gap-1.5 rounded-xs text-gray-900 enabled:hover:text-brand-700 disabled:text-gray-600">
           <Target className="size-3.5 shrink-0 text-brand-600" />
           <span role="status" className="shrink-0 font-medium tabular-nums">{matchWords(asked, left)}</span>
           {/* The header has it already when it is all that the set is about */}

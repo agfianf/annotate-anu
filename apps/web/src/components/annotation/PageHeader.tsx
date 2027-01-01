@@ -2,9 +2,10 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CrystalLogo } from '@/components/crystal/CrystalLogo'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, BookOpen, Check, Download, RotateCcw, Tags, Trash2, Upload } from '@/components/ui/icons'
+import { ArrowLeft, BookOpen, Check, Clock, Download, RotateCcw, Tags, Trash2, Upload } from '@/components/ui/icons'
 import { StatusDot } from '@/components/ui/StatusDot'
 import { ProjectPath } from '@/components/projects/ProjectPath'
+import { daysLeftOf, lastDayOf, type AnnotateSet } from '@/lib/annotate-set'
 import { plural } from '@/lib/plural'
 import { statusLabel } from '@/lib/status'
 import { MoreMenu, type MenuItem } from './MoreMenu'
@@ -38,7 +39,11 @@ interface SetInfo {
   jobs: number
   /** Which images are not in it, and why. */
   leftOut: string | null
+  /** To say how long it is kept. Null with the name. */
+  kept: Pick<AnnotateSet, 'createdAt'> | null
   onBack: () => void
+  /** Undefined as long as there is nothing to finish. */
+  onFinish?: () => void
 }
 
 interface PageHeaderProps {
@@ -103,13 +108,22 @@ const JobTitle = ({ id, project, taskId, taskName, status, readme, onBack, isFro
 )
 
 /** A set belongs to Explore, and has its images from any tasks and jobs. */
-const SetTitle = ({ project, readme, name, images, jobs, leftOut, onBack }: SetInfo) => (
+const SetTitle = ({ project, readme, name, images, jobs, leftOut, kept, onBack }: SetInfo) => (
   <>
     <BackButton onClick={onBack} title="Back to Explore" />
     <div className="min-w-0 lg:flex lg:items-center lg:gap-2">
       {project !== null && <ProjectPath project={project} section={{ tab: 'explore', name: 'Explore' }} />}
       <span className="flex min-w-0 items-baseline gap-3">
-        <h1 className="type-finding shrink-0 whitespace-nowrap text-gray-900">Set</h1>
+        <h1 className="type-finding shrink-0 whitespace-nowrap text-gray-900">Temporary set</h1>
+        {kept && (
+          <span
+            tabIndex={0} className="flex shrink-0 cursor-help items-center gap-1 self-center rounded-xs border border-dashed border-brand-600 px-1.5 py-0.5 text-xs font-medium text-brand-700 max-sm:hidden"
+            title={`This list is only in this browser, until ${lastDayOf(kept).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })} or until you finish it. What you change is saved in the jobs and stays.`}
+          >
+            <Clock className="size-3.5" />
+            {plural(daysLeftOf(kept), 'day')} left
+          </span>
+        )}
         {name !== null && <span className="truncate text-sm text-gray-700" title={name}>{name}</span>}
         {images > 0 && (
           <span className="shrink-0 whitespace-nowrap text-sm text-gray-600 max-md:hidden">
@@ -154,6 +168,13 @@ export function PageHeader({ job, set, children, exportBlocked, importBlocked, i
               {!job.isBusy && <Check />}
               <span className="max-sm:hidden">Mark as done</span>
               <span className="sm:hidden">Done</span>
+            </Button>
+          )}
+          {set?.onFinish && (
+            <Button size="sm" onClick={set.onFinish} title="Say that this set is done. You are asked before anything happens" aria-label="Finish set">
+              <Check />
+              <span className="max-sm:hidden">Finish set</span>
+              <span className="sm:hidden">Finish</span>
             </Button>
           )}
           {job?.onReturn && (

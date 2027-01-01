@@ -36,6 +36,7 @@ import CheckmarkSquare01Icon from '@hugeicons/core-free-icons/CheckmarkSquare01I
 import ChevronDownIcon from '@hugeicons/core-free-icons/ChevronDownIcon';
 import ChevronLeftIcon from '@hugeicons/core-free-icons/ChevronLeftIcon';
 import ChevronRightIcon from '@hugeicons/core-free-icons/ChevronRightIcon';
+import Clock01Icon from '@hugeicons/core-free-icons/Clock01Icon';
 import CircleIcon from '@hugeicons/core-free-icons/CircleIcon';
 import ClipboardCheckIcon from '@hugeicons/core-free-icons/ClipboardCheckIcon';
 import GitCompareIcon from '@hugeicons/core-free-icons/GitCompareIcon';
@@ -168,6 +169,7 @@ export const ChevronDown = icon(ChevronDownIcon, 'ChevronDown', 'down');
 export const ChevronLeft = icon(ChevronLeftIcon, 'ChevronLeft', 'left');
 export const ChevronRight = icon(ChevronRightIcon, 'ChevronRight', 'right');
 export const Circle = icon(CircleIcon, 'Circle');
+export const Clock = icon(Clock01Icon, 'Clock');
 export const ClipboardCheck = icon(ClipboardCheckIcon, 'ClipboardCheck');
 export const Cloud = icon(CloudIcon, 'Cloud');
 export const CloudAlert = icon(CloudAlertIcon, 'CloudAlert');

@@ -6,7 +6,7 @@ import { imageAnnotationsQuery } from './queries'
 import { retried } from './retry'
 
 export class SetIsGone extends Error {
-  constructor() { super('A set is kept for 14 days in the browser it was made in, and each project has one. This one is not here any more.') }
+  constructor() { super('A set is kept for 14 days in the browser it was made in, and each project has one. This one was finished, is too old, or another one took its place.') }
 }
 
 /** In the order of the set, which a later look at the server must not change. */

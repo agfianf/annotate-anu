@@ -16,7 +16,7 @@ export function SetButtons({ set: { current, busy, prepare, annotate, add }, wai
   const asked = { onPointerEnter: isBlocked ? undefined : prepare, onFocus: isBlocked ? undefined : prepare, disabled: isBlocked };
   return (
     <>
-      <BarButton {...asked} tone="work" onClick={() => void annotate()} title={waitsFor ?? `Open them together on the annotation page, whatever jobs they are in${current ? `. This takes the place of the set with ${current.entries.length.toLocaleString()} images` : ''}`}>
+      <BarButton {...asked} tone="work" onClick={() => void annotate()} title={waitsFor ?? `Open them together as a temporary set in a new tab, whatever jobs they are in${current ? `. This takes the place of the set with ${current.entries.length.toLocaleString()} images` : ''}`}>
         {busy === 'annotate' ? <Loader2 className="animate-spin" /> : <Edit3 />}Annotate
       </BarButton>
       {current && (

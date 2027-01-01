@@ -8,6 +8,7 @@ import { keepSet, newSet, setOfProject, subscribeToSets, withMore, type SetOrigi
 import type { ResolvedSet, SetRequest } from '@/lib/api-client';
 import { describeServiceError } from '@/lib/api-error';
 import { plural } from '@/lib/format';
+import { openSetTab } from '@/lib/set-tab';
 import { prefetchFirstOf, setQuery, wantedSetQuery } from '@/lib/set-queries';
 
 /** The pointer stays this long on a button before it counts as on its way to a press. */
@@ -65,7 +66,10 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
     return null;
   };
 
-  const open = (setId: string) => void navigate({ to: '/annotation', search: { setId } });
+  /** In a tab of its own. A browser that does not allow that gets it here. */
+  const open = (setId: string) => {
+    if (!openSetTab(setId)) void navigate({ to: '/annotation', search: { setId } });
+  };
 
   return {
     /** The set that was made last, as long as it is kept. */

@@ -14,6 +14,7 @@ import { CanvasMessage, CanvasNotice, MagicHint } from '../components/annotation
 import { DeleteAllDialog } from '../components/annotation/DeleteAllDialog'
 import { ImageBar } from '../components/annotation/ImageBar'
 import { ImageGallery } from '../components/annotation/ImageGallery'
+import { FinishSetDialog } from '../components/annotation/FinishSetDialog'
 import { ApprovedNote, FinishDialog, ReturnedNote } from '../components/annotation/JobNotices'
 import { JobSuggestionsDialog } from '../components/annotation/JobSuggestionsDialog'
 import { JobProgress } from '../components/annotation/JobProgress'
@@ -278,7 +279,7 @@ function AnnotationApp() {
     actions.edit(newAnnotations.map(after => ({ before: null, after })))
   }
 
-  const isBlocked = dialog !== null || leaving.isAsking || work.question !== null || work.returning !== null
+  const isBlocked = dialog !== null || leaving.isAsking || work.question !== null || work.returning !== null || setWork.question !== null
   useKeyboardShortcuts({
     help: () => {
       if (dialog?.name === 'shortcuts') closeDialog()
@@ -289,6 +290,7 @@ function AnnotationApp() {
       next: () => {
         // There is no next one, so the work may be done
         if (index >= 0 && index === images.length - 1 && work.canFinish) void work.handIn(true)
+        else if (index >= 0 && index === images.length - 1 && setId) setWork.askToFinish(true)
         else goTo(index + 1)
       },
       previous: () => goTo(index - 1),
@@ -345,6 +347,7 @@ function AnnotationApp() {
         } : undefined}
         set={setId ? {
           project: setWork.project, readme: setWork.readme, name: setWork.name, images: images.length, jobs: storage.set.jobs.size, leftOut: setWork.leftOut && leftOutWords(setWork.leftOut, setWork.gone), onBack: leaving.leave,
+          kept: setWork.set, onFinish: setWork.set && images.length > 0 ? () => setWork.askToFinish(false) : undefined,
         } : undefined}
         exportBlocked={loading ? 'Still loading' : images.length === 0 ? 'There are no images yet' : !isOnServer && store.all().length === 0 ? 'There are no annotations to export yet' : undefined}
         importBlocked={loading ? 'Still loading' : images.length === 0 ? 'Upload the images first' : undefined}
@@ -503,6 +506,7 @@ function AnnotationApp() {
         />
       )}
       {work.question && jobId && <FinishDialog jobId={jobId} question={work.question} images={images} onOpenImage={setCurrentImageId} onClose={work.closeQuestion} onFinish={work.finish} />}
+      {setWork.question && <FinishSetDialog question={setWork.question} onOpenImage={setCurrentImageId} onClose={setWork.closeQuestion} onFinish={setWork.finish} onLeave={setWork.goBack} />}
       {dialog?.name === 'suggestions' && jobId && (
         <JobSuggestionsDialog jobId={jobId} labels={labels} percent={suggestions.percent} onPercentChange={suggestions.setPercent} onClose={closeDialog} onDecide={suggestions.decideOnJob} />
       )}

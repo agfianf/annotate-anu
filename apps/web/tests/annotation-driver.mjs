@@ -94,18 +94,23 @@ export class AnnotationPage {
   async start({ autosaveMs = 800, appearance, user = 'admin@example.com' } = {}) {
     this.context = await this.browser.createBrowserContext()
     await this.context.overridePermissions(this.base, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write']).catch(() => {})
-    this.page = await this.context.newPage()
-    await this.page.setViewport({ width: 1440, height: 900 })
-    this.page.on('pageerror', e => this.problems.push(`page error: ${e.message}`))
-    // Shown with a failing test, to tell a page that is wrong from a service that did not answer.
-    this.page.on('requestfailed', r => this.notes.push(`request failed: ${r.method()} ${r.url()} ${r.failure()?.errorText}`))
-    this.page.on('response', r => { if (r.status() >= 400) this.notes.push(`answered ${r.status()}: ${r.request().method()} ${r.url()}`) })
-    this.page.on('console', m => { if (m.type() === 'error') this.notes.push(`console: ${m.text().slice(0, 300)}`) })
-    this.page.on('dialog', d => { this.lastDialog = d.type(); void d.accept() })
+    await this.watch(await this.context.newPage())
     await remember(this.page, this.base, await newSession(this.api.url, user), {
       autoSaveConfig: JSON.stringify({ enabled: true, intervalMs: autosaveMs }),
       ...(appearance && { annotationAppearanceSettings: JSON.stringify(appearance) }),
     })
+  }
+
+  /** Go on in this tab, and note what goes wrong in it. */
+  async watch(page) {
+    this.page = page
+    await page.setViewport({ width: 1440, height: 900 })
+    page.on('pageerror', e => this.problems.push(`page error: ${e.message}`))
+    // Shown with a failing test, to tell a page that is wrong from a service that did not answer.
+    page.on('requestfailed', r => this.notes.push(`request failed: ${r.method()} ${r.url()} ${r.failure()?.errorText}`))
+    page.on('response', r => { if (r.status() >= 400) this.notes.push(`answered ${r.status()}: ${r.request().method()} ${r.url()}`) })
+    page.on('console', m => { if (m.type() === 'error') this.notes.push(`console: ${m.text().slice(0, 300)}`) })
+    page.on('dialog', d => { this.lastDialog = d.type(); void d.accept() })
   }
 
   /** Fill in the sign-in page, which is open or about to be. */

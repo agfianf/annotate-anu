@@ -13,6 +13,10 @@ export const MOST_OBJECTS_IN_SET = 5000
 
 const KEPT_FOR_MS = 14 * 24 * 60 * 60_000
 const KEY = 'annotate-set:'
+/** Which images of it were opened, apart from the set because it is written at every step. */
+const OPENED_KEY = 'annotate-set-opened:'
+/** The set of this tab, which goes on after a new one took its place in the browser. */
+const TAB_KEY = 'annotate-set-of-tab'
 
 export interface SetEntry {
   jobImageId: string
@@ -81,6 +85,11 @@ export const nameOf = ({ name, added }: Pick<AnnotateSet, 'name' | 'added'>): st
 /** Why the matches of an image are in the set. */
 export const reasonOf = (set: AnnotateSet, entry: SetEntry): string => entry.why ?? set.why
 
+export const lastDayOf = ({ createdAt }: Pick<AnnotateSet, 'createdAt'>): Date => new Date(createdAt + KEPT_FOR_MS)
+
+/** How long the list is still kept, in whole days that have begun. */
+export const daysLeftOf = (set: Pick<AnnotateSet, 'createdAt'>, now = Date.now()): number => Math.max(1, Math.ceil((lastDayOf(set).getTime() - now) / (24 * 60 * 60_000)))
+
 /** Which images are missing and why, or null when none is. */
 export function leftOutWords({ withoutJob, overLimit }: AnnotateSet['leftOut'], gone = 0): string | null {
   const parts = [
@@ -120,18 +129,70 @@ export function setOfProject(projectId: string, now = Date.now()): AnnotateSet |
 
 export const projectOfSet = (setId: string): string | null => /^p(.+)-[^-]+$/.exec(setId)?.[1] ?? null
 
-/** The set with this id, or null when it is too old or another one took its place. */
+function setOfTab(now = Date.now()): AnnotateSet | null {
+  try {
+    const set = parsed(sessionStorage.getItem(TAB_KEY) ?? '')
+    return set && now - set.createdAt < KEPT_FOR_MS ? set : null
+  } catch {
+    return null
+  }
+}
+
+/** The set with this id, or null when it is too old or finished, or when another one took its place and this tab never had it. */
 export function setById(setId: string): AnnotateSet | null {
   const projectId = projectOfSet(setId)
   const set = projectId === null ? null : setOfProject(projectId)
-  return set?.id === setId ? set : null
+  if (set?.id === setId) return set
+  const here = setOfTab()
+  return here?.id === setId ? here : null
+}
+
+/** So that a reload of this tab finds it again, also after Explore made a new one in another tab. */
+export function keepInTab(set: AnnotateSet): void {
+  try {
+    sessionStorage.setItem(TAB_KEY, JSON.stringify(set))
+  } catch {
+    // Without room for it only the reload after a new set is lost
+  }
+}
+
+/** Ids in their jobs of the images of this set that somebody had on the screen. */
+export function openedOf({ id, projectId }: Pick<AnnotateSet, 'id' | 'projectId'>): string[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(OPENED_KEY + projectId) ?? 'null') as { id: string; images: string[] } | null
+    return kept?.id === id ? kept.images : []
+  } catch {
+    return []
+  }
+}
+
+export function keepOpened({ id, projectId }: Pick<AnnotateSet, 'id' | 'projectId'>, images: Iterable<string>): void {
+  // A set that was replaced does not write over the one that is there now
+  if (setOfProject(projectId)?.id !== id) return
+  try {
+    localStorage.setItem(OPENED_KEY + projectId, JSON.stringify({ id, images: [...images] }))
+  } catch {
+    // It is counted again from here after a reload
+  }
+}
+
+/** The work is done, so the list goes. The annotations are in the jobs. */
+export function dropSet({ id, projectId }: Pick<AnnotateSet, 'id' | 'projectId'>): void {
+  if (setOfProject(projectId)?.id === id) {
+    localStorage.removeItem(KEY + projectId)
+    localStorage.removeItem(OPENED_KEY + projectId)
+  }
+  if (setOfTab()?.id === id) sessionStorage.removeItem(TAB_KEY)
+  listeners.forEach((listener) => listener())
 }
 
 function dropOld(now: number): void {
   const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '').filter((key) => key.startsWith(KEY))
   for (const key of keys) {
     const createdAt = parsed(localStorage.getItem(key) ?? '')?.createdAt ?? 0
-    if (now - createdAt >= KEPT_FOR_MS) localStorage.removeItem(key)
+    if (now - createdAt < KEPT_FOR_MS) continue
+    localStorage.removeItem(key)
+    localStorage.removeItem(OPENED_KEY + key.slice(KEY.length))
   }
 }
 

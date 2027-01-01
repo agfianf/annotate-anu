@@ -16,7 +16,12 @@ Object.defineProperty(globalThis, 'localStorage', {
     get length() { return memory.size },
   },
 })
-const { keepSet, leftOutWords, MOST_IMAGES_IN_SET, nameOf, newSet, projectOfSet, reasonOf, setById, setOfProject, withMore } = await import('./annotate-set.ts')
+const ofTab = new Map<string, string>()
+Object.defineProperty(globalThis, 'sessionStorage', {
+  configurable: true,
+  value: { getItem: (key: string) => ofTab.get(key) ?? null, setItem: (key: string, value: string) => void ofTab.set(key, value), removeItem: (key: string) => void ofTab.delete(key) },
+})
+const { daysLeftOf, dropSet, keepInTab, keepOpened, keepSet, leftOutWords, MOST_IMAGES_IN_SET, nameOf, newSet, openedOf, projectOfSet, reasonOf, setById, setOfProject, withMore } = await import('./annotate-set.ts')
 
 const DAY = 24 * 60 * 60_000
 const origin = { projectId: '12', name: 'Polygon size 23 to 108 px', why: 'Polygon size 23 to 108 px', explore: { tab: 'explore', view: 'abc' } }
@@ -26,6 +31,7 @@ const found = (ids: string[], matches: Record<string, string[]> = {}, more: Part
 
 beforeEach(() => {
   memory.clear()
+  ofTab.clear()
   room = Infinity
 })
 
@@ -85,6 +91,39 @@ test('without room for the matches, the images are kept', () => {
   const set = newSet(origin, found(['a'], { a: Array.from({ length: 100 }, (_, i) => `match-${i}`) }))
   keepSet(set)
   assert.deepEqual(setById(set.id)?.entries, [{ jobImageId: 'a', matches: [] }])
+})
+
+test('a tab keeps its set after a new one was made, until it is finished', () => {
+  const first = newSet(origin, found(['a']))
+  const second = newSet(origin, found(['b']))
+  keepSet(first)
+  keepInTab(first)
+  keepSet(second)
+  assert.deepEqual(setById(first.id), first)
+  dropSet(first)
+  assert.equal(setById(first.id), null)
+  assert.deepEqual(setById(second.id), second, 'the new one is left alone')
+  dropSet(second)
+  assert.equal(setOfProject('12'), null)
+})
+
+test('which images were opened is known for the current set only', () => {
+  const first = newSet(origin, found(['a', 'b']))
+  const second = newSet(origin, found(['b']))
+  keepSet(first)
+  keepOpened(first, ['a'])
+  assert.deepEqual(openedOf(first), ['a'])
+  keepSet(second)
+  keepOpened(first, ['a', 'b'])
+  assert.deepEqual(openedOf(second), [])
+  keepOpened(second, ['b'])
+  dropSet(second)
+  assert.deepEqual([...memory.keys()], [])
+})
+
+test('the days that are left count down to the last one', () => {
+  const now = Date.now()
+  for (const [age, left] of [[0, 14], [0.5, 14], [1, 13], [13.9, 1]]) assert.equal(daysLeftOf({ createdAt: now - age * DAY }, now), left)
 })
 
 test('what is no set any more is no set', () => {

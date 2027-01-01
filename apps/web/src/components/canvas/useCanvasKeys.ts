@@ -113,7 +113,8 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
         const { onStep } = pointer.model
         const { x } = ARROWS[event.key]
         if (onStep) {
-          if (x !== 0 && !event.altKey && !event.shiftKey) onStep(x)
+          // Going to another image would lose the shape that is being drawn
+          if (x !== 0 && !event.altKey && !event.shiftKey && draft?.kind !== tool) onStep(x)
           return true
         }
         if (selected.length > 0 && !isReadOnly) { nudge(ARROWS[event.key], event); return true }

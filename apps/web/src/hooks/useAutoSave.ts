@@ -7,8 +7,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { AnnotationSaver, type SaverEvents, type SaveState } from '../lib/annotation-saver'
 import { annotationsApi, getStoredUser, jobsApi } from '../lib/api-client'
-import { EXPLORE_QUERY_KEY } from '../lib/explore-cache'
 import { saverFor, unsavedEdits } from '../lib/job-savers'
+import { outdateAnnotations, tellOtherTabs } from '../lib/other-tabs'
 import { SaverGroup, type GroupedImage, type Saving } from '../lib/saver-group'
 
 export type { ImageSaveState, SaveState } from '../lib/annotation-saver'
@@ -67,9 +67,6 @@ function subscribeOnline(listener: () => void) {
   }
 }
 
-/** What shows annotations somewhere else, and is out of date once some were stored. */
-const SHOWS_ANNOTATIONS = ['review-items', 'previews', EXPLORE_QUERY_KEY, 'sidebar-aggregations', 'image-board', 'object-board', 'annotation-board'].map(key => [key])
-
 /**
  * @param jobId - the job that everything belongs to
  * @param images - the images of a set instead, each with its job. With neither, the annotations stay in this browser and nothing is sent.
@@ -82,12 +79,9 @@ export function useAutoSave(jobId: string | null, images: readonly GroupedImage[
   const saver = useMemo((): Saving | null => {
     /** The same one on the page of the job and in every set, so that an edit is never sent twice and never forgotten. */
     const saverOf = (jobId: string) => saverFor(userId, jobId, () => createSaver(userId, jobId, initialConfig, () => {
-      // Quality, Explore and the small pictures show shapes too, and the number of open suggestions changes with them. The last edits are often stored only after the user went back there
-      for (const queryKey of [...SHOWS_ANNOTATIONS, ['suggestions', jobId]]) {
-        // A first answer still on its way may be from before this save, and would count as new
-        const isFirst = ({ state }: { state: { data: unknown; fetchStatus: string } }) => state.data === undefined && state.fetchStatus === 'fetching'
-        void queryClient.cancelQueries({ queryKey, predicate: isFirst }).then(() => queryClient.invalidateQueries({ queryKey }))
-      }
+      // The last edits are often stored only after the user went back to where they show
+      outdateAnnotations(queryClient, [jobId])
+      tellOtherTabs([jobId])
     }))
     return jobId !== null ? saverOf(jobId) : images?.length ? new SaverGroup(images, saverOf) : null
   }, [userId, jobId, images, initialConfig, queryClient])

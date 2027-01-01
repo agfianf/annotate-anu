@@ -20,7 +20,7 @@ const test = (name, run, options = {}) => tests.push({ name, run, ...options })
 const post = (path, body) => api.call(path, { method: 'POST', body: JSON.stringify(body) })
 
 /** Jobs of the seed that no other script writes to. Each test takes two. */
-const free = Array.from({ length: 20 }, (_, i) => 60 + i)
+const free = Array.from({ length: 40 }, (_, i) => 40 + i)
 let made = 0
 
 async function makeFixture() {
@@ -66,12 +66,31 @@ const shot = async (p, name) => { if (shots) await p.page.screenshot({ path: `${
 const labelled = async (image, label) => (await api.stored(image)).filter(({ labelId }) => labelId === label).length
 const shapes = async image => (await api.stored(image)).length
 
+/** A set opens in a tab of its own, and the test goes on there. Gives back the tab of Explore. */
+async function toSetTab(p) {
+  const explore = p.page
+  const target = await p.context.waitForTarget(target => target.type() === 'page' && new URL(target.url()).pathname === '/annotation', { timeout: 15000 }).catch(() => { throw new Error('No tab with the set') })
+  const page = await target.page()
+  if (page !== explore && !p.tabs?.has(page)) await p.watch(page)
+  else p.page = page
+  p.tabs = new Set([...(p.tabs ?? []), page])
+  await page.bringToFront()
+  return p.explore = explore
+}
+/** The tab of the set closes, and Explore is there as it was. */
+async function toExplore(p) {
+  const tab = p.page
+  await until(() => tab.isClosed(), Boolean, 'the tab of the set closes')
+  p.page = p.explore
+  await p.page.bringToFront()
+}
+
 async function annotateAll(p, fixture) {
   await explore(p)
   await filterBy(p, fixture.name)
   await has(p, '2 images match')
   await press(p, 'Annotate 2 images')
-  await until(() => address(p).pathname, path => path === '/annotation', 'the annotation page')
+  await toSetTab(p)
 }
 
 test('what a filter finds is repaired in one go, in the job of each image', async ({ p, fixture }) => {
@@ -107,15 +126,16 @@ test('what a filter finds is repaired in one go, in the job of each image', asyn
   await has(p, 'None of 1 left')
 
   await p.clickButton('Back to Explore')
-  await until(() => address(p).pathname, path => path === `/dashboard/projects/${PROJECT}`, 'Explore')
+  await toExplore(p)
   await until(() => p.page.$(`[aria-label="Remove the filter for ${fixture.name}"]`), Boolean, 'the filter')
   await has(p, 'Back to the set (3)')
   await has(p, '0 images', 'the gallery knows what was deleted')
   await press(p, 'Back to the set')
+  await toSetTab(p)
   await shown(p, 1)
 })
 
-test('the browser goes back to the filters, and undo brings a match back', async ({ p, fixture }) => {
+test('undo brings a match back', async ({ p, fixture }) => {
   await annotateAll(p, fixture)
   const id = await shown(p, 1)
   const image = fixture.images.find(image => image.id === id)
@@ -128,9 +148,6 @@ test('the browser goes back to the filters, and undo brings a match back', async
   await until(() => p.text(), text => /\b\d+ match(es)?\b/.test(text), 'the matches are back')
   await p.saved()
   assert.equal(await shapes(image), before)
-  await p.page.goBack()
-  await until(() => p.page.$(`[aria-label="Remove the filter for ${fixture.name}"]`), Boolean, 'the filter')
-  await has(p, '2 images match')
 })
 
 test('a picture that is in two jobs is two images, and only one of them changes', async ({ p, fixture: { one, again, ...fixture } }) => {
@@ -151,13 +168,13 @@ test('a picture that is in two jobs is two images, and only one of them changes'
 
 test('a job that cannot be saved holds up no other, and keeps its edits', async ({ p, fixture }) => {
   const { one, two, label } = fixture
+  await annotateAll(p, fixture)
   let isDown = true
   await p.page.setRequestInterception(true)
   p.page.on('request', request => {
     if (isDown && request.method() === 'POST' && request.url().includes(`/jobs/${one.job_id}/annotations/sync`)) return void request.respond({ status: 503, headers: { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }, contentType: 'application/json', body: '{"message":"Simulated failure"}' })
     void request.continue()
   })
-  await annotateAll(p, fixture)
   for (const number of [1, 2, 3]) {
     await shown(p, number)
     await until(() => p.selected(), n => n > 0, 'the matches are selected')
@@ -213,17 +230,69 @@ test('selected images make a set, and more can be added to it', async ({ p, fixt
   await has(p, '1 image selected')
   await shot(p, 'explore-selection')
   await press(p, 'Annotate')
-  await until(() => address(p).pathname, path => path === '/annotation', 'the annotation page')
+  const explorer = await toSetTab(p)
   const { images } = await until(() => p.header(), h => h?.images > 0, 'the set')
   await until(() => p.selected(), n => n > 0, 'the matches are selected')
-  await p.clickButton('Back to Explore')
+  // The tab of the set stays open meanwhile, and gets what is added
+  const setTab = p.page
+  p.page = explorer
+  await p.page.bringToFront()
+  // What was selected still is, and the way back shows without a selection
+  await p.page.keyboard.press('Escape')
   await has(p, `Back to the set (${images})`)
   await tile(1)
   await has(p, '1 image selected')
   await press(p, 'Add to the set')
   await has(p, 'Back to the set (3)')
   await press(p, 'Back to the set')
+  await toSetTab(p)
+  assert.equal(p.page, setTab, 'a second tab with the same set')
   await shown(p, 1)
+})
+
+test('a set says that it is temporary, and lasts in its tab after a new one was made', async ({ p, fixture }) => {
+  await annotateAll(p, fixture)
+  await has(p, 'Temporary set')
+  await has(p, '14 days left')
+  await until(() => p.page.title(), title => title.startsWith('Temporary set (3)'), 'the name of the tab')
+  await shown(p, 1)
+  const first = p.page
+  p.page = p.explore
+  await p.page.bringToFront()
+  await has(p, '2 images match')
+  await p.page.evaluate(() => localStorage.setItem('annotate-set:1', JSON.stringify({ ...JSON.parse(localStorage.getItem('annotate-set:1')), id: 'p1-another' })))
+  p.page = first
+  await p.page.reload({ waitUntil: 'domcontentloaded' })
+  await shown(p, 1)
+})
+
+test('a set is finished only after a yes, which can mark its images as good', async ({ p, fixture }) => {
+  const verdicts = async () => (await api.call(`/projects/${PROJECT}/explore?labels=${fixture.label}&page_size=10`)).images.map(({ review_state }) => review_state ?? null)
+  await annotateAll(p, fixture)
+  await shown(p, 1)
+  await until(() => p.selected(), n => n > 0, 'the matches are selected')
+  await p.clickButton('Finish set')
+  await has(p, 'You opened 1 of 3 images.')
+  await shot(p, 'set-finish-early')
+  await press(p, 'Open the next one')
+  await shown(p, 2)
+  await p.key('f')
+  await shown(p, 3)
+  await until(() => p.selected(), n => n > 0, 'the matches are selected')
+  await p.key('f')
+  await has(p, 'That was the last image')
+  await has(p, 'You opened all 3 images.')
+  await has(p, 'Mark 2 images as good')
+  assert.deepEqual(await verdicts(), [null, null], 'nothing happens before the yes')
+  await shot(p, 'set-finish')
+  await p.page.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].find(({ innerText }) => innerText.trim() === 'Finish set').click())
+  await has(p, 'The set is finished')
+  await has(p, '2 images are marked as good.')
+  await shot(p, 'set-finished')
+  assert.deepEqual(await verdicts(), ['good', 'good'])
+  await press(p, 'Back to Explore')
+  await toExplore(p)
+  await until(() => p.text(), text => text.includes('2 images match') && !text.includes('Back to the set'), 'the set is gone from Explore')
 })
 
 test('selected objects make a set of their images', async ({ p, fixture }) => {
@@ -256,9 +325,12 @@ test('selected objects make a set of their images', async ({ p, fixture }) => {
   await p.page.keyboard.up('Control')
   await has(p, '4 objects selected')
   await press(p, 'Annotate')
+  await toSetTab(p)
   await shown(p, 1)
   await until(() => p.selected(), n => n > 0, 'the chosen objects are selected')
-  await p.page.goBack()
+  await p.clickButton('Back to Explore')
+  await toExplore(p)
+  await p.page.keyboard.press('Escape')
   await until(() => address(p).searchParams.get('show'), show => show === 'objects', 'the objects')
   // The lower half opens
   await p.page.waitForSelector('[data-object="0"] img, [data-index="0"] img')
@@ -308,6 +380,16 @@ test('the arrow keys go through the set, and move a shape only after somebody to
   await p.key('ArrowLeft')
   await shown(p, 1)
   await until(() => p.selected(), n => n > 0, 'the matches are selected again')
+  // Nor is it to let the bar select the matches again
+  p.image = one
+  await p.click(8, 8)
+  await until(() => p.selected(), n => n === 0, 'nothing is selected')
+  await press(p, '2 matches')
+  await until(() => p.selected(), n => n > 0, 'the bar selected the matches')
+  await p.key('ArrowRight')
+  await shown(p, 2)
+  await p.key('ArrowLeft')
+  await shown(p, 1)
   await wait(1500)
   assert.equal(await places(), before, 'no key moved a shape')
   await p.key('0')
@@ -317,6 +399,23 @@ test('the arrow keys go through the set, and move a shape only after somebody to
   await p.key('ArrowRight')
   await shown(p, 1)
   await until(places, now => now !== before, 'the clicked shape moved')
+})
+
+test('an arrow key does not throw away a shape that is being drawn', async ({ p, fixture: { one, ...fixture } }) => {
+  await annotateAll(p, fixture)
+  await shown(p, 1)
+  await until(() => p.selected(), n => n > 0, 'the matches are selected')
+  const before = (await api.stored(one)).length
+  p.image = one
+  await p.key('p')
+  for (const [x, y] of [[20, 20], [80, 20], [80, 80]]) await p.click(x, y)
+  await p.key('ArrowRight')
+  await wait(300)
+  await shown(p, 1)
+  await p.key('Enter')
+  await until(async () => (await api.stored(one)).length, count => count === before + 1, 'the polygon is stored')
+  await p.key('ArrowDown')
+  await shown(p, 1)
 })
 
 test('a set that is gone says so and leads back', async ({ p }) => {
