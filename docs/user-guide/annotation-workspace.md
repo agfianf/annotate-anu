@@ -96,6 +96,26 @@ AI prompt panels:
 
 Use the model selector in the header to choose SAM3 or a registered BYOM model.
 
+### Editing Several Points of a Polygon
+
+1. Click the polygon to select it.
+2. Hold `Ctrl` (`⌘` on a Mac) and drag a frame around the points. Another frame adds more, a frame with `Ctrl + Shift` takes points out, and `Ctrl` with a click adds or takes out a single one.
+3. Drag one of the chosen points, or press the arrow keys, to move them all. `Delete` removes them, and `Escape` lets them go.
+
+### Simplifying Many Polygons
+
+*Simplify* above the list of annotations takes out points that hardly change the outline. Choose which polygons (selected, this image, this job, this task, this set or the whole project) and how much. The menus of a task, of a job and of the tasks of a project have the same. What is done on the server can be undone for 30 days in the same dialog, and on a single image with `Ctrl + Z`.
+
+### Shapes That Overlap
+
+*Overlaps* above the list, or the key `O`, shows where shapes of the image overlap, lie inside each other or touch. `]` and `[` go to the next and the previous pair. In a pair, A is the larger shape and B the smaller one:
+
+- **Merge** makes one shape of both, with the label of A. Two boxes become the box around both.
+- **Cut A** or **Cut B** takes what both share from that shape. A box becomes a polygon when the rest is no box, and a shape that falls apart becomes several.
+- **Delete B** removes the smaller one.
+
+*All* does the same to every pair in the list. `Ctrl + Z` undoes it in one step.
+
 ### Polygon Simplification
 
 When using SAM3 or BYOM models, you can enable **polygon simplification** to reduce the number of points in generated polygons:

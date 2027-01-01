@@ -4,6 +4,17 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Annotation page, several points of a polygon at once:** select the polygon, hold `Ctrl` (`⌘` on a Mac) and drag a frame around points to choose them. With `Shift` too, the frame takes points out again, and a click with `Ctrl` adds or takes out one. Drag one of them, or use the arrow keys, to move them all; `Delete` removes them. Each of these is one step to undo.
+- **Simplify many polygons at once:** *Simplify* on the annotation page takes the points out of polygons that hardly change their outlines, for the selected ones, the image, the job, the task, the set or the whole project. The same is in the menus of a task, of a job and of the tasks of a project. Three levels show how many points they leave, with examples. Approved jobs are left out, unless somebody who may approve them asks for it. A run can be stopped, and undone for 30 days; polygons that were edited since stay as they are.
+- **Annotation page, shapes that overlap:** *Overlaps* beside the list, or the key `O`, marks where shapes overlap, lie inside each other or touch. Go through the pairs with `[` and `]`, or take all at once, and merge them, cut what they share from the larger or the smaller one, or delete the smaller one. Pointing at a button shows the result. A hole stays connected to the outline by a line, because a polygon has one outline.
+- **API:** `POST /api/v1/projects/{id}/polygons/simplify` takes points out of the polygons of tasks, jobs, job images or the whole project, `…/simplify/preview` says what it would do, and `…/simplify/undo` takes a run back.
+
+### Changed
+
+- **Annotation page, `Ctrl` and a double-click no longer remove a point of a polygon.** A double-click without `Ctrl` still does.
+
 ## [0.9.0] - 2027-01-02
 
 ### Added
