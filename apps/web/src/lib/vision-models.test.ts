@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ModelCapabilities, RegisteredModel } from '../types/byom.ts'
 import { PRESETS } from '../components/models/presets.ts'
-import { COORDINATE_FORMATS, answersQuestions, coordinatesAfter, coordinatesOf, detectProvider, givesOnlyBoxes } from './vision-models.ts'
+import { COORDINATE_FORMATS, answersQuestions, coordinatesAfter, coordinatesOf, detectProvider, givesOnlyBoxes, kindOf } from './vision-models.ts'
 
 const NOTHING: ModelCapabilities = { supports_text_prompt: false, supports_bbox_prompt: false, supports_auto_detect: false, supports_class_filter: false, supports_classification: false, output_types: ['bbox'] }
 const model = (change: Partial<RegisteredModel>) => ({ endpoint_url: 'https://models.example.com', capabilities: NOTHING, ...change })
@@ -58,4 +58,17 @@ test('the setting of one family does not stay for a model of another', () => {
 test('what was chosen by hand stays while the family does', () => {
   assert.equal(coordinatesAfter('gemini-3', 'gemini-3.8-flash', 'xyxy_1'), 'xyxy_1')
   assert.equal(coordinatesAfter('llava', 'llava-next', 'xyxy_1'), 'xyxy_1')
+})
+
+test('the kind of a model follows from what it finds, and for SAM3 and vision LLMs from how it is asked', () => {
+  const kind = (change: Partial<ModelCapabilities>, provider: 'sam3' | 'byom' | 'moondream' | 'vision-llm' = 'byom') => kindOf({ provider, capabilities: { ...NOTHING, ...change } })
+  assert.equal(kind({ supports_auto_detect: true }), 'detection')
+  assert.equal(kind({ supports_auto_detect: true, output_types: ['bbox', 'polygon'] }), 'segmentation')
+  assert.equal(kind({ supports_classification: true, output_types: [] }), 'classification')
+  // A YOLO classifier is registered with boxes as its output, which it never gives
+  assert.equal(kind({ supports_classification: true }), 'classification')
+  assert.equal(kind({ supports_classification: true, supports_auto_detect: true }), 'detection')
+  assert.equal(kind({ supports_text_prompt: true, output_types: ['polygon'] }, 'sam3'), 'sam3')
+  assert.equal(kind({ supports_text_prompt: true }, 'vision-llm'), 'vision-llm')
+  assert.equal(kind({ supports_segment: true }, 'moondream'), 'vision-llm')
 })

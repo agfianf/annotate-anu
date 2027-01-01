@@ -4,6 +4,8 @@ import { Check, ChevronDown, Cpu, RefreshCw, Settings } from '@/components/ui/ic
 import { Tooltip, TooltipContent } from '@/components/ui/Tooltip'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
 import { cn } from '@/lib/utils'
+import { kindOf, type ModelKind } from '@/lib/vision-models'
+import { MODEL_ICONS } from './models/model-icons'
 import type { AvailableModel } from '../types/byom'
 
 interface ModelSelectorProps {
@@ -23,6 +25,7 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [isPointed, setIsPointed] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
+  const Icon = selectedModel && !isLoading ? MODEL_ICONS[kindOf(selectedModel)] : Cpu
   const isMissing = !isLoading && allModels.length === 0
   const isBlocked = isLoading || isMissing
   const name = isLoading ? 'Loading' : isMissing ? 'No model' : selectedModel?.name ?? 'Choose'
@@ -43,7 +46,7 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
         )}
       >
         <span className="relative">
-          <Cpu className="size-5" />
+          <Icon className="size-5" />
           {selectedModel && !selectedModel.is_healthy && <span aria-hidden="true" className="absolute -right-1 -top-0.5 size-2 rounded-full bg-red-600" />}
         </span>
         <span className="line-clamp-2 w-full break-words text-center">{name.replace(/ \(Built-in\)$/, '')}</span>
@@ -66,8 +69,24 @@ const CAPABILITIES = [
   ['supports_text_prompt', 'text prompts'],
   ['supports_bbox_prompt', 'box prompts'],
   ['supports_auto_detect', 'auto-detect'],
-  ['supports_classification', 'classify'],
+  ['supports_classification', 'classifies images'],
 ] as const
+
+/** Nothing for SAM3, whose name says what it is. */
+const KINDS: Record<ModelKind, string> = {
+  sam3: '',
+  'vision-llm': 'Vision LLM',
+  segmentation: 'Segmentation',
+  detection: 'Detection',
+  classification: 'Image classifier',
+}
+
+const describe = (kind: ModelKind, model: AvailableModel) => kind === 'classification'
+  ? KINDS[kind]
+  : [KINDS[kind], ...CAPABILITIES.map(([capability, name]) => model.capabilities[capability] && name)].filter(Boolean).join(', ')
+
+/** The chosen one can be further down in a long list. */
+const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' })
 
 const HEIGHT = 420
 
@@ -95,19 +114,23 @@ function ModelMenu({ selectedModel, allModels, onSelectModel, onOpenSettings, on
       <div className="max-h-80 overflow-y-auto divide-y divide-rule">
         {allModels.map(model => {
           const isSelected = model.id === selectedModel?.id
+          const kind = kindOf(model)
+          const Icon = MODEL_ICONS[kind]
           return (
             <button
-              key={model.id} role="menuitemradio" aria-checked={isSelected} onClick={choose(() => onSelectModel(model.id))}
-              className={`w-full px-3 py-2.5 text-left hover:bg-band transition-colors ${focusClass} ${isSelected ? 'bg-brand-50' : ''}`}
+              key={model.id} ref={isSelected ? reveal : undefined} role="menuitemradio" aria-checked={isSelected} onClick={choose(() => onSelectModel(model.id))}
+              className={`flex w-full gap-3 px-3 py-2.5 text-left hover:bg-band transition-colors ${focusClass} ${isSelected ? 'bg-brand-50' : ''}`}
             >
-              <span className="flex items-center gap-2">
-                <span className={`font-medium min-w-0 truncate ${isSelected ? 'text-brand-800' : 'text-gray-900'}`}>{model.name}</span>
-                <span className="flex-1" />
-                {isSelected && <Check className="w-4 h-4 text-brand-700" />}
-                <Health model={model} />
+              <Icon className={`size-6 shrink-0 ${isSelected ? 'text-brand-800' : 'text-gray-700'}`} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2">
+                  <span className={`min-w-0 flex-1 truncate font-medium ${isSelected ? 'text-brand-800' : 'text-gray-900'}`}>{model.name}</span>
+                  {isSelected && <Check className="w-4 h-4 shrink-0 text-brand-700" />}
+                  <Health model={model} />
+                </span>
+                {model.description && <span className="mt-0.5 block line-clamp-1 text-xs text-gray-600">{model.description}</span>}
+                <span className="mt-1 block text-xs text-gray-600">{describe(kind, model)}</span>
               </span>
-              {model.description && <span className="mt-0.5 block line-clamp-1 text-xs text-gray-600">{model.description}</span>}
-              <span className="mt-1 block text-xs text-gray-600">{CAPABILITIES.flatMap(([capability, name]) => model.capabilities[capability] ? [name] : []).join(', ')}</span>
             </button>
           )
         })}

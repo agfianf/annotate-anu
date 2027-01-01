@@ -19,6 +19,17 @@ export function detectProvider(model: Pick<RegisteredModel, 'endpoint_url' | 'ca
 export const answersQuestions = ({ provider, capabilities }: Pick<AvailableModel, 'provider' | 'capabilities'>) =>
   !!capabilities.supports_query || (provider === 'moondream' && !hasMoondreamAbility(capabilities))
 
+/** What somebody would call it: by how it is asked for SAM3 and vision LLMs, by what it finds for all others. */
+export type ModelKind = 'sam3' | 'vision-llm' | 'segmentation' | 'detection' | 'classification'
+
+export function kindOf({ provider, capabilities }: Pick<AvailableModel, 'provider' | 'capabilities'>): ModelKind {
+  if (provider === 'sam3') return 'sam3'
+  if (provider === 'vision-llm' || provider === 'moondream') return 'vision-llm'
+  const findsObjects = capabilities.supports_auto_detect || capabilities.supports_text_prompt || capabilities.supports_bbox_prompt
+  if (capabilities.supports_classification && !findsObjects) return 'classification'
+  return givesOnlyBoxes({ capabilities }) ? 'detection' : 'segmentation'
+}
+
 /** Whether asking it for outlines would give nothing. */
 export const givesOnlyBoxes = ({ capabilities }: Pick<AvailableModel, 'capabilities'>) => !capabilities.output_types.some(type => type !== 'bbox')
 
