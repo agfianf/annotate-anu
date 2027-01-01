@@ -60,6 +60,40 @@ def _label_condition_text(text: str) -> str:
     return text
 
 
+#: The grid an area of the image is named by. The heatmaps of Explore have the same one
+REGION_COLUMNS, REGION_ROWS = 32, 24
+
+_REGION = re.compile(r"\d{1,2}(?:,\d{1,2}){3}", re.ASCII)
+
+
+class Region(NamedTuple):
+    """An area of the image in cells of a grid of 32 columns and 24 rows, counted from 0 at the upper left. All four belong to it."""
+
+    left: int
+    top: int
+    right: int
+    bottom: int
+
+
+def parse_region(text: str) -> Region:
+    if not _REGION.fullmatch(text):
+        raise ValueError("must be <left>,<top>,<right>,<bottom> in cells")
+    region = Region(*map(int, text.split(",")))
+    if not (
+        region.left <= region.right < REGION_COLUMNS and region.top <= region.bottom < REGION_ROWS
+    ):
+        raise ValueError(f"must be inside {REGION_COLUMNS} columns and {REGION_ROWS} rows")
+    return region
+
+
+def _region_text(text: str) -> str:
+    parse_region(text)
+    return text
+
+
+RegionText = Annotated[str, AfterValidator(_region_text)]
+
+
 class ImageFilterParams(BaseModel):
     """Canonical set of image-membership filters, shared by gallery, export, and analytics.
 
@@ -73,6 +107,10 @@ class ImageFilterParams(BaseModel):
     - `review` keeps images with any of the given verdicts. A verdict belongs to the image in this project, not to a job, and is no annotation.
     - `longer_side_min` / `longer_side_max` look at the larger of width and height, both ends included. An image whose width or height is unknown never matches them. They are what a bar of the size chart selects; `width_*` and `height_*` constrain each side on its own.
     - `aspect_ratio_min` / `aspect_ratio_max` look at width divided by height, rounded to three decimals, both ends included. An image whose width or height is unknown never matches them.
+    - `box_*` and `polygon_*` describe **one object**: an image matches when one and the same box meets every `box_*` constraint, and one and the same polygon every `polygon_*` constraint. With both kinds the image needs such a box and such a polygon. `labels` then has to hold for that object as well. They are looked for in the same job or tasks as `is_annotated`. (`bbox_count_*` and `polygon_count_*` count objects and are not about one of them.)
+    - `box_size_*` and `polygon_size_*` are the side of a square as large as the object, in pixels of the image. An image of unknown size never matches them.
+    - `box_region` / `polygon_region` name an area as `<left>,<top>,<right>,<bottom>` in cells of a grid of 32 columns and 24 rows, counted from 0, all four included. An object matches when it covers any part of the area.
+    - `labels_together` keeps images that have **each** of these labels, while `labels` needs one of them. Any box or outline of the label will do: what `box_*`, `polygon_*` and `labels` ask of an object is not asked of these.
     - `filepath_pattern` is a glob (`*`, `?`) matched case-insensitively against the whole path; `filepath_paths` are directory prefixes combined with OR.
     - Quality, RGB, and `issues` constraints only ever match images whose quality metrics finished computing; an image without completed metrics is excluded as soon as any of them is set.
     """
@@ -107,6 +145,47 @@ class ImageFilterParams(BaseModel):
     labels: list[Annotated[str, AfterValidator(_label_condition_text)]] | None = Field(
         default=None,
         description="Images with a box or an outline of any of these labels. Each entry is a label id, or `<label id>:<lowest>:<highest>` to look only at shapes in that confidence range (0-1)",
+    )
+
+    labels_together: list[UUID] | None = Field(
+        default=None, description="Images that have each of these labels on a box or an outline"
+    )
+
+    # One box that meets all of these
+    box_size_min: float | None = Field(
+        default=None, ge=0, description="Side of a square as large as the box, in pixels"
+    )
+    box_size_max: float | None = Field(default=None, ge=0)
+    box_ratio_min: float | None = Field(
+        default=None, ge=0, description="Width of the box divided by its height, in pixels"
+    )
+    box_ratio_max: float | None = Field(default=None, ge=0)
+    box_width_min: float | None = Field(
+        default=None, ge=0, description="Width of the box as a part of the image (0-1)"
+    )
+    box_width_max: float | None = Field(default=None, ge=0)
+    box_height_min: float | None = Field(
+        default=None, ge=0, description="Height of the box as a part of the image (0-1)"
+    )
+    box_height_max: float | None = Field(default=None, ge=0)
+    box_region: RegionText | None = Field(
+        default=None,
+        description="Area a box covers a part of: `<left>,<top>,<right>,<bottom>` in cells of 32 columns and 24 rows",
+    )
+
+    # One polygon that meets all of these
+    polygon_size_min: float | None = Field(
+        default=None, ge=0, description="Side of a square as large as the polygon, in pixels"
+    )
+    polygon_size_max: float | None = Field(default=None, ge=0)
+    polygon_points_min: int | None = Field(default=None, ge=0, description="Points of the polygon")
+    polygon_points_max: int | None = Field(default=None, ge=0)
+    polygon_fill_min: float | None = Field(
+        default=None, ge=0, description="Part of the box around the polygon that is inside it (0-1)"
+    )
+    polygon_fill_max: float | None = Field(default=None, ge=0)
+    polygon_region: RegionText | None = Field(
+        default=None, description="Area a polygon covers a part of, written as `box_region`"
     )
 
     # Identity and path
@@ -172,6 +251,12 @@ class ImageFilterParams(BaseModel):
     sharpness_max: float | None = Field(
         default=None, ge=0, le=1, description="Maximum sharpness score (0-1)"
     )
+    laplacian_min: float | None = Field(
+        default=None,
+        ge=0,
+        description="Minimum sharpness as it was measured: the variance of the Laplacian, without an upper end",
+    )
+    laplacian_max: float | None = Field(default=None, ge=0)
     brightness_min: float | None = Field(
         default=None, ge=0, le=1, description="Minimum brightness score (0-1)"
     )
@@ -210,6 +295,17 @@ class ImageFilterParams(BaseModel):
     blue_max: float | None = Field(
         default=None, ge=0, le=1, description="Maximum blue channel average (0-1)"
     )
+    colorfulness_min: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="Minimum difference between the strongest and the weakest channel average (0 is grey)",
+    )
+    colorfulness_max: float | None = Field(default=None, ge=0, le=1)
+    warmth_min: float | None = Field(
+        default=None, ge=-1, le=1, description="Minimum red channel average minus blue (-1 to 1)"
+    )
+    warmth_max: float | None = Field(default=None, ge=-1, le=1)
 
     # Quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate
     issues: list[str] | None = Field(

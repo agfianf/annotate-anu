@@ -48,7 +48,7 @@ from app.models.user import users
 from app.repositories.annotation_write import CREATE_KEY
 from app.repositories.image_scope import ImageScopeRepository
 from app.repositories.prediction import among
-from app.repositories.project_image import in_job_or_tasks
+from app.repositories.project_scope import in_job_or_tasks
 
 #: First half of the locks that keep two workers off one version. Any number that nothing else uses
 WORK_LOCK = 7_301_226

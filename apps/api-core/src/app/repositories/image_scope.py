@@ -31,11 +31,8 @@ from app.models.annotation import detections, segmentations
 from app.models.data_management import project_images, shared_image_tags, shared_images
 from app.models.image import images
 from app.models.project import labels
-from app.repositories.project_image import (
-    ProjectImageRepository,
-    in_job_or_tasks,
-    with_open_suggestions,
-)
+from app.repositories.project_image import ProjectImageRepository, with_open_suggestions
+from app.repositories.project_scope import in_job_or_tasks
 from app.schemas.image_filters import ImageFilterParams
 
 #: The table `keep_scope` fills. It has metadata of its own, so that migrations do not see it.

@@ -32,7 +32,8 @@ from app.models.task import tasks
 from app.models.user import users
 from app.repositories.image_scope import ImageScopeRepository
 from app.repositories.prediction import among
-from app.repositories.project_image import has_any_annotation, in_job_or_tasks
+from app.repositories.project_image import has_any_annotation
+from app.repositories.project_scope import in_job_or_tasks
 
 #: Any number, as long as nothing else takes a lock with it. Whoever holds the lock is the one that works.
 WORK_LOCK = 7_301_225

@@ -2,6 +2,7 @@
 
 from sqlalchemy import (
     Column,
+    Computed,
     DateTime,
     Float,
     ForeignKey,
@@ -11,7 +12,7 @@ from sqlalchemy import (
     Table,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import BIT, JSONB, UUID
 
 from app.helpers.database import metadata
 
@@ -216,6 +217,25 @@ segmentations = Table(
     Column("bbox_x_max", Float, nullable=True),
     Column("bbox_y_max", Float, nullable=True),
     Column("area", Float, nullable=True, comment="Cached area"),
+    # Worked out by Postgres whenever the outline is written, with functions of the migration c4d5e6f7a8b9
+    Column(
+        "point_count",
+        Integer,
+        Computed("polygon_point_count(polygon)", persisted=True),
+        comment="Points of the outline",
+    ),
+    Column(
+        "area_share",
+        Float,
+        Computed("polygon_area(polygon)", persisted=True),
+        comment="Part of the image inside the outline (0-1). Unlike `area`, which callers fill in as they like",
+    ),
+    Column(
+        "cells",
+        BIT(768),
+        Computed("polygon_cells(polygon)", persisted=True),
+        comment="Cells of a grid of 32 columns and 24 rows that the outline covers, row by row",
+    ),
     Column("confidence", Float, nullable=True),
     Column(
         "attributes",

@@ -32,16 +32,11 @@ class ImageQualityService:
     """Service for computing and managing image quality metrics."""
 
     @staticmethod
-    def compute_sharpness(image_array: np.ndarray) -> float:
-        """Compute sharpness score using Laplacian variance method.
-
-        Higher values indicate sharper images. Normalized to 0-1 range.
+    def compute_laplacian_variance(image_array: np.ndarray) -> float:
+        """How sharp an image is, without an upper end. Photos have a few hundred to several thousand.
 
         Args:
             image_array: RGB image as numpy array
-
-        Returns:
-            Sharpness score (0-1), higher = sharper
         """
         # Convert to grayscale
         if len(image_array.shape) == 3:
@@ -50,12 +45,25 @@ class ImageQualityService:
             gray = image_array
 
         # Compute Laplacian and its variance
-        laplacian = cv2.Laplacian(gray, cv2.CV_64F)
-        variance = laplacian.var()
+        return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
-        # Normalize to 0-1 (typical variance ranges from 0 to ~1000+)
-        # Using 500 as normalization factor based on empirical testing
-        return min(variance / 500.0, 1.0)
+    @staticmethod
+    def compute_sharpness(laplacian_variance: float) -> float:
+        """The sharpness score (0-1) that the overall quality and the blur issue are made from. Most photos reach its end."""
+        return min(laplacian_variance / 500.0, 1.0)
+
+    @staticmethod
+    def compute_pixel_histogram(image_array: np.ndarray) -> list[int]:
+        """Of 10,000 pixels, how many are in each of 32 steps of red, then of green, then of blue.
+
+        Args:
+            image_array: RGB image as numpy array (H, W, 3)
+        """
+        shares = []
+        for channel in range(3):
+            steps = np.bincount((image_array[:, :, channel] >> 3).ravel(), minlength=32)
+            shares += np.round(steps / steps.sum() * 10_000).astype(int).tolist()
+        return shares
 
     @staticmethod
     def compute_brightness(image_array: np.ndarray) -> float:
@@ -225,7 +233,8 @@ class ImageQualityService:
         image_array = np.array(pil_image)
 
         # Compute metrics
-        sharpness = ImageQualityService.compute_sharpness(image_array)
+        laplacian_variance = ImageQualityService.compute_laplacian_variance(image_array)
+        sharpness = ImageQualityService.compute_sharpness(laplacian_variance)
         brightness = ImageQualityService.compute_brightness(image_array)
         contrast = ImageQualityService.compute_contrast(image_array)
         red_avg, green_avg, blue_avg = ImageQualityService.compute_channel_averages(image_array)
@@ -233,6 +242,8 @@ class ImageQualityService:
 
         return {
             "sharpness": sharpness,
+            "laplacian_variance": laplacian_variance,
+            "pixel_histogram": ImageQualityService.compute_pixel_histogram(image_array),
             "brightness": brightness,
             "contrast": contrast,
             "red_avg": red_avg,
@@ -293,6 +304,26 @@ class ImageQualityService:
         return uniqueness_scores
 
     @staticmethod
+    async def _complete_measures(connection: AsyncConnection, item: dict) -> str:
+        """Add what an earlier version did not measure to a finished record, and change nothing else in it. An image that cannot be read keeps its numbers and is not tried again."""
+        image_id = item["shared_image_id"]
+        try:
+            with Image.open(settings.SHARE_ROOT / item["file_path"]) as img:
+                image_array = np.array(colours(img))
+            measures = {
+                "laplacian_variance": ImageQualityService.compute_laplacian_variance(image_array),
+                "pixel_histogram": ImageQualityService.compute_pixel_histogram(image_array),
+            }
+        except Exception as e:
+            logger.warning(f"Could not measure image {image_id} again: {e}")
+            await ImageQualityRepository.update_metrics(
+                connection, image_id, {"pixel_histogram": []}
+            )
+            return "failed"
+        await ImageQualityRepository.update_metrics(connection, image_id, measures)
+        return "processed"
+
+    @staticmethod
     async def process_batch(
         connection: AsyncConnection,
         project_id: int,
@@ -312,6 +343,12 @@ class ImageQualityService:
 
         if not batch_items:
             return results
+
+        again = [item for item in batch_items if item.get("status") == "completed"]
+        for item in again:
+            outcome = await ImageQualityService._complete_measures(connection, item)
+            results[outcome] += 1
+        batch_items = [item for item in batch_items if item.get("status") != "completed"]
 
         # First pass: compute individual metrics
         computed_metrics: dict[UUID, dict] = {}
@@ -389,6 +426,8 @@ class ImageQualityService:
                     shared_image_id,
                     {
                         "sharpness": metrics["sharpness"],
+                        "laplacian_variance": metrics["laplacian_variance"],
+                        "pixel_histogram": metrics["pixel_histogram"],
                         "brightness": metrics["brightness"],
                         "contrast": metrics["contrast"],
                         "red_avg": metrics["red_avg"],
