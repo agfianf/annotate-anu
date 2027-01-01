@@ -84,7 +84,8 @@ export class Api {
 
 export async function launch() {
   if (arg('shots')) mkdirSync(arg('shots'), { recursive: true })
-  return puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,900'] })
+  // The size from the start, because a page that opens in a new tab looks at it before a test can set it
+  return puppeteer.launch({ headless: true, defaultViewport: { width: 1440, height: 900 }, args: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=1440,900'] })
 }
 
 export class AnnotationPage {

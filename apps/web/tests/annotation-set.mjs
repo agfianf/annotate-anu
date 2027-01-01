@@ -61,8 +61,11 @@ const shown = async (p, number, of = 3) => {
   await until(() => p.header(), h => h?.number === number && h.images === of, `image ${number} of ${of}`)
   return until(() => address(p).searchParams.get('imageId'), Boolean, 'the image in the address')
 }
+/** The button above the gallery, with how many images the set has. */
+const openSet = (p, images) => p.page.waitForSelector(`[aria-label="Open set (${images})"]`, { timeout: 15000 }).catch(() => { throw new Error(`No set with ${images} images above the gallery`) })
 const jobLink = p => p.page.evaluate(() => [...document.querySelectorAll('main a')].find(({ innerText }) => /Job \d+/.test(innerText))?.innerText)
 const shot = async (p, name) => { if (shots) await p.page.screenshot({ path: `${shots}/${name}.png` }) }
+const plural = count => `${count} ${count === 1 ? 'image' : 'images'}`
 const labelled = async (image, label) => (await api.stored(image)).filter(({ labelId }) => labelId === label).length
 const shapes = async image => (await api.stored(image)).length
 
@@ -128,9 +131,9 @@ test('what a filter finds is repaired in one go, in the job of each image', asyn
   await p.clickButton('Back to Explore')
   await toExplore(p)
   await until(() => p.page.$(`[aria-label="Remove the filter for ${fixture.name}"]`), Boolean, 'the filter')
-  await has(p, 'Back to the set (3)')
+  await openSet(p, 3)
   await has(p, '0 images', 'the gallery knows what was deleted')
-  await press(p, 'Back to the set')
+  await (await openSet(p, 3)).click()
   await toSetTab(p)
   await shown(p, 1)
 })
@@ -237,32 +240,82 @@ test('selected images make a set, and more can be added to it', async ({ p, fixt
   const setTab = p.page
   p.page = explorer
   await p.page.bringToFront()
-  // What was selected still is, and the way back shows without a selection
+  await openSet(p, images)
   await p.page.keyboard.press('Escape')
-  await has(p, `Back to the set (${images})`)
+  await tile(0)
+  await has(p, '1 image selected')
+  await openSet(p, images)
+  await press(p, `Add to set (${images})`)
+  await has(p, 'Already in the set')
+  await p.page.keyboard.press('Escape')
   await tile(1)
   await has(p, '1 image selected')
-  await press(p, 'Add to the set')
-  await has(p, 'Back to the set (3)')
-  await press(p, 'Back to the set')
+  await press(p, `Add to set (${images})`)
+  await has(p, `${plural(3 - images)} added, 3 in the set`)
+  await shot(p, 'set-added')
+  await openSet(p, 3)
+  await press(p, 'Undo')
+  await has(p, `Taken back, ${images} in the set`)
+  await openSet(p, images)
+  await tile(1)
+  await press(p, `Add to set (${images})`)
+  await has(p, `${plural(3 - images)} added, 3 in the set`)
+  await p.page.evaluate(() => [...document.querySelectorAll('[aria-label="Added to the set"] button')].find(({ innerText }) => innerText.trim() === 'Open set').click())
   await toSetTab(p)
   assert.equal(p.page, setTab, 'a second tab with the same set')
-  await shown(p, 1)
+  // It goes to another address, and cannot be asked meanwhile
+  await until(() => p.header().catch(() => null), h => h?.number === images + 1 && h.images === 3, 'the image that was added')
 })
 
-test('a set says that it is temporary, and lasts in its tab after a new one was made', async ({ p, fixture }) => {
+test('each Annotate makes a set of its own, which the list opens, archives, brings back and deletes', async ({ p, fixture }) => {
   await annotateAll(p, fixture)
-  await has(p, 'Temporary set')
-  await has(p, '14 days left')
-  await until(() => p.page.title(), title => title.startsWith('Temporary set (3)'), 'the name of the tab')
   await shown(p, 1)
   const first = p.page
   p.page = p.explore
   await p.page.bringToFront()
-  await has(p, '2 images match')
-  await p.page.evaluate(() => localStorage.setItem('annotate-set:1', JSON.stringify({ ...JSON.parse(localStorage.getItem('annotate-set:1')), id: 'p1-another' })))
+  await p.page.click('[data-index="0"]')
+  await p.page.keyboard.press('Escape')
+  const box = await (await p.page.waitForSelector('[data-index="0"]')).boundingBox()
+  await p.page.mouse.click(box.x + box.width / 2, box.y + box.height / 4)
+  await has(p, '1 image selected')
+  await press(p, 'Annotate')
+  const name = '1 selected image of'
+  const second = await until(async () => (await p.context.pages()).find(page => page !== first && page !== p.explore && page.url().includes('/annotation')), Boolean, 'a second tab')
+  await p.page.bringToFront()
+  const list = async () => {
+    await p.page.click('[aria-label="All temporary sets"], [aria-label="Archived sets"]')
+    return p.page.waitForSelector('[role=dialog][aria-label="Temporary sets"]')
+  }
+  const rows = () => p.page.$$eval('[aria-label="Temporary sets"] li', items => items.map(item => `${item.closest('section') ? 'archive: ' : ''}${item.querySelector('p').innerText}`))
+  await list()
+  await until(rows, now => now.length === 2 && now[0].startsWith(name) && !now[1].startsWith('archive'), 'both sets, the newest first')
+  await shot(p, 'set-list')
+  const act = action => p.page.evaluate((action, name) => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(button => button.ariaLabel?.startsWith(`${action} ${name}`)).click(), action, name)
+  await act('Archive')
+  await until(rows, now => now.length === 2 && now[1].startsWith(`archive: ${name}`), 'the second one in the archive')
+  await shot(p, 'set-list-archive')
+  await act('Bring')
+  await until(rows, now => now[0].startsWith(name), 'it is back')
+  await act('Delete')
+  await has(p, 'Only this list in your browser goes')
+  await shot(p, 'set-delete')
+  await press(p, 'Delete the list')
+  await list()
+  await until(rows, now => now.length === 1, 'one set is left')
+  await p.page.keyboard.press('Escape')
+  await second.close()
+  // The other one is as it was
   p.page = first
+  await p.page.bringToFront()
   await p.page.reload({ waitUntil: 'domcontentloaded' })
+  await shown(p, 1)
+})
+
+test('a set says that it is temporary', async ({ p, fixture }) => {
+  await annotateAll(p, fixture)
+  await has(p, 'Temporary set')
+  await has(p, '14 days left')
+  await until(() => p.page.title(), title => title.startsWith('Temporary set (3)'), 'the name of the tab')
   await shown(p, 1)
 })
 
@@ -292,7 +345,9 @@ test('a set is finished only after a yes, which can mark its images as good', as
   assert.deepEqual(await verdicts(), ['good', 'good'])
   await press(p, 'Back to Explore')
   await toExplore(p)
-  await until(() => p.text(), text => text.includes('2 images match') && !text.includes('Back to the set'), 'the set is gone from Explore')
+  await until(() => p.text(), text => text.includes('2 images match'), 'Explore')
+  await p.page.waitForSelector('[aria-label="Archived sets"]')
+  assert.equal(await p.page.$('[aria-label="All temporary sets"]'), null, 'no set is open any more')
 })
 
 test('selected objects make a set of their images', async ({ p, fixture }) => {
