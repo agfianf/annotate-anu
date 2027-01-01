@@ -17,16 +17,16 @@ interface TileProps {
   children: ReactNode;
 }
 
-/** One chart of a board, with what it says above it. The squared paper of the panel shows through. */
+/** One chart of a board. Its name is what the eye looks for, and what it says is the quiet line below. The squared paper of the panel shows through. */
 export function Tile({ title, info, finding, missing, end, className, children }: TileProps) {
   return (
     <section aria-label={title} className={cn('flex min-w-0 flex-col px-4 pb-3 pt-3.5 outline outline-rule @min-[560px]:px-5', className)}>
-      <div className="flex min-h-7 items-center gap-1.5">
-        <h4 className="type-column truncate text-gray-600">{title}</h4>
+      <div className="flex min-h-6 items-center gap-1.5">
+        <h4 className="type-name truncate text-gray-900">{title}</h4>
         {info && <InfoTip label={`About ${title.toLowerCase()}`}>{info}</InfoTip>}
         {end && <div className="type-figure ml-auto shrink-0 pl-2 text-gray-600">{end}</div>}
       </div>
-      <p className="type-finding text-gray-900">{finding}</p>
+      <p className="text-xs text-gray-600">{finding}</p>
       {missing && <p className="text-xs text-gray-600">{missing}</p>}
       <div className="flex flex-1 flex-col justify-end pt-4">{children}</div>
     </section>
