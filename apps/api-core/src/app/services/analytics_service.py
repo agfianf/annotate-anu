@@ -93,42 +93,30 @@ def dimension_bins(
 ) -> list[tuple[int, int]]:
     """Evenly spaced integer bins for ``count`` values spanning ``min_val``..``max_val``.
 
+    Both ends belong to a bin and no value is in two of them, so a bin is also the filter for the images it counts. Values that lie close together get fewer bins.
+
     Takes the range and the population size rather than the values themselves, so the bins can be chosen without pulling every image into memory. Sturges' rule only ever needed the count.
     """
     if count <= 0:
         return []
-    if min_val == max_val:
-        return [(min_val, max_val)]
 
     num_bins = _sturges_bin_count(count, max_bins)
     width = (max_val - min_val) / num_bins
-    bins = []
-    for index in range(num_bins):
-        bin_min = int(min_val + index * width)
-        bin_max = max_val if index == num_bins - 1 else int(min_val + (index + 1) * width)
-        bins.append((bin_min, bin_max))
-    return bins
+    starts = sorted({int(min_val + index * width) for index in range(num_bins)})
+    return list(zip(starts, [start - 1 for start in starts[1:]] + [max_val]))
 
 
 def ratio_bins(
     count: int, min_val: float, max_val: float, max_bins: int = 8
 ) -> list[tuple[float, float]]:
-    """Evenly spaced aspect-ratio bins, rounded to two decimals as the panels display them."""
-    if count <= 0:
-        return []
-    if min_val == max_val:
-        return [(min_val, max_val)]
+    """Evenly spaced aspect-ratio bins for ratios of three decimals, each starting at a full hundredth as the panels display them.
 
-    num_bins = _sturges_bin_count(count, max_bins)
-    width = (max_val - min_val) / num_bins
-    bins = []
-    for index in range(num_bins):
-        bin_min = round(min_val + index * width, 2)
-        bin_max = (
-            round(max_val, 2) if index == num_bins - 1 else round(min_val + (index + 1) * width, 2)
-        )
-        bins.append((bin_min, bin_max))
-    return bins
+    Like `dimension_bins`, they share no value: a bin that ends at 1.249 is followed by one that starts at 1.25.
+    """
+    hundredths = dimension_bins(
+        count, round(min_val * 1000) // 10, round(max_val * 1000) // 10, max_bins
+    )
+    return [(low / 100, min((high * 10 + 9) / 1000, max_val)) for low, high in hundredths]
 
 
 def _create_dynamic_bins(
@@ -331,11 +319,7 @@ async def aspect_ratio_histogram(
     connection: AsyncConnection, project_id: int, filters: ImageFilterParams, summary: dict
 ) -> list[AspectRatioBucket]:
     """Histogram of width divided by height across the matching images."""
-    bins = ratio_bins(
-        summary["measured_images"],
-        round(summary["min_ratio"], 3),
-        round(summary["max_ratio"], 3),
-    )
+    bins = ratio_bins(summary["measured_images"], summary["min_ratio"], summary["max_ratio"])
     if not bins:
         return []
     counts = await AnalyticsRepository.aspect_ratio_bucket_counts(

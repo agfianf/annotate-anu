@@ -71,6 +71,8 @@ class ImageFilterParams(BaseModel):
     - `labels` keeps images with a box (`detections`) or an outline (`segmentations`) of **any** of the labels, looked for in the same job or tasks as `is_annotated`. A label may carry a confidence range; a shape without a confidence was drawn by a person and counts as 1. Each entry is one string because a query string cannot carry nested objects.
     - `has_suggestions` keeps images on which a model's suggestion still waits for a decision (`predictions` with the state `open`), looked for in the same job or tasks as `is_annotated`. A suggestion is no annotation: it changes neither `is_annotated` nor any of the counts.
     - `review` keeps images with any of the given verdicts. A verdict belongs to the image in this project, not to a job, and is no annotation.
+    - `longer_side_min` / `longer_side_max` look at the larger of width and height, both ends included. An image whose width or height is unknown never matches them. They are what a bar of the size chart selects; `width_*` and `height_*` constrain each side on its own.
+    - `aspect_ratio_min` / `aspect_ratio_max` look at width divided by height, rounded to three decimals, both ends included. An image whose width or height is unknown never matches them.
     - `filepath_pattern` is a glob (`*`, `?`) matched case-insensitively against the whole path; `filepath_paths` are directory prefixes combined with OR.
     - Quality, RGB, and `issues` constraints only ever match images whose quality metrics finished computing; an image without completed metrics is excluded as soon as any of them is set.
     """
@@ -118,6 +120,12 @@ class ImageFilterParams(BaseModel):
     width_max: int | None = Field(default=None, ge=0)
     height_min: int | None = Field(default=None, ge=0)
     height_max: int | None = Field(default=None, ge=0)
+    longer_side_min: int | None = Field(
+        default=None, ge=0, description="Minimum of the larger of width and height, in pixels"
+    )
+    longer_side_max: int | None = Field(
+        default=None, ge=0, description="Maximum of the larger of width and height, in pixels"
+    )
     file_size_min: int | None = Field(default=None, ge=0)
     file_size_max: int | None = Field(default=None, ge=0)
     aspect_ratio_min: float | None = Field(

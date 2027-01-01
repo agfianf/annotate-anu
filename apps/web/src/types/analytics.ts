@@ -73,10 +73,10 @@ export interface TagDistribution {
 }
 
 export interface DimensionBucket {
-  bucket: string;                      // e.g., "320-640px", "640-1024px"
+  bucket: string;                      // e.g., "320-639px", "640-1024px"
   count: number;
-  min: number;                         // Bucket min value
-  max: number;                         // Bucket max value
+  min: number;                         // Smallest longer side in the bucket
+  max: number;                         // Largest one, included
 }
 
 export interface AspectRatioBucket {

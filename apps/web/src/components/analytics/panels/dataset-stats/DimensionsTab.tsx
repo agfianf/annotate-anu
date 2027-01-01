@@ -20,7 +20,7 @@ export function DimensionsTab({
         info="The longer side of an image. Choose bars to filter the images."
         finding={(share, range) => `${share} images are ${range.replace('px', ' px')}`}
         buckets={data.dimension_histogram ?? []}
-        toFilter={(min, max) => ({ width_min: min, width_max: max, height_min: min, height_max: max })}
+        toFilter={(min, max) => ({ longer_side_min: min, longer_side_max: max })}
         onFilterUpdate={onFilterUpdate}
         prefersReducedMotion={prefersReducedMotion}
       />

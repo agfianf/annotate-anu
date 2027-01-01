@@ -112,7 +112,7 @@ These change which images match, and therefore the counts, the analytics panels,
 - **Search** — matches on filename.
 - **File path** — a path pattern and a directory selection from the file tree.
 - **Image UIDs** — a list of shared-image IDs, for targeted review. This is also how "export only my selection" is expressed.
-- **Dimensions** — width, height, aspect ratio, and file size ranges.
+- **Dimensions** — width, height, longer side, aspect ratio, and file size ranges. The longer side (`longer_side_min` / `longer_side_max`) is the larger of width and height; the size chart counts by it and its bars set it. Like the chart, it leaves out images whose width or height is unknown. The aspect ratio is width divided by height, rounded to three decimals. Filter and chart compare it with one expression (`aspect_ratio_within()` in `repositories/project_image.py`), because the column `shared_images.aspect_ratio` was filled by a migration only and is empty for images registered since.
 - **Annotation counts** — object count, bbox count, and polygon count ranges, each with its own minimum and maximum.
 - **Quality metrics** — quality, sharpness, brightness, contrast, uniqueness ranges, RGB channel ranges, and quality issues. Any quality or RGB or issues constraint implicitly requires the image's quality metrics to have status `completed`.
 

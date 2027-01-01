@@ -25,6 +25,9 @@ export interface ExploreFiltersState {
   sizeFilter: ('small' | 'medium' | 'large')[];
   widthRange?: { min: number; max: number };
   heightRange?: { min: number; max: number };
+  /** The larger of width and height, as the size chart counts it. */
+  longer_side_min?: number;
+  longer_side_max?: number;
   aspectRatioRange?: { min: number; max: number };
   sizeRange?: { min: number; max: number };
   filepathPattern?: string; // Deprecated - use filepathPaths
@@ -352,6 +355,8 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     filters.sizeFilter.length > 0 ||
     filters.widthRange !== undefined ||
     filters.heightRange !== undefined ||
+    filters.longer_side_min !== undefined ||
+    filters.longer_side_max !== undefined ||
     filters.aspectRatioRange !== undefined ||
     filters.sizeRange !== undefined ||
     filters.filepathPattern !== undefined ||

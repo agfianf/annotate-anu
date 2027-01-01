@@ -54,6 +54,8 @@ export interface FilterSnapshot {
   width_max?: number;
   height_min?: number;
   height_max?: number;
+  longer_side_min?: number;
+  longer_side_max?: number;
   aspect_ratio_min?: number;
   aspect_ratio_max?: number;
   file_size_min?: number;

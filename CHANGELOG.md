@@ -19,12 +19,15 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Explore, annotations:** lines are sharp at every size and have a thin dark edge, so that they stay visible on any picture. Names no longer cover each other.
 - **Explore, the bar of the selection** has a light ground, a blue edge and coloured buttons, so that it stands out from the images below it.
 - **Explore is faster:** thumbnails come 24 at a time instead of one by one, which fills the first screen sooner far away from the server. With small tiles, scrolling is more than twice as smooth and shows half as many empty tiles.
+- **API:** the filters `longer_side_min` and `longer_side_max` are new. In `dimension_histogram`, `max` now belongs to the bar, so that a bar ends at 639 when the next one starts at 640. The same goes for `aspect_ratio_histogram`, in steps of 0.001.
 
 ### Fixed
 
 - **Explore:** a click to open an image could hit the button that takes a tag off, which appears under the pointer. That button now waits half a second before it takes a click.
 - **Explore, a new tag for selected images** was created but not put on them, although it looked finished. *Create and add* now does both, together with the tags chosen before it.
 - **Files:** after a drag that ended outside of the images, the next press of Space on an image did nothing. It selects again.
+- **Explore, size chart:** choosing a bar under *Dataset statistics* > *Dimensions* shows exactly the images it counts. The bars count the longer side, but a chosen bar limited the width and the height, so that an image of 1000 × 500 px disappeared from its own bar. The filter is called *Longer side*, and links and exports carry it. Links and exports from before keep their width and height.
+- **Explore, aspect ratio:** choosing a bar shows exactly the images it counts. Images that were registered since the filter exists had no stored ratio, so the chart counted them but the filter never found them. It now computes the ratio from width and height. An export with this filter that runs again can therefore have more images than before.
 
 ### Upgrading
 
