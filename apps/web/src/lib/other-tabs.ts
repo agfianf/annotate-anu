@@ -44,3 +44,15 @@ export function followOtherTabs(client: QueryClient): void {
   })
   document.addEventListener('visibilitychange', refresh)
 }
+
+let setsChannel: BroadcastChannel | null | undefined
+const channelOfSets = () => (setsChannel ??= typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('sets-changed'))
+
+/** Somebody made, changed or deleted a temporary set here. */
+export const tellTabsOfSets = (): void => channelOfSets()?.postMessage(null)
+
+/** Also while nobody looks at this tab, which is when the page of a set can load again without being in the way. */
+export function onSetsChanged(listener: () => void): () => void {
+  channelOfSets()?.addEventListener('message', listener)
+  return () => channelOfSets()?.removeEventListener('message', listener)
+}

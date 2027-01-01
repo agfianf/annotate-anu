@@ -1177,8 +1177,99 @@ export interface ResolvedSet {
   skipped: { without_job: number; gone: number };
 }
 
-/** Both only read. Edits are saved in the job that the image is in, with `jobsApi.syncAnnotations`. */
+/** A temporary set that the project keeps, without its images. */
+export interface SetInfo {
+  id: string;
+  project_id: number;
+  name: string;
+  image_count: number;
+  /** How many of them came after it was made. */
+  added_count: number;
+  /** How many the signed-in person had on the screen. */
+  opened_count: number;
+  /** Null when that person is not here any more. */
+  made_by: string | null;
+  is_mine: boolean;
+  /** Whether the signed-in person may archive, bring back and delete it. */
+  can_manage: boolean;
+  created_at: string;
+  /** When its images or matches last became others. */
+  changed_at: string;
+  /** When it goes to the archive if nobody opens it. Null once it is there. */
+  kept_until: string | null;
+  archived_at: string | null;
+}
+
+export interface SetContent extends ResolvedSet {
+  set: SetInfo;
+  /** In the order of the set, each with what its matches have in common. */
+  images: Array<SetImage & { why: string }>;
+  /** The address of Explore it was made from, without the path. */
+  explore: Record<string, unknown>;
+  opened: string[];
+  left_out: { without_job: number; over_limit: number };
+}
+
+/** What "Add to set" did. */
+export interface SetAdded {
+  set: SetInfo;
+  /** To take it back. Null when nothing is new. */
+  addition_id: number | null;
+  images: number;
+  objects: number;
+  known: number;
+  first_image_id: string | null;
+  left_out: SetContent['left_out'];
+}
+
+/** Edits on the images of a set are saved in the job that the image is in, with `jobsApi.syncAnnotations`. */
 export const setsApi = {
+  async list(projectId: string): Promise<{ sets: SetInfo[]; limit: number }> {
+    const response = await apiClient.get<ApiResponse<{ sets: SetInfo[]; limit: number }>>(`/api/v1/projects/${projectId}/sets`);
+    return response.data.data;
+  },
+
+  async create(projectId: string, set: { request: SetRequest; name: string; why: string; explore: Record<string, unknown>; matches?: Record<string, string[]> }): Promise<SetInfo> {
+    const response = await apiClient.post<ApiResponse<SetInfo>>(`/api/v1/projects/${projectId}/sets`, set);
+    return response.data.data;
+  },
+
+  async read(projectId: string, setId: string): Promise<SetContent> {
+    const response = await apiClient.get<ApiResponse<SetContent>>(`/api/v1/projects/${projectId}/sets/${setId}`);
+    return response.data.data;
+  },
+
+  async info(projectId: string, setId: string): Promise<SetInfo> {
+    const response = await apiClient.get<ApiResponse<SetInfo>>(`/api/v1/projects/${projectId}/sets/${setId}/info`);
+    return response.data.data;
+  },
+
+  async archive(projectId: string, setId: string, isArchived: boolean): Promise<SetInfo> {
+    const response = await apiClient.patch<ApiResponse<SetInfo>>(`/api/v1/projects/${projectId}/sets/${setId}`, { is_archived: isArchived });
+    return response.data.data;
+  },
+
+  /** Only the list. Its images and their annotations stay. */
+  async delete(projectId: string, setId: string): Promise<void> {
+    await apiClient.delete(`/api/v1/projects/${projectId}/sets/${setId}`);
+  },
+
+  async add(projectId: string, setId: string, addition: { request: SetRequest; why: string }): Promise<SetAdded> {
+    const response = await apiClient.post<ApiResponse<SetAdded>>(`/api/v1/projects/${projectId}/sets/${setId}/additions`, addition);
+    return response.data.data;
+  },
+
+  async takeBack(projectId: string, setId: string, additionId: number): Promise<SetInfo> {
+    const response = await apiClient.delete<ApiResponse<SetInfo>>(`/api/v1/projects/${projectId}/sets/${setId}/additions/${additionId}`);
+    return response.data.data;
+  },
+
+  /** Counts images as opened by the signed-in person, and keeps the set out of the archive. */
+  async opened(projectId: string, setId: string, imageIds: string[]): Promise<SetInfo> {
+    const response = await apiClient.post<ApiResponse<SetInfo>>(`/api/v1/projects/${projectId}/sets/${setId}/opened`, { image_ids: imageIds });
+    return response.data.data;
+  },
+
   async resolve(projectId: string, request: SetRequest): Promise<ResolvedSet> {
     const response = await apiClient.post<ApiResponse<ResolvedSet>>(`/api/v1/projects/${projectId}/sets/resolve`, request);
     return response.data.data;

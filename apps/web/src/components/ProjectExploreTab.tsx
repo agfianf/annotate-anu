@@ -318,6 +318,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onClearSelection={selection.handleClearSelection}
           onAutoLabel={canManage ? autoLabel : undefined}
           set={set}
+          sets={pick ? undefined : annotateSet}
           onCopyViewLink={handleCopyViewLink}
           onRefresh={handleRefresh}
           resume={

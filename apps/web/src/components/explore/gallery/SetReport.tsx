@@ -24,12 +24,12 @@ export function SetReport({ set: { report, dismissReport, undoAdd, open } }: { s
     return () => clearTimeout(timer.current);
   }, [report]);
   if (!report) return null;
-  const { setId, text, imageId, canUndo } = report;
+  const { set, text, imageId, additionId } = report;
   return (
     <div onPointerEnter={hold} onPointerLeave={go} onFocus={hold} onBlur={go}>
       <FloatingBar label="Added to the set" onClose={dismissReport} closeLabel="Close" lead={<span role="status">{text}</span>}>
-        <BarButton tone="work" onClick={() => open(setId, imageId)} title={imageId ? 'In its own tab, at the first of these images' : 'In its own tab'}><ExternalLink />Open set</BarButton>
-        {canUndo && <BarButton tone="tag" onClick={undoAdd} title="The set as it was before"><Undo />Undo</BarButton>}
+        <BarButton tone="work" onClick={() => open(set, imageId)} title={imageId ? 'In its own tab, at the first of these images' : 'In its own tab'}><ExternalLink />Open set</BarButton>
+        {additionId !== null && <BarButton tone="tag" onClick={() => void undoAdd()} title="Take out what you just added"><Undo />Undo</BarButton>}
       </FloatingBar>
     </div>
   );

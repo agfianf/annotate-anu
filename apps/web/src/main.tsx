@@ -13,7 +13,8 @@ import '@fontsource-variable/jetbrains-mono'
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/source-sans-3'
 import './index.css'
-import { followOtherTabs } from './lib/other-tabs'
+import { followOtherTabs, onSetsChanged } from './lib/other-tabs'
+import { outdateSetLists } from './lib/set-queries'
 import { startTheme } from './lib/theme'
 
 // Router
@@ -40,6 +41,7 @@ const queryClient = new QueryClient({
   },
 })
 followOtherTabs(queryClient)
+onSetsChanged(() => outdateSetLists(queryClient))
 
 /**
  * Inner App Component

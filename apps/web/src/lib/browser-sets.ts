@@ -1,0 +1,60 @@
+/** Sets of version 0.9.0, which were only in the browser they were made in. They can be moved to the project, and no new ones are made here. */
+
+const KEY = 'annotate-set:'
+const OPENED_KEY = 'annotate-set-opened:'
+/** One that nobody put into the archive was kept this long. */
+const KEPT_FOR_MS = 14 * 24 * 60 * 60_000
+
+export interface BrowserSet {
+  key: string
+  name: string
+  why: string
+  explore: Record<string, unknown>
+  isArchived: boolean
+  imageIds: string[]
+  matches: Record<string, string[]>
+  opened: string[]
+}
+
+interface Stored {
+  projectId: string
+  name: string
+  why: string
+  createdAt: number
+  archivedAt?: number
+  restoredAt?: number
+  explore?: Record<string, unknown>
+  entries: Array<{ jobImageId: string; matches: string[] }>
+}
+
+function read<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null
+  } catch {
+    return null
+  }
+}
+
+/** The oldest first, so that they stand in the same order once they are moved one after the other. */
+export function browserSets(projectId: string, now = Date.now()): BrowserSet[] {
+  return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '')
+    .filter((key) => key.startsWith(KEY))
+    .flatMap((key) => {
+      const set = read<Stored>(key)
+      if (!set || !Array.isArray(set.entries) || set.entries.length === 0 || set.projectId !== projectId) return []
+      if (set.archivedAt === undefined && now >= (set.restoredAt ?? set.createdAt) + KEPT_FOR_MS) return []
+      const opened = read<unknown>(OPENED_KEY + key.slice(KEY.length))
+      return [{ key, set, opened: Array.isArray(opened) ? (opened as string[]) : [] }]
+    })
+    .sort((a, b) => a.set.createdAt - b.set.createdAt)
+    .map(({ key, set, opened }) => ({
+      key, opened, name: set.name || 'Selected images', why: set.why ?? '', explore: set.explore ?? {}, isArchived: set.archivedAt !== undefined,
+      imageIds: set.entries.map(({ jobImageId }) => jobImageId),
+      matches: Object.fromEntries(set.entries.filter(({ matches }) => matches?.length > 0).map(({ jobImageId, matches }) => [jobImageId, matches])),
+    }))
+}
+
+export function forgetBrowserSet({ key }: BrowserSet): void {
+  localStorage.removeItem(key)
+  localStorage.removeItem(OPENED_KEY + key.slice(KEY.length))
+}

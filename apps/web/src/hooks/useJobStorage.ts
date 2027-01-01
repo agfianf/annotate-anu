@@ -127,7 +127,7 @@ export function useJobStorage(jobId: string | null, setId: string | null, projec
     return jobId !== undefined && !!setJobs.get(jobId)?.can_edit
   }, [setId, imagesById, setJobs])
 
-  const setProjectId = set.set?.projectId
+  const setProjectId = set.projectId ?? undefined
   const loader = useMemo(() => new AnnotationLoader(async imageIds => {
     const wanted = isOnServer ? imageIds.flatMap(id => imagesById.get(id) ?? []) : []
     if (wanted.length === 0) return
