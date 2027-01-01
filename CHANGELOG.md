@@ -1,8 +1,10 @@
 # Changelog
 
-What changes in AnnotateANU for the people who use it or run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). All five apps share one version number. The app shows it in the account menu at the bottom left, and on a phone in the main menu.
+What changes in AnnotateANU for the people who use it or run it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). All five apps share one version number. The app shows it under its name in the menu on the left, and on a phone in the main menu.
 
 ## [Unreleased]
+
+## [0.8.0] - 2027-01-01
 
 ### Added
 
@@ -338,7 +340,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/agfianf/annotate-anu/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/agfianf/annotate-anu/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/agfianf/annotate-anu/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/agfianf/annotate-anu/compare/v0.4.0...v0.5.0
