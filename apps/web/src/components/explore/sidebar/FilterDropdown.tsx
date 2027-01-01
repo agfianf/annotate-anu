@@ -8,9 +8,8 @@ import { SearchField } from '@/components/ui/SearchField';
 import { describeError } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 import { CheckMark } from './CheckMark';
-import { TileDisplay, type TileDisplayProps } from './TileDisplay';
 
-interface FilterDropdownProps<Item> extends TileDisplayProps {
+interface FilterDropdownProps<Item> {
   title: string;
   /** Text of the button while nothing is chosen. */
   placeholder: string;
@@ -43,7 +42,7 @@ const linkButton = 'rounded-xs text-xs font-medium text-brand-700 hover:underlin
 export function FilterDropdown<Item>({
   title, placeholder, chosenLabel, isOpen, onToggleOpen, search, onSearchChange, searchLabel, items, itemKey, isSelected,
   onToggleItem, renderItem, rowHeight, isLoading, loadingLabel, error, errorTitle, onRetry, isRetrying, emptyLabel,
-  onSelectAll, onClear, ...display
+  onSelectAll, onClear,
 }: FilterDropdownProps<Item>) {
   const listRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -57,12 +56,9 @@ export function FilterDropdown<Item>({
 
   return (
     <div>
-      <div className="group/row relative mb-1 flex min-h-6 items-center justify-between gap-2">
-        <span className="text-xs font-medium text-gray-700">{title}</span>
-        <TileDisplay name={title} {...display} />
-      </div>
+      <p className="mb-1 text-xs font-medium text-gray-700">{title}</p>
 
-      <button type="button" onClick={onToggleOpen} aria-expanded={isOpen} aria-controls={panelId} className="field flex items-center justify-between gap-2 text-left text-sm">
+      <button type="button" onClick={onToggleOpen} aria-label={`${title}: ${chosenLabel ?? placeholder}`} aria-expanded={isOpen} aria-controls={panelId} className="field flex items-center justify-between gap-2 text-left text-sm">
         <span className={`truncate ${chosenLabel ? '' : 'text-gray-600'}`}>{chosenLabel ?? placeholder}</span>
         <ChevronDown className={cn('size-3.5 shrink-0 text-gray-600 transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-180')} />
       </button>

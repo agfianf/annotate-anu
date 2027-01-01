@@ -18,6 +18,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { getAccessToken, getStoredUser, type User } from '../lib/api-client'
 import { prefetchJob } from '../lib/prefetch-job'
 import { projectOverviewQuery } from '../lib/previews'
+import { outdateSets, prefetchSet } from '../lib/set-queries'
 import { invalidateWork, jobsQuery, modelFilesQuery, modelsQuery, myWorkQuery, projectQuery, projectsQuery, reviewsQuery, storageQuery, taskQuery, tasksQuery, usersQuery } from '../lib/queries'
 import { directoryQuery } from '../features/file-explorer/hooks/useFileTree'
 import { safeRedirect } from '../lib/navigation'
@@ -126,6 +127,8 @@ const cvatImportSearchSchema = z.object({
 const annotateSearchSchema = z.object({
   jobId: z.coerce.string().optional(),
   imageId: z.coerce.string().optional(),
+  /** Instead of a job: a set of images that Explore put together. It is kept in the browser it was made in. */
+  setId: z.coerce.string().optional().catch(undefined),
   // Opened from a quality review, which the page's back arrow then leads to
   from: z.enum(['qc']).optional().catch(undefined),
   session: z.coerce.string().optional().catch(undefined),
@@ -179,20 +182,24 @@ const annotateRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/annotation',
   validateSearch: annotateSearchSchema,
-  // Images kept in this browser need no account, a job does.
+  // Images kept in this browser need no account, a job and a set do.
   beforeLoad: ({ context, search, location }) => {
-    if (search.jobId && !context.auth.isAuthenticated && !getAccessToken()) {
+    if ((search.jobId || search.setId) && !context.auth.isAuthenticated && !getAccessToken()) {
       throw redirect({ to: '/login', search: { redirect: location.href } })
     }
   },
   // The page does not wait for it, and so opens with its frame. Going from image to image changes the address too, and needs none of this again.
   loader: ({ context, location, cause }) => {
     if (cause === 'stay') return
-    const { jobId, imageId } = location.search as z.infer<typeof annotateSearchSchema>
-    if (jobId) void prefetchJob(context.queryClient, jobId, imageId)
+    const { jobId, imageId, setId } = location.search as z.infer<typeof annotateSearchSchema>
+    if (setId) void prefetchSet(context.queryClient, setId, imageId)
+    else if (jobId) void prefetchJob(context.queryClient, jobId, imageId)
   },
   // Opening a job starts it and annotating moves its counts, so the lists left behind are out of date.
-  onLeave: ({ context }) => invalidateWork(context.queryClient),
+  onLeave: ({ context }) => {
+    invalidateWork(context.queryClient)
+    outdateSets(context.queryClient)
+  },
   component: AnnotationApp,
 })
 

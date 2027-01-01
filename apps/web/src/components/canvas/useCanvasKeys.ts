@@ -109,7 +109,16 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
         }
       }
       if (event.key === 'Enter' && tool === 'rectangle' && !draft && onCanvas) { addBox(); return true }
-      if (event.key in ARROWS && onCanvas && !command && selected.length > 0 && !isReadOnly) { nudge(ARROWS[event.key], event); return true }
+      if (event.key in ARROWS && onCanvas && !command) {
+        const { onStep } = pointer.model
+        const { x } = ARROWS[event.key]
+        if (onStep) {
+          // Going to another image would lose the shape that is being drawn
+          if (x !== 0 && !event.altKey && !event.shiftKey && draft?.kind !== tool) onStep(x)
+          return true
+        }
+        if (selected.length > 0 && !isReadOnly) { nudge(ARROWS[event.key], event); return true }
+      }
       if (event.key === ' ' && !(focusByKeyboard && !onCanvas)) {
         if (!state.panKey.get()) {
           state.panKey.set(true)

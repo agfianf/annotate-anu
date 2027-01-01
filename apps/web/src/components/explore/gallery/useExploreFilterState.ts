@@ -75,7 +75,11 @@ export function useExploreFilterState() {
   const isFiltered = useMemo(() => hasAnyFilter(filters), [filters]);
 
   const handlePanelFilterUpdate = useCallback(
-    (change: ChartFilters) => setFilters((prev) => ({ ...prev, ...contractToExploreFiltersState({ ...buildImageFilterContract(prev), ...change }) })),
+    (change: ChartFilters) => {
+      setFilters((prev) => ({ ...prev, ...contractToExploreFiltersState({ ...buildImageFilterContract(prev), ...change }) }));
+      // This one belongs to the toolbar, where it can be seen as well
+      if ('is_annotated' in change) setIsAnnotatedFilter(change.is_annotated);
+    },
     [setFilters]
   );
 
@@ -99,6 +103,8 @@ export function useExploreFilterState() {
         case 'filepath': setSidebarFilepathFilter(''); setSidebarFilepathPaths([]); break;
         case 'imageUids': setImageUids([]); break;
         case 'issues':
+        case 'formats':
+        case 'channels':
         case 'labels_together':
         case 'box_region':
         case 'polygon_region': setFilters(p => ({ ...p, [key]: undefined })); break;

@@ -1,11 +1,13 @@
 /** What the gallery shows: how many images, which filters are on, and what to do with the result. */
 
-import { Bot, Eye, EyeOff, Link as LinkIcon, Maximize2, Minimize2, RefreshCw, X } from '@/components/ui/icons';
+import { Bot, Edit3, Eye, EyeOff, Link as LinkIcon, Maximize2, Minimize2, RefreshCw, X } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { MOST_IMAGES_IN_SET } from '@/lib/annotate-set';
 import type { ReviewState, Tag } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import type { AnnotateSetActions } from '../gallery/useAnnotateSet';
 import type { ExploreFilterChipKey, FilterChip } from './filterChips';
 import { ViewSwitch } from './ViewSwitch';
 
@@ -37,6 +39,8 @@ interface FilterBarProps {
   onClearSelection: () => void;
   /** Sends a model over the selected images, or over all that match. Only for those who may start one. */
   onAutoLabel?: () => void;
+  /** Opens what the filters found on the annotation page. Only for those who may annotate. */
+  set?: AnnotateSetActions;
   onCopyViewLink: () => void;
   onRefresh: () => void;
   /** Without the title of the project, its tabs and the wide menu. */
@@ -138,7 +142,7 @@ function ReviewProgress({ counts: { good, needs_fix, unreviewed } }: { counts: R
 
 export function FilterBar({
   results, chips, filters, allTags, labels, onRemoveFilter, onRemoveTag, onRemoveLabel, onClearAll, selectedCount, isAllMatchingSelected,
-  onSelectLoaded, onSelectAllMatching, onClearSelection, onAutoLabel, onCopyViewLink, onRefresh, isFullView, onToggleFullView, showOverlays, onToggleOverlays, resume,
+  onSelectLoaded, onSelectAllMatching, onClearSelection, onAutoLabel, set, onCopyViewLink, onRefresh, isFullView, onToggleFullView, showOverlays, onToggleOverlays, resume,
   isReviewing, view, objects, reviewCounts,
 }: FilterBarProps) {
   const { matching, loaded, isLoading, isPending, isRefreshing } = results;
@@ -147,6 +151,9 @@ export function FilterBar({
   const count = objects
     ? `${plural(objects.total, 'object')} in ${plural(objects.imageTotal, 'image')}`
     : `${matching.toLocaleString()} ${noun}${hasFilters ? (matching === 1 ? ' matches' : ' match') : ''}`;
+  // With a selection, the bar over the gallery has it
+  const canAnnotate = set && matching > 0 && !isLoading && !isReviewing && selectedCount === 0;
+  const isTooMuch = matching > MOST_IMAGES_IN_SET;
   const isAllLoadedSelected = loaded > 0 && selectedCount >= loaded;
 
   return (
@@ -185,6 +192,16 @@ export function FilterBar({
             </button>
           )}
         </div>
+      )}
+
+      {canAnnotate && (
+        <button
+          type="button" className={`${textButton} ${objects ? '' : '-ml-3'}`} disabled={isPending || set.busy !== null} onPointerEnter={set.prepare} onFocus={set.prepare} onClick={() => void set.annotate()}
+          title={`${isTooMuch ? `A set holds ${MOST_IMAGES_IN_SET.toLocaleString()} images at most, so these are the first of ${matching.toLocaleString()}. ` : ''}Open them together as a new temporary set in a new tab, whatever jobs they are in`}
+        >
+          <Edit3 className="size-3.5" />
+          Annotate {isTooMuch ? `the first ${MOST_IMAGES_IN_SET.toLocaleString()}` : plural(matching, 'image')}
+        </button>
       )}
 
       {hasFilters && (

@@ -59,6 +59,10 @@ export interface CanvasModel {
   onChoose: (ids: string[]) => void
   /** Shapes can be selected but not changed. */
   isReadOnly?: boolean
+  /** The points of a polygon are only for the one that is selected alone. */
+  pointsOfOneOnly?: boolean
+  /** Takes the left and right arrow key to another image. There while nobody has taken hold of a shape here, so that a key does not move what the page selected by itself. */
+  onStep?: (by: number) => void
   onSelect: (ids: string[]) => void
   onAdd: (shape: NewShape) => void
   /** Returns how many were added. */
@@ -100,6 +104,11 @@ export const MAX_HANDLES = 5000
 export function selectedPolygons(selected: readonly Annotation[]): PolygonAnnotation[] {
   const polygons = selected.filter((a): a is PolygonAnnotation => a.type === 'polygon')
   return polygons.reduce((sum, p) => sum + p.points.length, 0) > MAX_HANDLES ? [] : polygons
+}
+
+/** The selected shapes whose points can be taken hold of. Points of several small polygons would hide what they enclose. */
+export function withPoints(selected: readonly Annotation[], ofOneOnly = false): readonly Annotation[] {
+  return ofOneOnly && selected.length > 1 ? [] : selected
 }
 
 /** The polygon point under the pointer. */
@@ -190,10 +199,11 @@ function addPoint(polygon: PolygonAnnotation, index: number, point: Point): Poly
 }
 
 export function pressSelect(model: () => CanvasModel, state: CanvasState, view: CanvasView, start: Point, { shift, ctrl }: Modifiers): Gesture {
-  const { selected, selectedIds, chosen, isReadOnly, onSelect, onChoose } = model()
+  const { selected, selectedIds, chosen, isReadOnly, pointsOfOneOnly, onSelect, onChoose } = model()
+  const grips = withPoints(selected, pointsOfOneOnly)
   const { scale } = view.get()
 
-  const handle = isReadOnly ? undefined : handleAt(selected, start, scale)
+  const handle = isReadOnly ? undefined : handleAt(grips, start, scale)
   if (handle) {
     const { polygon, index } = handle
     const grip = polygon.points[index]
@@ -204,7 +214,7 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
     }
   }
 
-  const edge = isReadOnly || shift || ctrl ? undefined : edgeAt(selected, start, scale)
+  const edge = isReadOnly || shift || ctrl ? undefined : edgeAt(grips, start, scale)
   if (edge) {
     const { polygon, index, point } = edge
     const at = (p: Point) => ({ x: point.x + p.x - start.x, y: point.y + p.y - start.y })
@@ -299,7 +309,7 @@ export function finishPolygon(model: CanvasModel, state: CanvasState, view: Canv
 }
 
 export function removeHandle(model: CanvasModel, view: CanvasView, p: Point) {
-  const handle = model.isReadOnly ? undefined : handleAt(model.selected, p, view.get().scale)
+  const handle = model.isReadOnly ? undefined : handleAt(withPoints(model.selected, model.pointsOfOneOnly), p, view.get().scale)
   if (handle && handle.polygon.points.length > 3) {
     model.onUpdate([{ ...handle.polygon, points: handle.polygon.points.filter((_, i) => i !== handle.index) }])
   }

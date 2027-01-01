@@ -283,6 +283,8 @@ async def test_tiffs_are_shown_through_a_png_copy(engine, cvat_url, share):
     assert (image["filename"], image["mime_type"]) == ("three.tif.png", "image/png")
     with Image.open(share / copy) as shown:
         assert shown.size == (100, 200)
+    (stored,) = await rows(engine, select(shared_images).where(shared_images.c.file_path == copy))
+    assert stored["metadata"] == {"channels": 1}
 
 
 async def test_a_photo_on_its_side_is_stored_upright(engine, cvat_url, share):

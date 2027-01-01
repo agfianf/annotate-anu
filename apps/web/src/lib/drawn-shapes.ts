@@ -11,6 +11,8 @@ export interface DrawnShape {
   confidence?: number | null
   /** A model suggests it and nobody has decided yet. */
   isSuggestion: boolean
+  /** Whether it met the filters, when those ask for something in an annotation. A suggestion never does. */
+  isMatch?: boolean
   /** The corners of an outline, in shares of the image. A box has none. */
   points?: readonly [number, number][]
   left: number
@@ -25,8 +27,8 @@ interface Shown {
   isShown?: (labelId?: string, confidence?: number) => boolean
 }
 
-const about = ({ label_id, label_name, label_color, confidence }: BboxPreview | PolygonPreview, isSuggestion: boolean) => ({
-  labelId: label_id, name: label_name ?? '', color: label_color, confidence, isSuggestion,
+const about = ({ label_id, label_name, label_color, confidence, is_match }: BboxPreview | PolygonPreview, isSuggestion: boolean) => ({
+  labelId: label_id, name: label_name ?? '', color: label_color, confidence, isSuggestion, isMatch: !isSuggestion && is_match === true,
 })
 
 const boxShape = (box: BboxPreview, isSuggestion: boolean): DrawnShape => ({ ...about(box, isSuggestion), left: box.x_min, top: box.y_min, right: box.x_max, bottom: box.y_max })
@@ -46,6 +48,8 @@ function outlineShape(outline: PolygonPreview, isSuggestion: boolean): DrawnShap
 const SAME_EDGE = 0.012
 const isBoxOf = (box: DrawnShape, outline: DrawnShape) =>
   box.labelId === outline.labelId &&
+  // The box of an outline says the same about the filters. One that does not was drawn by itself
+  box.isMatch === outline.isMatch &&
   Math.abs(box.left - outline.left) < SAME_EDGE && Math.abs(box.top - outline.top) < SAME_EDGE && Math.abs(box.right - outline.right) < SAME_EDGE && Math.abs(box.bottom - outline.bottom) < SAME_EDGE
 
 /** The server sends the box of every outline too. Where the outline is drawn, its box says nothing more. */
@@ -86,6 +90,39 @@ export interface Painted {
   /** The same for the suggestions, which are dashed. */
   dashes: [color: string, path: string][]
 }
+
+/** In px. The ring around something that is hard to see, and below which size it is. A low tile gets a smaller one, which then covers less of the picture. */
+export const ringFor = (height: number) => Math.round(Math.min(Math.max(height * 0.14, 20), 44))
+export const isTiny = ({ left, top, right, bottom }: DrawnShape, width: number, height: number) => Math.max((right - left) * width, (bottom - top) * height) < ringFor(height) * 0.64
+
+export interface Ring {
+  x: number
+  y: number
+  color: string
+}
+
+/** Rings point at a few. Covering more than a quarter of a picture, they would hide it and point at nothing. */
+const mostRings = (width: number, height: number) => Math.max(3, Math.min(24, Math.floor((width * height) / 4 / ringFor(height) ** 2)))
+
+/** Where the rings of the tiny shapes go, in px: nowhere when there are too many. What lies in a ring already gets no other one, and at the edge of the picture a ring moves in until all of it is there. */
+export function ringsFor(shapes: readonly DrawnShape[], width: number, height: number): Ring[] {
+  const radius = ringFor(height) / 2
+  const most = mostRings(width, height)
+  const rings: Ring[] = []
+  const inside = (at: number, size: number) => tenth(Math.min(Math.max(at, radius + 1), Math.max(size - radius - 1, size / 2)))
+  for (const shape of shapes) {
+    if (!isTiny(shape, width, height)) continue
+    const x = ((shape.left + shape.right) / 2) * width
+    const y = ((shape.top + shape.bottom) / 2) * height
+    if (rings.some((ring) => ring.color === shape.color && Math.hypot(ring.x - x, ring.y - y) < radius * 0.7)) continue
+    if (rings.length === most) return []
+    rings.push({ x: inside(x, width), y: inside(y, height), color: shape.color })
+  }
+  return rings
+}
+
+/** Clockwise like all other paths, see `shape-paths.ts`. */
+export const ringPath = ({ x, y }: Ring, radius: number) => `M${tenth(x - radius)} ${y}a${radius} ${radius} 0 0 1 ${2 * radius} 0a${radius} ${radius} 0 0 1 ${-2 * radius} 0Z`
 
 const append = (paths: Map<string, string>, color: string, path: string) => paths.set(color, (paths.get(color) ?? '') + path)
 

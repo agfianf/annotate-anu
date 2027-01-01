@@ -1,52 +1,47 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PanelType } from '@/types/analytics'
-import { closeTab, followGallery, openTab, readTabs, writeTabs, type PanelTabs } from './panel-tabs'
+import { AT_FIRST, followGallery, openTab, readTabs, toggleTabs, writeTabs, type PanelTabs } from './panel-tabs'
 
 const isKnown = (type: string): type is PanelType => ['dataset-stats', 'object-stats', 'annotation-analysis'].includes(type)
 const saved = (...types: unknown[]) => JSON.stringify(types.map((type, place) => ({ id: `panel-${place}`, type, isVisible: true })))
 
-test('a board that is open already comes to the front', () => {
-  let tabs = openTab({ open: [], active: null }, 'dataset-stats')
-  tabs = openTab(tabs, 'annotation-analysis')
-  assert.deepEqual(openTab(tabs, 'dataset-stats'), { open: ['dataset-stats', 'annotation-analysis'], active: 'dataset-stats' })
-})
-
-test('closing the board in front shows the other one, and closing the other one changes nothing', () => {
-  const tabs = { open: ['dataset-stats', 'annotation-analysis'] as PanelType[], active: 'dataset-stats' as PanelType }
-  assert.deepEqual(closeTab(tabs, 'dataset-stats'), { open: ['annotation-analysis'], active: 'annotation-analysis' })
-  assert.deepEqual(closeTab(tabs, 'annotation-analysis'), { open: ['dataset-stats'], active: 'dataset-stats' })
-  assert.deepEqual(closeTab({ open: ['dataset-stats'], active: 'dataset-stats' }, 'dataset-stats'), { open: [], active: null })
+test('the charts open at the images the first time, and then where they were folded', () => {
+  assert.deepEqual(toggleTabs(AT_FIRST), { isOpen: true, active: 'dataset-stats' })
+  const folded = toggleTabs(openTab(AT_FIRST, 'annotation-analysis'))
+  assert.deepEqual(folded, { isOpen: false, active: 'annotation-analysis' })
+  assert.deepEqual(toggleTabs(folded), { isOpen: true, active: 'annotation-analysis' })
 })
 
 test('with the objects comes the board about them, and with the images the one of before', () => {
-  const images: PanelTabs = { open: ['dataset-stats'], active: 'dataset-stats' }
-  const objects = followGallery(images, true)
-  assert.deepEqual(objects, { open: ['dataset-stats', 'object-stats'], active: 'object-stats', isMoved: true })
-  assert.deepEqual(followGallery(objects, false), { open: ['dataset-stats', 'object-stats'], active: 'dataset-stats' })
+  const objects = followGallery({ isOpen: true, active: 'dataset-stats' }, true)
+  assert.deepEqual(objects, { isOpen: true, active: 'object-stats', isMoved: true })
+  assert.deepEqual(followGallery(objects, false), { isOpen: true, active: 'dataset-stats' })
 })
 
-test('the switch to the objects opens no charts where there were none, and leaves a board that somebody chose', () => {
-  const none: PanelTabs = { open: [], active: null }
-  assert.deepEqual(followGallery(followGallery(none, true), false), none)
-  const chosen: PanelTabs = { open: ['dataset-stats', 'object-stats'], active: 'object-stats' }
-  assert.deepEqual(followGallery(followGallery(chosen, true), false), chosen)
-  const moved = followGallery({ ...chosen, active: 'dataset-stats' }, true)
-  // Each by hand, while the objects are shown
+test('the switch to the objects opens no charts that are folded, and leaves a board that somebody chose', () => {
+  assert.equal(followGallery(AT_FIRST, true).isOpen, false)
+  assert.deepEqual(followGallery(followGallery(AT_FIRST, true), false), AT_FIRST)
+  for (const active of ['object-stats', 'annotation-analysis'] as const) {
+    const chosen: PanelTabs = { isOpen: true, active }
+    assert.deepEqual(followGallery(followGallery(chosen, true), false), chosen)
+  }
+  // By hand, while the objects are shown
+  const moved = followGallery({ isOpen: true, active: 'dataset-stats' }, true)
   assert.equal(followGallery(openTab(moved, 'object-stats'), false).active, 'object-stats')
-  assert.deepEqual(followGallery(closeTab(moved, 'dataset-stats'), false), { open: ['object-stats'], active: 'object-stats' })
-  assert.deepEqual(followGallery(closeTab(moved, 'object-stats'), false), { open: ['dataset-stats'], active: 'dataset-stats' })
 })
 
-test('the board of the annotations stays when the gallery changes', () => {
-  const tabs: PanelTabs = { open: ['dataset-stats', 'annotation-analysis'], active: 'annotation-analysis' }
-  assert.deepEqual(followGallery(followGallery(tabs, true), false), tabs)
+test('a board that was open in an earlier version means that the charts are', () => {
+  const layout = saved('class-balance', 'annotation-analysis', 'annotation-analysis', 'dataset-stats')
+  assert.deepEqual(readTabs(layout, isKnown), { isOpen: true, active: 'annotation-analysis' })
+  for (const none of [null, '', 'not json', '{}', '[]', '[null, 3, {}]', '"text"', saved('class-balance')]) assert.deepEqual(readTabs(none, isKnown), AT_FIRST)
 })
 
-test('a layout from before keeps each board once and forgets what is gone', () => {
-  const layout = saved('annotation-analysis', 'annotation-analysis', 'class-balance', 'dataset-stats', 'annotation-analysis')
-  assert.deepEqual(readTabs(layout, isKnown), { open: ['annotation-analysis', 'dataset-stats'], active: 'annotation-analysis' })
-  for (const broken of [null, '', 'not json', '{}', '[null, 3, {}]', '"text"']) assert.deepEqual(readTabs(broken, isKnown), { open: [], active: null })
-  const tabs = readTabs(layout, isKnown)
+test('the browser keeps the board somebody chose, and nothing of charts that are folded', () => {
+  const tabs: PanelTabs = { isOpen: true, active: 'object-stats' }
   assert.deepEqual(readTabs(writeTabs(tabs), isKnown), tabs)
+  assert.deepEqual(readTabs(writeTabs(toggleTabs(tabs)), isKnown), AT_FIRST)
+  // After a reload the objects bring their board again, and the images theirs
+  const moved = followGallery({ isOpen: true, active: 'dataset-stats' }, true)
+  assert.deepEqual(followGallery(readTabs(writeTabs(moved), isKnown), true), moved)
 })

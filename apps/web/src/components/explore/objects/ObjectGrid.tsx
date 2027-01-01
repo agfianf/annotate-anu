@@ -1,15 +1,18 @@
 /** Every object in a tile of its own shape, in rows that fill the width. Only the rows on screen are in the page. */
 
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, RefreshCw } from '@/components/ui/icons';
 import { prefetchImages } from '@/hooks/useAuthenticatedImage';
+import { useTileDrag } from '@/hooks/useTileDrag';
 import { projectImagesApi } from '@/lib/data-management-client';
 import { calculateJustifiedLayout } from '@/lib/justified-layout';
 import { imageAt, lastAtOrBefore, placesOf } from '@/lib/justified-place';
 import { tileRatioOf, widthsOf, type ExploreObject } from '@/lib/object-crops';
+import type { Choosing } from '../gallery/useChoosing';
 import { GRID_SPACING, type GridSize } from '../toolbar/gridSize';
+import { cn } from '@/lib/utils';
 import { CAPTION, ObjectTile } from './ObjectTile';
 import type { Objects } from './useObjects';
 
@@ -23,11 +26,15 @@ interface ObjectGridProps {
   projectId: string;
   objects: Objects;
   gridSize: GridSize;
+  choosing: Choosing;
+  /** Whether there is anything to do with selected objects. Without it, all of a tile opens. */
+  canChoose: boolean;
 }
 
-export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridProps) {
+export function ObjectGrid({ projectId, objects: state, gridSize, choosing, canChoose }: ObjectGridProps) {
   const { objects, hasNextPage, isFetching, isFetchingNextPage, nextPageError, fetchNextPage, isBlack, openObject, refetch, openIndex, openPlace } = state;
   const view = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setRoom(entry.contentRect.width));
@@ -101,9 +108,11 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
 
   /** Gets the focus once its row is in the page. */
   const wanted = useRef<number | null>(null);
+  /** The arrow keys go from checkbox to checkbox, or from button to button. */
+  const control = useRef<'data-object' | 'data-select-object'>('data-object');
   const focusWanted = useCallback(() => {
     if (wanted.current === null) return;
-    const tile = view.current?.querySelector<HTMLElement>(`[data-object="${wanted.current}"]`);
+    const tile = view.current?.querySelector<HTMLElement>(`[${control.current}="${wanted.current}"]`);
     if (!tile) return;
     wanted.current = null;
     tile.focus({ preventScroll: true });
@@ -113,6 +122,7 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
   const lastOpen = useRef<number | null>(null);
   useEffect(() => {
     if (openPlace === null && lastOpen.current !== null) {
+      control.current = 'data-object';
       wanted.current = Math.min(lastOpen.current, objects.length - 1);
       setActive(wanted.current);
       focusWanted();
@@ -146,6 +156,7 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
     };
     if (!(event.key in to)) return;
     event.preventDefault();
+    control.current = (event.target as Element).hasAttribute('data-select-object') ? 'data-select-object' : 'data-object';
     const next = Math.min(Math.max(to[event.key], 0), end);
     if (next === activeIndex) return;
     wanted.current = next;
@@ -158,6 +169,23 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
     open.current = openObject;
   });
   const onOpen = useCallback((object: ExploreObject) => open.current(object), []);
+  const { onPointerDown, onClick } = useTileDrag({
+    ...choosing,
+    view,
+    indexAt: (x, y) => {
+      const { top, bottom } = view.current!.getBoundingClientRect();
+      const inner = content.current!.getBoundingClientRect();
+      // Outside of the grid, the object at the nearest edge counts
+      const inside = Math.min(Math.max(y, top), bottom - 1);
+      return imageAt(x - inner.left, inside - inner.top, layout, places, GRID_SPACING, (index) => ratios[index]);
+    },
+    onOpen: (index) => objects[index] && openObject(objects[index]),
+  });
+  /** Where there is nothing to select for, every press opens. */
+  const openPressed = (event: MouseEvent) => {
+    const place = (event.target as Element).closest('[data-own-press]') ? undefined : (event.target as Element).closest<HTMLElement>('[data-index]')?.dataset.index;
+    if (place !== undefined) openObject(objects[Number(place)]);
+  };
   const [round, setRound] = useState(0);
   const onRetry = useCallback(() => {
     setRound((before) => before + 1);
@@ -173,19 +201,21 @@ export function ObjectGrid({ projectId, objects: state, gridSize }: ObjectGridPr
       tabIndex={-1}
       onKeyDown={onKeyDown}
       onFocus={({ target }) => {
-        const index = target.getAttribute('data-object');
-        if (index !== null) setActive(Number(index));
+        const place = target.closest<HTMLElement>('[data-index]')?.dataset.index;
+        if (place !== undefined) setActive(Number(place));
       }}
-      className="absolute inset-0 overflow-auto p-2 focus:outline-none"
+      onPointerDown={canChoose ? onPointerDown : undefined}
+      onClick={canChoose ? onClick : openPressed}
+      className={cn('group/gallery absolute inset-0 overflow-auto p-2 focus:outline-none', canChoose && 'pb-20')}
     >
-      <div className="relative w-full" style={{ height: rows.getTotalSize() }}>
+      <div ref={content} className="relative w-full" style={{ height: rows.getTotalSize() }}>
         {shown.map(({ index: row, start }) =>
           row < rowCount ? (
             <div key={row} className="absolute left-0 top-0 flex" style={{ gap: GRID_SPACING, transform: `translateY(${start}px)` }}>
               {rowsOfWidths[row].map((width, column) => {
                 const index = places.firsts[row] + column;
                 const object = objects[index];
-                return <ObjectTile key={object.id} projectId={projectId} object={object} index={index} width={width} height={layout[row].height} isBlack={isBlack} isActive={index === activeIndex} onOpen={onOpen} round={round} onRetry={onRetry} />;
+                return <ObjectTile key={object.id} projectId={projectId} object={object} index={index} width={width} height={layout[row].height} isBlack={isBlack} isActive={index === activeIndex} store={canChoose ? choosing.store : undefined} onOpen={onOpen} round={round} onRetry={onRetry} />;
               })}
             </div>
           ) : (

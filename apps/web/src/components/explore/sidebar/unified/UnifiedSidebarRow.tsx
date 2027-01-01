@@ -2,10 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu';
 import { ChevronRight, Plus, Settings } from '@/components/ui/icons';
 import { VisibilityToggleButton } from '@/components/ui/VisibilityToggleButton';
+import { shareWords } from '@/lib/share';
 import { cn } from '@/lib/utils';
 import { CheckMark, type CheckState } from '../CheckMark';
 import { ColorDot } from '../ColorDot';
 import { ON_HOVER } from '../on-hover';
+import { ShareBar } from '../ShareBar';
 
 /** 'mixed' is for a group whose tags have different filters. */
 type FilterMode = 'idle' | 'include' | 'exclude' | 'mixed';
@@ -21,7 +23,10 @@ interface UnifiedSidebarRowProps {
   name: string;
   color: string;
   onColorChange?: (color: string) => void;
+  /** Of the images with a tag, or of the tags in a group. */
   count?: number;
+  /** The images found, of which the count is a share. A group has none. */
+  of?: number;
   filterMode?: FilterMode;
   /** Whether it is shown on the images. */
   isVisible: boolean;
@@ -50,6 +55,7 @@ export function UnifiedSidebarRow({
   color,
   onColorChange,
   count,
+  of,
   filterMode = 'idle',
   isVisible,
   onToggleFilter,
@@ -97,32 +103,35 @@ export function UnifiedSidebarRow({
 
         <ColorDot name={name} color={color} onChange={onColorChange} isFaded={!isVisible} />
 
-        <span title={name} className={cn('min-w-0 flex-1 truncate text-sm', isVisible ? 'text-gray-900' : 'text-gray-600')}>
-          {name}
-        </span>
+        <span className="relative flex h-full min-w-0 flex-1 items-center gap-2.5" title={[name, shareWords(count, of)].filter(Boolean).join('\n')}>
+          <span className={cn('min-w-0 flex-1 truncate text-sm', isVisible ? 'text-gray-900' : 'text-gray-600')}>
+            {name}
+          </span>
 
-        <span className="flex shrink-0 items-center">
-          {/* The menu lies outside of the row, but React brings its clicks here too */}
-          <span className={ON_HOVER} onClick={(event) => event.stopPropagation()}>
-            <span className="flex">
-              {showAddButton && onAddClick && (
-                <button type="button" onClick={openWith(onAddClick)} className={actionClass} title="Add a tag to this group" aria-label={`Add a tag to ${name}`}>
-                  <Plus className="size-3.5" />
-                </button>
-              )}
-              {showConfigButton && onConfigClick && (
-                <button type="button" onClick={openWith(onConfigClick)} className={actionClass} title="Settings of this group" aria-label={`Settings of ${name}`}>
-                  <Settings className="size-3.5" />
-                </button>
-              )}
-              {actions.length > 0 && <ActionsMenu name={name} items={actions} className="size-6" />}
+          <span className="flex shrink-0 items-center">
+            {/* The menu lies outside of the row, but React brings its clicks here too */}
+            <span className={ON_HOVER} onClick={(event) => event.stopPropagation()}>
+              <span className="flex">
+                {showAddButton && onAddClick && (
+                  <button type="button" onClick={openWith(onAddClick)} className={actionClass} title="Add a tag to this group" aria-label={`Add a tag to ${name}`}>
+                    <Plus className="size-3.5" />
+                  </button>
+                )}
+                {showConfigButton && onConfigClick && (
+                  <button type="button" onClick={openWith(onConfigClick)} className={actionClass} title="Settings of this group" aria-label={`Settings of ${name}`}>
+                    <Settings className="size-3.5" />
+                  </button>
+                )}
+                {actions.length > 0 && <ActionsMenu name={name} items={actions} className="size-6" />}
+              </span>
             </span>
+            {/* Whatever is hidden on the images says so all the time */}
+            <span className={isVisible ? ON_HOVER : undefined}>
+              <VisibilityToggleButton isVisible={isVisible} onToggle={onToggleVisibility} size="md" visibleTitle={`Hide ${name} on thumbnails`} hiddenTitle={`Show ${name} on thumbnails`} className="block" />
+            </span>
+            {count !== undefined && <span className={cn('type-figure ml-1.5', of !== undefined && count > 0 ? 'text-gray-900' : 'text-gray-600')}>{count.toLocaleString()}</span>}
           </span>
-          {/* Whatever is hidden on the images says so all the time */}
-          <span className={isVisible ? ON_HOVER : undefined}>
-            <VisibilityToggleButton isVisible={isVisible} onToggle={onToggleVisibility} size="md" visibleTitle={`Hide ${name} on thumbnails`} hiddenTitle={`Show ${name} on thumbnails`} className="block" />
-          </span>
-          {count !== undefined && <span className="type-figure ml-1.5 text-gray-600">{count.toLocaleString()}</span>}
+          <ShareBar count={count} of={of} color={color} />
         </span>
 
         {expandable && (

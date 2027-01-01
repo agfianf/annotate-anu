@@ -7,16 +7,18 @@ interface AnnotationLabelRowProps {
   label: { id: string; name: string; color: string };
   /** How many of the images found have this label. */
   count?: number;
+  /** The images found. */
+  of?: number;
   /** In percent. Undefined while the label does not filter. */
   range?: { min: number; max: number };
   onToggle: () => void;
   onRangeChange: (min: number, max: number) => void;
 }
 
-export function AnnotationLabelRow({ label, count, range, onToggle, onRangeChange }: AnnotationLabelRowProps) {
+export function AnnotationLabelRow({ label, count, of, range, onToggle, onRangeChange }: AnnotationLabelRowProps) {
   return (
     <div>
-      <FilterCheckRow name={label.name} label={`Only images with ${label.name}`} color={label.color} count={count} isOn={range !== undefined} onToggle={onToggle} />
+      <FilterCheckRow name={label.name} label={`Only images with ${label.name}`} color={label.color} count={count} of={of} isOn={range !== undefined} onToggle={onToggle} />
       {range && (
         <div className="bg-brand-50 pb-2.5 pl-[38px] pr-3" role="group" aria-label={`Confidence of ${label.name}`}>
           <ConfidenceRangeSlider min={range.min} max={range.max} onChange={onRangeChange} />

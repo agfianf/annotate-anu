@@ -1,9 +1,9 @@
 /** Turns the active filters into chips. A filter without a chip here could be seen by nobody and removed by nobody. */
 
 import type { ComponentType } from 'react';
-import { AlertTriangle, Briefcase, FolderOpen, Image as ImageIcon, Lightbulb, Palette, Ratio, Ruler, Search } from '@/components/ui/icons';
+import { AlertTriangle, Briefcase, File as FileIcon, FolderOpen, Image as ImageIcon, Lightbulb, Palette, Ratio, Ruler, Search } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
-import { RANGE_NAMES, type RangeName } from '@/lib/explore-filter-contract';
+import { highEnd, lowEnd, MOST_BYTES, MOST_PIXELS, RANGE_NAMES, type RangeName } from '@/lib/explore-filter-contract';
 import { plural } from '@/lib/format';
 import { REVIEW_WORDS } from '@/lib/review';
 import { ReviewIcon } from '../explore-icons';
@@ -11,7 +11,7 @@ import { ReviewIcon } from '../explore-icons';
 /** Identifies one removable filter. Removing a chip clears only this one. */
 export type ExploreFilterChipKey =
   | 'search' | 'tags' | 'excludedTags' | 'tasks' | 'job' | 'annotated' | 'suggestions' | 'review'
-  | 'width' | 'height' | 'fileSize' | 'issues' | 'filepath' | 'imageUids' | 'labels_together' | 'box_region' | 'polygon_region'
+  | 'width' | 'height' | 'fileSize' | 'issues' | 'formats' | 'channels' | 'filepath' | 'imageUids' | 'labels_together' | 'box_region' | 'polygon_region'
   | RangeName;
 
 export interface FilterChip {
@@ -32,11 +32,9 @@ export interface ToolbarFilterValues {
 
 const MEGABYTE = 1024 * 1024;
 
-/** An end that lies outside of what there is comes from a bar at the edge of the chart, which is open on that side. */
-function fileSizes({ min, max }: { min: number; max: number }): string {
-  const isOpen = max === Number.MAX_SAFE_INTEGER;
-  const [unit, by] = (isOpen ? min : max) < MEGABYTE ? ['KB', 1024] : ['MB', MEGABYTE];
-  return `${range(min || undefined, isOpen ? undefined : max, (value) => (value / by).toFixed(unit === 'KB' ? 0 : 1))} ${unit}`;
+function fileSizes(min?: number, max?: number): string {
+  const [unit, by] = (max ?? min ?? 0) < MEGABYTE ? ['KB', 1024] : ['MB', MEGABYTE];
+  return `${range(min, max, (value) => String(Number((value / by).toFixed(unit === 'KB' ? 0 : 2))))} ${unit}`;
 }
 
 interface RangeWords {
@@ -47,7 +45,8 @@ interface RangeWords {
   icon?: FilterChip['icon'];
 }
 
-const score = (value: number) => value.toFixed(2);
+/** An end of a bar is a hair below the next number, so it is rounded. */
+const score = (value: number) => String(Number(value.toFixed(3)));
 const pixels = (value: number) => Math.round(value).toLocaleString();
 const share = (value: number) => String(Math.round(value * 100));
 
@@ -87,8 +86,12 @@ export const RANGES: Record<RangeName, RangeWords> = {
   object_warmth: { name: 'Object red minus blue', format: score, icon: Palette },
 };
 
+/** As the chart calls them. */
+const CHANNELS: Record<string, string> = { 1: 'Grayscale', 2: 'Grayscale with transparency', 3: 'RGB', 4: 'RGB with transparency' };
+const listed = (names: string[]) => names.join(' or ');
+
 const range = (min?: number, max?: number, format = (value: number) => String(value)) => {
-  if (min === undefined) return `up to ${format(max!)}`;
+  if (min === undefined) return max === undefined ? 'any' : `up to ${format(max)}`;
   if (max === undefined) return `${format(min)} or more`;
   return format(min) === format(max) ? format(min) : `${format(min)} to ${format(max)}`;
 };
@@ -102,14 +105,14 @@ export function filterChips(filters: ExploreFiltersState, toolbar: ToolbarFilter
   if (selectedJobId !== undefined) chips.push({ key: 'job', label: 'Job', value: `#${selectedJobId}`, icon: Briefcase });
   if (isAnnotated !== undefined) chips.push({ key: 'annotated', label: isAnnotated ? 'Annotated' : 'Not annotated' });
 
-  const { widthRange, heightRange, sizeRange, filepathPattern, filepathPaths, imageId, issues, hasSuggestions, review, labels_together, box_region, polygon_region } = filters;
+  const { widthRange, heightRange, sizeRange, filepathPattern, filepathPaths, imageId, issues, formats, channels, hasSuggestions, review, labels_together, box_region, polygon_region } = filters;
   if (hasSuggestions !== undefined) chips.push({ key: 'suggestions', label: hasSuggestions ? 'Open suggestions' : 'No open suggestions', icon: Lightbulb });
   if (review?.length) chips.push({ key: 'review', label: review.map((state) => REVIEW_WORDS[state]).join(' or '), icon: ReviewIcon });
-  if (widthRange) chips.push({ key: 'width', label: 'Width', value: `${range(widthRange.min, widthRange.max)} px`, icon: Ruler });
-  if (heightRange) chips.push({ key: 'height', label: 'Height', value: `${range(heightRange.min, heightRange.max)} px`, icon: Ruler });
-  if (sizeRange) {
-    chips.push({ key: 'fileSize', label: 'File size', value: fileSizes(sizeRange) });
-  }
+  if (widthRange) chips.push({ key: 'width', label: 'Width', value: `${range(lowEnd(widthRange), highEnd(widthRange, MOST_PIXELS), pixels)} px`, icon: Ruler });
+  if (heightRange) chips.push({ key: 'height', label: 'Height', value: `${range(lowEnd(heightRange), highEnd(heightRange, MOST_PIXELS), pixels)} px`, icon: Ruler });
+  if (sizeRange) chips.push({ key: 'fileSize', label: 'File size', value: fileSizes(lowEnd(sizeRange), highEnd(sizeRange, MOST_BYTES)) });
+  if (formats?.length) chips.push({ key: 'formats', label: 'Format', value: listed(formats), icon: FileIcon });
+  if (channels?.length) chips.push({ key: 'channels', label: 'Channels', value: listed(channels.map((id) => CHANNELS[id] ?? id)), icon: Palette });
   if (filepathPattern) chips.push({ key: 'filepath', label: 'Path', value: filepathPattern, title: `Path contains ${filepathPattern}`, icon: FolderOpen });
   if (filepathPaths?.length) {
     chips.push({ key: 'filepath', label: plural(filepathPaths.length, 'folder'), title: filepathPaths.join('\n'), icon: FolderOpen });

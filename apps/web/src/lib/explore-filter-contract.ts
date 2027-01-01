@@ -79,6 +79,8 @@ const IMAGE_FILTER_FIELD_MAP: Record<Exclude<keyof ImageFilterContract, keyof Ra
   filepath_paths: true,
   image_uids: true,
   issues: true,
+  formats: true,
+  channels: true,
 };
 
 /** Every membership field, in a stable alphabetical order so serialisations and query keys are deterministic. */
@@ -191,9 +193,18 @@ export function hasAnyFilter(filters: ImageFilterContract): boolean {
 }
 
 /**
+ * The sidebar's state keeps width, height and file size as a pair, so an open side is filled in with the least or the most there can be. Here it opens again: a filter says only what somebody chose. A width fits 4 bytes in the database.
+ */
+export const MOST_PIXELS = 100_000;
+export const MOST_BYTES = Number.MAX_SAFE_INTEGER;
+type Pair = { min: number; max: number } | undefined;
+export const lowEnd = (pair: Pair) => pair?.min || undefined;
+export const highEnd = (pair: Pair, most: number) => (pair && pair.max < most ? pair.max : undefined);
+
+/**
  * Build the canonical contract from the Explore UI's two pieces of filter state. This is the single place gallery queries, the export snapshot, saved views, and analytics requests are derived from.
  *
- * A numeric range is applied or absent, never widened: `widthRange === undefined` emits neither `width_min` nor `width_max`, so clearing a slider removes the constraint from every surface at once. Sentinel bounds (`{ min: 0, max: 10000 }`) are not a removal — `isEmptyValue` keeps `0` because a zero bound is a genuine constraint elsewhere in the contract, so such a range is emitted in full and keeps excluding wider images from exports and saved views. Use the `clear*Range` actions on `useExploreFilters`, which set the range to `undefined`.
+ * A numeric range is applied or absent, never widened: `widthRange === undefined` emits neither `width_min` nor `width_max`, so clearing a chart removes the constraint from every surface at once. To remove a range, set it to `undefined`: a wide one such as `{ min: 0, max: 10000 }` keeps excluding wider images.
  */
 export function buildImageFilterContract(
   state: ExploreFiltersState,
@@ -221,16 +232,18 @@ export function buildImageFilterContract(
     labels_together: state.labels_together,
     box_region: state.box_region,
     polygon_region: state.polygon_region,
-    width_min: state.widthRange?.min,
-    width_max: state.widthRange?.max,
-    height_min: state.heightRange?.min,
-    height_max: state.heightRange?.max,
-    file_size_min: state.sizeRange?.min,
-    file_size_max: state.sizeRange?.max,
+    width_min: lowEnd(state.widthRange),
+    width_max: highEnd(state.widthRange, MOST_PIXELS),
+    height_min: lowEnd(state.heightRange),
+    height_max: highEnd(state.heightRange, MOST_PIXELS),
+    file_size_min: lowEnd(state.sizeRange),
+    file_size_max: highEnd(state.sizeRange, MOST_BYTES),
     filepath_pattern: state.filepathPattern,
     filepath_paths: state.filepathPaths,
     image_uids: state.imageId,
     issues: state.issues,
+    formats: state.formats,
+    channels: state.channels,
     ...rangesOf(state),
   });
 }
@@ -259,8 +272,7 @@ export function contractToExploreFiltersState(
     tagFilters[id] = 'exclude';
   });
 
-  const range = (min?: number, max?: number, fallbackMax = Number.MAX_SAFE_INTEGER) =>
-    min === undefined && max === undefined ? undefined : { min: min ?? 0, max: max ?? fallbackMax };
+  const range = (min: number | undefined, max: number | undefined, most: number) => (min === undefined && max === undefined ? undefined : { min: min ?? 0, max: max ?? most });
 
   return {
     tagFilters,
@@ -269,13 +281,15 @@ export function contractToExploreFiltersState(
     labelRanges: labelRanges(filters.labels),
     hasSuggestions: filters.has_suggestions,
     review: filters.review,
-    widthRange: range(filters.width_min, filters.width_max, 100000),
-    heightRange: range(filters.height_min, filters.height_max, 100000),
-    sizeRange: range(filters.file_size_min, filters.file_size_max),
+    widthRange: range(filters.width_min, filters.width_max, MOST_PIXELS),
+    heightRange: range(filters.height_min, filters.height_max, MOST_PIXELS),
+    sizeRange: range(filters.file_size_min, filters.file_size_max, MOST_BYTES),
     filepathPattern: filters.filepath_pattern,
     filepathPaths: filters.filepath_paths,
     imageId: filters.image_uids,
     issues: filters.issues,
+    formats: filters.formats,
+    channels: filters.channels,
     labels_together: filters.labels_together,
     box_region: filters.box_region,
     polygon_region: filters.polygon_region,

@@ -178,6 +178,7 @@ async def register_shared_images(
                 height=image_info.get("height"),
                 file_size_bytes=image_info.get("size"),
                 mime_type=image_info.get("mime_type"),
+                metadata={"channels": image_info["channels"]},
             )
             data = image_data.model_dump()
             data["registered_by"] = current_user.id

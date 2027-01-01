@@ -156,6 +156,8 @@ export interface ExploreResponse {
 }
 
 export interface BboxPreview {
+  /** Whether it met the filters about objects. Null when they ask nothing of an object. */
+  is_match?: boolean | null;
   x_min: number;
   y_min: number;
   x_max: number;
@@ -169,6 +171,8 @@ export interface BboxPreview {
 }
 
 export interface PolygonPreview {
+  /** Whether it met the filters about objects. Null when they ask nothing of an object. */
+  is_match?: boolean | null;
   points: [number, number][];
   label_color: string;
   label_name: string | null;
@@ -202,6 +206,8 @@ export interface AnnotationSummary {
   bboxes_truncated?: boolean;
   /** True when the polygon preview hit its per-image cap. As with `bboxes_truncated`, this is a cap-reached flag, not a count. */
   polygons_truncated?: boolean;
+  /** How many of the boxes and outlines met the filters about objects, whether they were returned or not. Null when the filters ask nothing of an object. */
+  match_count?: number | null;
   /** Only in Explore, and null for an image without any. */
   suggestions?: OpenSuggestions | null;
 }
@@ -253,6 +259,10 @@ export interface ExploreFilters extends RangeFields {
   include_annotations?: boolean;
   image_uids?: string[]; // Filter by specific image UIDs
   issues?: string[]; // Filter by quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate
+  /** Images in any of these file formats, such as `JPEG`, or `unknown`. */
+  formats?: string[];
+  /** Images with any of these numbers of channels, `1` to `4`, or `unknown`. */
+  channels?: string[];
 }
 
 /**

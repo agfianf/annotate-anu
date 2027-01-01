@@ -12,17 +12,17 @@ import type { JobStorage } from './useJobStorage'
 /**
  * Every edit a user can make to annotations, each of them undoable except hiding, which is not stored. All functions keep their identity, and read the image and label at the moment they are called.
  *
- * With `isReadOnly` nothing is changed, whatever asks for it. Hiding still works.
+ * With `isReadOnly` nothing is changed, whatever asks for it. In a set, where each image has a job of its own, `canEdit` of the storage says it for each. Hiding still works.
  */
 export function useAnnotationActions(storage: JobStorage, selectedLabelId: string | null, isReadOnly: boolean) {
-  const { store, suggestions, loader, isJobMode, labels, commit, addSuggestions, currentImageId } = storage
+  const { store, suggestions, loader, isOnServer, labels, commit, addSuggestions, canEdit, currentImageId } = storage
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the history belongs to the annotations in the store
   const history = useMemo(() => new AnnotationHistory(), [store])
   const canUndo = useSyncExternalStore(history.subscribe, () => history.canUndo(currentImageId))
   const canRedo = useSyncExternalStore(history.subscribe, () => history.canRedo(currentImageId))
 
-  const live = useRef({ commit, addSuggestions, currentImageId, labels, selectedLabelId, isReadOnly })
-  useEffect(() => { live.current = { commit, addSuggestions, currentImageId, labels, selectedLabelId, isReadOnly } })
+  const live = useRef({ commit, addSuggestions, canEdit, currentImageId, labels, selectedLabelId, isReadOnly })
+  useEffect(() => { live.current = { commit, addSuggestions, canEdit, currentImageId, labels, selectedLabelId, isReadOnly } })
 
   const edit = useCallback((changes: AnnotationChange[]) => {
     if (changes.length > 0 && !live.current.isReadOnly) history.record(live.current.commit(changes))
@@ -41,7 +41,8 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
 
   /** Whether the shape was added. */
   const add = useCallback((shape: NewShape): boolean => {
-    const { currentImageId, selectedLabelId } = live.current
+    const { currentImageId, selectedLabelId, canEdit } = live.current
+    if (currentImageId && !canEdit(currentImageId)) return false
     if (!currentImageId) {
       toast.error('Please load an image first')
       return false
@@ -57,8 +58,8 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
 
   /** One step to undo, whatever the number. Copies whose label is gone get the label for new shapes. Returns the IDs of those that were added. */
   const addCopies = useCallback((copies: readonly Copy[]): string[] => {
-    const { currentImageId, labels, selectedLabelId, isReadOnly } = live.current
-    if (!currentImageId || isReadOnly) return []
+    const { currentImageId, labels, selectedLabelId, isReadOnly, canEdit } = live.current
+    if (!currentImageId || isReadOnly || !canEdit(currentImageId)) return []
     const known = withKnownLabels(copies, labels, selectedLabelId)
     if (known.length < copies.length) toast.error('Please select a label: the one of the copied annotation does not exist here')
     const now = Date.now()
@@ -117,28 +118,28 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
 
   /** Adds what a model found, except what is on the image already. That may be another image than the one on screen, so its annotations are loaded first. */
   const addDetections = useCallback(async (results: Detections): Promise<Outcome> => {
-    const { currentImageId, selectedLabelId } = live.current
+    const { currentImageId, selectedLabelId, canEdit } = live.current
     const imageId = results.imageId || currentImageId
-    if (!imageId) return { found: 0, added: 0 }
+    if (!imageId || !canEdit(imageId)) return { found: 0, added: 0 }
     const found = fromDetections(results, imageId, results.labelId || selectedLabelId)
     // Without them the results are still worth keeping
-    if (isJobMode) await loader.load(imageId).catch(() => {})
+    if (isOnServer) await loader.load(imageId).catch(() => {})
     // Two texts read from one image have the same box
     const added = results.attributes ? found : withoutKnown(found, store.get(imageId))
     edit(added.map(after => ({ before: null, after })))
     return { found: found.length, added: added.length }
-  }, [edit, isJobMode, loader, store])
+  }, [edit, isOnServer, loader, store])
 
   /** Keeps what a model found as suggestions, for somebody to accept or reject. Without a job there is nowhere to keep them, so there they become annotations at once. */
   const suggest = useCallback(async (results: Detections): Promise<Outcome> => {
-    const { currentImageId, selectedLabelId, isReadOnly } = live.current
+    const { currentImageId, selectedLabelId, isReadOnly, canEdit } = live.current
     const imageId = results.imageId || currentImageId
-    if (!isJobMode) return addDetections(results)
-    if (!imageId || isReadOnly) return { found: 0, added: 0 }
+    if (!isOnServer) return addDetections(results)
+    if (!imageId || isReadOnly || !canEdit(imageId)) return { found: 0, added: 0 }
     // Loaded first, so that the answer does not come before what was there
     await loader.load(imageId).catch(() => {})
     return live.current.addSuggestions(fromDetections(results, imageId, results.labelId || selectedLabelId), results)
-  }, [addDetections, isJobMode, loader])
+  }, [addDetections, isOnServer, loader])
 
   /** Makes labels of suggestions, as they are or with another label. One step to undo, whatever the number. */
   const accept = useCallback((ids: readonly string[], labelId?: string) => edit(accepting(findSuggestions(ids), labelId)), [edit, findSuggestions])

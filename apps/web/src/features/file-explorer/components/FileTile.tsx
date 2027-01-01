@@ -1,18 +1,12 @@
-import { memo, useState, type ComponentType, type ReactNode } from 'react'
-import { Check, ImageOff, Maximize2, MousePointer, RefreshCw } from '@/components/ui/icons'
+import { memo, useState } from 'react'
+import { TileHalf } from '@/components/explore/TileHalf'
+import { Check, ImageOff, RefreshCw } from '@/components/ui/icons'
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage'
 import { cn } from '@/lib/utils'
 import { shareApi } from '../api/share'
 import { useFileSelectionStore } from '../stores/fileSelectionStore'
 import type { FileItem } from '../types'
 import { isChosen } from '../utils/selection'
-
-const Hint = ({ icon: Icon, children }: { icon: ComponentType<{ className?: string }>; children: ReactNode }) => (
-  <span className="inline-flex max-w-full items-center gap-1.5 rounded-xs bg-chip/90 px-2 text-xs font-medium leading-5 text-white">
-    <Icon className="size-[13px] shrink-0" />
-    <span className="truncate">{children}</span>
-  </span>
-)
 
 interface FileTileProps {
   item: FileItem
@@ -78,23 +72,14 @@ export const FileTile = memo(function FileTile({ item, index, count, isTabStop, 
         )
       )}
 
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 grid grid-rows-2 opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 group-data-dragging/gallery:hidden motion-reduce:transition-none"
-      >
-        <span className="grid min-w-0 place-items-center bg-linear-to-b from-brand-500/0 to-brand-500/30 px-1">
-          <Hint icon={MousePointer}>{isSelected ? 'Drag to deselect' : 'Drag to select'}</Hint>
-        </span>
-        <span className="grid min-w-0 place-items-center bg-linear-to-b from-primary/12 to-primary/35 px-1">
-          <Hint icon={Maximize2}>Open</Hint>
-        </span>
-      </span>
+      <TileHalf half="select" title={`${item.name}\n${isSelected ? 'Deselect' : 'Select'}, or drag over several`} className="peer/select hover:opacity-100" />
+      <TileHalf half="open" title={`${item.name}\nOpen`} className="hover:opacity-100" />
 
-      <span aria-hidden="true" className="pointer-events-none absolute inset-x-1.5 top-1.5 flex items-center gap-1.5">
-        <span className={cn('grid size-[18px] shrink-0 place-items-center rounded-xs border', isSelected ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-300 bg-white/85 dark:border-white/80')}>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-1.5 top-1.5 flex items-center gap-1.5 peer-hover/select:[&>:first-child]:ring-2">
+        <span className={cn('grid size-[18px] shrink-0 place-items-center rounded-xs border ring-brand-500', isSelected ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-300 bg-white/85 dark:border-white/80')}>
           {isSelected && <Check className="size-3" />}
         </span>
-        <span title={item.name} className="pointer-events-auto truncate rounded-xs bg-chip/90 px-2 text-xs font-medium leading-5 text-white">
+        <span className="truncate rounded-xs bg-chip/90 px-2 text-xs font-medium leading-5 text-white">
           {item.name}
         </span>
       </span>

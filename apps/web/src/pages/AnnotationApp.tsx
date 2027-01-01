@@ -14,6 +14,7 @@ import { CanvasMessage, CanvasNotice, MagicHint } from '../components/annotation
 import { DeleteAllDialog } from '../components/annotation/DeleteAllDialog'
 import { ImageBar } from '../components/annotation/ImageBar'
 import { ImageGallery } from '../components/annotation/ImageGallery'
+import { FinishSetDialog } from '../components/annotation/FinishSetDialog'
 import { ApprovedNote, FinishDialog, ReturnedNote } from '../components/annotation/JobNotices'
 import { JobSuggestionsDialog } from '../components/annotation/JobSuggestionsDialog'
 import { JobProgress } from '../components/annotation/JobProgress'
@@ -23,6 +24,7 @@ import { PageHeader } from '../components/annotation/PageHeader'
 import { PageToaster } from '../components/annotation/PageToaster'
 import { ResetDialog, type ResetOptions } from '../components/annotation/ResetDialog'
 import { SaveStatus } from '../components/annotation/SaveStatus'
+import { SetBar } from '../components/annotation/SetBar'
 import { ShortcutsHelp } from '../components/annotation/ShortcutsHelp'
 import { dialogButton } from '../components/annotation/dialog-styles'
 import { annotationBounds, union } from '../components/canvas/geometry'
@@ -46,8 +48,10 @@ import { useModelRegistry } from '../hooks/useModelRegistry'
 import { usePreview } from '../hooks/usePreview'
 import { useNewShapeLabel } from '../hooks/useNewShapeLabel'
 import { usePreparedImage } from '../hooks/usePreparedImage'
+import { useSetWork } from '../hooks/useSetWork'
 import { useSuggestions } from '../hooks/useSuggestions'
 import { canUse, useTools } from '../hooks/useTools'
+import { leftOutWords } from '../lib/annotate-set'
 import { DEFAULT_APPEARANCE } from '../lib/appearance'
 import { copyText } from '../lib/clipboard'
 import type { Detections, Outcome } from '../lib/detections'
@@ -72,19 +76,21 @@ type Dialog =
 
 function AnnotationApp() {
   const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as { jobId?: string; imageId?: string; from?: 'qc'; session?: string }
-  const jobId = search.jobId || null
+  const search = useSearch({ strict: false }) as { jobId?: string; imageId?: string; setId?: string; from?: 'qc'; session?: string }
+  const setId = search.setId || null
+  const jobId = setId === null ? search.jobId || null : null
 
-  const storage = useJobStorage(jobId, DEFAULT_PROJECT_ID, search.imageId || null)
+  const storage = useJobStorage(jobId, setId, DEFAULT_PROJECT_ID, search.imageId || null)
   const {
-    isJobMode, loading, error, retry, images, labels, exportLabels, refreshLabels, currentImage, currentImageId, setCurrentImageId,
+    isOnServer, loading, error, retry, images, labels, exportLabels, refreshLabels, currentImage, currentImageId, setCurrentImageId,
     store, loader, currentAnnotations, annotationStatus, retryAnnotations, loadAllAnnotations,
-    saveState, isOnline, pendingEdits, saveNow, discardUnsaved, autoSaveConfig, setAutoSaveConfig,
+    saveState, isOnline, pendingEdits, saveNow, discardUnsaved, autoSaveConfig, setAutoSaveConfig, canEdit,
   } = storage
 
-  const [selectedLabelId, setSelectedLabelId] = useNewShapeLabel(labels, storage.job ? String(storage.job.project_id) : DEFAULT_PROJECT_ID)
+  const [selectedLabelId, setSelectedLabelId] = useNewShapeLabel(labels, storage.job ? String(storage.job.project_id) : storage.set.set?.projectId ?? DEFAULT_PROJECT_ID)
   const work = useJobWork(storage.job, saveNow, search.from === 'qc' ? search.session : undefined)
-  const { isReadOnly } = work
+  // In a set each image has a job of its own, and the next one may be open again
+  const isReadOnly = setId === null ? work.isReadOnly : currentImageId !== null && !canEdit(currentImageId)
   const actions = useAnnotationActions(storage, selectedLabelId, isReadOnly)
   const models = useModelRegistry(storage.allowedModelIds)
   const selectedModel: typeof models.selectedModel | undefined = models.selectedModel
@@ -102,7 +108,6 @@ function AnnotationApp() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => window.innerWidth < ROOM_FOR_SIDEBAR)
   const [isGalleryCollapsed, setIsGalleryCollapsed] = useState(false)
   const [appearance, setAppearance] = useAppearanceSettings()
-  const leaving = useLeaveGuard({ pendingEdits, saveNow, discardUnsaved, goBack: work.goBack })
   const { upload } = useImageUpload(images, storage.addImage)
 
   const { image: canvasImage, status: imageStatus, retry: retryImage } = useCanvasImage(images, currentImageId)
@@ -112,7 +117,7 @@ function AnnotationApp() {
   const [view] = useState(() => new CanvasView())
 
   // Only what exists on the image on screen can be selected, so changing image, deleting and undoing need no clean-up.
-  const [selection, setSelection] = useState<{ imageId: string | null; ids: string[] }>({ imageId: null, ids: [] })
+  const [selection, setSelection] = useState<{ imageId: string | null; ids: string[]; /** By the page itself, and nobody has clicked or moved a shape since. */ isGiven?: boolean }>({ imageId: null, ids: [] })
   const selectedIds = useMemo(() => {
     if (selection.imageId !== currentImageId || selection.ids.length === 0) return NOTHING_SELECTED
     const existing = new Set(currentAnnotations.map(a => a.id))
@@ -121,8 +126,8 @@ function AnnotationApp() {
   const deselect = useCallback(() => setSelection({ imageId: null, ids: [] }), [])
   const suggestions = useSuggestions(storage, actions, isReadOnly, deselect)
   const { choose } = suggestions
-  const select = useCallback((ids: string[]) => {
-    setSelection({ imageId: currentImageId, ids })
+  const select = useCallback((ids: string[], isGiven = false) => {
+    setSelection({ imageId: currentImageId, ids, isGiven })
     choose([])
   }, [currentImageId, choose])
   // What is selected is an annotation, so the list shows these until it is let go
@@ -135,24 +140,32 @@ function AnnotationApp() {
     if (outcome.isSuggested && outcome.added > 0) suggestions.setTab('suggested')
     return outcome
   }
+  const setWork = useSetWork({ setId, storage, view, select })
+  const leaving = useLeaveGuard({ pendingEdits, saveNow, discardUnsaved, goBack: setId === null ? work.goBack : setWork.goBack })
   const drawnByModels = useMemo(() => [...currentAnnotations, ...suggestions.onImage], [currentAnnotations, suggestions.onImage])
 
   // Have the annotations of the neighbours ready before the user goes there, then those of the thumbnails on screen, all in one request
   const [visibleImageIds, setVisibleImageIds] = useState<string[]>([])
   const index = images.findIndex(image => image.id === currentImageId)
   useEffect(() => {
-    if (!isJobMode || annotationStatus === 'loading' || index < 0) return
+    // In a set the next key often comes at once, so the neighbours do not wait for this image
+    if (!isOnServer || (annotationStatus === 'loading' && setId === null) || index < 0) return
     loader.prepare([...[1, -1, 2].flatMap(step => images[index + step]?.id ?? []), ...visibleImageIds])
-  }, [isJobMode, loader, images, index, annotationStatus, visibleImageIds])
+  }, [isOnServer, setId, loader, images, index, annotationStatus, visibleImageIds])
 
   // The address always leads to the image on screen
   useEffect(() => {
-    if (jobId && currentImageId && search.imageId !== currentImageId) {
-      void navigate({ to: '/annotation', search: { ...search, jobId, imageId: currentImageId }, replace: true })
+    if ((jobId || setId) && currentImageId && search.imageId !== currentImageId) {
+      void navigate({ to: '/annotation', search: { ...search, ...(setId ? { setId } : { jobId: jobId! }), imageId: currentImageId }, replace: true })
     }
-  }, [jobId, currentImageId, search, navigate])
+  }, [jobId, setId, currentImageId, search, navigate])
 
-  const { add, addCopies } = actions
+  const { add, addCopies, updateMany } = actions
+  /** What was moved with the pointer is taken hold of, and the arrow keys go on with it. */
+  const updateOnCanvas = useCallback((shapes: Annotation[]) => {
+    setSelection(now => now.isGiven ? { ...now, isGiven: false } : now)
+    updateMany(shapes)
+  }, [updateMany])
   const isPrompting = panel === 'bbox-prompt'
   const latestLabel = useRef(selectedLabelId)
   useEffect(() => { latestLabel.current = selectedLabelId })
@@ -181,6 +194,12 @@ function AnnotationApp() {
   usePreparedImage(currentImage, tool === 'magic' ? 'points' : isPromptingSam3 ? 'boxes' : null)
 
   const goTo = (position: number) => { if (images[position]) setCurrentImageId(images[position].id) }
+  const step = useCallback((by: number) => {
+    const image = images[index + by]
+    if (image) setCurrentImageId(image.id)
+  }, [images, index, setCurrentImageId])
+  // The page selects the matches of a set by itself. An arrow key must not move them before somebody takes hold of one
+  const stepsByArrow = setId !== null && (isReadOnly || !!selection.isGiven || selectedIds.length === 0)
   const isEmpty = ({ id }: ImageData) => (store.has(id) ? store.get(id).length : storage.storedCounts.get(id) ?? 0) === 0
   const goToNext = (isWanted: (image: ImageData) => boolean, none: string) => {
     const next = nextWhere(images, index, isWanted)
@@ -198,8 +217,10 @@ function AnnotationApp() {
   }
 
   const copyLink = async () => {
+    // A set is only in this browser, so the link for others leads to the image in its job
+    const linkedJob = setId === null ? jobId : currentImage?.jobId
     // The router reads quoted values as text, also when they look like a number
-    const parameters = [jobId && `jobId="${jobId}"`, `imageId="${currentImageId}"`].filter(Boolean).join('&')
+    const parameters = [linkedJob && `jobId="${linkedJob}"`, `imageId="${currentImageId}"`].filter(Boolean).join('&')
     try {
       await copyText(`${location.origin}/annotation?${parameters}`)
       toast.success('Annotation link copied to clipboard!')
@@ -221,6 +242,9 @@ function AnnotationApp() {
       return null
     }
   }
+
+  /** What a tool that cleans up every image may take away. */
+  const loadEditableAnnotations = async () => (await loadAllAnnotations()).filter(({ imageId }) => canEdit(imageId))
 
   const openExport = async () => {
     const annotations = await loadEverything('Export')
@@ -255,7 +279,7 @@ function AnnotationApp() {
     actions.edit(newAnnotations.map(after => ({ before: null, after })))
   }
 
-  const isBlocked = dialog !== null || leaving.isAsking || work.question !== null || work.returning !== null
+  const isBlocked = dialog !== null || leaving.isAsking || work.question !== null || work.returning !== null || setWork.question !== null
   useKeyboardShortcuts({
     help: () => {
       if (dialog?.name === 'shortcuts') closeDialog()
@@ -266,11 +290,13 @@ function AnnotationApp() {
       next: () => {
         // There is no next one, so the work may be done
         if (index >= 0 && index === images.length - 1 && work.canFinish) void work.handIn(true)
+        else if (index >= 0 && index === images.length - 1 && setWork.set && setWork.set.archivedAt === undefined) setWork.askToFinish(true)
         else goTo(index + 1)
       },
       previous: () => goTo(index - 1),
       nextEmpty: goToEmpty,
-      ...(isJobMode ? { nextSuggested: goToSuggested } : {}),
+      // For a set nobody counts the suggestions of images that were not opened yet
+      ...(jobId ? { nextSuggested: goToSuggested } : {}),
       zoomIn, zoomOut, fit,
       zoomToSelection: () => zoomTo(selectedIds.length > 0 ? selectedIds : suggestions.chosen),
       highlight: () => setAppearance({ ...appearance, highlightMode: !appearance.highlightMode }),
@@ -299,14 +325,17 @@ function AnnotationApp() {
   })
 
   const nothingToDrawOn = loading ? 'Still loading' : !currentImage ? 'There is no image to work on' : labels.length === 0 ? 'There are no labels yet' : undefined
-  const message = loading ? <CanvasMessage kind="loading" title={isJobMode ? 'Loading job...' : 'Loading images...'} />
+  const editableImages = useMemo(() => images.filter(({ id }) => canEdit(id)), [images, canEdit])
+  const backToExplore = <button onClick={setWork.goBack} className={dialogButton.confirm}>Back to Explore</button>
+  const message = loading ? <CanvasMessage kind="loading" title={jobId ? 'Loading job...' : setId ? 'Loading set...' : 'Loading images...'} />
     : error ? (
-      <CanvasMessage kind="error" title={isJobMode ? 'This job could not be opened' : 'The images could not be opened'}>
-        <p>{error}</p>
-        <button onClick={() => void retry()} className={dialogButton.confirm}>Try again</button>
+      <CanvasMessage kind="error" title={jobId ? 'This job could not be opened' : setId ? 'This set could not be opened' : 'The images could not be opened'}>
+        <p className="max-w-prose">{error}</p>
+        {setId && !storage.set.set ? backToExplore : <button onClick={() => void retry()} className={dialogButton.confirm}>Try again</button>}
       </CanvasMessage>
     ) : currentImageId ? null
-      : isJobMode ? <CanvasMessage kind="empty" title="This job has no images" />
+      : setId ? <CanvasMessage kind="empty" title="The images of this set are not in the project any more">{backToExplore}</CanvasMessage>
+      : isOnServer ? <CanvasMessage kind="empty" title="This job has no images" />
         : <CanvasMessage kind="empty" title="Upload an image to start annotating">Use the buttons below to add files or a whole folder. They stay in this browser.</CanvasMessage>
 
   return (
@@ -316,15 +345,19 @@ function AnnotationApp() {
           id: jobId, project: error ? work.project ?? null : work.project, taskId: work.taskId, taskName: work.taskName, status: work.status, readme: work.readme, onBack: leaving.leave, isFromReview: work.isFromReview,
           onFinish: work.canFinish ? () => void work.handIn(false) : undefined, onAccept: work.accept, onReturn: work.askToReturn, isBusy: work.isBusy,
         } : undefined}
-        exportBlocked={loading ? 'Still loading' : images.length === 0 ? 'There are no images yet' : !isJobMode && store.all().length === 0 ? 'There are no annotations to export yet' : undefined}
+        set={setId ? {
+          project: setWork.project, readme: setWork.readme, name: setWork.name, images: images.length, jobs: storage.set.jobs.size, leftOut: setWork.leftOut && leftOutWords(setWork.leftOut, setWork.gone), onBack: leaving.leave,
+          kept: setWork.set, onFinish: setWork.set && setWork.set.archivedAt === undefined && images.length > 0 ? () => setWork.askToFinish(false) : undefined,
+        } : undefined}
+        exportBlocked={loading ? 'Still loading' : images.length === 0 ? 'There are no images yet' : !isOnServer && store.all().length === 0 ? 'There are no annotations to export yet' : undefined}
         importBlocked={loading ? 'Still loading' : images.length === 0 ? 'Upload the images first' : undefined}
         onExport={() => void openExport()}
-        onImport={isJobMode ? undefined : () => setDialog({ name: 'import' })}
+        onImport={isOnServer ? undefined : () => setDialog({ name: 'import' })}
         isLoading={loading}
-        onDelete={isReadOnly || (isJobMode && images.length === 0) ? undefined : isJobMode ? () => void askToDeleteAll() : () => setDialog({ name: 'reset' })}
-        onManageLabels={isJobMode ? undefined : () => setDialog({ name: 'labels' })}
+        onDelete={isReadOnly || setId || (jobId && images.length === 0) ? undefined : jobId ? () => void askToDeleteAll() : () => setDialog({ name: 'reset' })}
+        onManageLabels={isOnServer ? undefined : () => setDialog({ name: 'labels' })}
       >
-        {isJobMode && !loading && !error && (
+        {isOnServer && !loading && !error && (
           <SaveStatus
             saveState={saveState} annotationStatus={annotationStatus} isOnline={isOnline} config={autoSaveConfig} onConfigChange={setAutoSaveConfig}
             onSaveNow={() => { void saveNow().catch(() => {}) }}
@@ -340,18 +373,18 @@ function AnnotationApp() {
           tools={tools} labels={isReadOnly ? NO_LABELS : labels} selectedLabelId={selectedLabelId} onSelectLabel={setSelectedLabelId} annotations={currentAnnotations}
           modelButton={
             <ModelSelector
-              selectedModel={selectedModel} allModels={models.allModels} onSelectModel={models.selectModel} onRefresh={models.refreshModels} isLoading={isJobMode && loading}
-              onOpenSettings={isJobMode ? undefined : () => void navigate({ to: '/dashboard/models' })}
+              selectedModel={selectedModel} allModels={models.allModels} onSelectModel={models.selectModel} onRefresh={models.refreshModels} isLoading={isOnServer && loading}
+              onOpenSettings={isOnServer ? undefined : () => void navigate({ to: '/dashboard/models' })}
             />
           }
-          selectedModel={selectedModel} blocked={nothingToDrawOn} readOnly={isReadOnly ? 'This job is approved. A maintainer can return it.' : undefined}
+          selectedModel={selectedModel} blocked={nothingToDrawOn} readOnly={!isReadOnly ? undefined : setId === null || setWork.job?.status === 'approved' ? 'This job is approved. A maintainer can return it.' : 'You can look at this project but not change its annotations.'}
           canUndo={actions.canUndo} canRedo={actions.canRedo} onUndo={actions.undo} onRedo={actions.redo}
           onShowShortcuts={() => setDialog({ name: 'shortcuts' })}
         >
           {panel && selectedModel && (
             <AiPanels
               panel={panel} selectedModel={selectedModel} labels={labels} selectedLabelId={selectedLabelId}
-              currentImage={currentImage ?? null} images={images}
+              currentImage={currentImage ?? null} images={editableImages}
               // With the suggestions, because they too say which images a model has been over
               loadAllAnnotations={async () => [...await loadAllAnnotations(), ...storage.suggestions.all()]}
               currentAnnotations={drawnByModels} annotationsReady={annotationStatus === 'ready'}
@@ -371,21 +404,23 @@ function AnnotationApp() {
               {panel === 'text-prompt' && promptMode === 'auto-apply' && <AIModeIndicator prompt={textPrompt} isProcessing={isAutoApplying} />}
             </ImageBar>
           ) : loading && <div className="shrink-0 h-[46px] border-b border-rule" />}
+          {setId && (currentImage ? <SetBar image={currentImage} work={setWork} /> : loading && <div className="h-9 shrink-0 border-b border-rule" />)}
 
           <div className="flex-1 min-h-0 overflow-hidden relative">
             {message ?? (currentImageId &&
               <Canvas
                 view={view} imageId={currentImageId} image={canvasImage} preview={preview} imageStatus={imageStatus} onRetryImage={retryImage} imageSize={size}
                 tool={tool} annotations={currentAnnotations} labels={labels} selectedLabelId={selectedLabelId} selectedIds={selectedIds}
-                promptBoxes={tools.promptBoxes} appearance={appearance} saveError={!!saveState.images.get(currentImageId)?.hasError} isReadOnly={isReadOnly}
+                promptBoxes={tools.promptBoxes} appearance={appearance} saveError={!!saveState.images.get(currentImageId)?.hasError} isReadOnly={isReadOnly} pointsOfOneOnly={!!setId}
+                onStep={stepsByArrow ? step : undefined}
                 suggestions={suggestions.onImage} chosenIds={suggestions.chosen} percent={suggestions.paleBelow} isDeciding={isDeciding}
                 onChoose={choose} onAccept={suggestions.acceptChosen} onReject={suggestions.rejectChosen}
-                onSelect={select} onAdd={addShape} onAddCopies={pasteCopies} onUpdate={actions.updateMany} onMagicClick={magic.select}
+                onSelect={select} onAdd={addShape} onAddCopies={pasteCopies} onUpdate={updateOnCanvas} onMagicClick={magic.select}
                 onDelete={actions.remove} onLabelChange={actions.changeLabel} onAttributesChange={actions.changeAttributes}
               />
             )}
             {!message && annotationStatus === 'error' && <CanvasNotice action={{ name: 'Try again', onClick: retryAnnotations }}>The annotations of this image could not be loaded.</CanvasNotice>}
-            {!message && isJobMode && labels.length === 0 && <CanvasNotice>This project has no labels yet. Add them in the project before annotating its images.</CanvasNotice>}
+            {!message && isOnServer && labels.length === 0 && <CanvasNotice>This project has no labels yet. Add them in the project before annotating its images.</CanvasNotice>}
             {!message && !isReadOnly && tool === 'magic' && magic.canRefine && <MagicHint />}
             {(isAutoApplying || magic.isLoading) && (
               <div role="status" className="absolute inset-0 bg-black/30 flex items-center justify-center pointer-events-none">
@@ -403,15 +438,15 @@ function AnnotationApp() {
             isCollapsed={isGalleryCollapsed} onToggle={() => setIsGalleryCollapsed(collapsed => !collapsed)}
             onSelect={setCurrentImageId} onVisibleChange={setVisibleImageIds}
             progress={!loading && images.length > 1 && (
-              <JobProgress annotated={images.length - images.filter(isEmpty).length} total={images.length} withSuggestions={suggestions.counts.size} onNextEmpty={goToEmpty} onNextSuggested={goToSuggested} />
+              <JobProgress annotated={images.length - images.filter(isEmpty).length} total={images.length} withSuggestions={setId ? 0 : suggestions.counts.size} onNextEmpty={goToEmpty} onNextSuggested={goToSuggested} />
             )}
-            local={isJobMode ? undefined : { onUpload: files => void upload(files), onRemove: image => setDialog({ name: 'removeImage', image }) }}
+            local={isOnServer ? undefined : { onUpload: files => void upload(files), onRemove: image => setDialog({ name: 'removeImage', image }) }}
           />
         </main>
 
         <AnnotationsSidebar
           isReadOnly={isReadOnly}
-          suggestions={isJobMode ? suggestions : undefined} filterMode={listMode}
+          suggestions={isOnServer ? suggestions : undefined} filterMode={listMode}
           onFilterChange={mode => {
             if (mode === 'suggested') deselect()
             else choose([])
@@ -422,7 +457,7 @@ function AnnotationApp() {
             void saveNow().catch(() => {})
             setDialog({ name: 'suggestions' })
           }}
-          annotations={currentAnnotations} status={currentImage ? annotationStatus : loading ? 'loading' : 'ready'} loadAllAnnotations={loadAllAnnotations} labels={labels}
+          annotations={currentAnnotations} status={currentImage ? annotationStatus : loading ? 'loading' : 'ready'} loadAllAnnotations={loadEditableAnnotations} labels={labels}
           selectedAnnotations={selectedIds} onSelectAnnotations={select}
           onDeleteAnnotation={actions.remove} onBulkDeleteAnnotations={actions.removeMany} onDeleteAnnotationsAnywhere={actions.removeAnnotations}
           onBulkChangeLabel={actions.changeLabels} onToggleAnnotationVisibility={actions.toggleOne} onBulkToggleVisibility={actions.toggleVisibility} onZoomTo={zoomTo}
@@ -433,9 +468,9 @@ function AnnotationApp() {
         />
       </div>
 
-      {!loading && !isReadOnly && (
+      {!loading && (setId !== null || !isReadOnly) && (
         <OrphansDialog
-          store={store} labels={labels} refreshLabels={refreshLabels}
+          store={store} labels={labels} refreshLabels={refreshLabels} canEdit={canEdit}
           onDelete={orphans => {
             actions.removeAnnotations(orphans)
             toast.success(`Deleted ${plural(orphans.length, 'orphaned annotation')}`)
@@ -452,7 +487,7 @@ function AnnotationApp() {
           onDeleteAnnotations={actions.removeAnnotations} onRelabel={actions.relabelAnnotations}
         />
       )}
-      {!isJobMode && !loading && images.length > 0 && labels.length === 0 && dialog === null && (
+      {!isOnServer && !loading && images.length > 0 && labels.length === 0 && dialog === null && (
         <Modal isOpen onClose={() => {}} title="No Labels Available" blocking showCloseButton={false} maxWidth="md">
           <div className="text-center space-y-4">
             <p className="text-gray-800">You need to create at least one label before annotating images.</p>
@@ -471,6 +506,7 @@ function AnnotationApp() {
         />
       )}
       {work.question && jobId && <FinishDialog jobId={jobId} question={work.question} images={images} onOpenImage={setCurrentImageId} onClose={work.closeQuestion} onFinish={work.finish} />}
+      {setWork.question && <FinishSetDialog question={setWork.question} onOpenImage={setCurrentImageId} onClose={setWork.closeQuestion} onFinish={setWork.finish} onLeave={setWork.goBack} />}
       {dialog?.name === 'suggestions' && jobId && (
         <JobSuggestionsDialog jobId={jobId} labels={labels} percent={suggestions.percent} onPercentChange={suggestions.setPercent} onClose={closeDialog} onDecide={suggestions.decideOnJob} />
       )}
@@ -495,4 +531,8 @@ function AnnotationApp() {
   )
 }
 
-export default AnnotationApp
+/** From a set to one of its jobs the address stays on this page, but nothing of the one is meant for the other. */
+export default function AnnotationPage() {
+  const { setId } = useSearch({ strict: false }) as { setId?: string }
+  return <AnnotationApp key={setId ?? ''} />
+}

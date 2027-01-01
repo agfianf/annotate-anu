@@ -1,7 +1,7 @@
 import type Konva from 'konva'
 import { distance, type Point } from './geometry'
 import {
-  edgeAt, finishPolygon, handleAt, pressPolygon, pressRectangle, pressSelect, removeHandle, shapeAt,
+  edgeAt, finishPolygon, handleAt, pressPolygon, pressRectangle, pressSelect, removeHandle, shapeAt, withPoints,
   type CanvasModel, type CanvasState, type Edge, type Gesture,
 } from './gestures'
 import type { Hover } from './useHover'
@@ -89,7 +89,8 @@ export class CanvasPointer {
   updateCursor(): void {
     if (!this.element) return
     const { view, state } = this.parts
-    const { tool, selected, isReadOnly } = this.model
+    const { tool, isReadOnly } = this.model
+    const selected = withPoints(this.model.selected, this.model.pointsOfOneOnly)
     let style = 'default'
     let edge: Edge | null = null
     if (state.panKey.get()) style = 'grab'

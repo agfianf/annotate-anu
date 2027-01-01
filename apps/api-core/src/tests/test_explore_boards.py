@@ -36,6 +36,7 @@ from app.schemas.image_filters import ImageFilterParams
 from app.services.explore_board import annotation_board
 from app.services.image_quality_service import ImageQualityService
 from tests.api_support import asgi_client, make_world
+from tests.router_support import recorded_statements
 
 IMAGES = 90
 
@@ -70,6 +71,8 @@ def world(db_engine):
 
 async def make_images(engine):
     rng = random.Random(7)
+    # Of its own, so that what it describes changes none of the objects
+    files = random.Random(9)
     world = await make_world(engine)
     other = await make_world(engine)
     async with engine.begin() as conn:
@@ -114,14 +117,22 @@ async def make_images(engine):
 
         for n in range(IMAGES):
             size = rng.choice([(640, 480), (480, 640), (1000, 1000), (1920, 1080), (None, 100)])
+            if n % 15 == 3:
+                # It has no size in the charts of both sides, but the filter of the width finds it
+                size = (1500, None)
+            ending = files.choice(["jpg", "JPEG", "png", "webp", "tif", ""])
             shared = await conn.scalar(
                 insert(shared_images)
                 .values(
                     file_path=f"boards/{world.project_id}/{n}.jpg",
-                    filename=f"{n}.jpg",
+                    filename=f"{n}.{ending}".rstrip("."),
                     width=size[0],
                     height=size[1],
                     file_size_bytes=rng.choice([20_000, 50_000, 123_456, 900_000]),
+                    mime_type=files.choice([None, f"image/{ending or 'x-ms-bmp'}"]),
+                    metadata=files.choice(
+                        [None, {}, {"camera": "x"}, *({"channels": n} for n in (0, 1, 3, 3, 4))]
+                    ),
                 )
                 .returning(shared_images.c.id)
             )
@@ -169,7 +180,7 @@ async def make_images(engine):
                         filename=f"{n}.jpg",
                         s3_key=f"{n}.jpg",
                         width=size[0] or 1,
-                        height=size[1],
+                        height=size[1] or 1,
                         sequence_number=n,
                     )
                     .returning(images.c.id)
@@ -268,6 +279,8 @@ BASES = {
         "object_warmth_min": 0,
     },
     "sharp objects and labels together": {"labels_together": [0, 1], "object_laplacian_min": 75},
+    "what the files are": {"formats": ["jpg", "WEBP"], "channels": ["3", "unknown"]},
+    "annotated and wide": {"is_annotated": True, "width_min": 500, "width_max": 1500},
     "width of a box": {"box_width_max": 0.3, "box_height_min": 0.05, "box_ratio_max": 2},
 }
 
@@ -321,7 +334,7 @@ def chosen(name: str, bars: dict, first: int, last: int | None = None) -> dict:
         found[f"{name}_min"] = bars["edges"][first]
     if last < len(bars["counts"]) - 1:
         found[f"{name}_max"] = bars["highs"][last]
-    whole = name in ("file_size", "object_count", "polygon_points")
+    whole = name in ("file_size", "width", "height", "object_count", "polygon_points")
     return {key: int(value) if whole else value for key, value in found.items()}
 
 
@@ -342,10 +355,27 @@ async def check_bars(gallery, name, bars, others) -> None:
         place += len(counts)
 
 
+async def check_annotated(gallery, found, filters) -> None:
+    """The count of a board beside what the gallery finds with the filter on either side."""
+    others = {key: value for key, value in filters.items() if key != "is_annotated"}
+    assert found["is_annotated"] == {
+        "yes": await gallery.finds({**others, "is_annotated": True}),
+        "no": await gallery.finds({**others, "is_annotated": False}),
+    }
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(
     "base",
-    ["nothing", "one job", "a box and a polygon", "numbers of the image", "a tag and a problem"],
+    [
+        "nothing",
+        "one job",
+        "a box and a polygon",
+        "numbers of the image",
+        "a tag and a problem",
+        "what the files are",
+        "annotated and wide",
+    ],
 )
 async def test_a_bar_of_an_image_finds_what_it_counts(engine, world, base):
     filters = filters_of(world, base)
@@ -359,6 +389,12 @@ async def test_a_bar_of_an_image_finds_what_it_counts(engine, world, base):
             assert await gallery.finds({**filters, "issues": [issue["id"]]}) == issue["images"]
         for tag in found["tags"]:
             assert await gallery.finds({**filters, "tag_ids": [tag["id"]]}) == tag["images"]
+        for name in ("formats", "channels"):
+            others = {key: value for key, value in filters.items() if key != name}
+            assert sum(each["images"] for each in found[name]) == await gallery.finds(others)
+            for each in found[name]:
+                assert await gallery.finds({**others, name: [each["id"]]}) == each["images"]
+        await check_annotated(gallery, found, filters)
         assert found["sizes"]["shown"] == found["sizes"]["total"]
         for width, height, count in found["sizes"]["points"]:
             size = {
@@ -390,6 +426,7 @@ async def test_a_bar_of_an_object_finds_what_it_counts(engine, world, base):
         assert found["total"] == await gallery.finds(filters)
         for name, bars in found["bars"].items():
             await check_bars(gallery, name, bars, filters)
+        await check_annotated(gallery, found, filters)
 
         others = {
             key: value
@@ -432,6 +469,11 @@ async def test_a_bar_of_the_pixels_finds_what_it_counts(engine, world, base):
         found = await board(client, world, "objects", {**filters, "pixels": True})
         assert (found["check"]["objects"], found["total"]) == await list_objects(connection, filters)
         assert found["pixels"]["total"] == found["check"]["measured"] == sum(found["strongest"])
+        listed = await ObjectCropRepository.page(
+            connection, world.project_id, ImageFilterParams(**filters), page=1, page_size=5000
+        )
+        kinds = Counter(row["kind"] for row in listed[0])
+        assert (found["boxes"], found["polygons"]) == (kinds["box"], kinds["polygon"])
         for name, bars in found["bars"].items():
             own = (f"{name}_min", f"{name}_max")
             others = {key: value for key, value in filters.items() if key not in own}
@@ -670,6 +712,82 @@ async def test_images_of_an_earlier_version_are_measured_once_more(engine, tmp_p
         assert found["pixels"]["total"] == 1
 
 
+def test_the_sides_have_round_bars():
+    from app.services.board_scales import side_scale
+
+    for largest, step, bars in ((1920, 100, 20), (4000, 200, 21), (6000, 250, 25), (10, 1, 11)):
+        scale = side_scale(largest)
+        assert (scale.edges[:2], len(scale.highs)) == ((0, step), bars)
+        assert scale.edges[-2] <= largest < scale.edges[-1]
+
+
+async def test_the_bars_of_a_file_have_every_image_with_that_value(engine):
+    """From the smallest to the largest: nothing falls off at either end, also far away from the others."""
+    world = await make_world(engine)
+    sides = [(1, 9000), (150, 100), *[(640, 480)] * 5, (2800, 2100), (4000, 3000), (9000, 1)]
+    files = [
+        *({"width": w, "height": h, "file_size_bytes": w * 1000} for w, h in sides),
+        {"width": 700, "height": None, "file_size_bytes": None},
+        {"width": None, "height": 700, "file_size_bytes": 1},
+        {"width": None, "height": None, "file_size_bytes": 10**10},
+    ]
+    async with engine.begin() as conn:
+        for n, file in enumerate(files):
+            shared = await conn.scalar(
+                insert(shared_images)
+                .values(file_path=f"ends/{world.project_id}/{n}.jpg", filename=f"{n}.jpg", **file)
+                .returning(shared_images.c.id)
+            )
+            await conn.execute(
+                insert(project_images).values(project_id=world.project_id, shared_image_id=shared)
+            )
+    columns = {"width": "width", "height": "height", "file_size": "file_size_bytes"}
+    async with asgi_client(engine, world) as client:
+        for filters in ({}, {"search": ".jpg"}, {"width_min": 640}, {"height_max": 2100}):
+            found = await board(client, world, "images", filters)
+            # A chart leaves its own filter out
+            for name in (*columns, "aspect_ratio"):
+                seen = [
+                    file
+                    for file in files
+                    if (
+                        name == "width"
+                        or (file["width"] or 0) >= filters.get("width_min", -1)
+                        and ("width_min" not in filters or file["width"])
+                    )
+                    and (
+                        name == "height"
+                        or "height_max" not in filters
+                        or (file["height"] and file["height"] <= filters["height_max"])
+                    )
+                ]
+                if name == "aspect_ratio":
+                    expected = [1 for file in seen if file["width"] and file["height"]]
+                else:
+                    expected = [1 for file in seen if file[columns[name]] is not None]
+                bars = found["bars"][name]
+                assert sum(bars["counts"]) == len(expected), (name, filters)
+        bars = (await board(client, world, "images", {}))["bars"]
+    for name in ("width", "height"):
+        # The largest image is inside the last bar and not beyond it
+        assert bars[name]["counts"][0] >= 1 and bars[name]["counts"][-1] == 1
+        assert bars[name]["edges"][-2] <= 9000 <= bars[name]["highs"][-1]
+    assert bars["file_size"]["counts"][-1] == 1
+
+
+async def test_a_board_takes_as_many_statements_however_many_images_there_are(engine, world):
+    empty = await make_world(engine)
+    counts = []
+    for one in (empty, world):
+        async with asgi_client(engine, one) as client:
+            for kind in ("images", "annotations", "objects"):
+                with recorded_statements() as statements:
+                    await board(client, one, kind, {})
+                counts.append(len(statements))
+    # The names of the tags are only asked for where there are any
+    assert counts[:3] == [counts[3] - 1, *counts[4:]]
+
+
 async def test_who_may_not_see_the_project_sees_no_board(engine, world):
     stranger = await make_world(engine)
     async with asgi_client(engine, stranger) as client:
@@ -691,6 +809,7 @@ def test_every_scale_is_exact():
         boards.EXTENT,
         boards.file_size_scale(0),
         boards.file_size_scale(3_456_789),
+        *(boards.side_scale(side) for side in (0, 1, 100, 999, 1920, 4000, 30_000)),
         boards.object_size_scale(0),
         boards.object_size_scale(640 * 480),
         boards.object_size_scale(8000 * 6000),

@@ -27,7 +27,7 @@ export function useDialog(ref: RefObject<HTMLElement | null>, isOpen: boolean, o
       [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.getClientRects().length > 0);
 
     if (!dialog.contains(document.activeElement)) {
-      const field = dialog.querySelector<HTMLElement>('[data-autofocus], input:not([type="hidden"]), textarea, select');
+      const field = dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, select');
       (field ?? dialog).focus({ preventScroll: true });
     }
 

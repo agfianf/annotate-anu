@@ -1,7 +1,9 @@
 /** A filter that is on or off, with how many of the images found it applies to. */
 
+import { shareWords } from '@/lib/share';
 import { cn } from '@/lib/utils';
 import { CheckMark } from '../CheckMark';
+import { ShareBar } from '../ShareBar';
 
 interface FilterCheckRowProps {
   name: string;
@@ -12,11 +14,13 @@ interface FilterCheckRowProps {
   /** Class with the colour of the dot before the name, for a status. */
   dot?: string;
   count?: number;
+  /** The images found, of which the count is a share. */
+  of?: number;
   isOn: boolean;
   onToggle: () => void;
 }
 
-export function FilterCheckRow({ name, label, color, dot, count, isOn, onToggle }: FilterCheckRowProps) {
+export function FilterCheckRow({ name, label, color, dot, count, of, isOn, onToggle }: FilterCheckRowProps) {
   return (
     <button
       type="button"
@@ -29,10 +33,11 @@ export function FilterCheckRow({ name, label, color, dot, count, isOn, onToggle 
       <CheckMark state={isOn ? 'on' : 'off'} />
       {color && <span aria-hidden="true" className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: color }} />}
       {dot && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', dot)} />}
-      <span className="min-w-0 flex-1 truncate text-sm text-gray-900" title={name}>
-        {name}
+      <span className="relative flex h-full min-w-0 flex-1 items-center gap-2.5" title={[name, shareWords(count, of)].filter(Boolean).join('\n')}>
+        <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{name}</span>
+        {count !== undefined && <span className={cn('type-figure', count > 0 ? 'text-gray-900' : 'text-gray-600')}>{count.toLocaleString()}</span>}
+        <ShareBar count={count} of={of} color={color} barClass={dot} />
       </span>
-      {count !== undefined && <span className="type-figure text-gray-600">{count.toLocaleString()}</span>}
     </button>
   );
 }

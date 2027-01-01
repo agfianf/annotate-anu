@@ -235,3 +235,23 @@ def images_with_shapes(project_id: int, filters: ImageFilterParams) -> list[Sele
         alone = any_object(filters).model_copy(update={"labels": [str(label)]})
         needed += images_with_shapes(project_id, alone)
     return needed
+
+
+def ask_of_objects(project_id: int, filters: ImageFilterParams) -> bool:
+    """Whether the filters say anything about one object, such as its label or its size. How many objects an image has is not about one of them."""
+    return bool(images_with_shapes(project_id, filters))
+
+
+def matching_objects(project_id: int, filters: ImageFilterParams) -> dict[Kind, Select]:
+    """The objects that meet the filters, as Explore lists them: for each kind that can, a statement for `image`, the shared image, `job_image` and `id`. Empty when the filters ask nothing of an object.
+
+    A filter about boxes alone, such as their size, is met by no polygon, and one about polygons by no box."""
+    if not ask_of_objects(project_id, filters):
+        return {}
+    wanted = listed_objects(filters)
+    return {
+        kind: shapes(
+            kind, project_id, wanted, images.c.id.label("job_image"), TABLES[kind].c.id.label("id")
+        )
+        for kind in kinds_needed(filters) or TABLES
+    }

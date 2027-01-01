@@ -145,6 +145,7 @@
   --band: #f6f7fa;
   --rule: #d9dde8;
   --paper: #dfe2ec;
+  --paper-line: #ebeef5;             /* the squares behind a side panel, much fainter than --rule */
   --brand-track: #d3dcfa;
   --others: #a4adc2;
   --chart-red: #e5484d;               /* red, green and blue of a picture */
@@ -190,6 +191,10 @@
   --field-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a5565' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   /* Labels and tags, see softColors() in lib/colors.ts */
+  /* On the two halves of a tile, in both themes: white with a dark edge, as no picture hides that */
+  --tile-icon-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 26 26' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%23000' stroke-opacity='.45' stroke-width='4'%3E%3Cpath d='M5.11 14.39L5.59 7.91C5.62 7.47 5.65 7.05 5.67 6.66C5.85 3.98 5.94 2.56 7.05 2.11C8.15 1.66 9.2 2.62 11.18 4.42C11.46 4.68 11.77 4.96 12.1 5.26L16.91 9.58C18.26 10.8 18.94 11.41 18.99 11.99C19.03 12.39 18.91 12.79 18.65 13.09C18.27 13.54 17.37 13.65 15.57 13.86C14.82 13.96 14.44 14 14.21 14.2C14.05 14.34 13.94 14.53 13.89 14.74C13.83 15.04 13.97 15.4 14.26 16.11L15.74 19.81C15.91 20.23 16 20.45 15.99 20.64C15.99 20.91 15.89 21.16 15.7 21.35C15.56 21.48 15.35 21.57 14.92 21.74C14.5 21.91 14.29 22 14.09 22C13.83 22 13.58 21.89 13.39 21.7C13.26 21.56 13.17 21.35 13 20.92L11.52 17.22C11.23 16.51 11.09 16.15 10.84 15.98C10.66 15.87 10.45 15.81 10.24 15.82C9.94 15.83 9.63 16.07 9.02 16.53C7.58 17.63 6.86 18.19 6.28 18.13C5.88 18.09 5.52 17.89 5.27 17.57C4.91 17.12 4.97 16.21 5.11 14.39Z'/%3E%3C/g%3E%3Cpath d='M5.11 14.39L5.59 7.91C5.62 7.47 5.65 7.05 5.67 6.66C5.85 3.98 5.94 2.56 7.05 2.11C8.15 1.66 9.2 2.62 11.18 4.42C11.46 4.68 11.77 4.96 12.1 5.26L16.91 9.58C18.26 10.8 18.94 11.41 18.99 11.99C19.03 12.39 18.91 12.79 18.65 13.09C18.27 13.54 17.37 13.65 15.57 13.86C14.82 13.96 14.44 14 14.21 14.2C14.05 14.34 13.94 14.53 13.89 14.74C13.83 15.04 13.97 15.4 14.26 16.11L15.74 19.81C15.91 20.23 16 20.45 15.99 20.64C15.99 20.91 15.89 21.16 15.7 21.35C15.56 21.48 15.35 21.57 14.92 21.74C14.5 21.91 14.29 22 14.09 22C13.83 22 13.58 21.89 13.39 21.7C13.26 21.56 13.17 21.35 13 20.92L11.52 17.22C11.23 16.51 11.09 16.15 10.84 15.98C10.66 15.87 10.45 15.81 10.24 15.82C9.94 15.83 9.63 16.07 9.02 16.53C7.58 17.63 6.86 18.19 6.28 18.13C5.88 18.09 5.52 17.89 5.27 17.57C4.91 17.12 4.97 16.21 5.11 14.39Z' stroke='%23fff' stroke-opacity='.85' stroke-width='1.75'/%3E%3C/svg%3E");
+  --tile-icon-open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 26 26' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%23000' stroke-opacity='.45' stroke-width='4'%3E%3Cpath d='M16.5 3.27C17.34 3.25 20.14 2.67 20.73 3.27C21.33 3.86 20.75 6.66 20.73 7.5M20.51 3.49L13.5 10.5M3.27 16.5C3.25 17.34 2.67 20.14 3.27 20.73C3.86 21.33 6.66 20.75 7.5 20.73M10.5 13.5L3.5 20.5'/%3E%3C/g%3E%3Cpath d='M16.5 3.27C17.34 3.25 20.14 2.67 20.73 3.27C21.33 3.86 20.75 6.66 20.73 7.5M20.51 3.49L13.5 10.5M3.27 16.5C3.25 17.34 2.67 20.14 3.27 20.73C3.86 21.33 6.66 20.75 7.5 20.73M10.5 13.5L3.5 20.5' stroke='%23fff' stroke-opacity='.85' stroke-width='1.75'/%3E%3C/svg%3E");
+
   --soft-ground: #ffffff;
   --soft-ground-share: 20%;
   --soft-text: #0e0e18;
@@ -204,6 +209,7 @@
   --band: #1e1f25;
   --rule: #34363f;
   --paper: #2c2e37;
+  --paper-line: #22242b;
   --brand-track: #2d3860;
   --others: #5d6680;
   --chart-box: #6d8eff;
@@ -400,6 +406,14 @@ body {
   text-transform: uppercase;
 }
 
+/* A number that changed because of something at the other end of the page */
+@utility count-changed {
+  animation: anu-count-changed 2.4s ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: step-end;
+  }
+}
+
 /* The part of a chart in which something counts as a problem */
 @utility chart-zone {
   background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--text-3, var(--color-gray-600)) 28%, transparent) 4px 5px);
@@ -410,6 +424,36 @@ body {
 @utility dotted-paper {
   background-image: radial-gradient(circle at 1px 1px, var(--paper) 1px, transparent 1.2px);
   background-size: 12px 12px;
+}
+
+/* The squared paper behind the side panels of Explore. Put it on what scrolls and not on the box around it, so that the paper moves with the words. A row that is hovered or chosen covers it with a ground of its own. */
+@utility grid-paper {
+  background-color: hsl(var(--background));
+  background-image: linear-gradient(var(--paper-line) 1px, transparent 1px), linear-gradient(to right, var(--paper-line) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* One half of a tile under the pointer: the upper one selects, the lower one opens, see `TileHalf`. A little colour that fades towards the middle, and the icon. Both let the picture through, and there is no element for the icon, because hundreds of tiles have both halves. */
+@utility tile-half {
+  opacity: 0;
+  background-repeat: no-repeat;
+  background-size: clamp(14px, 40%, 24px) auto, auto;
+  transition: opacity 150ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+@utility tile-half-select {
+  background-position: center 65%; /* clear of the file name above */
+  background-image: var(--tile-icon-select), linear-gradient(rgb(43 92 255 / 0.5), rgb(43 92 255 / 0.12));
+}
+@utility tile-half-mark { /* in a review, where a press marks an image as one to fix */
+  background-position: center 65%;
+  background-image: var(--tile-icon-select), linear-gradient(rgb(201 0 8 / 0.5), rgb(201 0 8 / 0.12));
+}
+@utility tile-half-open {
+  background-position: center 30%; /* and of the tags below */
+  background-image: var(--tile-icon-open), linear-gradient(rgb(14 14 16 / 0.12), rgb(14 14 16 / 0.5));
 }
 
 /* Frosted glass. In a layer and without a border, so that `border-*` utilities next to it apply:
@@ -496,6 +540,9 @@ body {
   }
 }
 
+@keyframes anu-count-changed {
+  0%, 40% { background-color: var(--color-brand-600); color: #fff; }
+}
 @keyframes anu-arms-late {
   from {
     pointer-events: none;

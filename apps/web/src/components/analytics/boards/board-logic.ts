@@ -13,11 +13,12 @@ export interface Area {
 
 export type RangeOf = RangeName | 'file_size' | 'width' | 'height';
 
-const ends = (name: RangeOf) => [`${name}_min`, `${name}_max`] as [keyof RangeFields, keyof RangeFields];
+/** The two fields of the filter for a number. */
+export const rangeEnds = (name: RangeOf) => [`${name}_min`, `${name}_max`] as [keyof RangeFields, keyof RangeFields];
 
 /** The filter for the bars `first` to `last`. Bars at the edge are open on that side, because they also hold what lies outside the chart. */
 export function barsFilter(name: RangeOf, { edges, highs }: Pick<Bars, 'edges' | 'highs'>, first: number, last: number): RangeFields {
-  const [min, max] = ends(name);
+  const [min, max] = rangeEnds(name);
   return { [min]: first > 0 ? edges[first] : undefined, [max]: last < highs.length - 1 ? highs[last] : undefined };
 }
 
@@ -25,22 +26,25 @@ export function barsFilter(name: RangeOf, { edges, highs }: Pick<Bars, 'edges' |
 export const noRange = (name: RangeOf): RangeFields => barsFilter(name, { edges: [0], highs: [0] }, 0, 0);
 
 /** In which bar a number is. */
-function barOf(edges: readonly number[], value: number): number {
+export function barOf(edges: readonly number[], value: number): number {
   const next = edges.findIndex((edge, place) => place > 0 && value < edge);
   return next === -1 ? edges.length - 2 : next - 1;
 }
 
 /** The bars that the filters choose, or nothing when they say nothing about this number. */
 export function chosenBars(name: RangeOf, edges: readonly number[], filters: ImageFilterContract): [first: number, last: number] | null {
-  const [min, max] = ends(name).map((end) => filters[end]);
+  const [min, max] = rangeEnds(name).map((end) => filters[end]);
   if (min === undefined && max === undefined) return null;
   return [min === undefined ? 0 : barOf(edges, min), max === undefined ? edges.length - 2 : barOf(edges, max)];
 }
 
-/** What is in the bars that the filters choose, or nothing when they say nothing about this number. Then a chart says that, because its bars also show what is not chosen. */
-export function countChosen(name: RangeOf, { edges, counts }: Bars, filters: ImageFilterContract): number | null {
-  const chosen = chosenBars(name, edges, filters);
-  return chosen && sum(counts.slice(chosen[0], chosen[1] + 1));
+/** Whether the filters say anything about this number. */
+export const isChosen = (name: RangeOf, filters: ImageFilterContract) => rangeEnds(name).some((end) => filters[end] !== undefined);
+
+/** What a chart cannot show because its number is unknown. `total` is what the chart would have with all of them, and `why` such as `not measured`. */
+export function leftOut(total: number, inChart: number, [one, many]: readonly [string, string], why: string): string | undefined {
+  const missing = total - inChart;
+  return missing > 0 ? `Left out: ${missing.toLocaleString()} ${missing === 1 ? one : many} ${why}` : undefined;
 }
 
 /** How far to the right a number stands, from 0 to 1. All bars are equally wide, whatever they span. */
@@ -121,8 +125,5 @@ export function pixelRange(axis: Axis, first: number, last: number): { min: numb
   return { min: Math.max(0, Math.ceil(edges[first])), max: Math.ceil(edges[last + 1]) - 1 };
 }
 
-/** One choice out of a list, or with a held key one more or less of them. Choosing the only one again takes it off. */
-export function pick(chosen: readonly string[], id: string, isAdding: boolean): string[] {
-  if (isAdding) return chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id];
-  return chosen.length === 1 && chosen[0] === id ? [] : [id];
-}
+/** One more or one less, as the check marks in front of the names say. */
+export const pick = (chosen: readonly string[], id: string) => (chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id]);

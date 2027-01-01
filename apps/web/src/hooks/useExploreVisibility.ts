@@ -326,72 +326,6 @@ export function useExploreVisibility(projectId: string) {
   }, []);
 
   /**
-   * Show all items (reset to default visible state)
-   */
-  const showAll = useCallback<
-    (allTagIds?: string[], allCategoryIds?: string[], allLabelNames?: string[]) => void
-  >(() => {
-    setVisibility((prev) => ({
-      version: VERSION,
-      tags: {},
-      categories: {},
-      metadata: {
-        filename: { visible: true, color: prev.metadata.filename?.color || DEFAULT_CHIP_COLOR },
-        width: { visible: true, color: prev.metadata.width?.color || DEFAULT_CHIP_COLOR },
-        height: { visible: true, color: prev.metadata.height?.color || DEFAULT_CHIP_COLOR },
-        fileSize: { visible: true, color: prev.metadata.fileSize?.color || DEFAULT_CHIP_COLOR },
-        imageId: { visible: true, color: prev.metadata.imageId?.color || DEFAULT_CHIP_COLOR },
-        filepath: { visible: true, color: prev.metadata.filepath?.color || DEFAULT_CHIP_COLOR },
-      },
-      labels: {},
-      annotationDisplay: prev.annotationDisplay,
-    }));
-  }, []);
-
-  /**
-   * Hide all items
-   */
-  const hideAll = useCallback((allTagIds?: string[], allCategoryIds?: string[], allLabelNames?: string[]) => {
-    setVisibility((prev) => {
-      // Get all current tag/category/label IDs and set them to false
-      const hiddenTags: Record<string, boolean> = {};
-      const hiddenCategories: Record<string, boolean> = {};
-      const hiddenLabels: Record<string, boolean> = {};
-
-      // If provided, use all IDs; otherwise fall back to existing keys
-      const tagIds = allTagIds || Object.keys(prev.tags);
-      const categoryIds = allCategoryIds || Object.keys(prev.categories);
-      const labelNames = allLabelNames || Object.keys(prev.labels);
-
-      tagIds.forEach((id) => {
-        hiddenTags[id] = false;
-      });
-      categoryIds.forEach((id) => {
-        hiddenCategories[id] = false;
-      });
-      labelNames.forEach((id) => {
-        hiddenLabels[id] = false;
-      });
-
-      return {
-        version: VERSION,
-        tags: hiddenTags,
-        categories: hiddenCategories,
-        metadata: {
-          filename: { visible: false, color: prev.metadata.filename?.color || DEFAULT_CHIP_COLOR },
-          width: { visible: false, color: prev.metadata.width?.color || DEFAULT_CHIP_COLOR },
-          height: { visible: false, color: prev.metadata.height?.color || DEFAULT_CHIP_COLOR },
-          fileSize: { visible: false, color: prev.metadata.fileSize?.color || DEFAULT_CHIP_COLOR },
-          imageId: { visible: false, color: prev.metadata.imageId?.color || DEFAULT_CHIP_COLOR },
-          filepath: { visible: false, color: prev.metadata.filepath?.color || DEFAULT_CHIP_COLOR },
-        },
-        labels: hiddenLabels,
-        annotationDisplay: prev.annotationDisplay,
-      };
-    });
-  }, []);
-
-  /**
    * Check if a tag is visible
    * Returns true if not explicitly set to false (default is visible)
    */
@@ -611,19 +545,12 @@ export function useExploreVisibility(projectId: string) {
     []
   );
 
-  /**
-   * Toggle visibility for all metadata fields (METADATA section).
-   * If any field is visible, hide all; otherwise show all.
-   */
+  /** Writes every detail on the images, or none once all of them are there. */
   const toggleMetadataSection = useCallback(() => {
     setVisibility((prev) => {
-      const fields: MetadataFieldKey[] = ['filename', 'width', 'height', 'fileSize', 'imageId', 'filepath'];
-      const anyVisible = fields.some((f) => prev.metadata[f]?.visible);
-      const newMetadata = { ...prev.metadata };
-      fields.forEach((f) => {
-        newMetadata[f] = { ...newMetadata[f], visible: !anyVisible };
-      });
-      return { ...prev, metadata: newMetadata };
+      const fields = Object.keys(defaultMetadataState) as MetadataFieldKey[];
+      const visible = fields.some((field) => !prev.metadata[field]?.visible);
+      return { ...prev, metadata: Object.fromEntries(fields.map((field) => [field, { ...prev.metadata[field], visible }])) as VisibilityState['metadata'] };
     });
   }, []);
 
@@ -691,9 +618,6 @@ export function useExploreVisibility(projectId: string) {
     toggleLabel,
     setLabelVisibility,
     isLabelVisible,
-    // Bulk operations
-    showAll,
-    hideAll,
     // Annotation display operations
     setStrokeWidth,
     setStrokeOpacity,

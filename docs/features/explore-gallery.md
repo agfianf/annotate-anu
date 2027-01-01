@@ -37,7 +37,7 @@ Entry point: Project → Explore tab.
 ## Layout
 
 - Top toolbar: search, task/job filters, filter chips, count readout, selection actions, density, export.
-- Sidebar: tags and categories, metadata filters, attribute filters, and visibility controls.
+- Sidebar on the left: labels, tags and categories, files, attribute filters, and visibility controls. Width, height, file size, format and channels are in Analytics on the right.
 - Gallery: justified rows of thumbnails in a virtualized scroller.
 - Panels: analytics and insights via `AnalyticsPanelContainer`.
 
@@ -166,6 +166,8 @@ These are **display filters**. They decide which shapes are painted on an image 
 
 The gallery endpoint caps the geometry it previews per image — by default 100 bounding boxes and 50 polygons. When a cap is reached the response sets `bboxes_truncated` / `polygons_truncated`.
 
+With a filter about objects every shape says with `is_match` whether it met the filter, and `match_count` has the exact number. Matches come first and past the caps, up to `MAX_MATCHES_DRAWN` in `repositories/annotation.py` (200 boxes and 100 polygons an image). A higher number makes a filtered page heavier, which people far from the server wait for.
+
 **These flags mean "the per-image cap was reached". They are not an overflow count**, and no exact overflow count is derivable: the bbox preview mixes detection boxes with the bounding boxes of segmentations. UI copy must say "preview limited to the first 100 boxes" and must never say "showing 100 of 812". `detection_count` and `segmentation_count` are exact regardless.
 
 ## Selection and bulk actions
@@ -219,6 +221,19 @@ The filter `review` (`good`, `needs_fix`, `unreviewed`) belongs to the filter co
 - **Charts.** With charts open, *Objects* brings the board *Objects* to the front, and *Images* the board of before (`followGallery` in `components/analytics/panel-tabs.ts`). A board that somebody chose in the meantime stays, and where no chart is open, none opens.
 - **Large view.** A click opens the image with the object marked. The arrows step through the objects. Coming back from *Annotate*, the grid stands where it was.
 
+## Sets
+
+A set is a list of job images out of any tasks and jobs of one project, to annotate them together at `/annotation?setId=<id>`. The server stores nothing about it: the lists are in `localStorage`, up to 20 for each project, with a key for each set (`lib/annotate-set.ts`).
+
+- **What is in it.** `POST /api/v1/projects/{id}/sets/resolve` takes a filter with exclusions, chosen objects, or the job images of a saved set, and answers with the images, their jobs and the ids of the objects that matched. Images that are in no job cannot be annotated and are counted in `skipped.without_job`. A picture that is in two jobs is there twice.
+- **It is settled when it is made.** An image that no longer meets the filter after a fix would otherwise vanish while somebody works on it.
+- **Saving.** There is no endpoint that writes to several jobs. `SaverGroup` (`lib/saver-group.ts`) gives each edit to the saver of its job, so the rules of `POST /jobs/{id}/annotations/sync` hold, and a job that fails keeps its edits and holds up no other. `can_edit` only tells the page what the server would refuse.
+- **A tab of its own.** Explore opens it with `window.open` under a name made from its id (`lib/set-tab.ts`), so *Open set* goes to that tab instead of loading a second one. Where the browser blocks it, the set opens in the same tab. Saves are told to the other tabs over a `BroadcastChannel` (`lib/other-tabs.ts`), and Explore reads again when somebody looks at it.
+- **How long it lasts.** 14 days from when it was made, or until it is deleted. In the archive it stays until somebody deletes it, and brought back it has 14 days again. At 20 sets, *Annotate* asks to delete one and drops none by itself. A set under the older key with the id of the project is carried over when it is read.
+- **Adding to it.** *Add to set* puts the selection into the newest set, or into another one behind the arrow. The bar then says what was added (`gallery/SetReport.tsx`), goes to the first new image, and can put the set back as it was. An open tab of that set loads again by itself while nobody looks at it, once its edits are saved; `changedAt` tells it that the images are others.
+- **Finishing.** *Finish set* saves, gives the verdict `good` to the images that were opened if that is ticked (`PUT /projects/{id}/images/review`), and puts the list into the archive. A picture that is in two jobs gets the verdict only when both were opened. The choice is remembered, but the question is always asked. No job changes its status.
+- **What is about a whole job is not there:** handing in, accepting, returning, deleting all, import and export.
+
 ## The image dialog
 
 The large view fills the window. It is a real modal dialog (`explore/ImageDetailDialog.tsx`) implementing the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) directly:
@@ -260,7 +275,7 @@ The export execution resolves images through the same canonical query as the pre
 
 ## Charts
 
-*Add chart* opens three boards beside the gallery: *Images* for whole images, *Objects* for the pixels inside each box and polygon, and *Annotations* for where the objects are and which shape and label they have. Each is open once or not at all, which is why `panel-tabs.ts` knows a board by its type and nothing else.
+*Analytics*, the strip at the right edge (key `G`), opens three boards beside the gallery: *Images* for whole images, *Objects* for the pixels inside each box and polygon, and *Annotations* for where the objects are and which shape and label they have. Each is open once or not at all, which is why `panel-tabs.ts` knows a board by its type and nothing else.
 
 **A bar is a filter.** What a bar, a cell or an area counts is what the gallery finds when it is chosen. That is why the API sends with every bar its edges and its largest number (`edges`, `highs`), and the page turns them into a filter without any arithmetic of its own (`barsFilter` in `board-logic.ts`). The first bar has everything below it and the last one everything above, so their filters are open on that side.
 
@@ -297,7 +312,7 @@ The board *Objects* has the numbers of the image check, but of the pixels inside
 1. A filter for it, if there is none: `RANGE_NAMES` in `lib/explore-filter-contract.ts` and `ImageFilterParams` in api-core. The compiler then asks for its name in `filterChips.tsx` and `exportScopes.ts`.
 2. Its bars: the number in `repositories/project_image.py` or `repositories/shape_filters.py`, its scale in `services/board_scales.py`, and both in the board of `services/explore_board.py`. A filter that is not called like its chart goes into `OWN_FILTERS`, and every filter of a chart into `IMAGE_FILTERS` or `OBJECT_FILTERS`.
 3. A file in `components/analytics/boards/image/` or `annotation/`, or a line in `quality-charts.ts`, which *Images* and *Objects* share, or `ObjectTile.tsx` if it only shows one more number. It is a `Tile` with a `Histogram`, `Heatmap`, `Scatter` or `Rows` from `components/analytics/boards/`, which bring the keyboard, the tooltip and the choice along.
-4. A title that says what is counted, a finding in one sentence, and the median or the scale.
+4. A title that stands out and says what is counted, a finding in one small sentence below it, and the median or the scale.
 5. `test_explore_boards.py` checks every bar against the gallery. Add the chart to the list in `page-journeys.mjs`, which does the same in a browser for some of them.
 
 ## Saved views and URL state

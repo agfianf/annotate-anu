@@ -1,4 +1,4 @@
-/** How annotations are drawn on the images of the gallery. */
+/** How annotations are drawn on the images of the gallery, and what is written there. */
 
 import type { InputHTMLAttributes } from 'react';
 import Toggle from '@/components/Toggle';
@@ -6,6 +6,7 @@ import { VisibilityToggleButton } from '@/components/ui/VisibilityToggleButton';
 import type { UseDrawnAnnotationsReturn } from '@/hooks/useDrawnAnnotations';
 import type { UseExploreVisibilityReturn } from '@/hooks/useExploreVisibility';
 import { cn } from '@/lib/utils';
+import { DetailsOnImages } from './DetailsOnImages';
 import { LookPresets } from './LookPresets';
 
 const STROKE_WIDTHS = ['thin', 'normal', 'medium', 'thick', 'extra-thick'] as const;
@@ -49,12 +50,9 @@ interface DisplaySectionProps {
   visibility: UseExploreVisibilityReturn;
   drawn: UseDrawnAnnotationsReturn;
   labels: { id: string; name: string; color: string }[];
-  /** Every tag and detail of an image. */
-  onShowAll: () => void;
-  onHideAll: () => void;
 }
 
-export function DisplaySection({ visibility, drawn, labels, onShowAll, onHideAll }: DisplaySectionProps) {
+export function DisplaySection({ visibility, drawn, labels }: DisplaySectionProps) {
   const display = visibility.visibility.annotationDisplay;
   return (
     <div className="space-y-3 px-3 pt-1 text-xs text-gray-700">
@@ -80,36 +78,29 @@ export function DisplaySection({ visibility, drawn, labels, onShowAll, onHideAll
           value={drawn.minConfidence}
           onChange={(event) => drawn.setMinConfidence(Number(event.target.value))}
         />
-        {labels.length > 0 && (
-          <div role="group" aria-label="Labels drawn">
-            Labels drawn
-            <ul className="mt-1">
-              {labels.map(({ id, name, color }) => {
-                const isDrawn = !drawn.hiddenLabels.includes(id);
-                return (
-                  <li key={id} className="flex h-7 items-center gap-2.5">
-                    <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-xs', !isDrawn && 'opacity-40')} style={{ backgroundColor: color }} />
-                    <span title={name} className={cn('min-w-0 flex-1 truncate text-sm', isDrawn ? 'text-gray-900' : 'text-gray-600')}>
-                      {name}
-                    </span>
-                    <VisibilityToggleButton isVisible={isDrawn} onToggle={() => drawn.toggleLabel(id)} size="md" visibleTitle={`Hide ${name}`} hiddenTitle={`Draw ${name}`} className="-mr-1" />
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
       </div>
 
-      <div role="group" aria-label="Tags and details" className="flex items-center gap-3 border-t border-rule pt-3">
-        <span className="flex-1">Tags and details</span>
-        <button type="button" onClick={onShowAll} className="rounded-xs font-medium text-brand-700 hover:underline">
-          Show all
-        </button>
-        <button type="button" onClick={onHideAll} className="rounded-xs font-medium text-brand-700 hover:underline">
-          Hide all
-        </button>
-      </div>
+      <div className="border-t border-rule pt-3"><DetailsOnImages visibility={visibility} /></div>
+
+      {labels.length > 0 && (
+        <div role="group" aria-label="Labels drawn" className="border-t border-rule pt-3">
+          <span className="font-medium text-gray-900">Labels drawn</span>
+          <ul className="mt-1">
+            {labels.map(({ id, name, color }) => {
+              const isDrawn = !drawn.hiddenLabels.includes(id);
+              return (
+                <li key={id} className="flex h-7 items-center gap-2.5">
+                  <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-xs', !isDrawn && 'opacity-40')} style={{ backgroundColor: color }} />
+                  <span title={name} className={cn('min-w-0 flex-1 truncate text-sm', isDrawn ? 'text-gray-900' : 'text-gray-600')}>
+                    {name}
+                  </span>
+                  <VisibilityToggleButton isVisible={isDrawn} onToggle={() => drawn.toggleLabel(id)} size="md" visibleTitle={`Hide ${name}`} hiddenTitle={`Draw ${name}`} className="-mr-1" />
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

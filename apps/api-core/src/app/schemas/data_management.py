@@ -366,6 +366,10 @@ class BboxPreview(BaseModel):
     label_id: str | None = Field(None, description="Label ID for filtering")
     confidence: float | None = Field(None, description="Confidence score (0-1)")
     source: str | None = Field(None, description="Source: manual, model:<id>, import")
+    is_match: bool | None = Field(
+        None,
+        description="Whether the object meets the filters about objects. Null when there are none",
+    )
 
     @field_validator("x_min", "y_min", "x_max", "y_max", mode="before")
     @classmethod
@@ -387,6 +391,10 @@ class PolygonPreview(BaseModel):
     label_id: str | None = Field(None, description="Label ID for filtering")
     confidence: float | None = Field(None, description="Confidence score (0-1)")
     source: str | None = Field(None, description="Source: manual, model:<id>, import")
+    is_match: bool | None = Field(
+        None,
+        description="Whether the object meets the filters about objects. Null when there are none",
+    )
 
 
 class AnnotationSummary(BaseModel):
@@ -397,6 +405,10 @@ class AnnotationSummary(BaseModel):
     bboxes: list[BboxPreview] | None = Field(None, description="Simplified bboxes for overlay")
     polygons: list[PolygonPreview] | None = Field(
         None, description="Polygon data for segmentations"
+    )
+    match_count: int | None = Field(
+        None,
+        description="Boxes and polygons that meet the filters about objects, counted exactly. Null when there are none",
     )
 
 

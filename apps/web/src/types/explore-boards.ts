@@ -28,12 +28,19 @@ export interface CheckState {
 export interface NamedCount {
   id: string;
   name: string;
-  color: string | null;
+  /** Of a tag. */
+  color?: string | null;
   images: number;
 }
 
 export type ImageBars =
-  | 'red' | 'green' | 'blue' | 'brightness' | 'contrast' | 'quality' | 'colorfulness' | 'laplacian' | 'uniqueness' | 'aspect_ratio' | 'file_size';
+  | 'red' | 'green' | 'blue' | 'brightness' | 'contrast' | 'quality' | 'colorfulness' | 'laplacian' | 'uniqueness' | 'aspect_ratio' | 'file_size' | 'width' | 'height';
+
+/** Images with an annotation of any kind, and those without. */
+export interface AnnotatedImages {
+  yes: number;
+  no: number;
+}
 
 export interface ImageBoardData {
   total: number;
@@ -51,6 +58,13 @@ export interface ImageBoardData {
   pixels: Points | null;
   issues: NamedCount[];
   tags: NamedCount[];
+  formats: NamedCount[];
+  channels: NamedCount[];
+  /** Images into which the worker did not look for their channels yet. */
+  channels_waiting: number;
+  /** Of all files together. */
+  total_bytes: number;
+  is_annotated: AnnotatedImages;
 }
 
 /** What is measured of an image, and in the same way of the pixels inside an object. */
@@ -64,6 +78,8 @@ export interface ColorData extends Pick<ImageBoardData, 'colors' | 'strongest' |
 export interface ObjectBoardData extends Pick<ImageBoardData, 'colors' | 'strongest' | 'pixels'> {
   /** Images with one of these objects. */
   total: number;
+  boxes: number;
+  polygons: number;
   check: {
     objects: number;
     measured: number;
@@ -114,6 +130,7 @@ export interface AnnotationBoardData {
   extent: [number, number, number, number][];
   labels: LabelStatistics[];
   together: { labels: string[]; pairs: [number, number, number][] };
+  is_annotated: AnnotatedImages;
 }
 
 /** Where one image stands in the charts. */

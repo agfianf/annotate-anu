@@ -54,6 +54,8 @@ export const imageFilterContractSchema = z.object({
   filepath_paths: z.array(z.string()).optional(),
   image_uids: z.array(z.string()).optional(),
   issues: z.array(z.string()).optional(),
+  formats: z.array(z.string()).optional(),
+  channels: z.array(z.string()).optional(),
   ...rangeSchemas,
 } satisfies Record<keyof ImageFilterContract, z.ZodType>);
 

@@ -6,6 +6,7 @@ Every chart follows all filters but its own, so each of them sees other images. 
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 from uuid import UUID
 
 import numpy as np
@@ -23,6 +24,7 @@ from sqlalchemy import (
     func,
     insert,
     literal,
+    literal_column,
     or_,
     select,
     text,
@@ -39,7 +41,11 @@ from app.repositories.analytics import QUALITY_ISSUES
 from app.repositories.image_quality import NOT_MEASURED
 from app.repositories.project_image import (
     QUALITY_NUMBERS,
+    STORED_CHANNELS,
     ProjectImageRepository,
+    file_channels,
+    file_format,
+    has_any_annotation,
     has_dimensions,
     rounded_ratio,
 )
@@ -72,6 +78,8 @@ _is_done = _quality.status == "completed"
 #: Numbers of an image that need no check
 FILE_NUMBERS: dict[str, ColumnElement] = {
     "file_size": shared_images.c.file_size_bytes,
+    "width": shared_images.c.width,
+    "height": shared_images.c.height,
     "aspect_ratio": case(
         (
             has_dimensions(),
@@ -96,6 +104,33 @@ _picked = Table(
 )
 
 
+class Extent(NamedTuple):
+    """How large the images of a project are, 0 for one without images."""
+
+    #: Size that 99 of 100 files stay below
+    file_size: int
+    #: Of the image with the most
+    pixels: int
+    width: int
+    height: int
+
+
+class FileKind(NamedTuple):
+    """Images with the same format, channels and bits of `Rows.groups`."""
+
+    met: int
+    format: str
+    channels: str
+    is_waiting: bool
+    images: int
+    bytes: int
+
+
+def bits_wanted(groups: Sequence[str], apart: Collection[str]) -> int:
+    """The bits of `met` that say that all filters but those in `apart` are met."""
+    return sum(1 << bit for bit, name in enumerate(groups) if name not in apart)
+
+
 @dataclass(frozen=True)
 class Rows:
     """Images or objects, one array for each column, and which of the filters in `groups` each of them meets."""
@@ -106,7 +141,7 @@ class Rows:
 
     def meeting(self, apart: Collection[str]) -> np.ndarray:
         """Whether each row meets all filters but those in `apart`."""
-        wanted = sum(1 << bit for bit, name in enumerate(self.groups) if name not in apart)
+        wanted = bits_wanted(self.groups, apart)
         return self.columns["met"] & wanted == wanted
 
 
@@ -157,13 +192,15 @@ class ExploreBoardRepository:
     def __init__(self, connection: AsyncConnection, project_id: int) -> None:
         self._connection, self._project_id = connection, project_id
 
-    async def extent(self) -> tuple[int, int]:
-        """File size that 99 of 100 images of the project stay below, and the pixels of its largest image. The scales depend on these and not on the filters, so that bars do not move when a filter changes."""
+    async def extent(self) -> Extent:
+        """The scales depend on these and not on the filters, so that bars do not move when a filter changes."""
         row = (
             await self._connection.execute(
                 select(
                     func.percentile_disc(0.99).within_group(shared_images.c.file_size_bytes),
                     func.max(cast(shared_images.c.width, Float) * shared_images.c.height),
+                    func.max(shared_images.c.width),
+                    func.max(shared_images.c.height),
                 )
                 .select_from(
                     project_images.join(
@@ -173,7 +210,7 @@ class ExploreBoardRepository:
                 .where(project_images.c.project_id == self._project_id)
             )
         ).one()
-        return int(row[0] or 0), int(row[1] or 0)
+        return Extent(*(int(number or 0) for number in row))
 
     async def pick_images(
         self, filters: ImageFilterParams, own: Sequence[str], objects: Sequence[str] = ()
@@ -208,11 +245,7 @@ class ExploreBoardRepository:
             )
             # A number of an unfinished check is no result yet
             quality = {name: case((_is_done, number)) for name, number in QUALITY_NUMBERS.items()}
-            sides = {
-                name: case((has_dimensions(), shared_images.c[name]))
-                for name in ("width", "height")
-            }
-            numbers = {**quality, **FILE_NUMBERS, **sides}
+            numbers = {**quality, **FILE_NUMBERS}
             columns |= {name: ("number", number) for name, number in numbers.items()}
             state = (
                 _is_done,
@@ -227,6 +260,31 @@ class ExploreBoardRepository:
         found = await read_columns(self._connection, select().select_from(source), columns)
         order = np.argsort(found["place"])
         return Rows({name: column[order] for name, column in found.items()}, self._own)
+
+    async def file_kinds(self) -> list[FileKind]:
+        """How many images there are of each format and number of channels, and how large their files are together."""
+        columns = [_picked.c.met, file_format(), file_channels(), STORED_CHANNELS.is_(None)]
+        # By place, as Postgres would not see that two long expressions with parameters are the same
+        places = [literal_column(str(n)) for n in range(1, len(columns) + 1)]
+        size = func.coalesce(func.sum(shared_images.c.file_size_bytes), 0)
+        stmt = (
+            select(*columns, func.count(), size)
+            .select_from(_picked.join(shared_images, shared_images.c.id == _picked.c.id))
+            .group_by(*places)
+        )
+        return [
+            FileKind(*row[:-1], bytes=int(row[-1])) for row in await self._connection.execute(stmt)
+        ]
+
+    async def annotated(self, filters: ImageFilterParams) -> np.ndarray:
+        """The places of the images with an annotation of any kind in the job or the tasks of the filters. One that has some in several jobs is there several times."""
+        source = (
+            select()
+            .select_from(_picked.join(images, images.c.shared_image_id == _picked.c.id))
+            .where(is_in_job_or_tasks(self._project_id, filters), has_any_annotation())
+        )
+        columns: Columns = {"place": ("whole", _picked.c.place)}
+        return (await read_columns(self._connection, source, columns))["place"]
 
     async def tags(self) -> tuple[np.ndarray, list[UUID], np.ndarray]:
         """Every tag on an image: the places of the images, and the tags as places in a list of ids."""
@@ -324,8 +382,6 @@ class ExploreBoardRepository:
         stmt = (
             select(
                 shared_images.c.id,
-                shared_images.c.width,
-                shared_images.c.height,
                 *(
                     number.label(name)
                     for name, number in {**QUALITY_NUMBERS, **FILE_NUMBERS}.items()

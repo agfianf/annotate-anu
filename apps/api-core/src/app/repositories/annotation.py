@@ -6,7 +6,9 @@ from uuid import UUID
 from sqlalchemy import (
     Column,
     ColumnElement,
+    Select,
     and_,
+    case,
     delete,
     func,
     insert,
@@ -23,6 +25,7 @@ from app.models.project import labels
 from app.repositories.annotation_write import TABLES
 from app.repositories.prediction import among
 from app.repositories.project_scope import in_project
+from app.repositories.shape_filters import Kind
 
 
 async def rows_of_images(
@@ -255,6 +258,33 @@ def _box_area(columns, prefix: str = ""):
     return (x_max - x_min) * (y_max - y_min)
 
 
+#: Objects of one image that meet the filters are drawn past the usual limits up to these. A page has 100 images, and far from the server its size is what people wait for
+MAX_MATCHES_DRAWN: dict[Kind, int] = {"box": 200, "polygon": 100}
+
+
+def _is_match(
+    kind: Kind, matching: dict[Kind, Select] | None, shared_image_ids: list[UUID]
+) -> ColumnElement[bool]:
+    """Whether the object of this row is one of `matching`, which is looked up for these images alone."""
+    if not matching or kind not in matching:
+        return literal(False)
+    found = matching[kind].where(images.c.shared_image_id.in_(shared_image_ids)).subquery()
+    return TABLES["detections" if kind == "box" else "segmentations"].c.id.in_(select(found.c.id))
+
+
+def _is_drawn(ranked, kind: Kind, max_per_image: int, with_matches: bool) -> ColumnElement[bool]:
+    """Whether a shape is among those of its image that are sent, from its place, in which matches are first."""
+    if not with_matches:
+        return ranked.row_num <= max_per_image
+    most = max(max_per_image, MAX_MATCHES_DRAWN[kind])
+    return ranked.row_num <= case((ranked.is_match, most), else_=max_per_image)
+
+
+def _match_of(row, matching: dict[Kind, Select] | None) -> dict:
+    """Left out when the filters ask nothing of an object. There is no id, which cannot be compressed and would make a page a quarter larger."""
+    return {"is_match": row.is_match} if matching else {}
+
+
 def _shown_on(
     project_id: int | None, ids: list[UUID], membership: dict | None
 ) -> tuple[Column, ColumnElement[bool]]:
@@ -277,6 +307,8 @@ class AnnotationSummaryRepository:
     A shared image can also be in several jobs of one project. With the `membership` of a member limited to some tasks or jobs, only annotations from jobs that member may open are read.
 
     Without a project the ids are those of job images instead, and only what is drawn on exactly these is read: in a review that is the work under review, also when the picture is in other jobs. The caller answers for who may see them.
+
+    With `matching`, the statements of `shape_filters.matching_objects`, every shape says whether it is one of them, and they come first and past the cap.
 
     With `largest_first` a cap keeps the largest shapes instead of the first ones, and every shape is listed once: one with an outline is among the polygons and takes its place in the ranking of the boxes without being listed there.
     """
@@ -333,6 +365,7 @@ class AnnotationSummaryRepository:
         max_per_image: int = 100,
         membership: dict | None = None,
         largest_first: bool = False,
+        matching: dict[Kind, Select] | None = None,
     ) -> dict[UUID, list[dict]]:
         """
         Get bounding boxes with label colors and names for multiple shared images.
@@ -371,6 +404,7 @@ class AnnotationSummaryRepository:
                 detections.c.label_id.label("label_id"),
                 detections.c.confidence.label("confidence"),
                 detections.c.source.label("source"),
+                _is_match("box", matching, shared_image_ids).label("is_match"),
             )
             .select_from(
                 detections.join(images, detections.c.image_id == images.c.id).join(
@@ -395,6 +429,7 @@ class AnnotationSummaryRepository:
                 segmentations.c.label_id.label("label_id"),
                 segmentations.c.confidence.label("confidence"),
                 segmentations.c.source.label("source"),
+                _is_match("polygon", matching, shared_image_ids).label("is_match"),
             )
             .select_from(
                 segmentations.join(images, segmentations.c.image_id == images.c.id).join(
@@ -409,6 +444,8 @@ class AnnotationSummaryRepository:
         order = (candidates.c.source_rank, candidates.c.annotation_id)
         if largest_first:
             order = (_box_area(candidates.c).desc(), candidates.c.annotation_id)
+        if matching:
+            order = (candidates.c.is_match.desc(), *order)
         ranked = select(
             candidates,
             func.row_number()
@@ -420,7 +457,7 @@ class AnnotationSummaryRepository:
         ).subquery("ranked_bboxes")
         stmt = (
             select(ranked)
-            .where(ranked.c.row_num <= max_per_image)
+            .where(_is_drawn(ranked.c, "box", max_per_image, bool(matching)))
             .order_by(ranked.c.shared_image_id, ranked.c.row_num)
         )
         if largest_first:
@@ -447,6 +484,7 @@ class AnnotationSummaryRepository:
                     "label_id": str(row.label_id) if row.label_id else None,
                     "confidence": row.confidence,
                     "source": row.source,
+                    **_match_of(row, matching),
                 }
             )
 
@@ -461,6 +499,7 @@ class AnnotationSummaryRepository:
         max_points_per_polygon: int = 100,
         membership: dict | None = None,
         largest_first: bool = False,
+        matching: dict[Kind, Select] | None = None,
     ) -> dict[UUID, list[dict]]:
         """
         Get polygon data with label colors and names for multiple shared images.
@@ -484,10 +523,14 @@ class AnnotationSummaryRepository:
         order = (segmentations.c.id,)
         if largest_first:
             order = (_box_area(segmentations.c, "bbox_").desc().nulls_last(), segmentations.c.id)
+        is_match = _is_match("polygon", matching, shared_image_ids)
+        if matching:
+            order = (is_match.desc(), *order)
         ranked = (
             select(
                 key.label("shared_image_id"),
                 segmentations.c.id.label("annotation_id"),
+                is_match.label("is_match"),
                 func.row_number()
                 .over(
                     partition_by=key,
@@ -505,6 +548,8 @@ class AnnotationSummaryRepository:
         seg_stmt = (
             select(
                 ranked.c.shared_image_id,
+                ranked.c.annotation_id,
+                ranked.c.is_match,
                 segmentations.c.polygon,
                 labels.c.color.label("label_color"),
                 labels.c.name.label("label_name"),
@@ -517,7 +562,7 @@ class AnnotationSummaryRepository:
                     labels, segmentations.c.label_id == labels.c.id
                 )
             )
-            .where(ranked.c.row_num <= max_per_image)
+            .where(_is_drawn(ranked.c, "polygon", max_per_image, bool(matching)))
             .order_by(ranked.c.shared_image_id, ranked.c.row_num)
         )
         seg_result = await connection.execute(seg_stmt)
@@ -544,10 +589,27 @@ class AnnotationSummaryRepository:
                     "label_id": str(row.label_id) if row.label_id else None,
                     "confidence": row.confidence,
                     "source": row.source,
+                    **_match_of(row, matching),
                 }
             )
 
         return result
+
+    @staticmethod
+    async def count_matches(
+        connection: AsyncConnection, matching: dict[Kind, Select], shared_image_ids: list[UUID]
+    ) -> dict[UUID, int]:
+        """How many of these objects are on each of the shared images. One without any is left out."""
+        if not matching or not shared_image_ids:
+            return {}
+        found = union_all(
+            *(
+                match.where(images.c.shared_image_id.in_(shared_image_ids))
+                for match in matching.values()
+            )
+        ).subquery()
+        stmt = select(found.c.image, func.count()).group_by(found.c.image)
+        return {image: count for image, count in await connection.execute(stmt)}
 
     @staticmethod
     async def get_summary_for_images(
@@ -561,6 +623,7 @@ class AnnotationSummaryRepository:
         max_points_per_polygon: int = 100,
         membership: dict | None = None,
         largest_first: bool = False,
+        matching: dict[Kind, Select] | None = None,
     ) -> dict[UUID, dict]:
         """
         Get full annotation summary for multiple shared images.
@@ -594,6 +657,7 @@ class AnnotationSummaryRepository:
                     max_bboxes_per_image,
                     membership=membership,
                     largest_first=largest_first,
+                    matching=matching,
                 )
 
         # Get polygons only for images that actually carry segmentations
@@ -613,7 +677,12 @@ class AnnotationSummaryRepository:
                     max_points_per_polygon,
                     membership=membership,
                     largest_first=largest_first,
+                    matching=matching,
                 )
+
+        matches = await AnnotationSummaryRepository.count_matches(
+            connection, matching or {}, shared_image_ids
+        )
 
         # Combine into summary
         result = {}
@@ -627,4 +696,6 @@ class AnnotationSummaryRepository:
                 "bboxes": bboxes.get(shared_image_id, []) if include_bboxes else None,
                 "polygons": polygons.get(shared_image_id, []) if include_polygons else None,
             }
+            if matching:
+                result[shared_image_id]["match_count"] = matches.get(shared_image_id, 0)
         return result

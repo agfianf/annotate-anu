@@ -408,9 +408,19 @@ class JobPermission:
         return job
 
 
+def is_closed_to(role: str, job_status: str) -> bool:
+    """Whether a job is approved and somebody with this role may not change its annotations any more: what was accepted must not change unseen."""
+    return job_status == "approved" and not has_role(role, "maintainer")
+
+
+def may_annotate(role: str, job_status: str) -> bool:
+    """Whether somebody with this role may change the annotations of a job of the project, as far as it is open to them."""
+    return has_role(role, "annotator") and not is_closed_to(role, job_status)
+
+
 def require_open(job: dict) -> dict:
-    """Refuse changes to the annotations of an approved job, except by those who may approve it: what was accepted must not change unseen."""
-    if job["status"] == "approved" and not has_role(job["_user_role"], "maintainer"):
+    """Refuse changes to the annotations of an approved job, except by those who may approve it."""
+    if is_closed_to(job["_user_role"], job["status"]):
         raise HTTPException(status.HTTP_409_CONFLICT, APPROVED_IS_CLOSED)
     return job
 

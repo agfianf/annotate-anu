@@ -14,7 +14,7 @@ The three boards of Explore (`/analytics/boards/…`) have rules of their own, s
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 
 from app.dependencies.database import TransactionConn
 from app.dependencies.image_filters import ImageFilters
@@ -44,6 +44,7 @@ from app.services import analytics_service, explore_board
 from app.services.image_quality_service import ImageQualityService
 from app.services.object_measures import ObjectMeasuringService
 from app.services.quality_job import QualityJobService
+from app.tasks.image_channels import look_into_files_soon
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Analytics"])
 
@@ -261,15 +262,18 @@ async def get_image_board(
     project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
     connection: TransactionConn,
     filters: ImageFilters,
+    background: BackgroundTasks,
     pixels: Annotated[
         bool, Query(description="Also the red, green and blue of all pixels, which takes longer")
     ] = False,
 ):
-    """Statistics of the images: color, light, sharpness, size, problems and tags.
+    """Statistics of the images: color, light, sharpness, size, file format, channels, problems and tags.
 
     Every chart follows all filters but its own, and each of its bars counts the images that the gallery finds with the filter it stands for.
     """
     board = await explore_board.image_board(connection, project["id"], filters, pixels)
+    if board.channels_waiting:
+        background.add_task(look_into_files_soon, project["id"])
     return JsonResponse(
         data=board,
         message=f"Statistics of {board.total} images",

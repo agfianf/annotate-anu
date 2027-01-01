@@ -48,6 +48,14 @@ def colours(img: Image.Image) -> Image.Image:
     return img.convert("RGB")
 
 
+def channels_of(img: Image.Image) -> int:
+    """How many channels the picture has as people see it: 1 grey, 2 grey with transparency, 3 color, 4 color with transparency. Reads the header only.
+
+    A palette counts as the colors it stands for, and CMYK as the three colors every reader here turns it into."""
+    is_grey = img.mode in ("1", "L", "LA", "La", "F") or img.mode.startswith("I")
+    return (1 if is_grey else 3) + img.has_transparency_data
+
+
 def upright_file(path: Path) -> bytes:
     """The file as it is, or a copy with the picture turned when it is stored differently from how it is shown."""
     try:

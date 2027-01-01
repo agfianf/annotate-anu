@@ -6,18 +6,17 @@ import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import { getAbsoluteThumbnailUrl, projectImagesApi } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
 import { FilterDropdown } from './FilterDropdown';
-import type { TileDisplayProps } from './TileDisplay';
 
 /** Fewer characters are more likely part of a file name than the start of an ID. */
 const ID_LENGTH = 8;
 
-interface ImageUidSelectorProps extends TileDisplayProps {
+interface ImageUidSelectorProps {
   projectId: string;
   selectedImageIds: string[];
   onSelectionChange: (imageIds: string[]) => void;
 }
 
-export function ImageUidSelector({ projectId, selectedImageIds, onSelectionChange, ...display }: ImageUidSelectorProps) {
+export function ImageUidSelector({ projectId, selectedImageIds, onSelectionChange }: ImageUidSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const query = useDeferredValue(search).trim().toLowerCase();
@@ -34,8 +33,7 @@ export function ImageUidSelector({ projectId, selectedImageIds, onSelectionChang
 
   return (
     <FilterDropdown
-      {...display}
-      title="Image ID"
+      title="Image"
       placeholder="Any image"
       chosenLabel={selectedImageIds.length > 0 ? plural(selectedImageIds.length, 'image') : undefined}
       isOpen={isOpen}

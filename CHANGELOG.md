@@ -4,6 +4,26 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-02
+
+### Added
+
+- **Sets, to repair images of many jobs in one go:** *Annotate N images* in Explore opens everything that the filters found, or what you selected, together on the annotation page, whatever tasks and jobs the images are in. The boxes and polygons that met the filters are selected when an image opens, and *Zoom to matches* brings them close. The left and right arrow keys, or `D` and `F`, go from image to image; an arrow key moves a shape only after you clicked one. Every change is saved in the job of its image. A job that is approved can only be looked at, except by those who may approve it. An image stays in the set after it is fixed. The set opens in a tab of its own, which says that it is temporary and how many days are left. *Finish set* asks first, says how many images you opened, and marks them as good if you leave that ticked; the jobs keep their status. *Add to set* puts more images into a set, says what was added and can take it back.
+- **List of temporary sets:** *Open set* above the gallery goes to the tab of the newest set, and the arrow beside it lists all sets of the project, to open, archive or delete them. A finished set goes to the archive, where it stays until you delete it. The others are kept for 14 days. A project can have 20 sets of up to 2,000 images each, only in the browser they were made in. Deleting a set never deletes images or annotations.
+- **Explore, selecting objects:** boxes and polygons in the view *Objects* can be selected like images, to annotate them as a set.
+- **Explore, matches stand out:** with a filter about objects, such as a label or a polygon size, the objects that met it have a bright second outline, small ones a ring, and the others step back. The corner of each image says how many match, such as *1 of 4*.
+- **Explore, basic information of the images:** *Images* in Analytics shows width, height, file size, aspect ratio, image size, format and channels, and filters by each of them. *Annotations* shows and filters which images have annotations.
+
+### Changed
+
+- **Explore, Analytics in place of *Add chart*:** the charts are behind a strip at the right edge with *Images*, *Objects* and *Annotations*, and the key `G` opens and closes them. A chart of numbers has counts at the side, values below, a bar with two handles and fields for exact numbers.
+- **Explore, panel on the left:** labels, tags and the other filters show their share as a bar. The numbers at the tags are those of the images found and no longer of the whole project. Width, height and file size moved to Analytics; links with these filters still work. What is written on the images, such as their size, is under *Display*.
+- **Explore and Files, pointing at an image:** only the half below the pointer gets a light tint and an icon, blue above to select and dark below to open. The words are gone.
+
+### Upgrading
+
+- There is no migration and no new setting. Restart the worker (`api-core-worker`) together with `api-core`: it reads the number of channels from the files of images that are there already, once per project, when somebody opens *Images* in Analytics. Until then these images count as *Unknown*.
+
 ## [0.8.0] - 2027-01-01
 
 ### Added
@@ -340,7 +360,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/agfianf/annotate-anu/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/agfianf/annotate-anu/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/agfianf/annotate-anu/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/agfianf/annotate-anu/compare/v0.5.0...v0.6.0

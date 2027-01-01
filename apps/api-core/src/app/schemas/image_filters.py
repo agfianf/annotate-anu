@@ -266,6 +266,15 @@ class ImageFilterParams(BaseModel):
         default=None, ge=0, description="Maximum aspect ratio (width/height)"
     )
 
+    formats: list[str] | None = Field(
+        default=None,
+        description="Images in any of these file formats, such as `JPEG`, `PNG` or `WebP`, in upper or lower case. `unknown` stands for images of which neither the type nor the name says it",
+    )
+    channels: list[str] | None = Field(
+        default=None,
+        description="Images with any of these numbers of channels: `1` grey, `2` grey with transparency, `3` color, `4` color with transparency. `unknown` stands for files that could not be read, or not yet",
+    )
+
     # Annotation counts
     object_count_min: int | None = Field(
         default=None,

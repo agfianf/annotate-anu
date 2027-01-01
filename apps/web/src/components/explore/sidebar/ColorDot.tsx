@@ -15,7 +15,7 @@ interface ColorDotProps {
 export function ColorDot({ name, color, onChange, isFaded = false }: ColorDotProps) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const isOpen = anchor !== null;
-  const dot = <span className={`block size-2.5 shrink-0 rounded-xs transition-opacity ${isFaded ? 'opacity-40' : ''}`} style={{ backgroundColor: color }} />;
+  const dot = <span className={`block size-2.5 shrink-0 rounded-xs ring-1 ring-inset ring-tint/25 transition-opacity ${isFaded ? 'opacity-40' : ''}`} style={{ backgroundColor: color }} />;
   if (!onChange) return dot;
 
   const close = () => {

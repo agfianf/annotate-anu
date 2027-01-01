@@ -215,6 +215,10 @@ async def explore_project_images(
     marked with ``bboxes_truncated``/``polygons_truncated`` rather than silently showing fewer
     shapes than it has.
 
+    With a filter about objects, such as ``labels`` or ``box_size_min``, every shape says with
+    ``is_match`` whether it meets that filter, and ``match_count`` says how many do. Those come
+    first, and the caps do not apply to them up to 200 boxes and 100 polygons per image.
+
     Args:
         task_ids: Filter by multiple task IDs (OR logic - images in ANY of the selected tasks)
         include_bboxes: Include bbox previews for annotation overlay in gallery

@@ -1,8 +1,9 @@
-/** The charts at the right of the gallery, with a handle to change their width. */
+/** The charts at the right of the gallery, with a handle to change their width. Folded they are a strip at the edge. */
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { AnalyticsPanelContainer } from '@/components/analytics';
 import { PointedImageProvider } from '@/components/analytics/boards/PointedImageProvider';
+import { FoldedAnalytics } from '@/components/analytics/FoldedAnalytics';
 import { useAnalyticsPanels } from '@/contexts/AnalyticsPanelContext';
 import type { BoardProps } from '@/types/analytics';
 
@@ -36,12 +37,11 @@ interface AnalyticsAreaProps extends Omit<BoardProps, 'isActive'> {
 }
 
 export function AnalyticsArea({ imageIds, ...board }: AnalyticsAreaProps) {
-  const { open } = useAnalyticsPanels();
+  const { isOpen, show, toggle } = useAnalyticsPanels();
   /** Nothing until somebody moves the handle, so that the width fits the window. */
   const [chosen, setChosen] = useState(savedWidth);
   const [, setWindowWidth] = useState(0);
   const area = useRef<HTMLDivElement>(null);
-  const isOpen = open.length > 0;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -50,7 +50,14 @@ export function AnalyticsArea({ imageIds, ...board }: AnalyticsAreaProps) {
     return () => window.removeEventListener('resize', onResize);
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  // A phone has no room for charts beside the images, and so no strip to open them either
+  if (!isOpen) {
+    return (
+      <div className="shrink-0 border-l border-rule bg-white max-sm:hidden">
+        <FoldedAnalytics onOpen={toggle} onShow={show} />
+      </div>
+    );
+  }
   const width = chosen === null ? firstWidth() : within(chosen);
 
   const change = (next: number | null) => {
@@ -74,8 +81,7 @@ export function AnalyticsArea({ imageIds, ...board }: AnalyticsAreaProps) {
   };
 
   return (
-    // A phone has no room for charts beside the images, and no button to open them either
-    <div ref={area} className="relative w-(--width) shrink-0 border-l border-rule max-sm:hidden" style={{ '--width': `${width}px` } as React.CSSProperties}>
+    <div ref={area} className="relative bg-white w-(--width) shrink-0 border-l border-rule max-sm:hidden" style={{ '--width': `${width}px` } as React.CSSProperties}>
       {/* The line between the gallery and the charts, wide enough to take hold of */}
       <div
         role="separator"

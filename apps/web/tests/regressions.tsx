@@ -1,4 +1,3 @@
-import { NumericRangeFilter } from '../src/components/explore/sidebar/NumericRangeFilter'
 import { useExploreFilters } from '../src/hooks/useExploreFilters'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -18,9 +17,6 @@ declare global {
   interface Window { regressionResult?: { passed: string[]; error?: string } }
 }
 
-const rangeAggregation = { schema_id: 'width', name: 'width', display_name: 'Width', min_value: 0, max_value: 100, mean: 50, histogram: [{ bucket_start: 0, bucket_end: 50, count: 1 }, { bucket_start: 50, bucket_end: 100, count: 2 }] }
-let setRange: (range: { min: number; max: number } | null) => void
-const rangeCommits: { min: number; max: number }[] = []
 let explore: ReturnType<typeof useExploreFilters>
 let image: ReturnType<typeof useAuthenticatedImage>
 let setImageUrl: (url: string) => void
@@ -44,8 +40,6 @@ const visibility = loadVisibility('regressions')
 const openGrid = (opened: SharedImage) => { galleryCalls.opened.push(opened.id) }
 
 export function Harness() {
-  const [range, updateRange] = useState<{ min: number; max: number } | null>({ min: 10, max: 80 })
-  useEffect(() => { setRange = updateRange }, [])
   const exploreState = useExploreFilters()
   useEffect(() => { explore = exploreState }, [exploreState])
   const [url, setUrl] = useState<string | null>(null)
@@ -64,7 +58,6 @@ export function Harness() {
   }, [authenticated])
   return (
     <QueryClientProvider client={queryClient}>
-      <div id="numeric-fixture"><NumericRangeFilter aggregation={rangeAggregation} currentRange={range} onClear={() => updateRange(null)} onRangeChange={(min, max) => { rangeCommits.push({ min, max }); updateRange({ min, max }) }} /></div>
       <button id="opener" type="button">Open</button>
       <button id="restore-target" type="button">Restore here</button>
       {viewer && (
@@ -354,6 +347,26 @@ async function run() {
       `Tiles in the 3x band must request 3x, got ${thumbnailRequests.map(url => new URL(url, location.origin).searchParams.get('size')).join(',')}`)
     setGallery(null)
     passed.push('a tile between the 2x and 4x bounds requests the 3x thumbnail tier')
+
+    // Filtered for tiny polygons: the large outline of the same colour steps back, and the speck gets a ring
+    await until(() => document.querySelectorAll('[data-image-id]').length === 0)
+    const outline = (is_match: boolean, points: [number, number][]) => ({ points, is_match, label_color: '#22c55e', label_name: 'fruit', label_id: 'fruit' })
+    const filtered: SharedImage = {
+      ...sharedImage('filtered', 'filtered.png'),
+      annotation_summary: {
+        detection_count: 0, segmentation_count: 2, match_count: 1, bboxes: [],
+        polygons: [outline(false, [[0.2, 0.2], [0.8, 0.2], [0.5, 0.9]]), outline(true, [[0.98, 0.5], [0.99, 0.5], [0.985, 0.51]])],
+      },
+    }
+    setGallery({ images: [filtered], targetRowHeight: 200 })
+    await until(() => tiles().length === 1)
+    assert(tiles()[0].textContent!.includes('1 of 2'), `The tile says how many met the filters, got "${tiles()[0].textContent}"`)
+    const isRing = (path: Element) => path.getAttribute('d')!.includes('a')
+    assert(tiles()[0].querySelector('svg g[opacity] path'), 'What did not meet the filters steps back')
+    assert(!Array.from(tiles()[0].querySelectorAll('svg g[opacity] path')).some(isRing), 'Only a match has a ring')
+    assert(Array.from(tiles()[0].querySelectorAll('svg path[stroke="#22c55e"], svg g[stroke="#22c55e"] path')).some(isRing), 'A tiny match has a ring in the colour of its label')
+    setGallery(null)
+    passed.push('what met the filters stands out on a tile, and the rest steps back')
     window.fetch = originalFetch
 
     explore.setFilters(previous => ({ ...previous, tagFilters: { sun: 'include', rain: 'exclude', other: 'exclude' }, includeMatchMode: 'AND' }))
@@ -370,23 +383,6 @@ async function run() {
     await until(() => !explore.filters.tagFilters.sun)
     assert(!explore.filters.tagFilters.rain, 'Category clears every child')
     passed.push('category bulk modes handle mixed, include, exclude and idle without changing match mode')
-
-    const minimum = () => document.querySelector<HTMLInputElement>('#numeric-fixture input[aria-label="Width minimum"]')!
-    setRange(null)
-    await until(() => minimum().value === '0')
-    setRange({ min: 20, max: 70 })
-    await until(() => minimum().value === '20')
-    setRange({ min: 0, max: 100 })
-    await until(() => minimum().value === '0')
-    const reset = Array.from(document.querySelectorAll<HTMLButtonElement>('#numeric-fixture button')).find(button => button.textContent === 'Reset range')
-    assert(reset, 'An explicit full range always has Reset')
-    reset.click()
-    await until(() => !Array.from(document.querySelectorAll('#numeric-fixture button')).some(button => button.textContent === 'Reset range'))
-    const firstBin = document.querySelector<HTMLButtonElement>('#numeric-fixture button[aria-label*="1 images"]')!
-    firstBin.click()
-    await until(() => rangeCommits.length > 0)
-    assert(rangeCommits.at(-1)!.min === 0 && rangeCommits.at(-1)!.max === 49, 'A half-open integer bin excludes the next bin boundary')
-    passed.push('numeric reset and external restoration synchronize drafts; histogram commits integer half-open bounds')
 
     await checkSlowAndFailing(passed)
 

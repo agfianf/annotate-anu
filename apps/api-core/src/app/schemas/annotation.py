@@ -210,6 +210,6 @@ class ImageAnnotationsResponse(BaseModel):
 
 
 class ImagesAnnotationsRequest(BaseModel):
-    """The images of a job whose annotations are wanted."""
+    """The images of a job, or of any jobs of a project, whose annotations are wanted."""
 
     image_ids: list[UUID] = Field(..., min_length=1, max_length=100)
