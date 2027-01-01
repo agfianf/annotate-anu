@@ -235,7 +235,7 @@ A set is a list of job images out of any tasks and jobs of one project, to annot
 - **How far somebody is.** The server counts for each person which images they had on the screen (`image_set_opened`). *Finish set* asks with the numbers of the person who presses it.
 - **Two people on one image.** Each save carries only the shapes that somebody changed, so changes of two people to different shapes are both kept. When both change the same shape, the last save counts, and neither is told. A shape that one deletes while the other changes it comes back. Nobody sees the changes of the other until the image is loaded again. This is the same for two people in one job.
 - **What is deleted elsewhere** leaves the set by itself: images with their job or task, and the page says how many are missing.
-- **Sets of version 0.9.0** were in `localStorage` of one browser. The list offers to move them to the project or to delete them (`lib/browser-sets.ts`).
+- **Sets of versions 0.9.0 and 0.10.0** were in `localStorage` of one browser. The list offers to move them to the project or to delete them (`lib/browser-sets.ts`).
 - **Finishing.** *Finish set* saves, gives the verdict `good` to the images that were opened if that is ticked (`PUT /projects/{id}/images/review`), and puts the list into the archive for everybody. A picture that is in two jobs gets the verdict only when both were opened. The choice is remembered, but the question is always asked. No job changes its status.
 - **What is about a whole job is not there:** handing in, accepting, returning, deleting all, import and export.
 
