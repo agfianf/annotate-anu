@@ -56,7 +56,7 @@ export function ColorTile({ of, board, all, count, counts, onCountsChange, filte
                     {board.pixels?.points[channel] ? (
                       <div role="img" aria-label={`${title} of all pixels, from dark to light`} style={{ '--ink': color } as React.CSSProperties}>
                         <BarsOf counts={board.pixels.points[channel]} most={peak} />
-                        {all.pixels && <Spread counts={board.pixels.points[channel]} all={all.pixels.points[channel]} />}
+                        {all.pixels && <Spread counts={board.pixels.points[channel]} all={all.pixels.points[channel] ?? []} />}
                       </div>
                     ) : (
                       <p className="absolute inset-x-0 bottom-3 text-xs text-gray-600">{board.pixels ? `No measured ${of.one} here` : 'Loading the pixels'}</p>

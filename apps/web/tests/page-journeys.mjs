@@ -1257,6 +1257,19 @@ check('a handle, a typed number and the dots choose the same widths', ADMIN, asy
   assert((await widths())[0] === '1283', `The field says ${await widths()}`)
   await click(page, 'Clear Width')
   await findsAll(page)
+  // The other handle can be dragged before the keys of the first one are applied
+  const to = await (await page.$('[role=slider][aria-label="Width, to"]')).boundingBox()
+  await page.focus('[role=slider][aria-label="Width, from"]')
+  for (let step = 0; step < 3; step++) await page.keyboard.press('ArrowRight')
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x - 60, to.y + to.height / 2, { steps: 3 })
+  await page.mouse.up()
+  await until(page, () => /[1-9][\d,]* to [\d,]+ px/.test(document.querySelector('[aria-label="Remove the filter Width"]')?.parentElement.innerText), 'The drag took back what the keys chose')
+  await wait(600)
+  assert((await widths()).every(Boolean), `One side of the width is open again: ${await widths()}`)
+  await click(page, 'Clear Width')
+  await findsAll(page)
   // The dots set both, and each of the two charts shows its part
   const dots = await chartOf(page, 'Image size')
   await page.mouse.move(dots.x + dots.width * 0.2, dots.y + dots.height * 0.97)
@@ -1315,6 +1328,24 @@ check('the charts ask again while channels are still being read, and then no mor
   const before = asked
   await wait(4000)
   assert(asked === before, `They asked ${asked - before} more times with nothing left to read`)
+})
+
+check('the colors of all pixels show while those of the whole project are still missing', ADMIN, async page => {
+  const counts = [...Array(256).keys()]
+  await page.setRequestInterception(true)
+  page.on('request', async request => {
+    if (request.method() !== 'GET' || !request.url().includes('/boards/images')) return void request.continue()
+    const { authorization } = request.headers()
+    const body = await (await fetch(request.url(), { headers: { authorization } })).json()
+    if (request.url().includes('pixels=true')) body.data.pixels = { points: body.data.total === 10000 ? [] : [counts, counts, counts] }
+    await request.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': base, 'access-control-allow-credentials': 'true' }, body: JSON.stringify(body) })
+  })
+  await openCharts(page, 'dataset-stats')
+  const { x, y, width, height } = await chartOf(page, 'Width')
+  await page.mouse.click(x + width * 0.45, y + height / 2)
+  await page.waitForSelector('[aria-label="Clear Width"]')
+  await click(page, 'All pixels')
+  await page.waitForSelector('[aria-label="Red of all pixels, from dark to light"]')
 })
 
 check('a format, a number of channels and annotated or not find what their rows count', ADMIN, async page => {

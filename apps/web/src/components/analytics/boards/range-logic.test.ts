@@ -72,6 +72,17 @@ test('numbers are read as people write them', () => {
   for (const [text, number] of [['1200', 1200], ['1,200', 1200], ['12,345,678', 12345678], ['0.5', 0.5], ['0,5', 0.5], ['1,25', 1.25], [' 1 200 ', 1200], ['4:2', 2], ['-0.3', -0.3], ['', null], ['wide', null], ['4:0', null]] as const) assert.equal(readNumber(text), number, text)
 })
 
+test('a point or a comma is between thousands only where it can be', () => {
+  // Pixels have no decimals, so "1.200" is what an Indonesian or German browser writes on the axis
+  for (const [text, number] of [['1.200', 1200], ['1.234.567,5', 1234567.5], ['1,234,567.5', 1234567.5], ['0,125', 0.125], ['0.125', 0.125], ["1'200", 1200]] as const) assert.equal(readNumber(text, 0, '.'), number, text)
+  // Megabytes have two
+  for (const [text, thousands, number] of [['1.200', '.', 1200], ['1.200', ',', 1.2], ['1,200', ',', 1200], ['1,200', '.', 1.2], ['1,25', ',', 1.25]] as const) assert.equal(readNumber(text, 2, thousands), number, `${text} where ${thousands} is between thousands`)
+  // A ratio has three, and its field writes them with a point everywhere
+  for (const thousands of [',', '.']) for (const text of ['1.333', '1,333']) assert.equal(readNumber(text, 3, thousands), 1.333, text)
+  assert.deepEqual(typedFilter('width', ['1.200', ''], {}, PIXELS), { filter: { width_min: 1200, width_max: undefined } })
+  assert.deepEqual(typedFilter('aspect_ratio', ['1,333', ''], {}, SCORE), { filter: { aspect_ratio_min: 1.333, aspect_ratio_max: undefined } })
+})
+
 test('typed numbers go into the filter as they are, and an empty field is open', () => {
   assert.deepEqual(typedFilter('width', ['150', '1,000'], {}, PIXELS), { filter: { width_min: 150, width_max: 1000 } })
   assert.deepEqual(typedFilter('width', ['', '320'], { width_min: 150 }, PIXELS), { filter: { width_min: undefined, width_max: 320 } })

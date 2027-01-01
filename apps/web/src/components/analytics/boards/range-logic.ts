@@ -116,15 +116,24 @@ export function movedFilter(name: RangeOf, bars: Pick<Bars, 'edges' | 'highs'>, 
 /** What stands in a field: no thousands separator, so that it can be read back wherever somebody lives. */
 export const fieldText = (value: number | undefined, measure: Measure) => (value === undefined ? '' : String(numberOf(value, measure)));
 
-/** Reads "1200", "1,200", "0,5" and "4:3". Nothing for what is no number. */
-export function readNumber(text: string): number | null {
+/** What this browser writes between thousands, as the axis of a chart does. */
+const THOUSANDS = new Intl.NumberFormat().formatToParts(1234567).find(({ type }) => type === 'group')?.value ?? '';
+
+/**
+ * Reads "1200", "1,200", "0,5" and "4:3". Nothing for what is no number.
+ *
+ * A comma or a point can stand before decimals or between thousands. For a number without decimals three digits after it are thousands, whichever it is. With up to two decimals they are so after the sign that this browser writes between thousands, and with three they never are.
+ */
+export function readNumber(text: string, digits = 0, thousands = THOUSANDS): number | null {
   const ratio = /^\s*([\d.]+)\s*:\s*([\d.]+)\s*$/.exec(text);
   if (ratio) {
     const value = Number(ratio[1]) / Number(ratio[2]);
     return Number.isFinite(value) ? value : null;
   }
-  const plain = text.replace(/[\s_]/g, '');
-  const value = Number(/^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(plain) ? plain.replace(/,/g, '') : plain.replace(',', '.'));
+  const plain = text.replace(/[\s_'’]/g, '');
+  const isGroupedBy = (sign: string) => (digits === 0 || (digits < 3 && sign === thousands)) && (sign === ',' ? /^-?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/ : /^-?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/).test(plain);
+  const sign = [',', '.'].find(isGroupedBy);
+  const value = Number((sign ? plain.replaceAll(sign, '') : plain).replace(',', '.'));
   return plain === '' || !Number.isFinite(value) ? null : value;
 }
 
@@ -137,7 +146,7 @@ export function typedFilter(name: RangeOf, texts: readonly [string, string], fil
     const now = filters[fields[end]];
     if (text.trim() === fieldText(now, measure)) return now;
     if (text.trim() === '') return undefined;
-    const typed = readNumber(text);
+    const typed = readNumber(text, measure.digits);
     if (typed === null) return NaN;
     const value = typed * (measure.by ?? 1);
     return measure.isWhole ? Math.round(value) : value;

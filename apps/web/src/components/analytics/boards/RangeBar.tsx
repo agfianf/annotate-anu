@@ -45,13 +45,16 @@ export function RangeBar({ label, count, chosen, places, isChosen, say, onDraft,
 
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
+    // What the keys reached is applied now, but `chosen` has it only after the next drawing
+    const start = keys.current?.next ?? chosen;
+    const hasChoice = isChosen || keys.current !== null;
     finishKeys();
     const edge = edgeAt(event);
     const held = (event.target as HTMLElement).closest<HTMLElement>('[data-side]')?.dataset.side as 'from' | 'to' | undefined;
-    const isBetween = edge > chosen[0] && edge < chosen[1] + 1;
-    const nearest = Math.abs(edge - chosen[0]) <= Math.abs(edge - chosen[1] - 1) ? 'from' : 'to';
-    const moves = held ?? (isBetween && isChosen ? 'both' : nearest);
-    drag.current = { moves, at: edge, start: chosen, next: chosen };
+    const isBetween = edge > start[0] && edge < start[1] + 1;
+    const nearest = Math.abs(edge - start[0]) <= Math.abs(edge - start[1] - 1) ? 'from' : 'to';
+    const moves = held ?? (isBetween && hasChoice ? 'both' : nearest);
+    drag.current = { moves, at: edge, start, next: start };
     event.currentTarget.setPointerCapture(event.pointerId);
     handles.current[moves === 'to' ? 1 : 0]?.focus();
     event.preventDefault();
