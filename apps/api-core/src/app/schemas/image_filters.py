@@ -91,6 +91,9 @@ def _region_text(text: str) -> str:
     return text
 
 
+#: The largest whole number of a Postgres column of 4 bytes
+MAX_INT = 2_147_483_647
+
 RegionText = Annotated[str, AfterValidator(_region_text)]
 
 
@@ -178,8 +181,10 @@ class ImageFilterParams(BaseModel):
         default=None, ge=0, description="Side of a square as large as the polygon, in pixels"
     )
     polygon_size_max: float | None = Field(default=None, ge=0)
-    polygon_points_min: int | None = Field(default=None, ge=0, description="Points of the polygon")
-    polygon_points_max: int | None = Field(default=None, ge=0)
+    polygon_points_min: int | None = Field(
+        default=None, ge=0, le=MAX_INT, description="Points of the polygon"
+    )
+    polygon_points_max: int | None = Field(default=None, ge=0, le=MAX_INT)
     polygon_fill_min: float | None = Field(
         default=None, ge=0, description="Part of the box around the polygon that is inside it (0-1)"
     )

@@ -87,22 +87,25 @@ BEGIN
     END LOOP;
     -- No side goes through the cells that are left, so each is inside or outside as a whole, and its middle tells which
     FOR line IN 0..23 LOOP
-        middle := (line + 0.5) / 24;
-        crossings := '{{}}';
-        before := points;
-        FOR i IN 1..points LOOP
-            IF (ys[before] > middle) <> (ys[i] > middle) THEN
-                crossings := crossings || (xs[before] + (middle - ys[before]) * (xs[i] - xs[before]) / (ys[i] - ys[before])) * 32;
-            END IF;
-            before := i;
-        END LOOP;
-        IF cardinality(crossings) > 0 THEN
-            SELECT array_agg(x ORDER BY x) INTO crossings FROM unnest(crossings) AS x;
-            FOR pair IN 1..cardinality(crossings) / 2 LOOP
-                first := least(floor(crossings[pair * 2 - 1])::integer, 31);
-                last := least(greatest(ceil(crossings[pair * 2])::integer - 1, first), 31);
-                rows[line + 1] := rows[line + 1] | (((1::bigint << (last - first + 1)) - 1) << (31 - last));
+        -- An outline that reaches into a row has a side there
+        IF rows[line + 1] <> 0 THEN
+            middle := (line + 0.5) / 24;
+            crossings := '{{}}';
+            before := points;
+            FOR i IN 1..points LOOP
+                IF (ys[before] > middle) <> (ys[i] > middle) THEN
+                    crossings := crossings || (xs[before] + (middle - ys[before]) * (xs[i] - xs[before]) / (ys[i] - ys[before])) * 32;
+                END IF;
+                before := i;
             END LOOP;
+            IF cardinality(crossings) > 0 THEN
+                SELECT array_agg(x ORDER BY x) INTO crossings FROM unnest(crossings) AS x;
+                FOR pair IN 1..cardinality(crossings) / 2 LOOP
+                    first := least(floor(crossings[pair * 2 - 1])::integer, 31);
+                    last := least(greatest(ceil(crossings[pair * 2])::integer - 1, first), 31);
+                    rows[line + 1] := rows[line + 1] | (((1::bigint << (last - first + 1)) - 1) << (31 - last));
+                END LOOP;
+            END IF;
         END IF;
         cells := cells || rows[line + 1]::bit(32);
     END LOOP;
@@ -111,36 +114,34 @@ END $$
 """
 
 
+MEASURES = (
+    ("point_count", "integer", "polygon_point_count", "Points of the outline"),
+    (
+        "area_share",
+        "double precision",
+        "polygon_area",
+        "Part of the image inside the outline (0-1). Unlike `area`, which callers fill in as they like",
+    ),
+    (
+        "cells",
+        "bit(768)",
+        "polygon_cells",
+        "Cells of a grid of 32 columns and 24 rows that the outline covers, row by row",
+    ),
+)
+
+
 def upgrade() -> None:
     for function in (POINT_COUNT, AREA, CELLS):
         op.execute(function)
-    op.add_column(
-        "segmentations",
-        sa.Column(
-            "point_count",
-            sa.Integer,
-            sa.Computed("polygon_point_count(polygon)", persisted=True),
-            comment="Points of the outline",
-        ),
+    # In one statement, so that Postgres writes the table anew once and not for every column
+    columns = ", ".join(
+        f"ADD COLUMN {name} {kind} GENERATED ALWAYS AS ({function}(polygon)) STORED"
+        for name, kind, function, _ in MEASURES
     )
-    op.add_column(
-        "segmentations",
-        sa.Column(
-            "area_share",
-            sa.Float,
-            sa.Computed("polygon_area(polygon)", persisted=True),
-            comment="Part of the image inside the outline (0-1). Unlike `area`, which callers fill in as they like",
-        ),
-    )
-    op.add_column(
-        "segmentations",
-        sa.Column(
-            "cells",
-            postgresql.BIT(768),
-            sa.Computed("polygon_cells(polygon)", persisted=True),
-            comment="Cells of a grid of 32 columns and 24 rows that the outline covers, row by row",
-        ),
-    )
+    op.execute(f"ALTER TABLE segmentations {columns}")
+    for name, _, _, comment in MEASURES:
+        op.execute(f"COMMENT ON COLUMN segmentations.{name} IS '{comment}'")
     op.add_column(
         "image_quality_metrics",
         sa.Column(
@@ -167,7 +168,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_column("image_quality_metrics", "pixel_histogram")
     op.drop_column("image_quality_metrics", "laplacian_variance")
-    for column in ("cells", "area_share", "point_count"):
-        op.drop_column("segmentations", column)
-    for function in ("polygon_cells", "polygon_area", "polygon_point_count"):
+    op.execute(
+        "ALTER TABLE segmentations "
+        + ", ".join(f"DROP COLUMN {name}" for name, *_ in reversed(MEASURES))
+    )
+    for _, _, function, _ in reversed(MEASURES):
         op.execute(f"DROP FUNCTION {function}(jsonb)")

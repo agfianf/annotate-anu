@@ -29,10 +29,9 @@ from app.models.job import jobs
 from app.models.project import labels
 from app.models.task import tasks
 from app.repositories.analytics import AnalyticsRepository
-from app.repositories.explore_board import ExploreBoardRepository
 from app.repositories.image_quality import ImageQualityRepository
 from app.schemas.image_filters import ImageFilterParams
-from app.services.explore_board import without_own
+from app.services.explore_board import annotation_board
 from app.services.image_quality_service import ImageQualityService
 from tests.api_support import asgi_client, make_world
 
@@ -333,6 +332,10 @@ async def test_a_bar_of_an_image_finds_what_it_counts(engine, world, base):
             if not key.startswith(("warmth", "brightness"))
         }
         assert found["colors"]["total"] == await gallery.finds({**warm, "warmth_min": -1})
+        wide = found["bars"]["aspect_ratio"]
+        assert found["landscape"] == sum(
+            count for edge, count in zip(wide["edges"], wide["counts"]) if edge > 1
+        ), "None of the sizes is between 1 and the next edge"
 
 
 @pytest.mark.slow
@@ -389,10 +392,24 @@ async def test_heatmaps_count_what_an_area_finds(engine, world, base):
                 counted = heat["cells"][cell]
                 assert (counted == 0) == (images_found == 0) and images_found <= counted
                 # Exactly so many objects meet the filters once the area is one of them
-                _, boxes, polygons = await ExploreBoardRepository(
-                    connection, world.project_id
-                ).totals(ImageFilterParams(**{**others, **area}))
-                assert (boxes if kind == "box" else polygons) == counted
+                within = await annotation_board(
+                    connection, world.project_id, ImageFilterParams(**{**others, **area})
+                )
+                assert (within.boxes if kind == "box" else within.polygons) == counted
+
+
+async def test_a_chosen_pair_of_labels_moves_none_of_them(engine, world):
+    async with asgi_client(engine, world) as client:
+        before = (await board(client, world, "annotations", {}))["together"]
+        assert len(before["labels"]) == 4
+        for pair in (before["labels"][:2], before["labels"][2:]):
+            after = await board(client, world, "annotations", {"labels_together": pair})
+            assert after["together"] == before
+        # Nor does one without images empty the chart
+        nothing = {"labels_together": before["labels"], "search": "1", "box_size_min": 0}
+        alone = await board(client, world, "annotations", {"search": "1", "box_size_min": 0})
+        found = await board(client, world, "annotations", nothing)
+        assert found["together"] == alone["together"]
 
 
 async def test_cells_of_boxes_and_outlines(engine, world):
@@ -450,6 +467,15 @@ async def test_unusual_outlines_are_stored(engine, world):
         await conn.rollback()
 
 
+async def test_too_large_a_number_is_refused(engine, world):
+    async with asgi_client(engine, world) as client:
+        for end in ("min", "max"):
+            response = await client.get(
+                f"{world.url}/explore", params={f"polygon_points_{end}": 3_000_000_000}
+            )
+            assert response.status_code == 422
+
+
 @pytest.mark.parametrize(
     "area", ["1,2,3", "5,0,4,3", "0,0,32,3", "0,0,3,24", "a,b,c,d", "-1,0,3,3", "0,0,3,3,3"]
 )
@@ -500,10 +526,18 @@ async def test_a_project_without_images(engine):
         assert sum(found["box_heat"]["cells"]) == sum(found["polygon_heat"]["cells"]) == 0
 
 
-def test_a_chart_leaves_only_its_own_filter_out():
-    filters = ImageFilterParams(box_width_min=0.1, box_size_min=5, labels=None, red_min=0.2)
-    assert without_own("box_extent", filters) == ImageFilterParams(box_size_min=5, red_min=0.2)
-    assert without_own("red", filters).red_min is None
+def test_every_filter_of_a_chart_exists():
+    """A wrong name would be taken for a filter that is never set."""
+    from app.repositories.explore_board import fields_of, groups_in_use
+    from app.services import explore_board as boards
+
+    groups = {*boards.IMAGE_FILTERS, "labels", "labels_together", "object_count"}
+    groups |= {group for own in boards.OBJECT_FILTERS.values() for group in own}
+    for own in boards.OWN_FILTERS.values():
+        assert groups.issuperset(own)
+    assert all(fields_of(group) for group in groups)
+    filters = ImageFilterParams(box_width_min=0, box_size_max=5, labels=[], issues=None)
+    assert groups_in_use(filters, sorted(groups)) == ["box_size", "box_width"]
 
 
 async def test_images_of_an_earlier_version_are_measured_once_more(engine, tmp_path, monkeypatch):
@@ -513,9 +547,13 @@ async def test_images_of_an_earlier_version_are_measured_once_more(engine, tmp_p
     pixels = np.zeros((40, 40, 3), dtype=np.uint8)
     pixels[:, 20:, 0] = 255
     Picture.fromarray(pixels).save(tmp_path / "there.png")
+    (tmp_path / "broken.png").write_bytes((tmp_path / "there.png").read_bytes()[:60])
+    # A share below the image folder, and the whole folder, while they are not mounted
+    (tmp_path / "cvat-share").mkdir()
+    (tmp_path / "away").mkdir()
     async with engine.begin() as conn:
         ids = {}
-        for name in ("there.png", "gone.png"):
+        for name in ("there.png", "gone.png", "broken.png", "old/gone.png"):
             ids[name] = await conn.scalar(
                 insert(shared_images)
                 .values(file_path=name, filename=name, width=40, height=40)
@@ -530,21 +568,24 @@ async def test_images_of_an_earlier_version_are_measured_once_more(engine, tmp_p
                 )
             )
     async with asgi_client(engine, old) as client:
-        assert (await board(client, old, "images", {}))["check"] == {
-            "images": 2,
-            "measured": 2,
-            "failed": 0,
-            "waiting": 2,
-        }
+        before = {"images": 4, "measured": 4, "failed": 0, "waiting": 4}
+        assert (await board(client, old, "images", {}))["check"] == before
+        for root, folder in (("away", ""), ("", "cvat-share/")):
+            monkeypatch.setattr(settings, "SHARE_ROOT", tmp_path / root)
+            async with engine.begin() as conn:
+                item = {"shared_image_id": ids["there.png"], "file_path": f"{folder}there.png"}
+                with pytest.raises(FileNotFoundError):
+                    await ImageQualityService._complete_measures(conn, item)
+        assert (await board(client, old, "images", {}))["check"] == before
         async with engine.begin() as conn:
             outcome = await ImageQualityService.process_pending_for_project(conn, old.project_id)
-            assert (outcome["processed"], outcome["failed"], outcome["remaining"]) == (1, 1, 0)
+            assert (outcome["processed"], outcome["failed"], outcome["remaining"]) == (1, 3, 0)
             row = await ImageQualityRepository.get_by_shared_image_id(conn, ids["there.png"])
             assert (row["status"], row["sharpness"], row["brightness"]) == ("completed", 1, 0.42)
             assert row["laplacian_variance"] > 0
             assert (row["pixel_histogram"][0], row["pixel_histogram"][31]) == (5000, 5000)
         found = await board(client, old, "images", {"pixels": True})
-        assert found["check"]["waiting"] == 0 and sum(found["bars"]["brightness"]["counts"]) == 2
+        assert found["check"]["waiting"] == 0 and sum(found["bars"]["brightness"]["counts"]) == 4
         assert found["pixels"]["total"] == 1
 
 
@@ -558,7 +599,7 @@ async def test_who_may_not_see_the_project_sees_no_board(engine, world):
 
 def test_every_scale_is_exact():
     """No number falls between two bars, and each bar ends right below the next."""
-    from app.services import explore_board as boards
+    from app.services import board_scales as boards
 
     for scale in (
         *boards.IMAGE_SCALES.values(),

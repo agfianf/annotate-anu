@@ -7,6 +7,7 @@ from typing import Literal
 
 from sqlalchemy import (
     ColumnElement,
+    Float,
     Integer,
     Select,
     Text,
@@ -44,25 +45,31 @@ BOX_WIDTH = func.greatest(_box.x_max - _box.x_min, 0.0)
 BOX_HEIGHT = func.greatest(_box.y_max - _box.y_min, 0.0)
 
 _width, _height = shared_images.c.width, shared_images.c.height
+_has_size = and_(_width > 0, _height > 0)
 #: Pixels of the image, null when its size is unknown
-_pixels = case((and_(_width > 0, _height > 0), _width * 1.0 * _height))
+_pixels = case((_has_size, cast(_width, Float) * _height))
+
+
+def _divided(part: ColumnElement[float], whole: ColumnElement[float]) -> ColumnElement[float]:
+    """Null for a whole of 0. The type of `nullif` is said, because SQLAlchemy would otherwise divide with decimals, which takes three times as long."""
+    return part / func.nullif(whole, 0.0, type_=Float)
+
 
 #: What can be measured of one object, by the name of its filter: `<kind>_<name>_min` and `<kind>_<name>_max`
 NUMBERS: dict[Kind, dict[str, ColumnElement]] = {
     "box": {
         "size": func.sqrt(BOX_WIDTH * BOX_HEIGHT * _pixels),
-        "ratio": case((_pixels > 0, BOX_WIDTH * _width / func.nullif(BOX_HEIGHT * _height, 0))),
+        "ratio": case((_has_size, _divided(BOX_WIDTH * _width, BOX_HEIGHT * _height))),
         "width": BOX_WIDTH,
         "height": BOX_HEIGHT,
     },
     "polygon": {
         "size": func.sqrt(_polygon.area_share * _pixels),
         "points": _polygon.point_count,
-        "fill": _polygon.area_share
-        / func.nullif(
+        "fill": _divided(
+            _polygon.area_share,
             (_polygon.bbox_x_max - _polygon.bbox_x_min)
             * (_polygon.bbox_y_max - _polygon.bbox_y_min),
-            0,
         ),
     },
 }

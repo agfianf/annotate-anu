@@ -2,6 +2,7 @@
 
 import logging
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -26,6 +27,14 @@ BRIGHTNESS_LOW_THRESHOLD = 0.15  # Below this = too dark
 BRIGHTNESS_HIGH_THRESHOLD = 0.85  # Above this = overexposed
 CONTRAST_THRESHOLD = 0.15  # Below this = low contrast
 UNIQUENESS_THRESHOLD = 0.1  # Below this = near-duplicate
+
+
+def _is_gone(file_path: str) -> bool:
+    """Whether a file that was not found is missing for good. The image folder and the folders right below it can be network shares (`cvat-share` is one), and a share that is not mounted is an empty folder."""
+    folder = settings.SHARE_ROOT / Path(file_path).parts[0]
+    if not folder.is_dir():
+        folder = settings.SHARE_ROOT
+    return any(folder.iterdir())
 
 
 class ImageQualityService:
@@ -305,10 +314,18 @@ class ImageQualityService:
 
     @staticmethod
     async def _complete_measures(connection: AsyncConnection, item: dict) -> str:
-        """Add what an earlier version did not measure to a finished record, and change nothing else in it. An image that cannot be read keeps its numbers and is not tried again."""
-        image_id = item["shared_image_id"]
+        """Add what an earlier version did not measure to a finished record, and change nothing else in it. An image that is gone or broken keeps its numbers and is not tried again. Any other error ends the run, and the images that are left wait for the next one."""
+        image_id, file_path = item["shared_image_id"], item["file_path"]
         try:
-            with Image.open(settings.SHARE_ROOT / item["file_path"]) as img:
+            content = (settings.SHARE_ROOT / file_path).read_bytes()
+        except PermissionError:
+            content = b""
+        except FileNotFoundError:
+            if not _is_gone(file_path):
+                raise
+            content = b""
+        try:
+            with Image.open(BytesIO(content)) as img:
                 image_array = np.array(colours(img))
             measures = {
                 "laplacian_variance": ImageQualityService.compute_laplacian_variance(image_array),

@@ -60,6 +60,9 @@ class ImageBoard(BaseModel):
     total: int = Field(..., description="Images that match all filters")
     check: CheckState
     bars: dict[str, Bars]
+    landscape: int = Field(
+        ..., description="Images wider than tall, of those in the bars of `aspect_ratio`"
+    )
     sizes: Points = Field(..., description="Dots of width, height and number of images")
     colors: Points = Field(..., description="Dots of average red, green and blue (0-1)")
     strongest: list[int] = Field(
