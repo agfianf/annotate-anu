@@ -3,7 +3,7 @@ import { ImageOff, RefreshCw } from '@/components/ui/icons';
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import { getTextColorForBackground } from '@/lib/colors';
 import { projectImagesApi } from '@/lib/data-management-client';
-import { clipOf, pictureSize, sizeOf, type ExploreObject } from '@/lib/object-crops';
+import { clipOf, placeInTile, sizeOf, type ExploreObject } from '@/lib/object-crops';
 
 /** The line with the label below the picture. */
 export const CAPTION = 24;
@@ -28,22 +28,21 @@ export const ObjectTile = memo(function ObjectTile({ projectId, object, index, w
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const { blobUrl, error } = useAuthenticatedImage(projectImagesApi.cropUrl(projectId, object, attempt));
   if (error && attempt !== round) setAttempt(round);
-  const size = pictureSize(object, width, natural);
   const name = object.label_name ?? 'No label';
   const pixels = sizeOf(object);
 
   return (
     <div className="relative shrink-0 [contain:strict]" style={{ width, height: width + CAPTION }}>
-      <div className="grid place-items-center overflow-hidden rounded-xs bg-black" style={{ height: width }}>
+      <div className="relative overflow-hidden rounded-xs bg-black" style={{ height: width }}>
         {blobUrl && (
-          <div className="relative" style={size}>
+          <div className="absolute" style={placeInTile(object, width, isBlack, natural)}>
             <img
               src={blobUrl}
               alt=""
               decoding="async"
               draggable={false}
               onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => setNatural({ width: naturalWidth, height: naturalHeight })}
-              className="size-full"
+              className="size-full max-w-none"
               style={{ clipPath: isBlack ? clipOf(object) : undefined }}
             />
             {!isBlack && (

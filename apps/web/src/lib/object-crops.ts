@@ -33,17 +33,24 @@ export interface ExploreObjects {
   page_size: number
 }
 
-/** Between a picture and the edge of its tile. */
+/** Between a picture with its surroundings and the edge of its tile. On black there is none: the object reaches the edge. */
 const AROUND = 7
 /** An object of a few pixels does not get clearer by being larger. */
 const MOST_ENLARGED = 4
 
-/** How large the picture of an object is drawn in a square tile. `natural` is what the picture itself says: the size in the database can be unknown, or from before a camera's turn was applied. */
-export function pictureSize({ crop_width, crop_height }: Pick<ExploreObject, 'crop_width' | 'crop_height'>, tile: number, natural?: { width: number; height: number } | null) {
+/** Where the picture of an object lies in a square tile. With `isBlack` the object itself reaches from edge to edge, since what the picture shows around it is not seen, and the picture may be larger than the tile. `natural` is what the picture itself says: the size in the database can be unknown, or from before a camera's turn was applied. */
+export function placeInTile({ crop_width, crop_height, outline }: Pick<ExploreObject, 'crop_width' | 'crop_height' | 'outline'>, tile: number, isBlack: boolean, natural?: { width: number; height: number } | null) {
   let [width, height] = [crop_width ?? natural?.width ?? 1, crop_height ?? natural?.height ?? 1]
   if (natural && (natural.width - natural.height) * (width - height) < 0) [width, height] = [height, width]
-  const scale = Math.min((tile - 2 * AROUND) / Math.max(width, height), MOST_ENLARGED)
-  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+  // What has to be seen, as shares of the picture
+  const [across, down] = [0, 1].map((side) => {
+    const ends = isBlack ? outline.map((point) => point[side] / 100) : [0, 1]
+    return { from: Math.min(...ends), to: Math.max(...ends) }
+  })
+  const scale = Math.min((isBlack ? tile : tile - 2 * AROUND) / Math.max((across.to - across.from) * width, (down.to - down.from) * height), MOST_ENLARGED)
+  const drawn = { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+  const start = (length: number, { from, to }: typeof across) => Math.round((tile - (from + to) * length) / 2)
+  return { left: start(drawn.width, across), top: start(drawn.height, down), ...drawn }
 }
 
 /** Cuts away everything outside of the outline. */

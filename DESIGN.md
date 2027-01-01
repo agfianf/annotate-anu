@@ -82,8 +82,9 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
   <!-- 2027-01-01: "we need to improve this a bit color full and highlighted becauase hard too see" -->
 - **Highlight is a button above the images,** not a switch in a panel. It and *Export* are icons without a word, because the bar is short of room. How dark it gets is behind the arrow beside it, in the same five levels as on the annotation page.
   <!-- 2027-01-01: "where is highlight button that highlight (dimmed outside polygon/bbox)?", then "no need text i think, it just eating space", then "bisa pilih level dimnya seperti annotation page?", and "make export button just only icon" -->
-- **Objects lie on black, in squares of the same size,** so that hundreds can be compared at a glance. Below each one: the dot of its label, the name, and the longer side in pixels. A small object is enlarged four times at most, because more only makes it look blurred. *Images | Objects* and *Black | Original* are switches of two words in the second row.
+- **Objects lie on black, in squares of the same size,** so that hundreds can be compared at a glance. Below each one: the dot of its label, the name, and the longer side in pixels. A small object is enlarged four times at most, because more only makes it look blurred. Any other one reaches from edge to edge, with no black left around its longer side. *Images | Objects* and *Black | Original* are switches of two words in the second row.
   <!-- 2027-01-01: "do we have cropped/clipped bbox/segmentation feature to show? the background should be black", concept A of three: "oke bangun dulu aja!" -->
+  <!-- 2027-01-01: "background hitamnya fit dengan object ngg?", then "rapatkan serapat - rapatnya" -->
   <!-- 2027-01-01: "improve and implement our design systeom on explore page", "bring multiselect dragging, implement half select half fullscreen", "improve drawed annotations too" -->
 
 ## Checks
