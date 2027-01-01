@@ -4,6 +4,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 ### Added
 
 - **Annotation, labels at the tool:** a click on *Rectangle*, *Polygon* or *Magic Select* also opens the list of labels beside it. Choose one by a click, by its number or by typing, or just start drawing with the label in use, whose colour the tool shows. The keys `R`, `P`, `N` and `G` open no list.
@@ -17,6 +19,10 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Annotation, export:** in a job, *Export* is in the menu at the end of the header.
 - **Annotation, zoom:** the buttons are in the corner of the image only. The keys `+`, `-` and `0` work as before.
 - **Annotation, selected annotations:** *Change label* applies the label at once, without *Apply*.
+
+### Upgrading
+
+- There is no migration. Only the web app changed: rebuild the image of `frontend-prod`.
 
 ## [0.6.0] - 2026-12-31
 
@@ -281,7 +287,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/agfianf/annotate-anu/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/agfianf/annotate-anu/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/agfianf/annotate-anu/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/agfianf/annotate-anu/compare/v0.3.0...v0.4.0
