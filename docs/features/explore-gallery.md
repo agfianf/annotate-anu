@@ -223,14 +223,15 @@ The filter `review` (`good`, `needs_fix`, `unreviewed`) belongs to the filter co
 
 ## Sets
 
-A set is a list of job images out of any tasks and jobs of one project, to annotate them together at `/annotation?setId=<id>`. The server stores nothing about it: the list is in `localStorage`, one for each project (`lib/annotate-set.ts`).
+A set is a list of job images out of any tasks and jobs of one project, to annotate them together at `/annotation?setId=<id>`. The server stores nothing about it: the lists are in `localStorage`, up to 20 for each project, with a key for each set (`lib/annotate-set.ts`).
 
 - **What is in it.** `POST /api/v1/projects/{id}/sets/resolve` takes a filter with exclusions, chosen objects, or the job images of a saved set, and answers with the images, their jobs and the ids of the objects that matched. Images that are in no job cannot be annotated and are counted in `skipped.without_job`. A picture that is in two jobs is there twice.
 - **It is settled when it is made.** An image that no longer meets the filter after a fix would otherwise vanish while somebody works on it.
 - **Saving.** There is no endpoint that writes to several jobs. `SaverGroup` (`lib/saver-group.ts`) gives each edit to the saver of its job, so the rules of `POST /jobs/{id}/annotations/sync` hold, and a job that fails keeps its edits and holds up no other. `can_edit` only tells the page what the server would refuse.
-- **A tab of its own.** Explore opens it with `window.open` under a name made from its id (`lib/set-tab.ts`), so *Back to the set* goes to that tab instead of loading a second one. Where the browser blocks it, the set opens in the same tab. Saves are told to the other tabs over a `BroadcastChannel` (`lib/other-tabs.ts`), and Explore reads again when somebody looks at it.
-- **How long it lasts.** 14 days from when it was made, until it is finished, or until Explore makes a new one. A tab that has it open keeps a copy in `sessionStorage`, so it survives a reload after a new set was made.
-- **Finishing.** *Finish set* saves, gives the verdict `good` to the images that were opened if that is ticked (`PUT /projects/{id}/images/review`), and removes the list. A picture that is in two jobs gets the verdict only when both were opened. The choice is remembered, but the question is always asked. No job changes its status.
+- **A tab of its own.** Explore opens it with `window.open` under a name made from its id (`lib/set-tab.ts`), so *Open set* goes to that tab instead of loading a second one. Where the browser blocks it, the set opens in the same tab. Saves are told to the other tabs over a `BroadcastChannel` (`lib/other-tabs.ts`), and Explore reads again when somebody looks at it.
+- **How long it lasts.** 14 days from when it was made, or until it is deleted. In the archive it stays until somebody deletes it, and brought back it has 14 days again. At 20 sets, *Annotate* asks to delete one and drops none by itself. A set under the older key with the id of the project is carried over when it is read.
+- **Adding to it.** *Add to set* puts the selection into the newest set, or into another one behind the arrow. The bar then says what was added (`gallery/SetReport.tsx`), goes to the first new image, and can put the set back as it was. An open tab of that set loads again by itself while nobody looks at it, once its edits are saved; `changedAt` tells it that the images are others.
+- **Finishing.** *Finish set* saves, gives the verdict `good` to the images that were opened if that is ticked (`PUT /projects/{id}/images/review`), and puts the list into the archive. A picture that is in two jobs gets the verdict only when both were opened. The choice is remembered, but the question is always asked. No job changes its status.
 - **What is about a whole job is not there:** handing in, accepting, returning, deleting all, import and export.
 
 ## The image dialog
