@@ -5,7 +5,7 @@
 // Each test has a label of its own in project 1, on two images of two jobs, and one of these pictures once more in a job of a new task. A filter for that label finds exactly these three.
 import assert from 'node:assert/strict'
 import { AnnotationPage, Api, arg, flag, launch, until, wait } from './annotation-driver.mjs'
-import { runAll } from './parallel.mjs'
+import { PASSWORD, runAll } from './parallel.mjs'
 
 if (flag('read-only')) process.exit(0)
 const PROJECT = 1
@@ -20,8 +20,20 @@ const test = (name, run, options = {}) => tests.push({ name, run, ...options })
 const post = (path, body) => api.call(path, { method: 'POST', body: JSON.stringify(body) })
 
 /** Jobs of the seed that no other script writes to. Each test takes two. */
-const free = Array.from({ length: 40 }, (_, i) => 40 + i)
+const free = Array.from({ length: 44 }, (_, i) => 40 + i)
 let made = 0
+
+/** Everybody in the project has the same list of sets, so each test has people of its own, whose newest set is theirs. */
+async function makePerson(role, name) {
+  const username = `set_${name}_${Date.now().toString(36)}_${++people}`
+  const password = PASSWORD
+  const { user } = await post('/auth/register', { email: `${username}@example.com`, username, password, confirm_password: password, full_name: `${name} ${people}` })
+  // A new account waits for an admin
+  await api.call(`/admin/users/${user.id}/active`, { method: 'PATCH', body: JSON.stringify({ is_active: true }) })
+  const member = await post(`/projects/${PROJECT}/members`, { user_id: user.id, role })
+  return { user: `${username}@example.com`, member: member.id, name: `${name} ${people}` }
+}
+let people = 0
 
 async function makeFixture() {
   const name = `repair ${++made} ${Date.now().toString(36)}`
@@ -37,6 +49,8 @@ async function makeFixture() {
   await api.reset(one.job_id, one, [box(label, 200), box(other, 600), box(label, 1000)])
   await api.reset(two.job_id, two, [box(other, 600), box(label, 1000)])
   await api.reset(job, again, [box(label, 200)])
+  // An earlier run on the same data may have marked them as good
+  await api.call(`/projects/${PROJECT}/images/review`, { method: 'PUT', body: JSON.stringify({ state: null, shared_image_ids: [one, two].map(({ shared_image_id }) => shared_image_id) }) })
   return { name, label, one, two, again, images: [one, two, again] }
 }
 
@@ -63,6 +77,12 @@ const shown = async (p, number, of = 3) => {
 }
 /** The button above the gallery, with how many images the set has. */
 const openSet = (p, images) => p.page.waitForSelector(`[aria-label="Open set (${images})"]`, { timeout: 15000 }).catch(() => { throw new Error(`No set with ${images} images above the gallery`) })
+/** The sets of this test in the open list, those in the archive marked. */
+const rowsOf = (p, { name }) => p.page.$$eval('[aria-label="Temporary sets"] li', (items, name) => items.map(item => `${item.closest('section') ? 'archive: ' : ''}${item.querySelector('p').innerText}`).filter(row => row.includes(name)), name)
+const openList = async p => {
+  await (await p.page.waitForSelector('[aria-label="All temporary sets"], [aria-label="Archived sets"]')).click()
+  return p.page.waitForSelector('[role=dialog][aria-label="Temporary sets"]')
+}
 const jobLink = p => p.page.evaluate(() => [...document.querySelectorAll('main a')].find(({ innerText }) => /Job \d+/.test(innerText))?.innerText)
 const shot = async (p, name) => { if (shots) await p.page.screenshot({ path: `${shots}/${name}.png` }) }
 const plural = count => `${count} ${count === 1 ? 'image' : 'images'}`
@@ -314,12 +334,13 @@ test('what was added is said once, and undo leaves the set in the archive', asyn
   await press(p, `Add to set (${images})`)
   await has(p, 'added, 3 in the set')
   await p.page.click('[aria-label="All temporary sets"]')
-  await p.page.waitForSelector('[aria-label="Temporary sets"] li')
-  await p.page.evaluate(() => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(({ ariaLabel }) => ariaLabel?.startsWith('Archive ')).click())
-  await p.page.waitForSelector('[aria-label="Archived sets"] li')
+  const own = `of ${fixture.name}`
+  await until(() => rowsOf(p, fixture), ({ length }) => length === 2, 'both sets')
+  await p.page.evaluate(own => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(({ ariaLabel }) => ariaLabel?.startsWith('Archive ') && ariaLabel.includes(own)).click(), own)
+  await until(() => rowsOf(p, fixture), rows => rows.some(row => row.startsWith('archive')), 'one in the archive')
   await p.page.evaluate(() => [...document.querySelectorAll('[aria-label="Added to the set"] button')].find(({ innerText }) => innerText.trim() === 'Undo').click())
   await has(p, `Taken back, ${images} in the set`)
-  assert.ok(await p.page.$('[aria-label="Archived sets"] li'), 'the set is still in the archive')
+  assert.ok((await rowsOf(p, fixture)).some(row => row.startsWith('archive')), 'the set is still in the archive')
 })
 
 test('each Annotate makes a set of its own, which the list opens, archives, brings back and deletes', async ({ p, fixture }) => {
@@ -337,22 +358,18 @@ test('each Annotate makes a set of its own, which the list opens, archives, brin
   const name = '1 selected image of'
   const second = await until(async () => (await p.context.pages()).find(page => page !== first && page !== p.explore && page.url().includes('/annotation')), Boolean, 'a second tab')
   await p.page.bringToFront()
-  const list = async () => {
-    await p.page.click('[aria-label="All temporary sets"], [aria-label="Archived sets"]')
-    return p.page.waitForSelector('[role=dialog][aria-label="Temporary sets"]')
-  }
-  const rows = () => p.page.$$eval('[aria-label="Temporary sets"] li', items => items.map(item => `${item.closest('section') ? 'archive: ' : ''}${item.querySelector('p').innerText}`))
+  const list = () => openList(p), rows = () => rowsOf(p, fixture)
   await list()
   await until(rows, now => now.length === 2 && now[0].startsWith(name) && !now[1].startsWith('archive'), 'both sets, the newest first')
   await shot(p, 'set-list')
-  const act = action => p.page.evaluate((action, name) => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(button => button.ariaLabel?.startsWith(`${action} ${name}`)).click(), action, name)
+  const act = action => p.page.evaluate((action, name) => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(button => button.ariaLabel?.startsWith(`${action} ${name}`)).click(), action, `${name} ${fixture.name}`)
   await act('Archive')
   await until(rows, now => now.length === 2 && now[1].startsWith(`archive: ${name}`), 'the second one in the archive')
   await shot(p, 'set-list-archive')
   await act('Bring')
   await until(rows, now => now[0].startsWith(name), 'it is back')
   await act('Delete')
-  await has(p, 'Only this list in your browser goes')
+  await has(p, 'Only this list goes, for everybody in the project')
   await shot(p, 'set-delete')
   await press(p, 'Delete the list')
   await list()
@@ -398,11 +415,12 @@ test('a set is finished only after a yes, which can mark its images as good', as
   await has(p, '2 images are marked as good.')
   await shot(p, 'set-finished')
   assert.deepEqual(await verdicts(), ['good', 'good'])
-  await press(p, 'Back to Explore')
+  // It closes this tab, sometimes before the pointer is let go
+  await press(p, 'Back to Explore').catch(error => { if (!/Target closed|Session closed/.test(error.message)) throw error })
   await toExplore(p)
   await until(() => p.text(), text => text.includes('2 images match'), 'Explore')
-  await p.page.waitForSelector('[aria-label="Archived sets"]')
-  assert.equal(await p.page.$('[aria-label="All temporary sets"]'), null, 'no set is open any more')
+  await openList(p)
+  await until(() => rowsOf(p, fixture), rows => rows.length === 1 && rows[0].startsWith('archive'), 'the set is in the archive')
 })
 
 test('selected objects make a set of their images', async ({ p, fixture }) => {
@@ -548,6 +566,129 @@ test('the polygons of a set are simplified in every job, and get their points ba
   assert.deepEqual(await points(), [200, 200, 200])
 })
 
+/** Somebody else in the project, in a browser of their own. */
+async function colleague(p, role, name = 'Budi') {
+  const person = await makePerson(role, name)
+  p.colleagues = [...(p.colleagues ?? []), person]
+  const other = new AnnotationPage(p.browser, base, api)
+  await other.start({ user: person.user })
+  p.others = [...(p.others ?? []), other]
+  return Object.assign(other, { person })
+}
+
+test('a colleague sees the set, adds to it and works in it, and only who made it ends it', async ({ p, fixture }) => {
+  await annotateAll(p, fixture)
+  await shown(p, 1)
+  const explorer = p.explore
+  const other = await colleague(p, 'annotator')
+  await explore(other)
+  await openList(other)
+  await until(() => rowsOf(other, fixture), rows => rows.length === 1, 'the set of the other person')
+  await has(other, `Made by ${p.person.name}`)
+  assert.equal(await other.page.evaluate(name => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].filter(({ ariaLabel }) => /^(Archive|Delete) /.test(ariaLabel ?? '') && ariaLabel.includes(name)).length, fixture.name), 0, 'it is not theirs to end')
+  await shot(other, 'set-list-colleague')
+  await other.page.evaluate(name => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(({ ariaLabel }) => ariaLabel === `Open ${name}`).click(), fixture.name)
+  await toSetTab(other)
+  await shown(other, 1)
+  assert.equal(await other.page.$('[aria-label="Finish set"]'), null, 'nor to finish')
+  await shot(other, 'set-colleague')
+  for (const number of [2, 3]) {
+    await other.key('f')
+    await shown(other, number)
+  }
+  await other.key('f')
+  await has(other, 'That was the last image')
+
+  // What each opened is their own
+  p.page = explorer
+  await p.page.bringToFront()
+  await openList(p)
+  await until(() => p.text(), text => /3 images, you opened 1/.test(text), 'only what this person opened')
+  await p.page.keyboard.press('Escape')
+})
+
+test('two people on one image keep the changes of both', async ({ p, fixture }) => {
+  await annotateAll(p, fixture)
+  const id = await shown(p, 1)
+  const image = fixture.images.find(image => image.id === id)
+  await until(() => p.selected(), n => n > 0, 'the matches are selected')
+  const other = await colleague(p, 'annotator')
+  await other.page.goto(p.page.url(), { waitUntil: 'domcontentloaded' })
+  await shown(other, 1)
+  await until(() => other.selected(), n => n > 0, 'the matches are selected')
+  const before = await shapes(image)
+  other.image = image
+  await other.key('p')
+  for (const [x, y] of [[20, 20], [80, 20], [80, 80]]) await other.click(x, y)
+  await other.key('Enter')
+  await until(() => shapes(image), count => count === before + 1, 'the new shape of one')
+  await p.page.bringToFront()
+  await p.key('Delete')
+  await p.saved()
+  assert.equal(await labelled(image, fixture.label), 0, 'what the other one deleted')
+  assert.ok(await shapes(image) >= 1, 'and the new shape is still there')
+})
+
+test('somebody who may only look sees the sets and can change none', async ({ p, fixture }) => {
+  await annotateAll(p, fixture)
+  await shown(p, 1)
+  const other = await colleague(p, 'viewer', 'Vera')
+  await explore(other)
+  await filterBy(other, fixture.name)
+  await has(other, '2 images match')
+  await openList(other)
+  await until(() => rowsOf(other, fixture), rows => rows.length === 1, 'the set')
+  assert.ok(!(await other.text()).includes('Annotate 2 images'))
+  await other.page.evaluate(name => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(({ ariaLabel }) => ariaLabel === `Open ${name}`).click(), fixture.name)
+  await toSetTab(other)
+  await shown(other, 1)
+  await has(other, 'Read only')
+})
+
+test('a page of a set that nobody looks at loads what somebody added', async ({ p, fixture }) => {
+  await explore(p)
+  await filterBy(p, fixture.name)
+  await has(p, '2 images match')
+  const box = async index => (await p.page.waitForSelector(`[data-index="${index}"]`)).boundingBox()
+  const first = await box(0), second = await box(1)
+  await p.page.mouse.click(first.x + first.width / 2, first.y + first.height / 4)
+  await press(p, 'Annotate')
+  const explorer = await toSetTab(p)
+  const { images } = await until(() => p.header(), h => h?.images > 0, 'the set')
+  const setTab = p.page
+  p.page = explorer
+  await p.page.bringToFront()
+  await openSet(p, images)
+  await p.page.keyboard.press('Escape')
+  await p.page.mouse.click(second.x + second.width / 2, second.y + second.height / 4)
+  await press(p, `Add to set (${images})`)
+  await has(p, 'added, 3 in the set')
+  p.page = setTab
+  await until(() => p.header().catch(() => null).then(async header => header?.images === 3 || (await p.text().catch(() => '')).includes('Somebody changed the images')), Boolean, 'the images that were added, or word of them')
+})
+
+test('sets that were only in this browser move to the project', async ({ p, fixture: { one, two, name } }) => {
+  const now = Date.now()
+  await p.page.evaluate((key, value, openedKey, opened) => { localStorage.setItem(key, value); localStorage.setItem(openedKey, opened) }, `annotate-set:p${PROJECT}-old`, JSON.stringify({
+    id: `p${PROJECT}-old`, projectId: String(PROJECT), name: `old ${name}`, why: 'small', createdAt: now, added: 0, explore: { tab: 'explore' }, leftOut: { withoutJob: 0, overLimit: 0 },
+    entries: [{ jobImageId: two.id, matches: [] }, { jobImageId: one.id, matches: [(await api.stored(one))[0].id] }],
+  }), `annotate-set-opened:p${PROJECT}-old`, JSON.stringify([one.id]))
+  // All of its images are deleted, which must not hold up the one after it
+  await p.page.evaluate((key, value) => localStorage.setItem(key, value), `annotate-set:p${PROJECT}-empty`, JSON.stringify({
+    id: `p${PROJECT}-empty`, projectId: String(PROJECT), name: `empty ${name}`, why: '', createdAt: now - 1000, added: 0, explore: {}, leftOut: { withoutJob: 0, overLimit: 0 },
+    entries: [{ jobImageId: '00000000-0000-4000-8000-000000000000', matches: [] }],
+  }))
+  await explore(p)
+  await openList(p)
+  await has(p, '2 sets from before are only in this browser')
+  await shot(p, 'set-move')
+  await press(p, 'Move to the project')
+  await until(() => rowsOf(p, { name: `old ${name}` }), rows => rows.length === 1, 'the set in the list of the project')
+  await has(p, '2 images, you opened 1')
+  assert.deepEqual(await p.page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('annotate-set'))), [`annotate-set:p${PROJECT}-empty`], 'only the one without images is left')
+  await has(p, `“empty ${name}” was not moved completely`)
+})
+
 test('a set that is gone says so and leads back', async ({ p }) => {
   await open('/annotation?setId=p1-gone')(p)
   await has(p, 'This set could not be opened')
@@ -561,7 +702,8 @@ async function run({ name, run, start, noFixture }, browser) {
   let fixture = null
   try {
     if (!noFixture) fixture = await makeFixture()
-    await p.start(start)
+    p.person = start?.user ? null : await makePerson('maintainer', 'Mara')
+    await p.start(p.person ? { ...start, user: p.person.user } : start)
     await run({ p, fixture })
     assert.deepEqual(p.problems, [])
     console.log(`PASS ${name}`)
@@ -571,7 +713,9 @@ async function run({ name, run, start, noFixture }, browser) {
     console.log(`FAIL ${name}\n     ${error.message}\n     ${p.notes.slice(-6).join('\n     ')}`)
     return false
   } finally {
+    for (const other of p.others ?? []) await other.close().catch(() => {})
     await p.close().catch(() => {})
+    for (const person of [p.person, ...(p.colleagues ?? [])]) if (person) await api.call(`/projects/${PROJECT}/members/${person.member}`, { method: 'DELETE' }).catch(() => {})
     // The other scripts count the labels of the project
     if (fixture) await api.call(`/projects/${PROJECT}/labels/${fixture.label}`, { method: 'DELETE' }).catch(() => {})
   }
