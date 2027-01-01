@@ -24,9 +24,8 @@ interface ExploreToolbarProps extends Omit<ComponentProps<typeof FilterBar>, 'ch
   onGridSizeChange: (size: GridSize) => void;
   isPanelOpen: boolean;
   onTogglePanel: () => void;
-  /** All but the annotations is dark. */
-  isHighlighted: boolean;
-  onToggleHighlight: () => void;
+  /** For the button that darkens all but the annotations. */
+  highlight: Pick<ComponentProps<typeof HighlightButton>, 'display' | 'onToggle' | 'onDimLevel'>;
   onExport: () => void;
   /** Only for those who may review. */
   onToggleReview?: () => void;
@@ -35,7 +34,7 @@ interface ExploreToolbarProps extends Omit<ComponentProps<typeof FilterBar>, 'ch
 const pressed = 'border-brand-600 bg-brand-50 text-brand-800';
 
 export function ExploreToolbar({
-  filterState, tasks, gridSize, onGridSizeChange, isPanelOpen, onTogglePanel, isHighlighted, onToggleHighlight, onExport, onToggleReview, isReviewing, ...bar
+  filterState, tasks, gridSize, onGridSizeChange, isPanelOpen, onTogglePanel, highlight, onExport, onToggleReview, isReviewing, ...bar
 }: ExploreToolbarProps) {
   const {
     search, setSearch, selectedTaskIds, setSelectedTaskIds, selectedJobId, isAnnotatedFilter, setIsAnnotatedFilter,
@@ -70,7 +69,7 @@ export function ExploreToolbar({
             <GridSlider value={gridSize} onChange={onGridSizeChange} />
             <PanelLibrary />
           </div>
-          <HighlightButton isOn={isHighlighted} onToggle={onToggleHighlight} />
+          <HighlightButton {...highlight} levelsClassName="left-0 sm:left-auto sm:right-0" />
           <Button variant="outline" size="sm" onClick={onExport}>
             <Download />
             Export

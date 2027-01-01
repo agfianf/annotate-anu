@@ -10,7 +10,6 @@ import { LookPresets } from './LookPresets';
 
 const STROKE_WIDTHS = ['thin', 'normal', 'medium', 'thick', 'extra-thick'] as const;
 const OPACITIES = ['none', 'light', 'medium', 'strong', 'solid'] as const;
-const DIM_LEVELS = ['subtle', 'medium', 'strong'] as const;
 
 function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
   return (
@@ -68,8 +67,6 @@ export function DisplaySection({ visibility, drawn, labels, onShowAll, onHideAll
       <Level label="Fill" levels={OPACITIES} value={display.fillOpacity} onChange={visibility.setFillOpacity} />
       <Switch label="Label names" checked={display.showLabels} onChange={visibility.toggleShowLabels} />
       {display.showLabels && <Switch label="Confidence" checked={display.showConfidence} onChange={visibility.toggleShowConfidence} />}
-      {/* Switched on by the button above the gallery */}
-      {display.highlightMode && <Level label="Highlight, how dark the rest is" levels={DIM_LEVELS} value={display.dimLevel} onChange={visibility.setDimLevel} />}
 
       <div className="space-y-3 border-t border-rule pt-3">
         <Switch label="Boxes" checked={display.showBboxes} onChange={visibility.toggleShowBboxes} />

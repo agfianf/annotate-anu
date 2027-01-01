@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { withHighlightToggled, withOverlaysToggled, type AnnotationDisplayState } from '../hooks/useExploreVisibility.ts'
+import { withDimLevel, withHighlightToggled, withOverlaysToggled, type AnnotationDisplayState } from '../hooks/useExploreVisibility.ts'
 import { keepWithin } from './keep-within.ts'
 import { layoutGallery } from './justified-layout.ts'
 import { selectThumbnailTier } from './thumbnail-tier.ts'
@@ -33,6 +33,10 @@ test('the highlight brings hidden annotations back, and leaves them when it goes
   const lit = withHighlightToggled(hidden)
   assert.deepEqual(look(lit), [true, false, true])
   assert.deepEqual(look(withHighlightToggled(lit)), [true, false, false])
+  // A level turns it on, and another one leaves it on
+  const strong = withDimLevel(hidden, 'strong')
+  assert.deepEqual([...look(strong), strong.dimLevel], [true, false, true, 'strong'])
+  assert.deepEqual(look(withDimLevel(strong, 'light')), [true, false, true])
 })
 
 test('an answer is kept for new filters, but not for another project', () => {

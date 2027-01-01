@@ -11,7 +11,7 @@ import { StatusDot } from '@/components/ui/StatusDot';
 import { formatFileSize, formatImageType } from '@/features/file-explorer/utils/format';
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import type { AnnotationVisibilityPredicate } from '@/hooks/useDrawnAnnotations';
-import type { AnnotationDisplayState } from '@/hooks/useExploreVisibility';
+import type { AnnotationDisplayState, DimLevel } from '@/hooks/useExploreVisibility';
 import { DEFAULT_TAG_COLOR, softColors } from '@/lib/colors';
 import { sharedImagesApi, type ReviewVerdict, type SharedImage, type Tag, type TagCategory } from '@/lib/data-management-client';
 import { labelsOf, shapesOf } from '@/lib/drawn-shapes';
@@ -199,6 +199,7 @@ export interface ImageDetailDialogProps {
   display: AnnotationDisplayState;
   onToggleOverlays: () => void;
   onToggleHighlight: () => void;
+  onDimLevel: (level: DimLevel) => void;
   shouldShowAnnotation?: AnnotationVisibilityPredicate;
   onAnnotate: (imageId: string, jobId: number) => void;
   /** Only for those who may review. */
@@ -210,7 +211,7 @@ export interface ImageDetailDialogProps {
 
 export function ImageDetailDialog({
   image, images, index, matchingTotal, onClose, onShow, onPrevious, onNext, hasPrevious, hasNext, isAdvancing = false, allTags, tagCategories, onAddTags, onRemoveTag,
-  isAddTagPending = false, isRemoveTagPending = false, display, onToggleOverlays, onToggleHighlight, shouldShowAnnotation, onAnnotate, onVerdict, onUndoVerdict, restoreFocusTo,
+  isAddTagPending = false, isRemoveTagPending = false, display, onToggleOverlays, onToggleHighlight, onDimLevel, shouldShowAnnotation, onAnnotate, onVerdict, onUndoVerdict, restoreFocusTo,
 }: ImageDetailDialogProps) {
   const element = useRef<HTMLDivElement>(null);
   const handleDialogKey = useViewerDialog(element, { imageId: image.id, restoreFocusTo, onClose });
@@ -266,7 +267,7 @@ export function ImageDetailDialog({
             <VerdictButton verdict="needs_fix" current={verdict} onGive={give} />
           </div>
         )}
-        <HighlightButton isOn={display.highlightMode} onToggle={onToggleHighlight} className="mr-2" />
+        <HighlightButton display={display} onToggle={onToggleHighlight} onDimLevel={onDimLevel} className="mr-2" />
         {/* Not disabled at the ends: a disabled button would lose the focus, and the keys with it. */}
         <Button variant="ghost" size="icon" aria-label="Previous image" title="Previous (left arrow)" aria-disabled={!hasPrevious} onClick={previous} className="aria-disabled:opacity-40"><ChevronLeft /></Button>
         <Button variant="ghost" size="icon" aria-label="Next image" title="Next (right arrow)" aria-disabled={!hasNext || isAdvancing} onClick={next} className="aria-disabled:opacity-40">{isAdvancing ? <Loader2 className="animate-spin" /> : <ChevronRight />}</Button>

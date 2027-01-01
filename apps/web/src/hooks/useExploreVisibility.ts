@@ -1,3 +1,4 @@
+import type { DimLevel as AnyDimLevel } from '../lib/appearance';
 import { useCallback, useState } from 'react';
 import { useDebouncedPersist } from './useDebouncedPersist';
 import { DEFAULT_CHIP_COLOR } from '../lib/colors';
@@ -30,10 +31,8 @@ export type FillOpacityLevel = 'none' | 'light' | 'medium' | 'strong' | 'solid';
  */
 export type StrokeOpacityLevel = 'none' | 'light' | 'medium' | 'strong' | 'solid';
 
-/**
- * Dim levels for highlight mode (image dimming)
- */
-export type DimLevel = 'subtle' | 'medium' | 'strong';
+/** How dark the surroundings are in highlight mode, the same as on the annotation page. */
+export type DimLevel = Exclude<AnyDimLevel, 'none'>;
 
 /**
  * Annotation display options for thumbnails
@@ -117,6 +116,11 @@ export function withHighlightToggled(display: AnnotationDisplayState): Annotatio
   const isOn = !display.highlightMode;
   const isNothingDrawn = !display.showBboxes && !display.showPolygons;
   return { ...(isOn && isNothingDrawn ? withOverlaysToggled(display) : display), highlightMode: isOn };
+}
+
+/** Choosing how dark it gets is asking for the dark. */
+export function withDimLevel(display: AnnotationDisplayState, dimLevel: DimLevel): AnnotationDisplayState {
+  return { ...(display.highlightMode ? display : withHighlightToggled(display)), dimLevel };
 }
 
 const STORAGE_KEY_PREFIX = 'explore-visibility-';
@@ -509,17 +513,8 @@ export function useExploreVisibility(projectId: string) {
     setVisibility((prev) => ({ ...prev, annotationDisplay: withHighlightToggled(prev.annotationDisplay) }));
   }, []);
 
-  /**
-   * Set dim level for highlight mode
-   */
   const setDimLevel = useCallback((level: DimLevel) => {
-    setVisibility((prev) => ({
-      ...prev,
-      annotationDisplay: {
-        ...prev.annotationDisplay,
-        dimLevel: level,
-      },
-    }));
+    setVisibility((prev) => ({ ...prev, annotationDisplay: withDimLevel(prev.annotationDisplay, level) }));
   }, []);
 
   /**

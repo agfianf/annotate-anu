@@ -242,8 +242,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onToggleFullView={toggleFullView}
           showOverlays={includeBboxes || includePolygons}
           onToggleOverlays={visibilityState.toggleOverlays}
-          isHighlighted={annotationDisplay.highlightMode}
-          onToggleHighlight={visibilityState.toggleHighlightMode}
+          highlight={{ display: annotationDisplay, onToggle: visibilityState.toggleHighlightMode, onDimLevel: visibilityState.setDimLevel }}
           onExport={() => setDialog('export')}
           isReviewing={isReviewing}
           onToggleReview={canReview ? toggleReview : undefined}
@@ -458,6 +457,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
             display={annotationDisplay}
             onToggleOverlays={visibilityState.toggleOverlays}
             onToggleHighlight={visibilityState.toggleHighlightMode}
+            onDimLevel={visibilityState.setDimLevel}
             shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
             onAnnotate={viewer.handleAnnotate}
             onVerdict={canReview ? giveToOpen : undefined}

@@ -313,6 +313,31 @@ check('the highlight is one click or key away, in the gallery and in the large v
   await isDark('[data-index="1"]', true)
 })
 
+check('how dark the rest gets is chosen at the highlight button, and turns it on', ADMIN, async page => {
+  const darkness = (root, wanted) => until(page, (selector, value) => Number(document.querySelector(`${selector} path[mask]`)?.getAttribute('fill-opacity') ?? 0) === value, `The surroundings are not ${wanted} dark in ${root}`, root, wanted)
+  const areLevelsOpen = wanted => until(page, want => !!document.querySelector('[aria-label="Very strong"]') === want, `The levels are ${wanted ? 'closed' : 'open'}`, wanted)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await darkness('[data-index="1"]', 0)
+  await click(page, 'How dark the rest is')
+  await click(page, 'Very strong')
+  await darkness('[data-index="1"]', 0.85)
+  await click(page, 'Light')
+  await darkness('[data-index="1"]', 0.2)
+  await page.keyboard.press('Escape')
+  await areLevelsOpen(false)
+  await page.mouse.click(...await half(page, 1, 'lower'))
+  await page.waitForSelector('[role="dialog"]')
+  await darkness('[role="dialog"]', 0.2)
+  await page.evaluate(() => document.querySelector('[role="dialog"] [aria-label="How dark the rest is"]').click())
+  await page.evaluate(() => document.querySelector('[role="dialog"] [aria-label="Strong"]').click())
+  await darkness('[role="dialog"]', 0.7)
+  // Escape closes the levels first, and not the large view with them
+  await page.keyboard.press('Escape')
+  await areLevelsOpen(false)
+  assert(await page.$('[role="dialog"]'), 'Escape closed the large view too')
+})
+
 /** A gallery that keeps verdicts like the server does. `beforeReview` can hold an answer back or make it fail. */
 async function keepVerdicts(page, count, verdictOf = () => null) {
   const gallery = {

@@ -1,14 +1,14 @@
 /** The boxes, outlines and names on an image, in the pixels of the screen: every line is as thick, and every name as large, on a small tile as on the large picture. */
 
 import { memo, useId, useMemo } from 'react';
-import type { AnnotationDisplayState, DimLevel, FillOpacityLevel, StrokeWidthLevel } from '@/hooks/useExploreVisibility';
+import type { AnnotationDisplayState, FillOpacityLevel, StrokeWidthLevel } from '@/hooks/useExploreVisibility';
+import { DIM_LEVEL_MAP } from '@/lib/appearance';
 import { getTextColorForBackground } from '@/lib/colors';
 import { labelKey, paint, pathOf, placeNames, type DrawnShape, type NameTag, type Rect } from '@/lib/drawn-shapes';
 
 const LINE: Record<StrokeWidthLevel, number> = { thin: 1, normal: 1.75, medium: 2.5, thick: 3.5, 'extra-thick': 5 };
 const OPACITY: Record<FillOpacityLevel, number> = { none: 0, light: 0.14, medium: 0.28, strong: 0.45, solid: 0.65 };
 const LINE_OPACITY: Record<FillOpacityLevel, number> = { none: 0, light: 0.3, medium: 0.55, strong: 0.8, solid: 1 };
-const DIM: Record<DimLevel, number> = { subtle: 0.35, medium: 0.55, strong: 0.75 };
 
 /** On a picture this low, full lines would cover what they are about. */
 const LOW = 110;
@@ -81,7 +81,7 @@ export const AnnotationOverlay = memo(function AnnotationOverlay({ shapes, width
             <path d={`M0 0H${width}V${height}H0Z`} fill="white" />
             <path d={holes} fill="black" />
           </mask>
-          <path d={`M0 0H${width}V${height}H0Z`} fillOpacity={DIM[display.dimLevel]} mask={`url(#${maskId})`} />
+          <path d={`M0 0H${width}V${height}H0Z`} fillOpacity={DIM_LEVEL_MAP[display.dimLevel]} mask={`url(#${maskId})`} />
         </>
       )}
       {behind.length > 0 && <g opacity="0.22"><Shapes shapes={behind} width={width} height={height} line={line} display={display} /></g>}

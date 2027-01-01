@@ -77,6 +77,7 @@ export function Harness() {
           display={visibility.annotationDisplay}
           onToggleOverlays={() => {}}
           onToggleHighlight={() => {}}
+          onDimLevel={() => {}}
           onShow={() => {}}
           onVerdict={(_, verdict) => { viewerCalls.verdicts.push(verdict) }}
           onClose={() => { viewerCalls.close += 1 }}
