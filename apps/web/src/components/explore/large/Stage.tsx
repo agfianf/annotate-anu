@@ -164,7 +164,7 @@ export function Stage({ image, shapes, display, onlyLabel, marked }: StageProps)
               onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => setNatural({ width: naturalWidth, height: naturalHeight })}
             />
           )}
-          <AnnotationOverlay shapes={shapes} width={width} height={height} display={display} onlyLabel={onlyLabel} pointed={pointed && shapes.includes(pointed) ? pointed : null} marked={marked} />
+          <AnnotationOverlay shapes={shapes} width={width} height={height} display={display} marksMatches={image.annotation_summary?.match_count != null} onlyLabel={onlyLabel} pointed={pointed && shapes.includes(pointed) ? pointed : null} marked={marked} />
         </div>
       )}
       {!url && <span role="status" aria-label="Loading the image" className="absolute inset-0 m-auto size-8 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />}

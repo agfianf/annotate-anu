@@ -15,4 +15,4 @@ export interface PartProps {
 export const score = (value: number) => value.toFixed(2);
 
 /** Of a chart with its own filter set, which draws the images outside of it too. */
-export const chosenImages = (board: ImageBoardData) => `${plural(board.total, 'image')} chosen`;
+export const chosenImages = (board: { total: number }) => `${plural(board.total, 'image')} chosen`;

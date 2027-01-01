@@ -48,13 +48,13 @@ export function UnifiedSidebarSection({
 
   return (
     <section aria-label={title}>
-      <div className="flex h-10 items-center pr-2 transition-colors hover:bg-band">
+      <div className="sticky top-0 z-10 flex h-9 items-center border-b border-rule bg-band pr-2">
         <button
           ref={headerRef}
           type="button"
           onClick={() => setIsExpanded(!isExpanded)}
           aria-expanded={isExpanded}
-          className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 text-left text-sm font-medium text-gray-900 focus-visible:-outline-offset-2"
+          className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 text-left text-sm font-semibold text-gray-900 focus-visible:-outline-offset-2"
         >
           <ChevronRight className={cn('size-3.5 shrink-0 text-gray-600 transition-transform duration-150 motion-reduce:transition-none', isExpanded && 'rotate-90')} />
           <Icon className="size-4 shrink-0 text-gray-600" />
@@ -92,7 +92,7 @@ export function UnifiedSidebarSection({
         )}
       </div>
 
-      {isExpanded && <div className="pb-3">{children}</div>}
+      {isExpanded && <div className="pb-2 pt-1">{children}</div>}
     </section>
   );
 }

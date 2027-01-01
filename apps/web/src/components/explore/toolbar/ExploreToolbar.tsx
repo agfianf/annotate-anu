@@ -1,7 +1,6 @@
 /** The bar above the gallery. First row: find images and change the view. Second row: the result. */
 
 import type { ComponentProps } from 'react';
-import { PanelLibrary } from '@/components/analytics/PanelLibrary';
 import { Button } from '@/components/ui/button';
 import { Choice } from '@/components/ui/Choice';
 import { Download, SlidersHorizontal } from '@/components/ui/icons';
@@ -64,10 +63,9 @@ export function ExploreToolbar({
         </Choice>
 
         <div className="flex items-center gap-2 sm:ml-auto">
-          {/* A phone shows one image a row and has no room for charts beside them. */}
-          <div className="hidden items-center gap-2 sm:flex">
+          {/* A phone shows one image a row. */}
+          <div className="hidden items-center sm:flex">
             <GridSlider value={gridSize} onChange={onGridSizeChange} />
-            <PanelLibrary />
           </div>
           {!bar.objects && <HighlightButton {...highlight} levelsClassName="left-0 sm:left-auto sm:right-0" />}
           <Button variant="outline" size="sm" onClick={onExport} aria-label="Export" title="Export" className="w-9 px-0">

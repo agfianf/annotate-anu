@@ -1,28 +1,30 @@
-/** Which images the next action applies to: some loaded ones, or everything that matches the filters. */
+/** Which images, or objects, the next action applies to: some loaded ones, or everything that matches the filters. */
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ImageSelectionScope, SharedImage } from '@/lib/data-management-client';
+import type { ImageSelectionScope } from '@/lib/data-management-client';
 import type { ImageFilterContract } from '@/lib/explore-filter-contract';
 import { plural } from '@/lib/format';
 import { createSelectionStore, NOTHING_SELECTED } from '@/lib/image-selection';
 import { useChoosing } from './useChoosing';
 
 interface ImageSelectionOptions {
-  images: SharedImage[];
+  images: readonly { id: string }[];
   total: number;
   filters: ImageFilterContract;
   committedFilterKey: string;
   /** Says a change aloud for screen readers. */
   announce: (message: string) => void;
+  /** What one of them is called. */
+  noun?: 'image' | 'object';
 }
 
-export function useImageSelection({ images, total, filters, committedFilterKey, announce }: ImageSelectionOptions) {
+export function useImageSelection({ images, total, filters, committedFilterKey, announce, noun = 'image' }: ImageSelectionOptions) {
   const [store] = useState(createSelectionStore);
   // Only what a finished click or drag left behind: this hook draws the whole page.
   const { mode, selected, excluded } = useSyncExternalStore(store.subscribe, store.settled);
   const choosing = useChoosing(store, images, () => {
     const now = store.live();
-    announce(now.mode === 'matching' ? `${plural(now.excluded.size, 'image')} left out of the selection.` : `${plural(now.selected.size, 'image')} selected.`);
+    announce(now.mode === 'matching' ? `${plural(now.excluded.size, noun)} left out of the selection.` : `${plural(now.selected.size, noun)} selected.`);
   });
 
   const clearSelection = useCallback(() => store.set(NOTHING_SELECTED), [store]);
@@ -35,13 +37,13 @@ export function useImageSelection({ images, total, filters, committedFilterKey, 
     const now = store.live();
     if (now.mode === 'loaded' && now.selected.size === 0) return;
     clearSelection();
-    announce('Filters changed, so the image selection was cleared.');
-  }, [committedFilterKey, store, clearSelection, announce]);
+    announce(`Filters changed, so the ${noun} selection was cleared.`);
+  }, [committedFilterKey, store, clearSelection, announce, noun]);
 
   const handleSelectLoaded = useCallback(() => {
     store.set({ ...NOTHING_SELECTED, selected: new Set(images.map(({ id }) => id)) });
-    announce(`${plural(images.length, 'loaded image')} selected.`);
-  }, [store, images, announce]);
+    announce(`${plural(images.length, `loaded ${noun}`)} selected.`);
+  }, [store, images, announce, noun]);
 
   const handleSelectAllMatching = useCallback(() => {
     store.set({ ...NOTHING_SELECTED, mode: 'matching' });

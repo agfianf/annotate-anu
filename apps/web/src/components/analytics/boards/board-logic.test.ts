@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { barsFilter, chosenBars, countBelow, countChosen, countFrom, edgesOf, heatFinding, noRange, percentOf, pick, pixelAxis, pixelRange, placeOf, regionArea, regionFilter, strengthOf } from './board-logic'
+import { barsFilter, chosenBars, countBelow, countFrom, edgesOf, heatFinding, isChosen, leftOut, noRange, percentOf, pick, pixelAxis, pixelRange, placeOf, regionArea, regionFilter, strengthOf } from './board-logic'
 
 const scale = { edges: [0, 10, 20, 30, 40], highs: [9, 19, 29, 39] }
 
@@ -21,11 +21,9 @@ test('a choice is drawn over the bars it came from', () => {
   }
 })
 
-test('a chart with a choice counts what is in it', () => {
-  const bars = { ...scale, counts: [1, 2, 4, 8], images: null, median: 1 }
-  assert.equal(countChosen('file_size', bars, {}), null)
-  assert.equal(countChosen('file_size', bars, barsFilter('file_size', scale, 1, 2)), 6)
-  assert.equal(countChosen('file_size', bars, barsFilter('file_size', scale, 3, 3)), 8)
+test('a chart knows whether its own filter is set, on one side too', () => {
+  assert.equal(isChosen('file_size', { width_min: 3 }), false)
+  assert.equal(isChosen('file_size', { file_size_max: 0 }), true)
 })
 
 test('numbers outside of the scale stand at its ends', () => {
@@ -81,10 +79,15 @@ test('a single object in a cell can be seen, and only an empty one has no color'
   }
 })
 
-test('a click chooses one, a held key several', () => {
-  assert.deepEqual(pick([], 'a', false), ['a'])
-  assert.deepEqual(pick(['a'], 'a', false), [])
-  assert.deepEqual(pick(['a', 'b'], 'a', false), ['a'])
-  assert.deepEqual(pick(['a'], 'b', true), ['a', 'b'])
-  assert.deepEqual(pick(['a', 'b'], 'a', true), ['b'])
+test('a chart says how many it leaves out, and nothing when it has all', () => {
+  const why = 'not measured'
+  assert.equal(leftOut(1200, 1200, ['image', 'images'], why), undefined)
+  assert.equal(leftOut(1200, 1199, ['image', 'images'], why), 'Left out: 1 image not measured')
+  assert.equal(leftOut(1200, 0, ['image', 'images'], why), 'Left out: 1,200 images not measured')
+})
+
+test('a click adds a name to the chosen ones, and the next one takes it away', () => {
+  assert.deepEqual(pick([], 'a'), ['a'])
+  assert.deepEqual(pick(['a'], 'b'), ['a', 'b'])
+  assert.deepEqual(pick(['a', 'b'], 'a'), ['b'])
 })

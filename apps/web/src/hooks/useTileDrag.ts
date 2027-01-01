@@ -2,7 +2,7 @@ import { useEffect, useRef, type MouseEvent, type PointerEvent, type RefObject }
 import { edgeSpeed, halfAt } from '@/lib/tile-drag'
 
 export interface TileDragOptions<Before> {
-  /** The box that scrolls. Each tile in it has its place in the list as `data-index`. */
+  /** The box that scrolls. Each tile in it has its place in the list as `data-index`. Where a tile is more than its picture, the picture has `data-picture`, and the halves are those of it. */
   view: RefObject<HTMLElement | null>
   /** The image nearest to a point of the window, also past the edges and in the gaps. */
   indexAt: (x: number, y: number) => number
@@ -44,7 +44,7 @@ const tileOf = (target: EventTarget | null) => (target instanceof Element ? targ
 const isOwnControl = (target: EventTarget | null) => target instanceof Element && target.closest('[data-own-press]') !== null
 
 /**
- * Pointer handlers that select images in a gallery: a press and drag takes every image from the first to the last one touched, a click selects or opens by its half, and with Shift it selects from the image chosen last up to this one.
+ * Pointer handlers that select images or objects in a gallery: a press and drag takes every image from the first to the last one touched, a click selects or opens by its half, and with Shift it selects from the image chosen last up to this one.
  * On touch a drag scrolls as usual, so there only the taps count.
  */
 export function useTileDrag<Before>(given: TileDragOptions<Before>) {
@@ -143,7 +143,7 @@ export function useTileDrag<Before>(given: TileDragOptions<Before>) {
     const tile = tileOf(event.target)
     if (!tile || event.button !== 0 || isOwnControl(event.target)) return
     const index = Number(tile.dataset.index)
-    const half = event.shiftKey ? 'select' : halfAt(event.clientY, tile.getBoundingClientRect())
+    const half = event.shiftKey ? 'select' : halfAt(event.clientY, (tile.querySelector('[data-picture]') ?? tile).getBoundingClientRect())
     pressed.current = { index, half }
     if (event.pointerType !== 'mouse') return
 

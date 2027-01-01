@@ -39,6 +39,7 @@ export function FloatingBar({ label, lead, leadTitle, tone = 'chosen', onClose, 
 }
 
 const TONES = {
+  work: 'bg-primary text-primary-foreground enabled:hover:bg-primary-hover',
   good: 'bg-success-600 text-white enabled:hover:bg-success-700',
   fix: 'bg-red-600 text-white enabled:hover:bg-red-700',
   tag: 'bg-brand-50 text-brand-800 enabled:hover:bg-brand-100',
@@ -48,9 +49,12 @@ const TONES = {
 
 interface BarButtonProps {
   onClick: () => void;
+  /** The pointer or the focus came to it, so that what it needs can be asked for already. */
+  onPointerEnter?: () => void;
+  onFocus?: () => void;
   disabled?: boolean;
   title?: string;
-  /** What the action is about: a verdict, tags, or a model. */
+  /** What the action is about: the work on the annotations, a verdict, tags, or a model. */
   tone?: keyof typeof TONES;
   'aria-label'?: string;
   className?: string;

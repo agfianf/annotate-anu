@@ -1,4 +1,4 @@
-/** Statistics of the boxes and polygons: where they are, how large, of which shape and label. Every chart filters the gallery. */
+/** Statistics of the boxes and polygons: on which images, of which label, where, how large and of which shape. Every chart filters the gallery. */
 
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { annotationBoardQuery } from '@/lib/board-queries';
@@ -6,7 +6,9 @@ import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PanelSkeleton } from '../PanelSkeleton';
 import type { BoardProps } from '../panelRegistry';
+import { annotatedInView } from './annotated';
 import { AmountTile } from './annotation/AmountTile';
+import { AnnotatedTile } from './annotation/AnnotatedTile';
 import { ExtentTile } from './annotation/ExtentTile';
 import { LabelSizeTile } from './annotation/LabelSizeTile';
 import { LabelTile } from './annotation/LabelTile';
@@ -14,12 +16,13 @@ import { ObjectTile } from './annotation/ObjectTile';
 import { KINDS, type Kind } from './annotation/parts';
 import { PlaceTile } from './annotation/PlaceTile';
 import { TogetherTile } from './annotation/TogetherTile';
-import { BoardHead, Swatch } from './BoardHead';
-import { Board } from './Tile';
+import { Figures, Legend, Swatch } from './BoardHead';
+import { Board, Missing } from './Tile';
 import { useBoard } from './useBoard';
 
-const half = '@min-[560px]:col-span-3';
-const third = '@min-[1080px]:col-span-4';
+const half = '@min-[560px]:col-span-3 @min-[1080px]:col-span-6';
+const third = '@min-[560px]:col-span-3 @min-[1080px]:col-span-4';
+const wide = '@min-[560px]:col-span-6';
 
 export default function AnnotationBoard({ projectId, filters, onFilterUpdate, isActive }: BoardProps) {
   const { board, all, isFiltered, isUpdating, error, retry, isRetrying } = useBoard(projectId, filters, isActive, (asked) => annotationBoardQuery(projectId, asked));
@@ -32,51 +35,84 @@ export default function AnnotationBoard({ projectId, filters, onFilterUpdate, is
   // A project with boxes alone has no use for empty charts of polygons
   const kinds = (Object.keys(KINDS) as Kind[]).filter((kind) => all[kind === 'box' ? 'boxes' : 'polygons'] > 0);
   const hasBoth = kinds.length === 2;
-  const hasLabels = all.labels.length > 0;
+  const hasBoxes = kinds.includes('box');
   const isTogether = all.together.labels.length > 1;
+  const { yes, no } = annotatedInView(board, filters);
+  const { median } = board.bars.object_count;
+  const figures = [
+    { name: 'With annotations', value: yes.toLocaleString(), of: plural(yes, 'image').replace(/^\S+ /, '') },
+    { name: 'Without', value: no.toLocaleString(), of: plural(no, 'image').replace(/^\S+ /, '') },
+    { name: 'Boxes', value: board.boxes.toLocaleString(), of: isFiltered ? `of ${all.boxes.toLocaleString()}` : undefined },
+    { name: 'Polygons', value: board.polygons.toLocaleString(), of: isFiltered ? `of ${all.polygons.toLocaleString()}` : undefined },
+    { name: 'Labels in use', value: board.labels.filter((label) => label.boxes + label.polygons > 0).length.toLocaleString(), of: isFiltered ? `of ${all.labels.length.toLocaleString()}` : undefined },
+    { name: 'Median per image', value: median === null ? 'none' : median.toLocaleString(), title: 'Boxes and polygons in the image in the middle, when all stand in a row by their number' },
+  ];
 
   return (
-    <div className="@container">
-      <BoardHead
-        count={`${isFiltered ? `${board.total.toLocaleString()} of ` : ''}${plural(all.total, 'image')}, ${kinds.map((kind) => plural(board[kind === 'box' ? 'boxes' : 'polygons'], ...KINDS[kind].noun)).join(', ')}`}
-        isUpdating={isUpdating}
-      >
-        {kinds.map((kind) => (
-          <Swatch key={kind} color={KINDS[kind].color}>{KINDS[kind].noun[1]}</Swatch>
-        ))}
-        {isFiltered && <Swatch className="bg-others">all images</Swatch>}
-      </BoardHead>
-      <Board>
-        {kinds.map((kind) => (
-          <PlaceTile key={kind} kind={kind} className={cn(hasBoth || hasLabels ? half : '@min-[560px]:col-span-6', third)} {...shared} />
-        ))}
-        {hasLabels && <LabelTile className={cn(hasBoth ? '@min-[560px]:col-span-6' : half, third)} {...shared} />}
-        {hasBoth && kinds.map((kind) => <ObjectTile key={kind} name={`${kind}_size`} className={cn(half, third)} height="min-h-44" {...shared} />)}
-        {hasLabels && <LabelSizeTile className={cn('@min-[560px]:col-span-6', third)} {...shared} />}
-        {hasBoth ? (
-          <>
-            <AmountTile className={half} {...shared} />
-            <ObjectTile name="box_ratio" className={half} {...shared} />
-            <ObjectTile name="polygon_points" className={half} {...shared} />
-            <ObjectTile name="polygon_fill" className={half} {...shared} />
-          </>
-        ) : kinds[0] === 'box' ? (
-          <>
-            <ObjectTile name="box_size" className={cn(half, third)} {...shared} />
-            <AmountTile className={cn(half, third)} {...shared} />
-            <ObjectTile name="box_ratio" className={cn('@min-[560px]:col-span-6', third)} {...shared} />
-          </>
-        ) : (
-          <>
-            <ObjectTile name="polygon_size" className={half} {...shared} />
-            <AmountTile className={half} {...shared} />
-            <ObjectTile name="polygon_points" className={half} {...shared} />
-            <ObjectTile name="polygon_fill" className={half} {...shared} />
-          </>
-        )}
-        {kinds.includes('box') && <ExtentTile className={cn('@min-[560px]:col-span-6', isTogether ? '@min-[1080px]:col-span-5' : '@min-[1080px]:col-span-12')} {...shared} />}
-        {isTogether && <TogetherTile className={cn('@min-[560px]:col-span-6', kinds.includes('box') ? '@min-[1080px]:col-span-7' : '@min-[1080px]:col-span-12')} {...shared} />}
-      </Board>
-    </div>
+    <Board
+      isUpdating={isUpdating}
+      top={
+        <>
+          <Figures figures={figures} />
+          <Legend line={isFiltered ? `all ${plural(all.total, 'image')}` : undefined}>
+            {kinds.map((kind) => (
+              <Swatch key={kind} color={KINDS[kind].color}>{KINDS[kind].noun[1]}</Swatch>
+            ))}
+          </Legend>
+        </>
+      }
+      groups={[
+        {
+          name: 'Images',
+          content: (
+            <>
+              <AnnotatedTile className={half} {...shared} />
+              <AmountTile className={half} {...shared} />
+            </>
+          ),
+        },
+        {
+          name: 'Labels',
+          content:
+            all.labels.length > 0 ? (
+              <>
+                <LabelTile className={half} {...shared} />
+                <LabelSizeTile className={half} {...shared} />
+                {isTogether && <TogetherTile className="col-span-full" {...shared} />}
+              </>
+            ) : (
+              <Missing>No object has a label yet.</Missing>
+            ),
+        },
+        {
+          name: 'Position',
+          content: (
+            <>
+              {kinds.map((kind) => (
+                <PlaceTile key={kind} kind={kind} className={hasBoth ? third : hasBoxes ? half : 'col-span-full'} {...shared} />
+              ))}
+              {hasBoxes && <ExtentTile className={hasBoth ? cn(wide, '@min-[1080px]:col-span-4') : half} {...shared} />}
+            </>
+          ),
+        },
+        {
+          name: 'Size and shape',
+          content: (
+            <>
+              {kinds.map((kind) => (
+                <ObjectTile key={kind} name={`${kind}_size`} className={half} {...shared} />
+              ))}
+              {hasBoxes && <ObjectTile name="box_ratio" className={hasBoth ? cn(wide, '@min-[1080px]:col-span-4') : half} {...shared} />}
+              {kinds.includes('polygon') && (
+                <>
+                  <ObjectTile name="polygon_points" className={hasBoth ? third : half} {...shared} />
+                  <ObjectTile name="polygon_fill" className={hasBoth ? third : wide} {...shared} />
+                </>
+              )}
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }

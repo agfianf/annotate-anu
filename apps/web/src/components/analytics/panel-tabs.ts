@@ -1,32 +1,32 @@
-/** Which boards of charts are open beside the gallery, and which of them is in front. A board is open once or not at all, so its type is all there is to know of it. */
+/** Whether the charts are open beside the gallery, and which board is in front. The three boards are always there, so this is all there is to know. */
 
 import type { PanelType } from '@/types/analytics';
 
 export interface PanelTabs {
-  open: PanelType[];
-  active: PanelType | null;
+  isOpen: boolean;
+  /** Kept while the charts are folded, so that they open where they were. */
+  active: PanelType;
   /** The switch to the objects brought the board to the front that is there, not the person. */
   isMoved?: true;
 }
 
-/** Opens a board, or goes to the one that is open already. */
-export const openTab = ({ open }: PanelTabs, type: PanelType): PanelTabs => ({ open: open.includes(type) ? open : [...open, type], active: type });
+/** Folded, and at the images the first time they open. */
+export const AT_FIRST: PanelTabs = { isOpen: false, active: 'dataset-stats' };
 
-export function closeTab({ open, active }: PanelTabs, type: PanelType): PanelTabs {
-  const left = open.filter((other) => other !== type);
-  return { open: left, active: active === type ? (left[0] ?? null) : active };
-}
+export const openTab = (_: PanelTabs, type: PanelType): PanelTabs => ({ isOpen: true, active: type });
+
+export const toggleTabs = (tabs: PanelTabs): PanelTabs => ({ ...tabs, isOpen: !tabs.isOpen });
 
 /**
- * The boards follow what the gallery shows: whole images have one, and single objects another. Only where a board is open already, since not everybody wants one. Back at the images the board of before returns, unless somebody chose a board in the meantime.
+ * The boards follow what the gallery shows: whole images have one, and single objects another. That never opens them where they are folded. Back at the images the board of before returns, unless somebody chose a board in the meantime.
  */
 export function followGallery(tabs: PanelTabs, isObjects: boolean): PanelTabs {
-  const { open, active, isMoved } = tabs;
-  if (isObjects) return active === 'dataset-stats' ? { ...openTab(tabs, 'object-stats'), isMoved: true } : tabs;
-  return { open, active: isMoved ? 'dataset-stats' : active };
+  const { isOpen, active, isMoved } = tabs;
+  if (isObjects) return active === 'dataset-stats' ? { isOpen, active: 'object-stats', isMoved: true } : tabs;
+  return isMoved ? { isOpen, active: 'dataset-stats' } : tabs;
 }
 
-/** Reads what the browser kept. Up to January 2027 the same board could be open several times; of those one stays. */
+/** Reads what the browser kept: a list of the open boards, the one in front first. Until January 2027 each could be closed by itself, so any that was open means that the charts are. */
 export function readTabs(saved: string | null, isKnown: (type: string) => type is PanelType): PanelTabs {
   let panels: unknown;
   try {
@@ -35,9 +35,12 @@ export function readTabs(saved: string | null, isKnown: (type: string) => type i
     panels = [];
   }
   const types = Array.isArray(panels) ? panels.map((panel: { type?: unknown } | null) => String(panel?.type)) : [];
-  const open = [...new Set(types)].filter(isKnown);
-  return { open, active: open[0] ?? null };
+  const active = types.find(isKnown);
+  return active ? { isOpen: true, active } : AT_FIRST;
 }
 
-/** In the shape that earlier versions read too. */
-export const writeTabs = ({ open }: PanelTabs) => JSON.stringify(open.map((type) => ({ id: type, type })));
+/** In the shape that earlier versions read too. A board that is only there because of the objects is not what somebody chose, so the one of before is kept. */
+export function writeTabs({ isOpen, active, isMoved }: PanelTabs): string {
+  const type = isMoved ? 'dataset-stats' : active;
+  return JSON.stringify(isOpen ? [{ id: type, type }] : []);
+}

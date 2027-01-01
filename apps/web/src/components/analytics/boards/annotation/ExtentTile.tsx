@@ -3,6 +3,9 @@ import { plural } from '@/lib/format';
 import { barsFilter, chosenBars, noRange, percentOf, sum, type Area } from '../board-logic';
 import { Heatmap } from '../Heatmap';
 import { Tile } from '../Tile';
+import { ChooseLine } from '../ClearButton';
+import { Frame } from '../Frame';
+import { PERCENT, valueTicks } from '../range-logic';
 import { BOX, type PartProps } from './parts';
 
 /** Width against height of the boxes, as parts of the image. */
@@ -14,6 +17,7 @@ export function ExtentTile({ board, filters, onFilterUpdate, className }: PartPr
     for (const [width, height, boxes] of extent) found[(count - 1 - height) * count + width] = boxes;
     return found;
   }, [extent, count]);
+  const [ticks, lines] = useMemo(() => [valueTicks(edges, PERCENT), valueTicks(edges, PERCENT, { only: [1, 0.5] })], [edges]);
   const scale = { edges, highs };
   const [width, height] = (['box_width', 'box_height'] as const).map((name) => chosenBars(name, edges, filters));
   const chosen: Area | null =
@@ -25,8 +29,7 @@ export function ExtentTile({ board, filters, onFilterUpdate, className }: PartPr
 
   return (
     <Tile title="Box width and height" info="As parts of the image. In the lower left corner are small boxes, in the upper right corner those that fill the image." finding={chosen ? `${plural(inArea(chosen), 'box', 'boxes')} chosen` : total === 0 ? 'None in these images' : `${percentOf(small, total)} are below 20% both ways`} className={className}>
-      <div className="mx-auto grid w-full max-w-xl grid-cols-[1rem_minmax(0,1fr)] gap-1.5">
-        <span aria-hidden="true" className="type-figure rotate-180 text-center text-gray-600 [writing-mode:vertical-rl]">height</span>
+      <Frame lines={lines} ticks={ticks} className="h-60">
         <Heatmap
           label="Box width and height"
           columns={count}
@@ -34,7 +37,7 @@ export function ExtentTile({ board, filters, onFilterUpdate, className }: PartPr
           cells={cells}
           color={BOX}
           hasGaps
-          className="aspect-4/3"
+          className="absolute inset-0"
           isLogarithmic
           chosen={chosen}
           describe={(area) => {
@@ -50,9 +53,8 @@ export function ExtentTile({ board, filters, onFilterUpdate, className }: PartPr
             )
           }
         />
-        <span />
-        <span aria-hidden="true" className="type-figure text-center text-gray-600">width, as a part of the image</span>
-      </div>
+      </Frame>
+      <ChooseLine of="Box width and height" hint="Width across, height up. Drag to filter." isChosen={chosen !== null} onClear={() => onFilterUpdate({ ...noRange('box_width'), ...noRange('box_height') })} />
     </Tile>
   );
 }

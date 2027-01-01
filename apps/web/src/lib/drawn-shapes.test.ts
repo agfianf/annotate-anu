@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AnnotationSummary } from './data-management-client.ts'
-import { labelsOf, paint, pathOf, placeNames, shapeAt, shapesOf } from './drawn-shapes.ts'
+import { labelsOf, paint, pathOf, placeNames, ringFor, ringPath, ringsFor, shapeAt, shapesOf } from './drawn-shapes.ts'
 
 const label = (name: string, color: string, confidence?: number) => ({ label_id: name, label_name: name, label_color: color, confidence })
 const box = (name: string, color: string, [x_min, y_min, x_max, y_max]: number[], confidence?: number) => ({ ...label(name, color, confidence), x_min, y_min, x_max, y_max })
@@ -67,4 +67,46 @@ test('labels are counted, the most frequent first', () => {
 test('a server that leaves the shapes out sends null for them', () => {
   const summary = { detection_count: 2, segmentation_count: 0, bboxes: null, polygons: null } as never
   assert.deepEqual(shapesOf(summary, { boxes: true, outlines: true }), [])
+})
+
+test('a shape knows whether it met the filters, and a suggestion never did', () => {
+  const met = (shape: object, is_match: boolean | null) => ({ ...shape, is_match }) as never
+  const filtered: AnnotationSummary = {
+    ...summary,
+    match_count: 1,
+    bboxes: [met(summary.bboxes![0], false), met(summary.bboxes![1], true)],
+    polygons: [met(summary.polygons![0], true)],
+    suggestions: { ...summary.suggestions!, bboxes: [met(summary.suggestions!.bboxes[0], true)] },
+  }
+  assert.deepEqual(shapesOf(filtered, all).map(({ name, points, isMatch }) => [name, !!points, isMatch]), [['car', false, false], ['bus', true, true], ['car', false, false]])
+  // Without the outline, its box stands for it
+  assert.deepEqual(shapesOf(filtered, { boxes: true, outlines: false }).map(({ isMatch }) => isMatch), [false, true, false])
+  // A box at the place of an outline that says something else is a box of its own
+  assert.equal(shapesOf({ ...filtered, polygons: [met(summary.polygons![0], false)] }, all).length, 4)
+  assert.ok(shapesOf(summary, all).every(({ isMatch }) => isMatch === false))
+})
+
+const speck = (x: number, y: number, color = '#22c55e') => box('speck', color, [x, y, x + 0.01, y + 0.01])
+const specks = (...boxes: ReturnType<typeof speck>[]) => shapesOf({ detection_count: boxes.length, segmentation_count: 0, bboxes: boxes }, all)
+
+test('a shape too small to see gets a ring, all of it on the picture', () => {
+  const size = ringFor(200)
+  const [ring, ...more] = ringsFor(specks(speck(0.99, 0)), 300, 200)
+  assert.equal(more.length, 0)
+  assert.ok(ring.x + size / 2 <= 300 && ring.y - size / 2 >= 0)
+  // The speck itself is in it
+  assert.ok(Math.hypot(ring.x - 0.995 * 300, ring.y - 0.005 * 200) < size)
+  assert.equal(ringsFor(specks(box('street', '#333', [0.1, 0.1, 0.9, 0.9]) as never), 300, 200).length, 0)
+  // Closer up it is large enough
+  assert.equal(ringsFor(specks(speck(0.5, 0.5)), 6000, 4000).length, 0)
+  assert.match(ringPath({ x: 50, y: 40, color: '#fff' }, 10), /^M40 40a10 10 0 0 1 20 0a10 10 0 0 1 -20 0Z$/)
+})
+
+test('shapes side by side share a ring, and too many to point at get none', () => {
+  assert.equal(ringsFor(specks(speck(0.5, 0.5), speck(0.51, 0.5)), 300, 200).length, 1)
+  assert.equal(ringsFor(specks(speck(0.5, 0.5), speck(0.51, 0.5, '#f00')), 300, 200).length, 2)
+  const crowd = Array.from({ length: 100 }, (_, i) => speck((i % 10) / 10, Math.floor(i / 10) / 10))
+  assert.deepEqual(ringsFor(specks(...crowd), 300, 200), [])
+  // A low tile of a tall picture still has room for the few that matter
+  assert.equal(ringsFor(specks(speck(0, 0.1), speck(0, 0.5), speck(0, 0.9)), 46, 80).length, 3)
 })

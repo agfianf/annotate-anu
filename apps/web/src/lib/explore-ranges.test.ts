@@ -8,7 +8,7 @@ import { buildImageFilterContract, DEFAULT_FILTERS, filterContractToSearchParams
 /** These three are kept as a pair in the sidebar, so the other end is filled in. */
 const PAIRS = { width: 'width', height: 'height', file_size: 'fileSize' }
 const NOTHING = { search: '', selectedTaskIds: [] }
-const OTHERS = { labels_together: ['a', 'b'], box_region: '0,0,3,5', polygon_region: '4,1,9,9' }
+const OTHERS = { labels_together: ['a', 'b'], box_region: '0,0,3,5', polygon_region: '4,1,9,9', formats: ['JPEG', 'unknown'], channels: ['1', '4'] }
 
 test('a choice in any chart reaches the gallery, a link and an export, and can be seen and taken off', () => {
   const choices = [
@@ -37,15 +37,17 @@ test('a choice in any chart reaches the gallery, a link and an export, and can b
 
 test('width, height and file size survive a link, with an open end too', () => {
   for (const [name, key] of Object.entries(PAIRS)) {
-    for (const choice of [{ [`${name}_min`]: 100, [`${name}_max`]: 200 }, { [`${name}_min`]: 100 }, { [`${name}_max`]: 200 }]) {
+    for (const choice of [{ [`${name}_max`]: 20_000, [`${name}_min`]: 10_000 }, { [`${name}_min`]: 10_000 }, { [`${name}_max`]: 20_000 }]) {
       const link = decodeExploreView(encodeExploreView({ filters: choice }))
       assert.ok(link.status === 'ok')
       const state = { ...DEFAULT_FILTERS, ...exploreViewToFilterState(link.view).sidebar }
       const contract = buildImageFilterContract(state) as Record<string, number>
       for (const [field, value] of Object.entries(choice)) assert.equal(contract[field], value, field)
-      // The database keeps a width in 4 bytes
-      if (name !== 'file_size') assert.ok(contract[`${name}_max`] < 2 ** 31)
-      assert.deepEqual(filterChips(state, NOTHING).map((chip) => chip.key), [key])
+      // An open side stays open, and no number that nobody chose can be seen
+      assert.deepEqual(Object.keys(contract).filter((field) => field.startsWith(name)), Object.keys(choice))
+      const [chip, ...others] = filterChips(state, NOTHING)
+      assert.deepEqual([chip.key, others], [key, []])
+      assert.match(chip.value!, /^([\d,]+ to [\d,]+|[\d,]+ or more|up to [\d,]+) (px|KB)$/)
     }
   }
 })

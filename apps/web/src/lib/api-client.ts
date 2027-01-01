@@ -4,6 +4,7 @@
  */
 
 import type { SavePayload } from './annotation-payload';
+import type { ImageFilterContract } from './explore-filter-contract';
 import type { MyWork } from './my-work';
 import type { PredictionItem, PredictionRow } from './suggestions';
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
@@ -1139,6 +1140,53 @@ export const suggestionsApi = {
       for (const id of response.data.data.image_ids) images.add(id);
     }
     return { ids: opened, image_ids: [...images] };
+  },
+};
+
+/** What a set is made from: what the filters find, chosen boxes and polygons, or the images of a set that was kept. */
+export type SetRequest =
+  | { scope: { filters: ImageFilterContract; excluded_image_ids?: string[] } }
+  | { object_ids: Array<{ kind: 'box' | 'polygon'; id: string }> }
+  | { job_image_ids: string[] };
+
+/** As in the list of a job's images. `matches` has the boxes and polygons that the filters asked for, or that were chosen. */
+export interface SetImage extends ImageResponse {
+  matches: string[];
+}
+
+export interface SetJob {
+  id: number;
+  sequence_number: number;
+  status: string;
+  is_archived: boolean;
+  task_id: number;
+  task_name: string;
+  /** Whether the signed-in person may change its annotations. */
+  can_edit: boolean;
+}
+
+/** Images out of any tasks and jobs of a project, with what the annotation page has to know of them. */
+export interface ResolvedSet {
+  images: SetImage[];
+  jobs: SetJob[];
+  labels: Label[];
+  allowed_model_ids: string[] | null;
+  /** How many job images were found, also those above the limit. */
+  total: number;
+  skipped: { without_job: number; gone: number };
+}
+
+/** Both only read. Edits are saved in the job that the image is in, with `jobsApi.syncAnnotations`. */
+export const setsApi = {
+  async resolve(projectId: string, request: SetRequest): Promise<ResolvedSet> {
+    const response = await apiClient.post<ApiResponse<ResolvedSet>>(`/api/v1/projects/${projectId}/sets/resolve`, request);
+    return response.data.data;
+  },
+
+  /** The annotations of up to 100 job images of any job of the project, in the order of their IDs. */
+  async annotations(projectId: string, imageIds: string[]): Promise<ImageAnnotationsResponse[]> {
+    const response = await apiClient.post<ApiResponse<ImageAnnotationsResponse[]>>(`/api/v1/projects/${projectId}/annotations/batch`, { image_ids: imageIds });
+    return response.data.data;
   },
 };
 

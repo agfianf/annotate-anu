@@ -5,6 +5,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { X } from '@/components/ui/icons';
+import { toggleAnalytics } from '@/contexts/AnalyticsPanelContext';
 import { AnalyticsPanelProvider } from '@/contexts/AnalyticsPanelProvider';
 import { useExploreView } from '@/contexts/ExploreViewContext';
 import { isDialogOpen } from '@/hooks/useDialog';
@@ -13,6 +14,7 @@ import { useSidebarAggregations } from '@/hooks/useExploreFilters';
 import { useExploreVisibility } from '@/hooks/useExploreVisibility';
 import { useInfiniteExploreImages } from '@/hooks/useInfiniteExploreImages';
 import { useModelRegistry } from '@/hooks/useModelRegistry';
+import { MOST_OBJECTS_IN_SET } from '@/lib/annotate-set';
 import type { NewRunStart } from '@/lib/auto-label';
 import type { ReviewVerdict, SharedImage } from '@/lib/data-management-client';
 import { refreshBoards } from '@/lib/board-queries';
@@ -33,12 +35,15 @@ import { ReplaceTagsDialog } from './explore/gallery/ReplaceTagsDialog';
 import { ReviewBar } from './explore/gallery/ReviewBar';
 import { SelectionBar } from './explore/gallery/SelectionBar';
 import { TagPickerDialog } from './explore/gallery/TagPickerDialog';
+import { setWords } from './explore/gallery/setWords';
+import { useAnnotateSet, type Wanted } from './explore/gallery/useAnnotateSet';
 import { useExploreFilterState } from './explore/gallery/useExploreFilterState';
 import { useImageSelection } from './explore/gallery/useImageSelection';
 import { useImageViewer } from './explore/gallery/useImageViewer';
 import { useReview } from './explore/gallery/useReview';
 import { useSavedView } from './explore/gallery/useSavedView';
 import { useTagActions } from './explore/gallery/useTagActions';
+import { ObjectsBar } from './explore/objects/ObjectsBar';
 import { ObjectsBody } from './explore/objects/ObjectsBody';
 import { OpeningObject } from './explore/objects/OpeningObject';
 import { useObjects, useOpenObject } from './explore/objects/useObjects';
@@ -76,7 +81,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const drawnAnnotations = useDrawnAnnotations(projectId);
 
   // Facet counts describe the same images as the gallery (G11), so the toolbar's filters count too.
-  const { labelCounts, reviewCounts, hasSuggestions, suggestionCount, widthAggregation, heightAggregation, sizeAggregation } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
+  const { imageTotal, labelCounts, tagCounts, reviewCounts, hasSuggestions, suggestionCount } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
 
   // Shapes are asked for only when they are drawn (G10). Counts come back either way.
   const visibilityState = useExploreVisibility(projectId);
@@ -128,6 +133,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const { data: tagCategories = [] } = useQuery(tagCategoriesQuery(projectId));
 
   const selection = useImageSelection({ images, total, filters, committedFilterKey, announce: setStatusMessage });
+  const objectSelection = useImageSelection({ images: objects.objects, total: objects.total, filters, committedFilterKey, announce: setStatusMessage, noun: 'object' });
   const imageIds = useMemo(() => images.map(({ id }) => id), [images]);
   const chartedIds = useMemo(() => (isObjects ? [...new Set(objects.objects.map(({ image_id }) => image_id))] : imageIds), [isObjects, objects.objects, imageIds]);
   const { selectionMode, selectedImages, excludedImageIds, selectedCount, hasSelection, clearSelection } = selection;
@@ -139,12 +145,15 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   // A picture can be in several tasks, and only those on screen are meant
   const chosenScope = selectionMode === 'loaded' && selectedCount > 0 ? { filters: { image_uids: selectedImageIds, task_ids: filters.task_ids, job_id: filters.job_id } } : { filters, excluded_image_ids: [...excludedImageIds] };
 
+  const clearObjects = objectSelection.clearSelection;
   const toggleReview = useCallback(() => {
     clearSelection();
+    clearObjects();
     void navigate({ to: '.', search: ((before: Record<string, unknown>) => ({ ...before, mode: before.mode ? undefined : 'review', show: undefined })) as never, replace: true });
-  }, [clearSelection, navigate]);
+  }, [clearSelection, clearObjects, navigate]);
   const showObjects = (isOn: boolean) => {
     clearSelection();
+    clearObjects();
     objects.close();
     void navigate({ to: '.', search: ((before: Record<string, unknown>) => ({ ...before, show: isOn ? 'objects' : undefined, mode: undefined })) as never, replace: true });
   };
@@ -183,9 +192,30 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     if (isReviewing && viewerImage) seen.add([viewerImage]);
   }, [isReviewing, viewerImage, seen]);
 
-  const { viewError, handleDismissViewError, handleCopyViewLink } = useSavedView({
+  const { viewError, handleDismissViewError, handleCopyViewLink, buildShareUrl } = useSavedView({
     filterState, gridSize, setGridSize, includeBboxes, includePolygons,
   });
+
+  /** What the button to annotate is about: the selection, or else everything that the filters find. */
+  const wantedSet = (): Wanted => {
+    const { search, selectedTaskIds, selectedJobId, isAnnotatedFilter: isAnnotated } = filterState;
+    const words = setWords(sidebarFilters, { search, selectedTaskIds, selectedJobId, isAnnotated }, projectLabels, allTags);
+    const isFew = selectionMode === 'loaded' && selectedCount > 0;
+    if (isObjects && objectSelection.hasSelection) {
+      const chosen = objects.objects.filter(({ id }) => objectSelection.selectedImages.has(id)).slice(0, MOST_OBJECTS_IN_SET);
+      return { request: { object_ids: chosen.map(({ kind, id }) => ({ kind, id })) }, origin: { name: [plural(chosen.length, 'selected object'), words.name].filter(Boolean).join(' of '), why: words.why || 'Selected in Explore' } };
+    }
+    // An image without any object is not in the view of the objects
+    if (isObjects) return { request: { scope: { filters: { ...filters, object_count_min: Math.max(1, filters.object_count_min ?? 0) } } }, origin: { ...words, name: words.name || 'All images with objects' } };
+    return {
+      // With the filters, because they say which objects on the images are asked for
+      request: { scope: isFew ? { filters: { ...filters, image_uids: selectedImageIds } } : { filters, excluded_image_ids: [...excludedImageIds] } },
+      origin: { ...words, name: isFew ? [plural(selectedCount, 'selected image'), words.name].filter(Boolean).join(' of ') : words.name || 'All images' },
+    };
+  };
+  const annotateSet = useAnnotateSet({ projectId, wanted: wantedSet(), buildShareUrl });
+  // Who may judge an image may also repair it
+  const set = canReview && !pick ? annotateSet : undefined;
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -199,6 +229,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     if (event.defaultPrevented || isDialogOpen() || dialog || viewerImage || openObject) return;
     if (event.key === 'Escape') {
       if (hasSelection) clearSelection();
+      else if (objectSelection.hasSelection) clearObjects();
       else if (isPanelOpen) setIsPanelOpen(false);
       else if (isReviewing) toggleReview();
       else if (isFullView) exitFullView();
@@ -207,9 +238,9 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     if (event.altKey || isTyping(event.target)) return;
     const key = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey) {
-      if (key !== 'a' || isReviewing || isPending || isObjects) return;
+      if (key !== 'a' || isReviewing || isPending || (isObjects && (!set || objects.isPending))) return;
       event.preventDefault();
-      selection.handleSelectLoaded();
+      (isObjects ? objectSelection : selection).handleSelectLoaded();
       return;
     }
     const resize = (by: number) => setGridSize(GRID_SIZES[Math.min(Math.max(GRID_SIZES.indexOf(gridSize) + by, 0), GRID_SIZES.length - 1)]);
@@ -223,6 +254,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     const keys: Record<string, (() => void) | undefined> = {
       '/': () => document.querySelector<HTMLInputElement>('main input[type="search"]')?.focus(),
       f: () => setIsPanelOpen(!isPanelOpen),
+      g: toggleAnalytics,
       a: visibilityState.toggleOverlays,
       h: visibilityState.toggleHighlightMode,
       '[': () => resize(-1),
@@ -278,12 +310,13 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           reviewCounts={reviewCounts}
           allTags={allTags}
           labels={projectLabels}
-          selectedCount={selectedCount}
+          selectedCount={isObjects ? objectSelection.selectedCount : selectedCount}
           isAllMatchingSelected={selectionMode === 'matching' && excludedImageIds.size === 0}
           onSelectLoaded={selection.handleSelectLoaded}
           onSelectAllMatching={selection.handleSelectAllMatching}
           onClearSelection={selection.handleClearSelection}
           onAutoLabel={canManage ? autoLabel : undefined}
+          set={set}
           onCopyViewLink={handleCopyViewLink}
           onRefresh={handleRefresh}
           resume={
@@ -316,20 +349,13 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
               setExcludeMatchMode={filterState.setExcludeMatchMode}
               visibility={visibilityState}
               onImageUidsChange={filterState.setImageUids}
-              onWidthRangeChange={filterState.setSidebarWidthRange}
-              onHeightRangeChange={filterState.setSidebarHeightRange}
-              onSizeRangeChange={filterState.setSidebarSizeRange}
-              onClearWidthRange={filterState.clearWidthRange}
-              onClearHeightRange={filterState.clearHeightRange}
-              onClearSizeRange={filterState.clearFileSizeRange}
               onFilepathPathsChange={filterState.setSidebarFilepathPaths}
-              widthAggregation={widthAggregation}
-              heightAggregation={heightAggregation}
-              sizeAggregation={sizeAggregation}
+              imageTotal={imageTotal}
               isCollapsed={!isPanelOpen}
               onCollapseChange={(folded) => setIsPanelOpen(!folded)}
               projectLabels={projectLabels}
               labelCounts={labelCounts}
+              tagCounts={tagCounts}
               onToggleLabel={filterState.toggleLabel}
               hasSuggestions={hasSuggestions}
               suggestionCount={suggestionCount}
@@ -354,7 +380,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
             <div className="sr-only" role="status" aria-live="polite">{statusMessage}</div>
 
             {isObjects ? (
-              <ObjectsBody projectId={projectId} objects={objects} gridSize={gridSize} isFiltered={isFiltered} onClearFilters={handleClearAllFilters} onShowImages={() => showObjects(false)} />
+              <ObjectsBody projectId={projectId} objects={objects} gridSize={gridSize} choosing={objectSelection.choosing} canChoose={!!set} isFiltered={isFiltered} onClearFilters={handleClearAllFilters} onShowImages={() => showObjects(false)} />
             ) : (
               <GalleryBody
                 projectId={projectId}
@@ -383,7 +409,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
                 shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
               />
             )}
-            {isObjects ? null : isReviewing ? (
+            {isObjects ? set && <ObjectsBar selection={objectSelection} isPending={objects.isPending} set={set} /> : isReviewing ? (
               (images.length > 0 || review.canUndo) && <ReviewBar review={review} isPending={isPending || (isFetching && !isFetchingNextPage)} onClose={toggleReview} />
             ) : (
               <SelectionBar
@@ -398,6 +424,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
                 onClassify={() => setDialog('classify')}
                 onRemoveTags={() => setDialog('removeTags')}
                 onVerdict={canReview ? giveToSelection : undefined}
+                set={set}
               />
             )}
           </section>

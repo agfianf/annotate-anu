@@ -1,5 +1,5 @@
 /**
- * Saves a job's annotation edits to the server at an interval. The work is done by AnnotationSaver; this hook connects it to the page and to the browser's online, visibility and unload events.
+ * Saves annotation edits to the server at an interval, in the job of their image. The work is done by AnnotationSaver, and by a SaverGroup for a set with images of several jobs; this hook connects them to the page and to the browser's online, visibility and unload events.
  */
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -7,7 +7,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { AnnotationSaver, type SaverEvents, type SaveState } from '../lib/annotation-saver'
 import { annotationsApi, getStoredUser, jobsApi } from '../lib/api-client'
+import { EXPLORE_QUERY_KEY } from '../lib/explore-cache'
 import { saverFor, unsavedEdits } from '../lib/job-savers'
+import { SaverGroup, type GroupedImage, type Saving } from '../lib/saver-group'
 
 export type { ImageSaveState, SaveState } from '../lib/annotation-saver'
 
@@ -65,20 +67,30 @@ function subscribeOnline(listener: () => void) {
   }
 }
 
-/** @param jobId - null when the annotations stay in this browser and nothing is sent. */
-export function useAutoSave(jobId: string | null) {
+/** What shows annotations somewhere else, and is out of date once some were stored. */
+const SHOWS_ANNOTATIONS = ['review-items', 'previews', EXPLORE_QUERY_KEY, 'sidebar-aggregations', 'image-board', 'object-board', 'annotation-board'].map(key => [key])
+
+/**
+ * @param jobId - the job that everything belongs to
+ * @param images - the images of a set instead, each with its job. With neither, the annotations stay in this browser and nothing is sent.
+ */
+export function useAutoSave(jobId: string | null, images: readonly GroupedImage[] | null = null) {
   const [config, setConfig] = useState(readConfig)
   const [initialConfig] = useState(config)
   const [userId] = useState(() => getStoredUser()?.id ?? '')
   const queryClient = useQueryClient()
-  const saver = useMemo(() => jobId === null ? null : saverFor(userId, jobId, () => createSaver(userId, jobId, initialConfig, () => {
-    // Quality and the small pictures show shapes too, and the number of open suggestions changes with them. The last edits are often stored only after the user went back there
-    for (const queryKey of [['review-items'], ['previews'], ['suggestions', jobId]]) {
-      // A first answer still on its way may be from before this save, and would count as new
-      const isFirst = ({ state }: { state: { data: unknown; fetchStatus: string } }) => state.data === undefined && state.fetchStatus === 'fetching'
-      void queryClient.cancelQueries({ queryKey, predicate: isFirst }).then(() => queryClient.invalidateQueries({ queryKey }))
-    }
-  })), [userId, jobId, initialConfig, queryClient])
+  const saver = useMemo((): Saving | null => {
+    /** The same one on the page of the job and in every set, so that an edit is never sent twice and never forgotten. */
+    const saverOf = (jobId: string) => saverFor(userId, jobId, () => createSaver(userId, jobId, initialConfig, () => {
+      // Quality, Explore and the small pictures show shapes too, and the number of open suggestions changes with them. The last edits are often stored only after the user went back there
+      for (const queryKey of [...SHOWS_ANNOTATIONS, ['suggestions', jobId]]) {
+        // A first answer still on its way may be from before this save, and would count as new
+        const isFirst = ({ state }: { state: { data: unknown; fetchStatus: string } }) => state.data === undefined && state.fetchStatus === 'fetching'
+        void queryClient.cancelQueries({ queryKey, predicate: isFirst }).then(() => queryClient.invalidateQueries({ queryKey }))
+      }
+    }))
+    return jobId !== null ? saverOf(jobId) : images?.length ? new SaverGroup(images, saverOf) : null
+  }, [userId, jobId, images, initialConfig, queryClient])
   const state = useSyncExternalStore(
     useCallback((listener: () => void) => saver?.subscribe(listener) ?? (() => {}), [saver]),
     () => saver?.getState() ?? NOTHING_TO_SAVE,

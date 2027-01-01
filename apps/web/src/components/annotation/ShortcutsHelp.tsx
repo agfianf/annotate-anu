@@ -8,7 +8,7 @@ const GROUPS: Array<{ title: string; keys: Array<[keys: string, action: string]>
   { title: 'Tools', keys: [
     ['V', 'Select'], ['R / N', 'Rectangle'], ['P', 'Polygon'], ['G', 'Magic Select'], ['1 – 9', 'Label for new shapes, or for the selected ones'],
   ] },
-  { title: 'Images', keys: [['F', 'Next image'], ['D', 'Previous image'], ['Shift + F', 'Next image without annotations'], ['Shift + A', 'Next image with open suggestions']] },
+  { title: 'Images', keys: [['F', 'Next image'], ['D', 'Previous image'], ['← / →', 'In a set: the image before or after, until you click a shape'], ['Shift + F', 'Next image without annotations'], ['Shift + A', 'Next image with open suggestions']] },
   { title: 'Drawing', keys: [
     ['Click', 'Add a polygon point, or set the corners of a box'], ['Drag', 'Draw a box in one go'], ['Double-click / Enter', 'Finish the polygon'],
     ['Backspace', 'Remove the last polygon point'], ['Escape', 'Give up the shape'], ['Enter', 'With the rectangle tool: add a box in the middle'],

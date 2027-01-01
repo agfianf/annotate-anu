@@ -2,7 +2,7 @@ import { refreshBoards } from '@/lib/board-queries';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, Database, Layers, Lightbulb, Paintbrush, RefreshCw, Shapes, Tag, Trash2 } from '@/components/ui/icons';
+import { ChevronLeft, FolderOpen, Layers, Lightbulb, Paintbrush, RefreshCw, Shapes, Tag, Trash2 } from '@/components/ui/icons';
 import { PanelStrip } from '@/components/ui/Panel';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { flushSync } from 'react-dom';
@@ -11,7 +11,7 @@ import type { UseExploreVisibilityReturn } from '@/hooks/useExploreVisibility';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { UseDrawnAnnotationsReturn } from '@/hooks/useDrawnAnnotations';
 import type { Label } from '@/types/annotations';
-import { tagsApi, tagCategoriesApi, type NumericAggregation, type ExploreResponse, type ReviewState, type TagCount } from '@/lib/data-management-client';
+import { tagsApi, tagCategoriesApi, type ExploreResponse, type ReviewState, type TagCount } from '@/lib/data-management-client';
 import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { plural } from '@/lib/format';
 import { REVIEW_STATES, REVIEW_WORDS } from '@/lib/review';
@@ -29,7 +29,6 @@ import { FilterModeSelector } from './FilterModeSelector';
 import { AnnotationLabelRow } from './AnnotationLabelRow';
 import { FilterCheckRow } from './FilterCheckRow';
 import { ImageUidSelector } from '../ImageUidSelector';
-import { NumericRangeFilter } from '../NumericRangeFilter';
 import { FilepathFilter } from '../FilepathFilter';
 
 interface UnifiedExploreSidebarProps {
@@ -43,28 +42,20 @@ interface UnifiedExploreSidebarProps {
   setIncludeMatchMode: (mode: 'AND' | 'OR') => void;
   setExcludeMatchMode: (mode: 'AND' | 'OR') => void;
   visibility: UseExploreVisibilityReturn;
-  // Metadata filter handlers
   onImageUidsChange: (imageId: string[]) => void;
-  onWidthRangeChange: (min: number, max: number) => void;
-  onHeightRangeChange: (min: number, max: number) => void;
-  onSizeRangeChange: (min: number, max: number) => void;
-  /** Remove a numeric constraint outright. Without these, Reset can only widen a range to the facet's own bounds, which stays an active filter and keeps narrowing the gallery, exports and saved views. */
-  onClearWidthRange?: () => void;
-  onClearHeightRange?: () => void;
-  onClearSizeRange?: () => void;
   onFilepathPathsChange: (paths: string[]) => void;
   /** How many of the images found are in each state. */
   reviewCounts?: Record<ReviewState, number>;
   /** Without it, there is no section for the review. */
   onToggleReview?: (state: ReviewState) => void;
-  // Metadata aggregations
-  widthAggregation?: NumericAggregation;
-  heightAggregation?: NumericAggregation;
-  sizeAggregation?: NumericAggregation;
+  /** How many images the filters found. Every count of the panel is a part of them. */
+  imageTotal?: number;
   /** The labels people draw with. */
   projectLabels: Label[];
   /** How many of the images found have each label. */
   labelCounts?: TagCount[];
+  /** How many of them have each tag. */
+  tagCounts?: TagCount[];
   onToggleLabel: (labelId: string) => void;
   /** In percent. */
   onLabelRangeChange: (labelId: string, min: number, max: number) => void;
@@ -100,20 +91,13 @@ export function UnifiedExploreSidebar({
   setExcludeMatchMode,
   visibility,
   onImageUidsChange,
-  onWidthRangeChange,
-  onHeightRangeChange,
-  onSizeRangeChange,
-  onClearWidthRange,
-  onClearHeightRange,
-  onClearSizeRange,
   onFilepathPathsChange,
   reviewCounts,
   onToggleReview,
-  widthAggregation,
-  heightAggregation,
-  sizeAggregation,
+  imageTotal,
   projectLabels,
   labelCounts,
+  tagCounts,
   onToggleLabel,
   onLabelRangeChange,
   hasSuggestions,
@@ -419,59 +403,11 @@ export function UnifiedExploreSidebar({
     );
   };
 
-  // Collect all tag and category IDs for bulk operations
-  const handleShowAll = () => {
-    const allTagIds: string[] = [];
-    const allCategoryIds: string[] = [];
-
-    // Collect uncategorized tags
-    if (uncategorizedTags) {
-      allTagIds.push(...uncategorizedTags.map(tag => tag.id));
-    }
-
-    // Collect categories and their tags
-    if (categories) {
-      categories.forEach(category => {
-        if (category.id) {
-          allCategoryIds.push(category.id);
-          if (category.tags) {
-            allTagIds.push(...category.tags.map(tag => tag.id));
-          }
-        }
-      });
-    }
-
-    visibility.showAll(allTagIds, allCategoryIds);
-  };
-
-  const handleHideAll = () => {
-    const allTagIds: string[] = [];
-    const allCategoryIds: string[] = [];
-
-    // Collect uncategorized tags
-    if (uncategorizedTags) {
-      allTagIds.push(...uncategorizedTags.map(tag => tag.id));
-    }
-
-    // Collect categories and their tags
-    if (categories) {
-      categories.forEach(category => {
-        if (category.id) {
-          allCategoryIds.push(category.id);
-          if (category.tags) {
-            allTagIds.push(...category.tags.map(tag => tag.id));
-          }
-        }
-      });
-    }
-
-    visibility.hideAll(allTagIds, allCategoryIds);
-  };
+  const countOfTag = useMemo(() => new Map(tagCounts?.map(({ id, count }) => [id, count])), [tagCounts]);
 
   const tagsInGroups = new Set(groups?.flatMap(({ tags = [] }) => tags.map(({ id }) => id)));
   const filteringTags = Object.keys(filters.tagFilters);
   const filteringGroupTags = filteringTags.filter((id) => tagsInGroups.has(id)).length;
-  const metadataFilters = [filters.imageId?.length, filters.widthRange, filters.heightRange, filters.sizeRange, filters.filepathPaths?.length];
   // Stays while it filters, so that it can be switched off here too
   const showSuggestions = hasSuggestions || filters.hasSuggestions !== undefined;
   const sections: FoldedSection[] = [
@@ -480,7 +416,8 @@ export function UnifiedExploreSidebar({
     ...(showSuggestions ? [{ title: 'Suggestions', icon: Lightbulb, active: filters.hasSuggestions === undefined ? 0 : 1 }] : []),
     { title: 'Tags', icon: Tag, count: uncategorizedTags?.length, active: filteringTags.length - filteringGroupTags },
     { title: 'Tag groups', icon: Layers, count: groups?.length, active: filteringGroupTags },
-    { title: 'Metadata', icon: Database, active: metadataFilters.filter(Boolean).length },
+    // Width, height and file size are filtered in the charts, and count there
+    { title: 'Files', icon: FolderOpen, active: [filters.imageId?.length, filters.filepathPaths?.length].filter(Boolean).length },
     { title: 'Display', icon: Paintbrush, active: 0 },
   ];
 
@@ -511,13 +448,13 @@ export function UnifiedExploreSidebar({
           {/* Scrollable Content */}
           <div data-scroll-area className="flex-1 overflow-y-auto">
             {isLoading ? (
-              <div role="status" aria-label="Loading the filters" className="space-y-4 px-3 py-3">
+              <div role="status" aria-label="Loading the filters" className="grid-paper min-h-full space-y-4 px-3 py-3">
                 {[56, 72, 48, 64].map((width) => (
                   <div key={width} className="skeleton h-4" style={{ width: `${width}%` }} />
                 ))}
               </div>
             ) : (
-              <div className="divide-y divide-rule border-b border-rule">
+              <div className="grid-paper min-h-full divide-y divide-rule">
                 {/* Match Mode Selector - shows only when tags are filtered */}
                 <FilterModeSelector
                   includeMode={filters.includeMatchMode}
@@ -537,6 +474,7 @@ export function UnifiedExploreSidebar({
                         label={`Review: ${REVIEW_WORDS[state]}`}
                         dot={REVIEW_DOTS[state]}
                         count={reviewCounts?.[state]}
+                        of={imageTotal}
                         isOn={!!filters.review?.includes(state)}
                         onToggle={() => onToggleReview(state)}
                       />
@@ -558,6 +496,7 @@ export function UnifiedExploreSidebar({
                         key={label.id}
                         label={label}
                         count={labelCounts?.find(({ id }) => id === label.id)?.count}
+                        of={imageTotal}
                         range={filters.labelRanges[label.id]}
                         onToggle={() => onToggleLabel(label.id)}
                         onRangeChange={(min, max) => onLabelRangeChange(label.id, min, max)}
@@ -573,6 +512,7 @@ export function UnifiedExploreSidebar({
                       name="Has open suggestions"
                       label="Only images with open suggestions"
                       count={suggestionCount}
+                      of={imageTotal}
                       isOn={!!filters.hasSuggestions}
                       onToggle={onToggleSuggestions}
                     />
@@ -599,7 +539,8 @@ export function UnifiedExploreSidebar({
                           name={tag.name}
                           color={tag.color}
                           onColorChange={canEdit ? (color) => updateTagColorMutation.mutate({ tagId: tag.id, color }) : undefined}
-                          count={tag.usage_count ?? undefined}
+                          count={countOfTag.get(tag.id)}
+                          of={imageTotal}
                           filterMode={filters.tagFilters[tag.id] || 'idle'}
                           isVisible={visibility.isTagVisible(tag.id)}
                           onToggleFilter={() => onToggleTag(tag.id)}
@@ -692,7 +633,8 @@ export function UnifiedExploreSidebar({
                                   name={tag.name}
                                   color={tag.color || category.color}
                                   onColorChange={canEdit ? (color) => updateTagColorMutation.mutate({ tagId: tag.id, color }) : undefined}
-                                  count={tag.usage_count ?? undefined}
+                                  count={countOfTag.get(tag.id)}
+                                  of={imageTotal}
                                   filterMode={filters.tagFilters[tag.id] || 'idle'}
                                   isVisible={visibility.isTagVisible(tag.id, categoryId)}
                                   onToggleFilter={() => onToggleTag(tag.id)}
@@ -733,93 +675,11 @@ export function UnifiedExploreSidebar({
                   )}
                 </UnifiedSidebarSection>
 
-                {/* METADATA Section */}
-                <UnifiedSidebarSection
-                  title="Metadata"
-                  icon={Database}
-                  isStart={startAt === 'Metadata'}
-                  showVisibilityToggle
-                  isVisible={visibility.isMetadataSectionVisible()}
-                  onToggleVisibility={() => visibility.toggleMetadataSection()}
-                >
-                  <div className="space-y-4 px-3 pt-1">
-                    {/* Image UID Selector */}
-                    <ImageUidSelector
-                      projectId={projectId}
-                      selectedImageIds={filters.imageId || []}
-                      onSelectionChange={onImageUidsChange}
-                      isVisible={visibility.isMetadataVisible('imageId')}
-                      onToggleVisibility={() => visibility.toggleMetadata('imageId')}
-                      displayColor={visibility.getMetadataColor('imageId')}
-                      onColorChange={(color) => visibility.setMetadataColor('imageId', color)}
-                    />
-
-                    {/* Width Filter */}
-                    {widthAggregation ? (
-                      <NumericRangeFilter
-                        aggregation={widthAggregation}
-                        currentRange={filters.widthRange ?? null}
-                        onRangeChange={onWidthRangeChange}
-                        onClear={onClearWidthRange}
-                        unit="px"
-                        isVisible={visibility.isMetadataVisible('width')}
-                        onToggleVisibility={() => visibility.toggleMetadata('width')}
-                        displayColor={visibility.getMetadataColor('width')}
-                        onColorChange={(color) => visibility.setMetadataColor('width', color)}
-                      />
-                    ) : (
-                      <p className="text-xs text-gray-600">Width is not known for these images</p>
-                    )}
-
-                    {/* Height Filter */}
-                    {heightAggregation ? (
-                      <NumericRangeFilter
-                        aggregation={heightAggregation}
-                        currentRange={filters.heightRange ?? null}
-                        onRangeChange={onHeightRangeChange}
-                        onClear={onClearHeightRange}
-                        unit="px"
-                        isVisible={visibility.isMetadataVisible('height')}
-                        onToggleVisibility={() => visibility.toggleMetadata('height')}
-                        displayColor={visibility.getMetadataColor('height')}
-                        onColorChange={(color) => visibility.setMetadataColor('height', color)}
-                      />
-                    ) : (
-                      <p className="text-xs text-gray-600">Height is not known for these images</p>
-                    )}
-
-                    {/* File Size Filter */}
-                    {sizeAggregation ? (() => {
-                      const sizeUnit = sizeAggregation.max_value < 1024 * 1024 ? 'KB' : 'MB';
-                      return (
-                        <NumericRangeFilter
-                          aggregation={sizeAggregation}
-                          // A range without an upper end, which a chart sets, goes to the largest file
-                          currentRange={filters.sizeRange ? { ...filters.sizeRange, max: Math.min(filters.sizeRange.max, Math.max(filters.sizeRange.min, sizeAggregation.max_value)) } : null}
-                          onRangeChange={onSizeRangeChange}
-                          displayDivisor={sizeUnit === 'KB' ? 1024 : 1024 * 1024}
-                          onClear={onClearSizeRange}
-                          unit={sizeUnit}
-                          isVisible={visibility.isMetadataVisible('fileSize')}
-                          onToggleVisibility={() => visibility.toggleMetadata('fileSize')}
-                          displayColor={visibility.getMetadataColor('fileSize')}
-                          onColorChange={(color) => visibility.setMetadataColor('fileSize', color)}
-                        />
-                      );
-                    })() : (
-                      <p className="text-xs text-gray-600">File size is not known for these images</p>
-                    )}
-
-                    {/* Filepath Filter */}
-                    <FilepathFilter
-                      projectId={projectId}
-                      selectedPaths={filters.filepathPaths || []}
-                      onSelectionChange={onFilepathPathsChange}
-                      isVisible={visibility.isMetadataVisible('filepath')}
-                      onToggleVisibility={() => visibility.toggleMetadata('filepath')}
-                      displayColor={visibility.getMetadataColor('filepath')}
-                      onColorChange={(color) => visibility.setMetadataColor('filepath', color)}
-                    />
+                {/* FILES Section: which files the images are */}
+                <UnifiedSidebarSection title="Files" icon={FolderOpen} isStart={startAt === 'Files'}>
+                  <div className="space-y-3 px-3 pt-2">
+                    <ImageUidSelector projectId={projectId} selectedImageIds={filters.imageId || []} onSelectionChange={onImageUidsChange} />
+                    <FilepathFilter projectId={projectId} selectedPaths={filters.filepathPaths || []} onSelectionChange={onFilepathPathsChange} />
                   </div>
                 </UnifiedSidebarSection>
 
@@ -829,7 +689,7 @@ export function UnifiedExploreSidebar({
                   icon={Paintbrush}
                   isStart={startAt === 'Display'}
                 >
-                  <DisplaySection onShowAll={handleShowAll} onHideAll={handleHideAll} visibility={visibility} drawn={drawnAnnotations} labels={projectLabels} />
+                  <DisplaySection visibility={visibility} drawn={drawnAnnotations} labels={projectLabels} />
                 </UnifiedSidebarSection>
               </div>
             )}

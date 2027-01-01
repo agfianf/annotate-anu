@@ -32,7 +32,7 @@ export function LabelSizeTile({ board, all, filters, onFilterUpdate, className }
             content: sizes && (
               <>
                 <span className="absolute top-1 h-0.5 bg-gray-500" style={{ left: `${at(sizes[0])}%`, width: `${at(sizes[4]) - at(sizes[0])}%` }} />
-                <span className="absolute inset-y-0 min-w-0.5 bg-brand-500" style={{ left: `${at(sizes[1])}%`, width: `${at(sizes[3]) - at(sizes[1])}%` }} />
+                <span className="absolute inset-y-0 min-w-0.5 bg-(--ink,var(--color-brand-500))" style={{ left: `${at(sizes[1])}%`, width: `${at(sizes[3]) - at(sizes[1])}%` }} />
                 <span className="absolute -inset-y-0.5 -ml-px w-0.5 bg-(--chart-mark)" style={{ left: `${at(sizes[2])}%` }} />
               </>
             ),

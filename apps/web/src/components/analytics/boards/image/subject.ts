@@ -1,9 +1,7 @@
 /** The same charts of colors and light are there twice: for whole images, and for the pixels inside each object. */
 
-import type { ImageFilterContract } from '@/lib/explore-filter-contract';
-import { plural } from '@/lib/format';
 import type { Bars, ImageBars, ObjectBoardData, PixelBars } from '@/types/explore-boards';
-import { countChosen, type RangeOf } from '../board-logic';
+import type { RangeOf } from '../board-logic';
 
 export interface Subject {
   one: string;
@@ -14,12 +12,6 @@ export interface Subject {
 
 export const IMAGES: Subject = { one: 'image', many: 'images', filterOf: (name) => name };
 export const OBJECTS: Subject = { one: 'object', many: 'objects', filterOf: (name) => `object_${name as PixelBars | 'warmth'}` };
-
-/** What a chart says while its own filter is set, because it also draws what is outside of it. */
-export const inChoice = ({ one, many, filterOf }: Subject, name: ImageBars, bars: Bars, filters: ImageFilterContract) => {
-  const count = countChosen(filterOf(name), bars, filters);
-  return count === null ? null : `${plural(count, one, many)} chosen`;
-};
 
 const PIXELS = ['red', 'green', 'blue', 'brightness', 'contrast', 'laplacian', 'colorfulness'] as const;
 

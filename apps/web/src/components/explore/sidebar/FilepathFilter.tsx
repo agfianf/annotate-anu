@@ -6,15 +6,14 @@ import { FolderOpen } from '@/components/ui/icons';
 import { projectImagesApi } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
 import { FilterDropdown } from './FilterDropdown';
-import type { TileDisplayProps } from './TileDisplay';
 
-interface FilepathFilterProps extends TileDisplayProps {
+interface FilepathFilterProps {
   projectId: string;
   selectedPaths: string[];
   onSelectionChange: (paths: string[]) => void;
 }
 
-export function FilepathFilter({ projectId, selectedPaths, onSelectionChange, ...display }: FilepathFilterProps) {
+export function FilepathFilter({ projectId, selectedPaths, onSelectionChange }: FilepathFilterProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -27,8 +26,7 @@ export function FilepathFilter({ projectId, selectedPaths, onSelectionChange, ..
 
   return (
     <FilterDropdown
-      {...display}
-      title="Folders"
+      title="Folder"
       placeholder="Any folder"
       chosenLabel={selectedPaths.length > 0 ? plural(selectedPaths.length, 'folder') : undefined}
       isOpen={isOpen}

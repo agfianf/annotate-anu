@@ -1,14 +1,13 @@
-/** Choosing images in the gallery by drag, click and range. The selection works this way, and so does the sweep of a review. */
+/** Choosing images or objects in the gallery by drag, click and range. The selection works this way, and so does the sweep of a review. */
 
 import { useEffect, useMemo, useRef } from 'react';
-import type { SharedImage } from '@/lib/data-management-client';
 import { isSelectedIn, withImages, type ImageSelectionState, type SelectionStore } from '@/lib/image-selection';
 import type { TileDragOptions } from '@/hooks/useTileDrag';
 
 export type Choosing = Pick<TileDragOptions<ImageSelectionState>, 'rangeStart' | 'idAt' | 'indexOf' | 'isSelected' | 'snapshot' | 'restore' | 'dragOver' | 'onEnd' | 'toggle'> & { store: SelectionStore };
 
 /** `onChosen` runs once a click or a drag is over, and only when it changed something. It gets the choice before and after. */
-export function useChoosing(store: SelectionStore, images: readonly SharedImage[], onChosen?: (before: ImageSelectionState, now: ImageSelectionState) => void): Choosing {
+export function useChoosing(store: SelectionStore, images: readonly { id: string }[], onChosen?: (before: ImageSelectionState, now: ImageSelectionState) => void): Choosing {
   const current = useRef({ images, onChosen });
   useEffect(() => {
     current.current = { images, onChosen };

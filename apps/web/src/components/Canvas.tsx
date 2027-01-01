@@ -55,6 +55,10 @@ interface CanvasProps {
   saveError: boolean
   /** Shapes can be looked at and selected, nothing more. */
   isReadOnly: boolean
+  /** With several shapes selected, no polygon shows its points: a set selects its matches, and they have to stay visible. */
+  pointsOfOneOnly: boolean
+  /** What the left and right arrow key do, when they are not to move the selected shapes. */
+  onStep?: (by: number) => void
   onSelect: (ids: string[]) => void
   onAdd: (shape: NewShape) => void
   onAddCopies: (copies: Copy[]) => number
@@ -68,7 +72,7 @@ interface CanvasProps {
 const tooSmall = () => { toast.error('Rectangle too small (minimum 5x5 pixels)') }
 
 const Canvas = memo(function Canvas({
-  view, imageId, image, preview, imageStatus, onRetryImage, imageSize, tool, annotations, labels, selectedLabelId, selectedIds, promptBoxes, appearance, saveError, isReadOnly,
+  view, imageId, image, preview, imageStatus, onRetryImage, imageSize, tool, annotations, labels, selectedLabelId, selectedIds, promptBoxes, appearance, saveError, isReadOnly, pointsOfOneOnly, onStep,
   suggestions, chosenIds, percent, isDeciding, onChoose, onAccept, onReject,
   onSelect, onAdd, onAddCopies, onUpdate, onMagicClick, onDelete, onLabelChange, onAttributesChange,
 }: CanvasProps) {
@@ -115,7 +119,7 @@ const Canvas = memo(function Canvas({
     [view, state, hover],
   )
   useLayoutEffect(() => {
-    pointer.update({ tool, image: imageSize, resting, selected, selectedIds, suggested, chosen, isDeciding, isReadOnly, onSelect, onChoose, onAdd, onAddCopies, onUpdate, onMagicClick, onTooSmall: tooSmall })
+    pointer.update({ tool, image: imageSize, resting, selected, selectedIds, suggested, chosen, isDeciding, isReadOnly, pointsOfOneOnly, onStep, onSelect, onChoose, onAdd, onAddCopies, onUpdate, onMagicClick, onTooSmall: tooSmall })
   })
   useEffect(() => pointer.attach(container.current!, stage.current!), [pointer])
   useEffect(() => pointer.updateCursor(), [pointer, tool])
@@ -172,7 +176,7 @@ const Canvas = memo(function Canvas({
         <Stage ref={stage} width={size.width} height={size.height} className="absolute inset-0">
           <ImageLayer view={view} image={image ?? preview} size={imageSize} highlight={highlightMode ? DIM_LEVEL_MAP[dimLevel] : 0} shown={inLight} />
           <ShapesLayer view={view} shapes={resting} labels={labelsById} style={style} hovered={hover.shown} suggested={suggested} suggestedStyle={suggestedStyle} />
-          <SelectionLayer view={view} state={state} image={imageSize} selected={selected} chosen={chosen} labels={labelsById} style={style} canEdit={tool === 'select' && !isReadOnly} onUpdate={onUpdate} />
+          <SelectionLayer view={view} state={state} image={imageSize} selected={selected} chosen={chosen} labels={labelsById} style={style} canEdit={tool === 'select' && !isReadOnly} pointsOfOneOnly={pointsOfOneOnly} onUpdate={onUpdate} />
           <DraftLayer
             view={view} state={state} tool={tool} image={imageSize} labels={labelsById} promptBoxes={promptBoxes}
             color={(selectedLabelId && labelsById.get(selectedLabelId)?.color) || FALLBACK_COLOR}

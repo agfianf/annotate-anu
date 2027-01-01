@@ -3,6 +3,7 @@
 import type { ImageFilterContract } from '@/lib/explore-filter-contract';
 import type { AnnotationBoardData } from '@/types/explore-boards';
 import type { BoardProps } from '../../panelRegistry';
+import type { Measure } from '../range-logic';
 
 export const BOX = 'var(--chart-box)';
 export const POLYGON = 'var(--chart-polygon)';
@@ -17,7 +18,10 @@ export const pixels = (value: number) => `${Math.round(value).toLocaleString()} 
 /** As the COCO benchmark divides them: small below 32 pixels, large from 96. */
 export const SIZE_LIMITS = [32, 96];
 export const SIZE_INFO = 'The side of a square with the same area, in pixels of the image. The lines are where COCO begins to call an object medium (32) and large (96). The scale is logarithmic.';
-export const sizeWords = (edges: number[]): [number, string][] => [[4, '4 px'], [32, '32'], [96, '96'], [edges.at(-1)!, Math.round(edges.at(-1)!).toLocaleString()]];
+/** Below a chart of sizes, the limits first. */
+export const SIZE_TICKS = [32, 96, 4, 300, 1000, 10, 3000];
+/** The side of a square is hardly ever a whole number of pixels. */
+export const OBJECT_PIXELS: Measure = { digits: 0, unit: 'px' };
 
 export interface PartProps {
   board: AnnotationBoardData;

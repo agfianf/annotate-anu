@@ -56,15 +56,17 @@ interface LabelsProps {
 
 /** A label to point at shows where it is. A click keeps it so. */
 function Labels({ image, labels, areDrawn, pinned, onPin, onPoint }: LabelsProps) {
-  const { detection_count = 0, segmentation_count = 0 } = image.annotation_summary ?? {};
+  const { detection_count = 0, segmentation_count = 0, match_count: matches = null } = image.annotation_summary ?? {};
   const count = detection_count + segmentation_count;
+  const met = matches !== null && count > 0 && <p className="mb-2 text-xs text-gray-600"><span className="type-figure text-gray-900">{matches.toLocaleString()} of {count.toLocaleString()}</span> met the filters{areDrawn ? ' and stand out' : ''}</p>;
   if (labels.length === 0) {
-    if (count > 0) return <Nothing>{areDrawn ? `${count.toLocaleString()} annotations, hidden by what you chose to draw` : `${count.toLocaleString()} annotations, not drawn`}</Nothing>;
+    if (count > 0) return <>{met}<Nothing>{areDrawn ? `${count.toLocaleString()} annotations, hidden by what you chose to draw` : `${count.toLocaleString()} annotations, not drawn`}</Nothing></>;
     return <Nothing>Nothing is annotated</Nothing>;
   }
   const drawn = labels.reduce((sum, { count }) => sum + count, 0);
   return (
     <>
+    {met}
     <ul className="-mx-2" onPointerLeave={() => onPoint(null)}>
       {labels.map(({ key, name, color, count, suggested }) => (
         <li key={key}>

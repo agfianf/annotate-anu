@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Search, Shapes } from '@/components/ui/icons';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import type { Choosing } from '../gallery/useChoosing';
 import type { GridSize } from '../toolbar/gridSize';
 import { ObjectGrid, ObjectGridSkeleton } from './ObjectGrid';
 import type { Objects } from './useObjects';
@@ -11,17 +12,19 @@ interface ObjectsBodyProps {
   projectId: string;
   objects: Objects;
   gridSize: GridSize;
+  choosing: Choosing;
+  canChoose: boolean;
   isFiltered: boolean;
   onClearFilters: () => void;
   onShowImages: () => void;
 }
 
-export function ObjectsBody({ projectId, objects, gridSize, isFiltered, onClearFilters, onShowImages }: ObjectsBodyProps) {
+export function ObjectsBody({ projectId, objects, gridSize, choosing, canChoose, isFiltered, onClearFilters, onShowImages }: ObjectsBodyProps) {
   if (objects.isLoading) return <ObjectGridSkeleton gridSize={gridSize} />;
   if (objects.objects.length > 0) {
     return (
       <div className={`relative flex-1 overflow-hidden transition-opacity duration-150 ${objects.isPending ? 'opacity-60' : ''}`} aria-busy={objects.isPending}>
-        <ObjectGrid key={objects.list} projectId={projectId} objects={objects} gridSize={gridSize} />
+        <ObjectGrid key={objects.list} projectId={projectId} objects={objects} gridSize={gridSize} choosing={choosing} canChoose={canChoose} />
       </div>
     );
   }

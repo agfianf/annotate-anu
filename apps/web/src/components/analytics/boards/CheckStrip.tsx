@@ -45,7 +45,7 @@ export function CheckStrip({ projectId, check, isActive }: { projectId: string; 
   return (
     <section aria-label="Quality check" className="border-b border-rule px-4 py-3 @min-[560px]:px-5">
       <div className="flex min-h-9 flex-wrap items-center gap-x-5 gap-y-2">
-        <p className="type-figure text-gray-900">{state}</p>
+        <p className="type-figure min-w-0 flex-[0_1_auto] text-gray-900 @min-[560px]:max-w-[60%]">{state}</p>
         {isProcessing ? (
           <div role="progressbar" aria-label="Images checked" aria-valuenow={Math.round(job.progressPct)} aria-valuemin={0} aria-valuemax={100} className="min-w-40 flex-1">
             <ProgressBar done={job.progressPct} total={100} />

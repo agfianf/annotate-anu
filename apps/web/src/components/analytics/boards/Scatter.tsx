@@ -1,7 +1,8 @@
 import { memo, type ReactNode } from 'react';
-import { cn } from '@/lib/utils';
 import { onAxis, type Area, type Axis } from './board-logic';
+import { Frame } from './Frame';
 import { Plot } from './Plot';
+import type { Tick } from './range-logic';
 
 export interface Dot {
   x: number;
@@ -23,19 +24,24 @@ interface ScatterProps {
   onChoose: (area: Area | null) => void;
   /** Upright line at this number. */
   line?: number;
+  /** Numbers at the left, from 0 at the bottom to 1, and below. */
+  lines: Tick[];
+  ticks: Tick[];
   className?: string;
   /** What marks the image under the pointer. */
   children?: ReactNode;
 }
 
 /** A chart of dots. The y axis points up, and the cells one chooses count from the top. */
-export function Scatter({ label, x, y, dots, others, chosen, describe, onChoose, line, className, children }: ScatterProps) {
+export function Scatter({ label, x, y, dots, others, chosen, describe, onChoose, line, lines, ticks, className, children }: ScatterProps) {
   return (
-    <Plot label={label} columns={x.count} rows={y.count} chosen={chosen} describe={describe} onChoose={onChoose} className={cn('w-full border border-rule', className)}>
-      {line !== undefined && <span aria-hidden="true" className="absolute inset-y-0 border-l border-rule" style={{ left: `${100 * onAxis(x, line)}%` }} />}
-      <Dots x={x} y={y} dots={dots} others={others} chosen={chosen} />
-      {children}
-    </Plot>
+    <Frame lines={lines} ticks={ticks} className={className}>
+      <Plot label={label} columns={x.count} rows={y.count} chosen={chosen} describe={describe} onChoose={onChoose} className="absolute inset-0">
+        {line !== undefined && <span aria-hidden="true" className="absolute inset-y-0 border-l border-rule" style={{ left: `${100 * onAxis(x, line)}%` }} />}
+        <Dots x={x} y={y} dots={dots} others={others} chosen={chosen} />
+        {children}
+      </Plot>
+    </Frame>
   );
 }
 

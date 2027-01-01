@@ -11,7 +11,7 @@ const triangle: PolygonAnnotation = { ...base, id: 't', type: 'polygon', points:
 const plain = { shift: false, ctrl: false }
 
 /** A canvas where one screen pixel is one image pixel. */
-function setup(annotations: Annotation[], selectedIds: string[] = [], { suggestions = [] as Annotation[], isDeciding = false } = {}) {
+function setup(annotations: Annotation[], selectedIds: string[] = [], { suggestions = [] as Annotation[], isDeciding = false } = {}, more: Partial<CanvasModel> = {}) {
   const view = new CanvasView()
   view.setCanvas({ width: 1000, height: 1000 })
   view.setImage({ width: 1000, height: 1000 })
@@ -27,7 +27,7 @@ function setup(annotations: Annotation[], selectedIds: string[] = [], { suggesti
     suggested: new AnnotationIndex(suggestions).without(suggestions.filter(a => chosenIds.includes(a.id))), chosen: suggestions.filter(a => chosenIds.includes(a.id)), isDeciding,
     // As on the page, where only one of the two can be
     onChoose: next => { chosenIds = next; if (next.length > 0) ids = [] },
-    onSelect: next => { ids = next; chosenIds = [] }, onAdd: shape => added.push(shape), onUpdate: list => updated.push(...list), onTooSmall: () => { tooSmall++ },
+    onSelect: next => { ids = next; chosenIds = [] }, onAdd: shape => added.push(shape), onUpdate: list => updated.push(...list), onTooSmall: () => { tooSmall++ }, ...more,
   })
   const press = (from: [number, number], to?: [number, number], keys = plain) => {
     const gesture = pressSelect(model, state, view, { x: from[0], y: from[1] }, keys)
@@ -97,6 +97,17 @@ test('two clicks make a box, cut to the image; a tiny one is refused', () => {
   assert.equal(c.added.length, 1)
   assert.equal(c.tooSmall(), 1)
   assert.equal(c.state.draft.get(), null)
+})
+
+test('where only one polygon has points to drag, a press on a point of several moves them all', () => {
+  const ofOne = { pointsOfOneOnly: true }
+  const both = setup([box('a', 100, 100), triangle], ['a', 't'], {}, ofOne)
+  both.press([500, 500], [510, 500])
+  assert.deepEqual(both.updated.map(a => a.id), ['a', 't'])
+  assert.deepEqual((both.updated[1] as PolygonAnnotation).points[1], { x: 710, y: 500 })
+  const alone = setup([box('a', 100, 100), triangle], ['t'], {}, ofOne)
+  alone.press([700, 500], [750, 550])
+  assert.deepEqual((alone.updated[0] as PolygonAnnotation).points, [{ x: 500, y: 500 }, { x: 750, y: 550 }, { x: 500, y: 700 }])
 })
 
 test('a polygon closes on its first point or with a double click', () => {

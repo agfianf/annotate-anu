@@ -59,6 +59,7 @@ test('text and its ground differ enough to read (WCAG AA, 4.5 to 1)', () => {
     ['white on a hovered main button', WHITE, token('primary-hover')],
     ['ink on the page', token('foreground'), token('canvas')],
     ['quiet text on the page', token('muted-foreground'), token('canvas')],
+    ['quiet text on a line of squared paper', token('muted-foreground'), token('paper-line')],
     ['success-500 as text', token('text-color-success-500'), WHITE],
     ['success-600 on white', success(600), WHITE],
     ['success-700 on a success chip', success(700), success(100)],
@@ -79,6 +80,7 @@ test('the dark theme can be read too (4.5 to 1)', () => {
     ['words on a hovered main button', dark('primary-foreground'), dark('primary-hover')],
     ['quiet text on a card', dark('muted-foreground'), card],
     ['quiet text on the page', dark('muted-foreground'), dark('canvas')],
+    ['quiet text on a line of squared paper', dark('text-3'), dark('paper-line')],
   ]
   for (const shade of [1, 2, 3, 4]) {
     for (const [where, ground] of [['a card', card], ['the page', dark('canvas')], ['a hovered row', dark('color-gray-100')]]) pairs.push([`text-${shade} on ${where}`, dark(`text-${shade}`), ground])

@@ -8,8 +8,8 @@ import type { PartProps } from './parts';
 const chosenLabels = (filters: ImageFilterContract) => filters.labels?.map((label) => label.split(':')[0]) ?? [];
 
 /** A label that stays keeps its range of confidence. */
-function pickLabel(filters: ImageFilterContract, id: string, isAdding: boolean): string[] {
-  return pick(chosenLabels(filters), id, isAdding).map((label) => filters.labels?.find((given) => given.split(':')[0] === label) ?? label);
+function pickLabel(filters: ImageFilterContract, id: string): string[] {
+  return pick(chosenLabels(filters), id).map((label) => filters.labels?.find((given) => given.split(':')[0] === label) ?? label);
 }
 
 interface LabelRowsProps extends Pick<PartProps, 'filters' | 'onFilterUpdate'> {
@@ -22,7 +22,8 @@ export const LabelRows = ({ all, filters, onFilterUpdate, row }: LabelRowsProps)
   <Rows
     noun="labels"
     chosen={chosenLabels(filters)}
-    onPick={(id, isAdding) => onFilterUpdate({ labels: pickLabel(filters, id, isAdding) })}
+    onPick={(id) => onFilterUpdate({ labels: pickLabel(filters, id) })}
+    onClear={() => onFilterUpdate({ labels: [] })}
     rows={all.labels.map((label) => ({ id: label.id, name: label.name, color: label.color, ...row(label) }))}
   />
 );

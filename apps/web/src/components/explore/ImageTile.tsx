@@ -1,7 +1,7 @@
 /** One image of the gallery. The upper half selects it and starts a drag, the lower half opens it. The gallery listens for both, see `useTileDrag`. */
 
-import { memo, useMemo, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
-import { Check, ImageOff, Lightbulb, Maximize2, MousePointer, RefreshCw, X } from '@/components/ui/icons';
+import { memo, useMemo, useState, useSyncExternalStore, type FocusEvent, type MouseEvent } from 'react';
+import { Check, ImageOff, Lightbulb, RefreshCw, X } from '@/components/ui/icons';
 import { SoftTag } from '@/components/ui/SoftTag';
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import { useDevicePixelRatio } from '@/hooks/useDevicePixelRatio';
@@ -15,8 +15,9 @@ import { isSelectedIn, type SelectionStore } from '@/lib/image-selection';
 import { selectThumbnailTier, thumbnailUrlFor } from '@/lib/thumbnail-tier';
 import { cn } from '@/lib/utils';
 import { AnnotationOverlay } from './AnnotationOverlay';
-import { CHECKBOX_WIDTH, placeBadges } from './badge-size';
+import { CHECKBOX_WIDTH, countWords, placeBadges } from './badge-size';
 import { MetadataBadge } from './MetadataBadge';
+import { TileHalf } from './TileHalf';
 import { VerdictMark } from './VerdictMark';
 
 /** On a lower tile, words would cover most of the picture. They come when the pointer does. */
@@ -24,8 +25,6 @@ const LOWEST_WITH_WORDS = 110;
 /** A tag with its name and the gap after it, at its widest. The dots of the other tags need some room too. */
 const TAG_WIDTH = 92;
 const DOTS_WIDTH = 40;
-/** A narrower tile has no room for the words of the two halves. */
-const NARROWEST_WITH_HINTS = 130;
 
 const FIELDS: Record<MetadataFieldKey, (image: SharedImage) => string | null> = {
   filename: ({ filename }) => filename,
@@ -43,13 +42,6 @@ function failureOf(error: Error): string {
   if (status === 401 || status === 403) return 'Sign in again to see it';
   return 'Could not be loaded';
 }
-
-const Hint = ({ icon: Icon, children }: { icon: ComponentType<{ className?: string }>; children: ReactNode }) => (
-  <span className="inline-flex max-w-full items-center gap-1.5 rounded-xs bg-chip/90 px-2 text-xs font-medium leading-5 text-white empty:px-1">
-    <Icon className="size-[13px] shrink-0" />
-    {children && <span className="truncate">{children}</span>}
-  </span>
-);
 
 export interface TileLook {
   visibility: VisibilityState;
@@ -88,10 +80,11 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
 
   const hasRoom = height >= LOWEST_WITH_WORDS;
   const labels = summary ? summary.detection_count + summary.segmentation_count : 0;
+  const matches = summary?.match_count ?? null;
   const suggestions = summary?.suggestions?.count ?? 0;
   const verdict = image.review_state ?? null;
   const facts = hasRoom || isAtHand ? (Object.keys(FIELDS) as MetadataFieldKey[]).filter((field) => metadata[field]?.visible && FIELDS[field](image)) : [];
-  const badges = placeBadges({ width, height, labels, suggestions, hasVerdict: !isReviewing && !!verdict, hasName: facts.some(isName) });
+  const badges = placeBadges({ width, height, labels, matches, suggestions, hasVerdict: !isReviewing && !!verdict, hasName: facts.some(isName) });
   const tags = image.tags.filter(({ id }) => shownTags[id] !== false);
   const namedTags = Math.max(2, Math.floor((width - DOTS_WIDTH) / TAG_WIDTH));
   const tabIndex = isActive ? 0 : -1;
@@ -118,7 +111,7 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
       data-index={index}
       data-image-id={image.id}
       role="group"
-      aria-label={[image.filename, labels > 0 && plural(labels, 'annotation'), suggestions > 0 && plural(suggestions, 'open suggestion'), verdict === 'good' && 'reviewed as good', verdict === 'needs_fix' && 'needs a fix'].filter(Boolean).join(', ')}
+      aria-label={[image.filename, labels > 0 && plural(labels, 'annotation'), matches !== null && `${matches.toLocaleString()} met the filters`, suggestions > 0 && plural(suggestions, 'open suggestion'), verdict === 'good' && 'reviewed as good', verdict === 'needs_fix' && 'needs a fix'].filter(Boolean).join(', ')}
       onPointerEnter={(event) => event.pointerType === 'mouse' && setIsHovered(true)}
       onPointerLeave={() => setIsHovered(false)}
       onFocus={() => setHasFocus(true)}
@@ -148,18 +141,7 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
         )
       )}
 
-      {(shapes.length > 0 || display.highlightMode) && <AnnotationOverlay shapes={shapes} width={width} height={height} display={display} />}
-
-      {isHovered && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-rows-2 animate-in fade-in duration-150 group-data-dragging/gallery:hidden motion-reduce:animate-none">
-          <span className={cn('grid min-w-0 place-items-center bg-linear-to-b px-1', isReviewing ? 'from-red-600/0 to-red-600/25' : 'from-brand-500/0 to-brand-500/30')}>
-            <Hint icon={MousePointer}>{width >= NARROWEST_WITH_HINTS && hasRoom && (isReviewing ? (isChosen ? 'Take the mark off' : 'Mark to fix') : isChosen ? 'Drag to deselect' : 'Drag to select')}</Hint>
-          </span>
-          <span className={cn('grid min-w-0 justify-items-center bg-linear-to-b from-primary/12 to-primary/35 px-1', tags.length > 0 ? 'items-start pt-2' : 'items-center')}>
-            <Hint icon={Maximize2}>{width >= NARROWEST_WITH_HINTS && hasRoom && 'Open'}</Hint>
-          </span>
-        </span>
-      )}
+      {(shapes.length > 0 || display.highlightMode) && <AnnotationOverlay shapes={shapes} width={width} height={height} display={display} marksMatches={matches !== null} />}
 
       <input
         type="checkbox"
@@ -169,7 +151,8 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
         tabIndex={tabIndex}
         data-tile-control="select"
         aria-label={isReviewing ? `${image.filename} needs a fix` : `Select ${image.filename}`}
-        className="peer absolute inset-x-0 top-0 z-10 h-1/2 cursor-pointer opacity-0"
+        title={isReviewing ? (isChosen ? 'Take the mark off' : 'Mark to fix') : `${isChosen ? 'Deselect' : 'Select'}, or drag over several`}
+        className="peer/select absolute inset-x-0 top-0 z-10 h-1/2 cursor-pointer opacity-0"
       />
       <button
         type="button"
@@ -177,16 +160,20 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
         tabIndex={tabIndex}
         data-tile-control="open"
         aria-label={`Open ${image.filename}`}
-        className="absolute inset-x-0 bottom-0 z-10 h-1/2 cursor-pointer rounded-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
+        title="Open"
+        className="peer/open absolute inset-x-0 bottom-0 z-10 h-1/2 cursor-pointer rounded-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
       />
 
-      <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 z-20 rounded-xs peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600">
+      <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 z-20 rounded-xs peer-hover/select:ring-2 peer-hover/select:ring-brand-500 peer-focus-visible/select:outline-2 peer-focus-visible/select:outline-offset-2 peer-focus-visible/select:outline-brand-600">
         {isReviewing ? (
           <VerdictMark verdict={isChosen ? 'needs_fix' : verdict === 'good' ? 'good' : null} />
         ) : (
           <span className={cn('grid size-[18px] place-items-center rounded-xs border', isChosen ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-300 bg-white/85 dark:border-white/80')}>{isChosen && <Check className="size-3" />}</span>
         )}
       </span>
+
+      <TileHalf half={isReviewing ? 'mark' : 'select'} className="pointer-events-none z-10 peer-hover/select:opacity-100" />
+      <TileHalf half="open" className="pointer-events-none z-10 peer-hover/open:opacity-100" />
 
       {(labels > 0 || suggestions > 0 || (!isReviewing && verdict)) && (
         <span className="pointer-events-none absolute right-1 top-1 z-20 flex gap-0.5 font-mono text-[11px] leading-[18px]">
@@ -196,7 +183,7 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
               {suggestions}
             </span>
           )}
-          {labels > 0 && <span className="rounded-xs bg-chip/90 px-1 text-white">{labels}</span>}
+          {labels > 0 && <span className="whitespace-nowrap rounded-xs bg-chip/90 px-1 text-white">{countWords(labels, matches, width)}</span>}
           {!isReviewing && verdict && <VerdictMark verdict={verdict} />}
         </span>
       )}

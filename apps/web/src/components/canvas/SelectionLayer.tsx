@@ -3,7 +3,7 @@ import Konva from 'konva'
 import { Group, Layer, Rect, Shape, Transformer } from 'react-konva'
 import type { Annotation, Label } from '@/types/annotations'
 import { annotationBounds, clipBox, type Bounds, type Size } from './geometry'
-import { selectedPolygons, withDrag, type CanvasState } from './gestures'
+import { selectedPolygons, withDrag, withPoints, type CanvasState } from './gestures'
 import { FALLBACK_COLOR, onScreen, paintChosen, paintShapes, type ShapeStyle } from './paint'
 import type { CanvasView } from './view'
 
@@ -24,11 +24,13 @@ interface SelectionLayerProps {
   style: ShapeStyle
   /** Shows the handles. */
   canEdit: boolean
+  /** With several shapes selected, no polygon shows its points. */
+  pointsOfOneOnly: boolean
   onUpdate: (annotations: Annotation[]) => void
 }
 
 /** The selected shapes with their handles and the chosen suggestions, in front of all others. */
-export function SelectionLayer({ view, state, image, selected, chosen, labels, style, canEdit, onUpdate }: SelectionLayerProps) {
+export function SelectionLayer({ view, state, image, selected, chosen, labels, style, canEdit, pointsOfOneOnly, onUpdate }: SelectionLayerProps) {
   const layer = useRef<Konva.Layer>(null)
   const frames = useRef<Konva.Group>(null)
   const transformer = useRef<Konva.Transformer>(null)
@@ -93,7 +95,7 @@ export function SelectionLayer({ view, state, image, selected, chosen, labels, s
           ctx.strokeStyle = 'white'
           ctx.lineWidth = onScreen(2, now.zoom)
           const radius = onScreen(6, now.zoom)
-          for (const { points, labelId } of selectedPolygons(shapes)) {
+          for (const { points, labelId } of selectedPolygons(withPoints(shapes, pointsOfOneOnly))) {
             ctx.fillStyle = labels.get(labelId)?.color || FALLBACK_COLOR
             for (const { x, y } of points) {
               ctx.beginPath()

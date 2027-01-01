@@ -14,11 +14,15 @@ export function refreshBoards(client: QueryClient, projectId: string, filter?: k
   void client.invalidateQueries({ predicate: ({ queryKey: [board, project, filters] }) => BOARD_KEYS.includes(String(board)) && project === projectId && (!filter || String(filters).includes(`"${filter}"`)) });
 }
 
+/** As often the charts ask how many images still wait for their channels to be read: two minutes. Without a worker the number never falls. */
+const MOST_ASKED = 40;
+
 export const imageBoardQuery = (projectId: string, filters: ImageFilterContract, withPixels: boolean) =>
   queryOptions({
     queryKey: ['image-board', projectId, filterContractKey(filters), withPixels],
     queryFn: ({ signal }) => analyticsApi.getImageBoard(projectId, filters, withPixels, signal),
     staleTime: HALF_A_MINUTE,
+    refetchInterval: ({ state }) => (state.data && state.data.channels_waiting > 0 && state.dataUpdateCount < MOST_ASKED ? 3000 : false),
   });
 
 export const objectBoardQuery = (projectId: string, filters: ImageFilterContract, withPixels: boolean) =>

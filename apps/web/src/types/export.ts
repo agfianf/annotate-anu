@@ -66,6 +66,9 @@ export interface FilterSnapshot extends RangeFields {
   file_size_max?: number;
   /** Quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate */
   issues?: string[];
+  /** File formats such as JPEG, and numbers of channels. `unknown` stands for both. */
+  formats?: string[];
+  channels?: string[];
 }
 
 // ============================================================================

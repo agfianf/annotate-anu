@@ -11,13 +11,15 @@ interface OrphansDialogProps {
   labels: Label[]
   /** Asks the server for the labels again and returns their IDs. Without it, `labels` are all there are. */
   refreshLabels?: () => Promise<string[]>
+  /** Images it is not true for are left alone. */
+  canEdit?: (imageId: string) => boolean
   onDelete: (orphans: Annotation[]) => void
   onReassign: (orphans: Annotation[], labelId: string) => void
 }
 
 /** Annotations whose label is gone would be invisible, so nothing goes on before it is decided what they become. */
-export function OrphansDialog({ store, labels, refreshLabels, onDelete, onReassign }: OrphansDialogProps) {
-  const orphans = useOrphans(store, labels, refreshLabels)
+export function OrphansDialog({ store, labels, refreshLabels, canEdit, onDelete, onReassign }: OrphansDialogProps) {
+  const orphans = useOrphans(store, labels, refreshLabels, canEdit)
   const [chosen, setChosen] = useState<string | null>(null)
   const selectId = useId()
   const target = chosen ?? labels[0]?.id

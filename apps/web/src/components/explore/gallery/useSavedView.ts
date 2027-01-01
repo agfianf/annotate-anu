@@ -96,5 +96,5 @@ export function useSavedView({ filterState, gridSize, setGridSize, includeBboxes
     }
   }, [buildShareUrl]);
 
-  return { viewError, handleDismissViewError, handleCopyViewLink };
+  return { viewError, handleDismissViewError, handleCopyViewLink, buildShareUrl };
 }

@@ -4,7 +4,6 @@ import {
   buildImageFilterContract,
   DEFAULT_FILTERS,
   RANGE_FIELDS,
-  type ImageFilterContract,
   type RangeFields,
   type ToolbarFilterState,
 } from '@/lib/explore-filter-contract';
@@ -32,6 +31,9 @@ export interface ExploreFiltersState extends RangeFields {
   filepathPaths?: string[]; // Filter by specific directory paths
   imageId?: string[]; // Filter by specific image UIDs
   issues?: string[];
+  /** File formats and numbers of channels, set by a chart. */
+  formats?: string[];
+  channels?: string[];
   /** Images with an object of each of these labels, set by a chart. */
   labels_together?: string[];
   /** Images with a box or an outline in an area, as `ExploreFilters` has it. */
@@ -40,48 +42,11 @@ export interface ExploreFiltersState extends RangeFields {
 }
 
 /**
- * Facet semantics for the sidebar, decided once and applied consistently (G11).
- *
- * Every categorical facet — tags, attributes, size buckets — counts **current results**: it answers "how many of the images you are looking at have this value", so its numbers always add up to the gallery's matching count.
- *
- * A numeric range facet is the one exception: it is computed with **its own constraint removed**, the standard faceted-search rule. Its `min_value`/`max_value` are the slider's *track*, not a count, and a track derived from the field's own filter collapses onto the selection — drag width to 800-1200 and the track becomes 800-1200, so the range can only ever be narrowed and there is no way back short of Clear All. Removing only that field's own bounds keeps the track at the range of everything else that matches, which is what lets a user widen again.
- *
- * This needs no server change: `/explore/sidebar` takes an arbitrary contract, so the facet request is simply the same contract minus two fields. When the field carries no constraint the stripped contract is identical to the gallery's, the query key is identical too, and TanStack serves it from the same cache entry — so the extra request exists only while that slider is actually constrained.
- */
-const NUMERIC_FACET_FIELDS: Record<'width' | 'height' | 'fileSize', readonly (keyof ImageFilterContract)[]> = {
-  width: ['width_min', 'width_max'],
-  height: ['height_min', 'height_max'],
-  fileSize: ['file_size_min', 'file_size_max'],
-};
-
-function omitContractFields(
-  contract: ImageFilterContract,
-  fields: readonly (keyof ImageFilterContract)[]
-): ImageFilterContract {
-  const next = { ...contract };
-  fields.forEach((field) => {
-    delete next[field];
-  });
-  return next;
-}
-
-function useSidebarFacet(
-  projectId: string,
-  contract: ImageFilterContract,
-  fields: readonly (keyof ImageFilterContract)[]
-) {
-  const facetContract = useMemo(() => omitContractFields(contract, fields), [contract, fields]);
-
-  // The width-relaxed request is an entry of its own, and the gallery's while width is unconstrained.
-  return useQuery({ ...sidebarCountsQuery(projectId, facetContract), placeholderData: keepWithin(projectId) });
-}
-
-/**
  * Facet counts for the sidebar, scoped to the same filters as the gallery.
  *
- * The request is the canonical filter contract, and the query key is that contract's serialisation rather than a list of tag ids: keying on ids alone made flipping a tag from include to exclude reuse the previous entry, so the sidebar kept showing counts for a filter that was no longer applied.
+ * Every facet counts the current results: it answers "how many of the images you are looking at have this value", so a count is always a share of `imageTotal`. Width, height and file size are not among them: their charts in Analytics count them, each without its own filter.
  *
- * The three numeric aggregations come from facet queries that drop their own field's bounds; see `NUMERIC_FACET_FIELDS`.
+ * The request is the canonical filter contract, and the query key is that contract's serialisation rather than a list of tag ids: keying on ids alone made flipping a tag from include to exclude reuse the previous entry, so the sidebar kept showing counts for a filter that was no longer applied.
  */
 export function useSidebarAggregations(
   projectId: string,
@@ -100,27 +65,15 @@ export function useSidebarAggregations(
   const answer = query.data && (query.data.has_suggestions ? projectId : null);
   if (answer !== undefined && answer !== suggestedProjectId) setSuggestedProjectId(answer);
 
-  const widthFacet = useSidebarFacet(projectId, contract, NUMERIC_FACET_FIELDS.width);
-  const heightFacet = useSidebarFacet(projectId, contract, NUMERIC_FACET_FIELDS.height);
-  const fileSizeFacet = useSidebarFacet(projectId, contract, NUMERIC_FACET_FIELDS.fileSize);
-
-  // Track from the facet query; fall back to the gallery-scoped response until it arrives, so a
-  // slider never renders without a track.
-  const widthAggregation = widthFacet.data?.computed?.width_stats ?? query.data?.computed?.width_stats;
-  const heightAggregation =
-    heightFacet.data?.computed?.height_stats ?? query.data?.computed?.height_stats;
-  const sizeAggregation =
-    fileSizeFacet.data?.computed?.file_size_stats ?? query.data?.computed?.file_size_stats;
-
   return {
     ...query,
+    /** How many images the filters found, for the same filters as the counts. */
+    imageTotal: query.data?.filtered_images,
     labelCounts: query.data?.labels,
+    tagCounts: query.data?.tags,
     hasSuggestions: suggestedProjectId === projectId,
     suggestionCount: query.data?.images_with_suggestions,
     reviewCounts: query.data?.review,
-    widthAggregation,
-    heightAggregation,
-    sizeAggregation,
   };
 }
 
@@ -308,6 +261,8 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     (filters.filepathPaths && filters.filepathPaths.length > 0) ||
     (filters.imageId && filters.imageId.length > 0) ||
     !!filters.issues?.length ||
+    !!filters.formats?.length ||
+    !!filters.channels?.length ||
     !!filters.labels_together?.length ||
     filters.box_region !== undefined ||
     filters.polygon_region !== undefined ||

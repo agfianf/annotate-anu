@@ -1,10 +1,10 @@
-/** Keeps in this browser which boards of charts are open in each project, and brings the one to the front that fits the gallery. */
+/** Keeps in this browser whether the charts of each project are open and at which board, and brings the one to the front that fits the gallery. */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { closeTab, followGallery, openTab, readTabs, writeTabs, type PanelTabs } from '@/components/analytics/panel-tabs';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AT_FIRST, followGallery, openTab, readTabs, toggleTabs, writeTabs, type PanelTabs } from '@/components/analytics/panel-tabs';
 import { isPanelType } from '@/components/analytics/panelRegistry';
 import type { PanelType } from '@/types/analytics';
-import { AnalyticsPanelContext } from './AnalyticsPanelContext';
+import { AnalyticsPanelContext, onToggleAnalytics } from './AnalyticsPanelContext';
 
 const storageKey = (projectId: string) => `explore-analytics-panels-${projectId}`;
 
@@ -13,7 +13,7 @@ function load(projectId: string): PanelTabs {
     return readTabs(localStorage.getItem(storageKey(projectId)), isPanelType);
   } catch {
     // A browser that keeps nothing
-    return { open: [], active: null };
+    return AT_FIRST;
   }
 }
 
@@ -33,10 +33,10 @@ export function AnalyticsPanelProvider({ projectId, isObjects, children }: { pro
     }
   }, [stored]);
 
-  const value = useMemo(() => {
-    const change = (by: (tabs: PanelTabs, type: PanelType) => PanelTabs) => (type: PanelType) => setStored((now) => ({ ...now, tabs: by(now.tabs, type) }));
-    return { ...tabs, show: change(openTab), close: change(closeTab) };
-  }, [tabs]);
+  const show = useCallback((type: PanelType) => setStored((now) => ({ ...now, tabs: openTab(now.tabs, type) })), []);
+  const toggle = useCallback(() => setStored((now) => ({ ...now, tabs: toggleTabs(now.tabs) })), []);
+  useEffect(() => onToggleAnalytics(toggle), [toggle]);
 
+  const value = useMemo(() => ({ ...tabs, show, toggle }), [tabs, show, toggle]);
   return <AnalyticsPanelContext value={value}>{children}</AnalyticsPanelContext>;
 }

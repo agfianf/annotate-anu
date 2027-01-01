@@ -29,3 +29,9 @@ test('a change refreshes every board of its project', () => {
 test('a verdict refreshes the boards that are filtered by verdicts', () => {
   assert.deepEqual(stale('review'), ['images by review', 'annotations by review', 'objects by review'])
 })
+
+test('the board of the images asks again while channels are to be read, and gives up without a worker', () => {
+  const interval = imageBoardQuery('1', {}, false).refetchInterval as unknown as (query: { state: { data?: { channels_waiting: number }; dataUpdateCount: number } }) => number | false
+  const after = (channels_waiting: number, dataUpdateCount: number) => interval({ state: { data: { channels_waiting }, dataUpdateCount } })
+  assert.deepEqual([after(3, 1), after(0, 1), after(3, 39), after(3, 40), interval({ state: { dataUpdateCount: 0 } })], [3000, false, 3000, false, false])
+})

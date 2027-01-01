@@ -14,7 +14,7 @@ const FILTER_NAMES: Record<FilterName, string> = {
   is_annotated: 'annotated', has_suggestions: 'open suggestions', review: 'review', width: 'width', height: 'height', longer_side: 'longer side', aspect_ratio: 'aspect ratio', file_size: 'file size',
   filepath_pattern: 'path', filepath_paths: 'path', image_uids: 'chosen images', quality: 'quality',
   sharpness: 'sharpness', brightness: 'brightness', contrast: 'contrast', uniqueness: 'uniqueness', red: 'red',
-  green: 'green', blue: 'blue', issues: 'quality issues', object_count: 'object count', bbox_count: 'box count',
+  green: 'green', blue: 'blue', issues: 'quality issues', formats: 'file format', channels: 'channels', object_count: 'object count', bbox_count: 'box count',
   polygon_count: 'polygon count', labels_together: 'labels together', laplacian: 'sharpness', colorfulness: 'colorfulness', warmth: 'color',
   box_region: 'place of the boxes', box_size: 'box size', box_ratio: 'box shape', box_width: 'box width', box_height: 'box height',
   polygon_region: 'place of the polygons', polygon_size: 'polygon size', polygon_points: 'polygon points', polygon_fill: 'polygon fill',

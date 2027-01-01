@@ -6,6 +6,8 @@ import type { ReviewVerdict } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
 import { GoodIcon, NeedsFixIcon } from '../explore-icons';
 import { BarButton, BarRule, FloatingBar } from './FloatingBar';
+import { SetButtons } from './SetButtons';
+import type { AnnotateSetActions } from './useAnnotateSet';
 import type { ImageSelection } from './useImageSelection';
 
 interface SelectionBarProps {
@@ -19,9 +21,11 @@ interface SelectionBarProps {
   onRemoveTags: () => void;
   /** Only for those who may review. */
   onVerdict?: (verdict: ReviewVerdict) => void;
+  /** Only for those who may annotate. */
+  set?: AnnotateSetActions;
 }
 
-export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddTags, onAutoTag, onClassify, onRemoveTags, onVerdict }: SelectionBarProps) {
+export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddTags, onAutoTag, onClassify, onRemoveTags, onVerdict, set }: SelectionBarProps) {
   const { store, total, handleClearSelection } = selection;
   // Counts along with a drag, while the rest of the page waits for its end
   const { mode, selected, excluded } = useSyncExternalStore(store.subscribe, store.live);
@@ -40,6 +44,12 @@ export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddT
         ? `All ${Math.max(0, total - excluded.size).toLocaleString()} matching images${excluded.size > 0 ? ` except ${excluded.size.toLocaleString()}` : ''}`
         : `${plural(selected.size, 'image')} selected`}
     >
+      {set && (
+        <>
+          <SetButtons set={set} waitsFor={pendingHint} onAdded={handleClearSelection} />
+          <BarRule />
+        </>
+      )}
       {onVerdict && (
         <>
           <BarButton tone="good" onClick={() => onVerdict('good')} disabled={isFilterChangePending} title={pendingHint ?? 'Mark as good (1)'}><GoodIcon />Good</BarButton>
