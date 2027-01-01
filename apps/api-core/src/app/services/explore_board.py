@@ -1,8 +1,8 @@
-"""The two boards of charts in Explore: statistics of images, and of boxes and polygons.
+"""The three boards of charts in Explore: statistics of images, of boxes and polygons, and of the pixels inside these.
 
 Two rules make a chart a way to choose images, and both differ from `repositories/analytics.py`:
 
-- **A bar is a filter.** What it counts is what the gallery finds when its range is set as a filter on top of the others. Bars on the images board count images. Bars on the annotations board count boxes or polygons, and say beside it on how many images those are.
+- **A bar is a filter.** What it counts is what the gallery finds when its range is set as a filter on top of the others. Bars on the images board count images. Bars on the annotations board count boxes or polygons, and say beside it on how many images those are, and so do those on the board of their pixels.
 - **A chart leaves its own filter out** and follows all others. A range that is chosen therefore stays one among others, and can be widened or moved.
 
 The images and objects are read once (`repositories/explore_board.py`) and counted in memory (`board_counts.py`), so a filter that is set in a chart costs next to nothing.
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.repositories.analytics import QUALITY_ISSUES
 from app.repositories.explore_board import ExploreBoardRepository, Rows, groups_in_use
 from app.repositories.project import LabelRepository
-from app.repositories.shape_filters import TABLES, Kind
+from app.repositories.shape_filters import OBJECT_NUMBERS, TABLES, Kind
 from app.repositories.tag import TagRepository
 from app.schemas.explore_board import (
     AnnotationBoard,
@@ -28,7 +28,9 @@ from app.schemas.explore_board import (
     ImageBoard,
     ImageValues,
     LabelStatistics,
+    MeasuredObjects,
     NamedCount,
+    ObjectBoard,
     ObjectValues,
     Points,
     Together,
@@ -64,6 +66,7 @@ OWN_FILTERS: dict[str, tuple[str, ...]] = {
     "tags": ("tag_ids",),
     "together": ("labels_together",),
     "box_extent": ("box_width", "box_height"),
+    "object_colors": ("object_warmth", "object_brightness"),
 }
 #: All filters that belong to a chart of the board
 IMAGE_FILTERS = (*IMAGE_SCALES, "file_size", "width", "height", "warmth", "issues", "tag_ids")
@@ -71,6 +74,8 @@ OBJECT_FILTERS: dict[Kind, tuple[str, ...]] = {
     "box": ("box_size", "box_ratio", "box_width", "box_height", "box_region"),
     "polygon": ("polygon_size", "polygon_points", "polygon_fill", "polygon_region"),
 }
+#: Filters that an object of either kind can meet
+SHARED_FILTERS = (*(f"object_{name}" for name in OBJECT_NUMBERS["box"]), "labels")
 
 
 def own_filters(chart: str) -> tuple[str, ...]:
@@ -89,9 +94,7 @@ async def image_board(
     names = await TagRepository.list_for_project(connection, project_id) if tagged[1] else []
     pixels = None
     if with_pixels:
-        shares, measured = await repository.pixels()
-        steps = [shares[start : start + 32] for start in range(0, len(shares), 32)]
-        pixels = Points(points=steps, shown=measured, total=measured)
+        pixels = _pixels(*await repository.pixels())
     return await to_thread(_image_board, images, scales, tagged, names, pixels)
 
 
@@ -150,6 +153,11 @@ def _image_board(
     )
 
 
+def _pixels(shares: list[float], measured: int) -> Points:
+    steps = [shares[start : start + 32] for start in range(0, len(shares), 32)]
+    return Points(points=steps, shown=measured, total=measured)
+
+
 def _sizes(width: np.ndarray, height: np.ndarray) -> Points:
     """Width, height and number of images, the most frequent first."""
     pairs = np.stack([width, height], axis=1)[~np.isnan(width)].astype(int)
@@ -180,7 +188,8 @@ async def annotation_board(
     _, largest_image = await repository.extent()
     labels = await LabelRepository.list_for_project(connection, project_id)
     of_objects = {
-        kind: groups_in_use(filters, (*own, "labels")) for kind, own in OBJECT_FILTERS.items()
+        kind: groups_in_use(filters, (*own, *SHARED_FILTERS))
+        for kind, own in OBJECT_FILTERS.items()
     }
     await repository.pick_images(
         filters,
@@ -300,6 +309,66 @@ def _together(found: Annotated, labels: list[dict]) -> Together:
 
 def _heat(cells: list[int], objects: int) -> Heat:
     return Heat(columns=REGION_COLUMNS, rows=REGION_ROWS, cells=cells, objects=objects)
+
+
+async def object_board(
+    connection: AsyncConnection, project_id: int, filters: ImageFilterParams, with_pixels: bool
+) -> ObjectBoard:
+    repository = ExploreBoardRepository(connection, project_id)
+    _, largest_image = await repository.extent()
+    of_objects = {
+        kind: groups_in_use(filters, (*own, *SHARED_FILTERS))
+        for kind, own in OBJECT_FILTERS.items()
+    }
+    await repository.pick_images(
+        filters, (), [group for groups in of_objects.values() for group in groups]
+    )
+    images = await repository.images(with_numbers=False)
+    # As in `listed_objects`
+    together = [] if filters.labels else filters.labels_together or []
+    objects = {
+        kind: await repository.objects(kind, filters, of_objects[kind], together, with_pixels=True)
+        for kind in TABLES
+    }
+    pixels = _pixels(*await repository.object_pixels(filters)) if with_pixels else None
+    return await to_thread(
+        _object_board,
+        Annotated(images, objects, range(len(together))),
+        object_size_scale(largest_image),
+        pixels,
+    )
+
+
+def _object_board(found: Annotated, sizes: Scale, pixels: Points | None) -> ObjectBoard:
+    bars = {}
+    # Red minus blue has no scale: it is only in the chart of dots
+    for name, scale in (IMAGE_SCALES | {"size": sizes}).items():
+        if name not in OBJECT_NUMBERS["box"]:
+            continue
+        chart, size = f"object_{name}", len(scale.highs)
+        numbers, places, image = found.listed_by_bar(own_filters(chart), name, scale.edges)
+        bars[chart] = scale.bars(
+            counts.count(places, size),
+            counts.median(numbers),
+            counts.count_images(places, image, size, found.image_count),
+        )
+    channels = ("red", "green", "blue")
+    is_looked_at, image, *in_view = found.listed((), "is_looked_at", "image", *channels)
+    looked_at = int(np.count_nonzero(is_looked_at))
+    measured = len(counts.known(in_view[0]))
+    return ObjectBoard(
+        total=len(np.unique(image)),
+        check=MeasuredObjects(
+            objects=len(is_looked_at),
+            measured=measured,
+            failed=looked_at - measured,
+            waiting=len(is_looked_at) - looked_at,
+        ),
+        bars=bars,
+        colors=_colors(*found.listed(own_filters("object_colors"), *channels)),
+        strongest=_strongest(*in_view),
+        pixels=pixels,
+    )
 
 
 async def image_values(

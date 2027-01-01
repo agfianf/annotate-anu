@@ -113,7 +113,8 @@ class ImageFilterParams(BaseModel):
     - `box_*` and `polygon_*` describe **one object**: an image matches when one and the same box meets every `box_*` constraint, and one and the same polygon every `polygon_*` constraint. With both kinds the image needs such a box and such a polygon. `labels` then has to hold for that object as well. They are looked for in the same job or tasks as `is_annotated`. (`bbox_count_*` and `polygon_count_*` count objects and are not about one of them.)
     - `box_size_*` and `polygon_size_*` are the side of a square as large as the object, in pixels of the image. An image of unknown size never matches them.
     - `box_region` / `polygon_region` name an area as `<left>,<top>,<right>,<bottom>` in cells of a grid of 32 columns and 24 rows, counted from 0, all four included. An object matches when it covers any part of the area.
-    - `labels_together` keeps images that have **each** of these labels, while `labels` needs one of them. Any box or outline of the label will do: what `box_*`, `polygon_*` and `labels` ask of an object is not asked of these.
+    - `object_*` describe **one object** of either kind: an image matches when one and the same box or polygon meets every `object_*` constraint, and the `labels` too. Next to `box_*` or `polygon_*` they hold for that very object. `object_size_*` is its size as in `box_size_*`. The others are about the pixels inside the object and mean the same as the fields without `object_` do for a whole image; an object that was not measured yet never matches them. (`object_count_*` counts objects and is not about one of them.)
+    - `labels_together` keeps images that have **each** of these labels, while `labels` needs one of them. Any box or outline of the label will do: what `box_*`, `polygon_*`, `object_*` and `labels` ask of an object is not asked of these.
     - `filepath_pattern` is a glob (`*`, `?`) matched case-insensitively against the whole path; `filepath_paths` are directory prefixes combined with OR.
     - Quality, RGB, and `issues` constraints only ever match images whose quality metrics finished computing; an image without completed metrics is excluded as soon as any of them is set.
     """
@@ -192,6 +193,52 @@ class ImageFilterParams(BaseModel):
     polygon_region: RegionText | None = Field(
         default=None, description="Area a polygon covers a part of, written as `box_region`"
     )
+
+    # One box or polygon that meets all of these
+    object_size_min: float | None = Field(
+        default=None, ge=0, description="Side of a square as large as the object, in pixels"
+    )
+    object_size_max: float | None = Field(default=None, ge=0)
+    object_red_min: float | None = Field(
+        default=None, ge=0, le=1, description="Average red inside the object (0-1)"
+    )
+    object_red_max: float | None = Field(default=None, ge=0, le=1)
+    object_green_min: float | None = Field(
+        default=None, ge=0, le=1, description="Average green inside the object (0-1)"
+    )
+    object_green_max: float | None = Field(default=None, ge=0, le=1)
+    object_blue_min: float | None = Field(
+        default=None, ge=0, le=1, description="Average blue inside the object (0-1)"
+    )
+    object_blue_max: float | None = Field(default=None, ge=0, le=1)
+    object_brightness_min: float | None = Field(
+        default=None, ge=0, le=1, description="Average light inside the object (0-1)"
+    )
+    object_brightness_max: float | None = Field(default=None, ge=0, le=1)
+    object_contrast_min: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="How much the pixels of the object differ in light (0-1)",
+    )
+    object_contrast_max: float | None = Field(default=None, ge=0, le=1)
+    object_laplacian_min: float | None = Field(
+        default=None,
+        ge=0,
+        description="Sharpness of the object: the variance of the Laplacian, without an upper end",
+    )
+    object_laplacian_max: float | None = Field(default=None, ge=0)
+    object_colorfulness_min: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="Difference between the strongest and the weakest channel average of the object (0 is grey)",
+    )
+    object_colorfulness_max: float | None = Field(default=None, ge=0, le=1)
+    object_warmth_min: float | None = Field(
+        default=None, ge=-1, le=1, description="Average red of the object minus blue (-1 to 1)"
+    )
+    object_warmth_max: float | None = Field(default=None, ge=-1, le=1)
 
     # Identity and path
     search: str | None = Field(default=None, max_length=255)

@@ -38,7 +38,7 @@ UNIQUENESS_THRESHOLD = 0.1  # Below this = near-duplicate
 #: How many images are measured at the same time. Each takes about 200 MB meanwhile when it has 12 megapixels
 IMAGES_AT_ONCE = min(8, os.cpu_count() or 1)
 #: Always the same threads, because each one keeps memory of its own for the next image. They start with the first image, so after a worker has divided into processes
-_measuring = ThreadPoolExecutor(
+measuring = ThreadPoolExecutor(
     IMAGES_AT_ONCE,
     thread_name_prefix="measure",
     # Several images are measured at once, so none of them needs more than one core
@@ -56,7 +56,7 @@ class _TooLateError(Exception):
 
 
 @contextmanager
-def _room_for(img: Image.Image, until: float | None) -> Iterator[None]:
+def room_for(img: Image.Image, until: float | None) -> Iterator[None]:
     """Wait until there is memory for this image, whose pixels are not read yet. One that is measured at once is never too late, so a batch always gets on."""
     global _pixels_at_work
     pixels = min(img.width * img.height, PIXELS_AT_ONCE)
@@ -74,7 +74,7 @@ def _room_for(img: Image.Image, until: float | None) -> Iterator[None]:
             _room.notify_all()
 
 
-def _is_gone(file_path: str) -> bool:
+def is_gone(file_path: str) -> bool:
     """Whether a file that was not found is missing for good. The image folder and the folders right below it can be network shares (`cvat-share` is one), and a share that is not mounted is an empty folder."""
     folder = settings.SHARE_ROOT / Path(file_path).parts[0]
     if not folder.is_dir():
@@ -86,8 +86,8 @@ class ImageQualityService:
     """Service for computing and managing image quality metrics."""
 
     @staticmethod
-    def measure_pixels(image_array: np.ndarray) -> dict[str, Any]:
-        """What is counted over all pixels of an RGB image (H, W, 3).
+    def measure_pixels(image_array: np.ndarray, inside: np.ndarray | None = None) -> dict[str, Any]:
+        """What is counted over all pixels of an RGB image (H, W, 3), or only over those where `inside` (H, W) is not 0.
 
         - `laplacian_variance`: how sharp it is, without an upper end. Photos have a few hundred to several thousand.
         - `brightness` and `contrast`: mean and standard deviation of all values (0-1). A brightness of 0.3-0.7 is optimal.
@@ -98,10 +98,10 @@ class ImageQualityService:
         """
         gray = cv2.cvtColor(image_array, cv2.COLOR_RGB2GRAY)
         # Whole numbers hold every result: it is between -1020 and 1020
-        _, deviation = cv2.meanStdDev(cv2.Laplacian(gray, cv2.CV_16S))
+        _, deviation = cv2.meanStdDev(cv2.Laplacian(gray, cv2.CV_16S), mask=inside)
 
         counts = np.array(
-            [cv2.calcHist([image_array], [n], None, [256], [0, 256]).ravel() for n in range(3)],
+            [cv2.calcHist([image_array], [n], inside, [256], [0, 256]).ravel() for n in range(3)],
             dtype=np.float64,
         )
         pixels = counts.sum(axis=1, keepdims=True)
@@ -234,7 +234,7 @@ class ImageQualityService:
     @staticmethod
     def measure_file(file_path: Path, until: float | None = None) -> dict[str, Any]:
         """All measures of an image file that need no other image. Blocking. Raises when it cannot be read, and `_TooLateError` when there was no memory for it until `until`."""
-        with Image.open(file_path) as img, _room_for(img, until):
+        with Image.open(file_path) as img, room_for(img, until):
             pil_image = colours(img)
             measures = ImageQualityService.measure_pixels(np.asarray(pil_image))
             return {
@@ -247,7 +247,7 @@ class ImageQualityService:
     async def process_single_image(file_path: Path, until: float | None = None) -> dict[str, Any]:
         """`measure_file` in a thread, so that others can be measured meanwhile."""
         return await asyncio.get_running_loop().run_in_executor(
-            _measuring, ImageQualityService.measure_file, file_path, until
+            measuring, ImageQualityService.measure_file, file_path, until
         )
 
     @staticmethod
@@ -318,11 +318,11 @@ class ImageQualityService:
         except PermissionError:
             return None
         except FileNotFoundError:
-            if not _is_gone(file_path):
+            if not is_gone(file_path):
                 raise
             return None
         try:
-            with Image.open(BytesIO(content)) as img, _room_for(img, until):
+            with Image.open(BytesIO(content)) as img, room_for(img, until):
                 measures = ImageQualityService.measure_pixels(np.asarray(colours(img)))
         except _TooLateError:
             raise
@@ -351,7 +351,7 @@ class ImageQualityService:
                 try:
                     if item.get("status") == "completed":
                         found = await asyncio.get_running_loop().run_in_executor(
-                            _measuring, ImageQualityService.measure_again, path, until
+                            measuring, ImageQualityService.measure_again, path, until
                         )
                     else:
                         found = await ImageQualityService.process_single_image(

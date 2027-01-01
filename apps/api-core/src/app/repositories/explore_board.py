@@ -49,11 +49,16 @@ from app.repositories.shape_filters import (
     BOX_LEFT,
     BOX_RIGHT,
     BOX_TOP,
+    HAS_PLACE,
+    MEASURES,
     NUMBERS,
+    OBJECT_NUMBERS,
     TABLES,
     Kind,
     conditions,
     has_label,
+    kinds_needed,
+    listed_objects,
     shapes,
 )
 from app.schemas.image_filters import ImageFilterParams
@@ -133,6 +138,17 @@ def _only(filters: ImageFilterParams, group: str) -> ImageFilterParams:
 
 def _bits(met: Sequence[ColumnElement[bool]]) -> ColumnElement[int]:
     return sum((case((is_met, 1 << bit), else_=0) for bit, is_met in enumerate(met)), literal(0))
+
+
+def _steps_of(histogram: ColumnElement) -> list[ColumnElement]:
+    """How many rows there are, and the sum of each of the 96 steps of their histograms."""
+    return [func.count(), *(func.sum(histogram[step]) for step in range(1, 97))]
+
+
+def _shares(rows: Sequence[Sequence]) -> tuple[list[float], int]:
+    """Rows of `_steps_of` as parts of all pixels, and how many histograms were counted."""
+    count, *steps = (sum(number or 0 for number in column) for column in zip(*rows))
+    return [step / count / 10_000 for step in steps] if count else [], count
 
 
 class ExploreBoardRepository:
@@ -234,19 +250,39 @@ class ExploreBoardRepository:
         histogram = _quality.pixel_histogram
         every = (1 << len(self._own)) - 1
         stmt = (
-            select(func.count(), *(func.sum(histogram[step]) for step in range(1, 97)))
+            select(*_steps_of(histogram))
             .select_from(
                 _picked.join(image_quality_metrics, _quality.shared_image_id == _picked.c.id)
             )
             .where(_picked.c.met == every, _is_done, func.cardinality(histogram) > 0)
         )
-        count, *steps = (await self._connection.execute(stmt)).one()
-        return [step / count / 10_000 for step in steps] if count else [], count
+        return _shares([(await self._connection.execute(stmt)).one()])
+
+    async def object_pixels(self, filters: ImageFilterParams) -> tuple[list[float], int]:
+        """The same of the pixels inside the objects that Explore lists under these filters, every object counting the same."""
+        found = ProjectImageRepository.filtered_image_ids_subquery(self._project_id, filters)
+        listed, rows = listed_objects(filters), []
+        for kind in kinds_needed(filters) or TABLES:
+            histogram = MEASURES[kind].c.pixel_histogram
+            stmt = shapes(kind, self._project_id, listed).where(
+                images.c.shared_image_id.in_(found), histogram.isnot(None)
+            )
+            stmt = stmt.with_only_columns(*_steps_of(histogram))
+            rows.append((await self._connection.execute(stmt)).one())
+        return _shares(rows)
 
     async def objects(
-        self, kind: Kind, filters: ImageFilterParams, groups: Sequence[str], label_ids: list[UUID]
+        self,
+        kind: Kind,
+        filters: ImageFilterParams,
+        groups: Sequence[str],
+        label_ids: list[UUID],
+        with_pixels: bool = False,
     ) -> Rows:
-        """All boxes or polygons on the images, with a bit for each filter in `groups` and for the job or the tasks. `label` is a place in `label_ids`, or -1."""
+        """All boxes or polygons on the images, with a bit for each filter in `groups` and for the job or the tasks. `label` is a place in `label_ids`, or -1.
+
+        `with_pixels` reads what the pixels inside them measure and not what their shape does. A mask that says nowhere where it is has no pixels, and is left out.
+        """
         met = []
         if has_scope := filters.job_id is not None or bool(filters.task_ids):
             met.append(is_in_job_or_tasks(self._project_id, filters))
@@ -259,15 +295,23 @@ class ExploreBoardRepository:
             "image": ("whole", _picked.c.place),
             "label": ("id", TABLES[kind].c.label_id),
             "met": ("whole", _bits(met)),
-            **{name: ("number", number) for name, number in NUMBERS[kind].items()},
         }
-        if kind == "box":
+        numbers = OBJECT_NUMBERS[kind] if with_pixels else NUMBERS[kind]
+        columns |= {name: ("number", number) for name, number in numbers.items()}
+        if with_pixels:
+            columns["is_looked_at"] = (
+                "whole",
+                _bits([MEASURES[kind].c.object_id.isnot(None)]),
+            )
+        elif kind == "box":
             columns |= {side: ("whole", cell) for side, cell in BOX_CELLS.items()}
         else:
             columns["cells"] = ("bits", segmentations.c.cells)
         source = shapes(kind, self._project_id, ImageFilterParams()).join(
             _picked, _picked.c.id == images.c.shared_image_id
         )
+        if with_pixels:
+            source = source.where(HAS_PLACE[kind])
         found = await read_columns(self._connection, source, columns)
         found["label"] = _places(found["label"], label_ids)
         return Rows(found, [*([SCOPE] if has_scope else []), *groups])
@@ -325,9 +369,13 @@ class ExploreBoardRepository:
                     kind,
                     self._project_id,
                     ImageFilterParams(),
+                    table.c.id.label("id"),
                     table.c.label_id.label("label"),
                     *(edge.label(name) for name, edge in zip("abcd", around[kind])),
-                    *(number.label(name) for name, number in NUMBERS[kind].items()),
+                    *(
+                        number.label(name)
+                        for name, number in (OBJECT_NUMBERS[kind] | NUMBERS[kind]).items()
+                    ),
                     place.label("place"),
                 )
                 .where(images.c.shared_image_id.in_(list(image_ids)))

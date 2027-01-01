@@ -18,6 +18,7 @@ celery_app = Celery(
         "app.tasks.dataset_version",
         "app.tasks.cvat_import",
         "app.tasks.object_crop",
+        "app.tasks.object_measures",
     ],
 )
 

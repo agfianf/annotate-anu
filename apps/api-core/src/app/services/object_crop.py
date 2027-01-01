@@ -95,7 +95,7 @@ def _points(polygon: object) -> Corners:
     ]
 
 
-def _corners(row: dict, width: int, height: int) -> Corners:
+def corners_of(row: dict, width: int, height: int) -> Corners:
     """The corners of an object as shares of its photo."""
     if points := _points(row["polygon"]):
         return points
@@ -124,7 +124,7 @@ def cutout_of(row: dict) -> Cutout:
     # Without a known size the frame follows a fine grid instead of the pixels
     known = row["image_width"] and row["image_height"]
     width, height = (row["image_width"], row["image_height"]) if known else (10_000, 10_000)
-    corners = _corners(row, width, height)
+    corners = corners_of(row, width, height)
     left, right = (pick(x for x, _ in corners) for pick in (min, max))
     top, bottom = (pick(y for _, y in corners) for pick in (min, max))
     around = PADDING * max((right - left) * width, (bottom - top) * height)

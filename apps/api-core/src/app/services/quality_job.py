@@ -32,7 +32,7 @@ STOP_KEPT_FOR = timedelta(hours=2)
 _redis_client: aioredis.Redis | None = None
 
 
-def _get_redis() -> aioredis.Redis:
+def get_redis() -> aioredis.Redis:
     global _redis_client
     if _redis_client is None:
         _redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
@@ -75,10 +75,10 @@ def was_stopped(started_at: str, stopped_at: str | None) -> bool:
 async def _check_after_upload(project_id: int) -> dict[str, str] | None:
     """The progress of the check after an upload, while it runs. It goes away by itself when nobody updates it."""
     try:
-        live = await _get_redis().hgetall(upload_progress_key(project_id))
+        live = await get_redis().hgetall(upload_progress_key(project_id))
         if live.get("status") != "processing" or live.get("job_id"):
             return None
-        stopped_at = await _get_redis().get(upload_stop_key(project_id))
+        stopped_at = await get_redis().get(upload_stop_key(project_id))
         return None if was_stopped(live["started_at"], stopped_at) else live
     except Exception:
         return None  # Without Redis there is no such check either
@@ -253,7 +253,7 @@ class QualityJobService:
     async def cancel(connection: AsyncConnection, project_id: int) -> CancelQualityJobResponse:
         job = await QualityJobRepository.get_active_for_project(connection, project_id)
         if not job and await _check_after_upload(project_id):
-            await _get_redis().set(upload_stop_key(project_id), now_as_text(), ex=STOP_KEPT_FOR)
+            await get_redis().set(upload_stop_key(project_id), now_as_text(), ex=STOP_KEPT_FOR)
             return CancelQualityJobResponse(
                 cancelled=True, message="Quality check cancelled successfully"
             )

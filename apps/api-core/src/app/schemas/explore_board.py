@@ -128,12 +128,51 @@ class AnnotationBoard(BaseModel):
     together: Together
 
 
+class MeasuredObjects(BaseModel):
+    """How many of the objects have numbers about their pixels."""
+
+    objects: int
+    measured: int
+    failed: int = Field(..., description="Objects on images that could not be read")
+    waiting: int = Field(..., description="Objects that nobody measured since they got their shape")
+
+
+class ObjectBoard(BaseModel):
+    """Statistics of the pixels inside boxes and polygons. Every chart follows all filters but its own and counts the objects that Explore lists one by one."""
+
+    total: int = Field(..., description="Images with an object that meets all filters")
+    check: MeasuredObjects = Field(..., description="Of the objects that meet all filters")
+    bars: dict[str, Bars]
+    colors: Points = Field(
+        ..., description="Dots of average red, green and blue (0-1), one for each object"
+    )
+    strongest: list[int] = Field(
+        ...,
+        description="Objects in which red, green and blue is the strongest on average. Of several that are equal, the first. Under all filters",
+    )
+    pixels: Points | None = Field(
+        default=None,
+        description="Red, green and blue: the part of the pixels in each of 32 steps, every object counting the same. Only when asked for",
+    )
+
+
+class ObjectMeasuring(BaseModel):
+    """How far the measuring of a project is."""
+
+    status: Literal["idle", "waiting", "running", "failed"] = Field(
+        ..., description="`waiting` until a worker takes it. `failed` until it is started again"
+    )
+    done: int = Field(..., description="Objects measured since it was started")
+    total: int = Field(..., description="Objects there were to measure")
+
+
 class BoardValuesRequest(BaseModel):
     image_ids: list[UUID] = Field(..., min_length=1, max_length=200)
 
 
 class ObjectValues(BaseModel):
     kind: Literal["box", "polygon"]
+    id: UUID
     label: UUID
     around: list[float | None] = Field(..., description="Left, top, right and bottom (0-1)")
     size: float | None = None
@@ -142,6 +181,14 @@ class ObjectValues(BaseModel):
     height: float | None = None
     points: int | None = None
     fill: float | None = None
+    red: float | None = None
+    green: float | None = None
+    blue: float | None = None
+    brightness: float | None = None
+    contrast: float | None = None
+    laplacian: float | None = None
+    colorfulness: float | None = None
+    warmth: float | None = None
 
 
 class ImageValues(BaseModel):

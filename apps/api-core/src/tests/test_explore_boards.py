@@ -1,4 +1,4 @@
-"""Every bar, cell, label and dot of the two boards has to count exactly what the gallery finds when it is chosen, whatever other filters are set.
+"""Every bar, cell, label and dot of the three boards has to count exactly what the gallery finds when it is chosen, whatever other filters are set.
 
 The images are random, with a fixed seed: many objects are on an edge between two bars or cells on purpose, and some images are in two jobs, in another project, of unknown size or without a finished check.
 """
@@ -26,10 +26,12 @@ from app.models.data_management import (
 from app.models.image import images
 from app.models.image_quality import image_quality_metrics
 from app.models.job import jobs
+from app.models.object_measures import detection_measures, segmentation_measures
 from app.models.project import labels
 from app.models.task import tasks
 from app.repositories.analytics import AnalyticsRepository
 from app.repositories.image_quality import ImageQualityRepository
+from app.repositories.object_crop import ObjectCropRepository
 from app.schemas.image_filters import ImageFilterParams
 from app.services.explore_board import annotation_board
 from app.services.image_quality_service import ImageQualityService
@@ -202,8 +204,40 @@ async def make_images(engine):
                                 **known, **corners, polygon=outline(rng, *box)
                             )
                         )
+        await measure_objects(conn)
     world.label_ids, world.tag_ids, world.job_ids = label_ids, list(tag_ids), job_ids
     return world
+
+
+async def measure_objects(conn):
+    """Most objects get numbers, often on the edge of a bar. Some were not looked at, and some could not be read."""
+    rng = random.Random(8)
+    for table, measures in (
+        (detections, detection_measures),
+        (segmentations, segmentation_measures),
+    ):
+        for object_id in list(
+            await conn.scalars(
+                select(table.c.id)
+                .where(~select(measures).where(measures.c.object_id == table.c.id).exists())
+                .order_by(
+                    table.c.created_at,
+                    table.c.x_min if "x_min" in table.c else table.c.area_share,
+                    table.c.id,
+                )
+            )
+        ):
+            names = ("red", "green", "blue", "brightness", "contrast")
+            numbers = {name: rng.randint(0, 40) / 40 for name in names}
+            numbers["laplacian"] = rng.choice([2, 75, 74.9, 500, 30_000])
+            numbers["pixel_histogram"] = [312] * 96
+            chance = rng.random()
+            if chance < 0.9:
+                await conn.execute(
+                    insert(measures).values(
+                        object_id=object_id, **(numbers if chance < 0.8 else {})
+                    )
+                )
 
 
 #: Filters that are set before a bar is chosen. The pairs of a box and a polygon are where the labels go wrong most easily
@@ -226,6 +260,14 @@ BASES = {
         "object_count_max": 9,
     },
     "a tag and a problem": {"tag_ids": [0], "issues": ["blur"]},
+    "dark objects": {"object_brightness_max": 0.5, "object_size_min": 15},
+    "a dark object with a label": {"object_brightness_max": 0.5, "labels": [0]},
+    "a reddish box and polygon": {
+        "box_size_min": 20,
+        "polygon_size_min": 20,
+        "object_warmth_min": 0,
+    },
+    "sharp objects and labels together": {"labels_together": [0, 1], "object_laplacian_min": 75},
     "width of a box": {"box_width_max": 0.3, "box_height_min": 0.05, "box_ratio_max": 2},
 }
 
@@ -373,6 +415,42 @@ async def test_a_bar_of_an_object_finds_what_it_counts(engine, world, base):
                 assert await gallery.finds(both) == pairs.get((one, other), 0)
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize("base", BASES)
+async def test_a_bar_of_the_pixels_finds_what_it_counts(engine, world, base):
+    filters = filters_of(world, base)
+
+    async def list_objects(connection, filters):
+        params = ImageFilterParams(**filters)
+        _, objects, on = await ObjectCropRepository.page(
+            connection, world.project_id, params, page=1, page_size=1
+        )
+        return objects, on
+
+    async with asgi_client(engine, world) as client, engine.connect() as connection:
+        gallery = Gallery(connection, world)
+        found = await board(client, world, "objects", {**filters, "pixels": True})
+        assert (found["check"]["objects"], found["total"]) == await list_objects(connection, filters)
+        assert found["pixels"]["total"] == found["check"]["measured"] == sum(found["strongest"])
+        for name, bars in found["bars"].items():
+            own = (f"{name}_min", f"{name}_max")
+            others = {key: value for key, value in filters.items() if key not in own}
+            for bar, count in enumerate(bars["counts"]):
+                # The charts share their code, so of most only the bars with something in them
+                if count or name in ("object_contrast", "object_size"):
+                    one = {**others, **chosen(name, bars, bar)}
+                    listed = await list_objects(connection, one)
+                    assert listed == (count, bars["images"][bar]), (name, bar)
+                    if name == "object_contrast" and "labels_together" not in filters:
+                        assert await gallery.finds(one) == bars["images"][bar]
+        own = ("object_warmth", "object_brightness")
+        tones = {key: value for key, value in filters.items() if not key.startswith(own)}
+        of_all = await list_objects(connection, {**tones, "object_warmth_min": -1})
+        # As a filter it also asks for a measured object of each kind, where a box and a polygon are needed
+        if not {"box_size_min", "polygon_size_min"} <= filters.keys():
+            assert found["colors"]["total"] == of_all[0]
+
+
 @pytest.mark.parametrize(
     "base", ["nothing", "one task", "a box and a polygon", "an area and a label"]
 )
@@ -506,6 +584,8 @@ async def test_places_of_single_images(engine, world):
         )
         kinds = Counter(known["kind"] for image in found.values() for known in image["objects"])
         assert (kinds["box"], kinds["polygon"]) == (whole["boxes"], whole["polygons"])
+        measured = [known for image in found.values() for known in image["objects"] if known["red"]]
+        assert measured and all(known["laplacian"] for known in measured)
 
 
 async def test_the_pixels_come_only_when_asked_for(engine, world):
@@ -523,6 +603,8 @@ async def test_a_project_without_images(engine):
         assert found["total"] == 0 and sum(found["bars"]["brightness"]["counts"]) == 0
         found = await board(client, empty, "annotations", {})
         assert (found["total"], found["boxes"], found["labels"]) == (0, 0, [])
+        pixels = await board(client, empty, "objects", {"pixels": True})
+        assert (pixels["total"], pixels["check"]["objects"], pixels["strongest"]) == (0, 0, [0] * 3)
         assert sum(found["box_heat"]["cells"]) == sum(found["polygon_heat"]["cells"]) == 0
 
 
@@ -532,6 +614,7 @@ def test_every_filter_of_a_chart_exists():
     from app.services import explore_board as boards
 
     groups = {*boards.IMAGE_FILTERS, "labels", "labels_together", "object_count"}
+    groups |= {*boards.SHARED_FILTERS}
     groups |= {group for own in boards.OBJECT_FILTERS.values() for group in own}
     for own in boards.OWN_FILTERS.values():
         assert groups.issuperset(own)
@@ -590,7 +673,7 @@ async def test_images_of_an_earlier_version_are_measured_once_more(engine, tmp_p
 async def test_who_may_not_see_the_project_sees_no_board(engine, world):
     stranger = await make_world(engine)
     async with asgi_client(engine, stranger) as client:
-        for kind in ("images", "annotations"):
+        for kind in ("images", "annotations", "objects"):
             response = await client.get(f"{world.url}/analytics/boards/{kind}")
             assert response.status_code in (403, 404)
 

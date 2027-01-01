@@ -3,8 +3,7 @@
 from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, cast, func, literal, or_, select, true, union_all
-from sqlalchemy.dialects.postgresql import JSONPATH
+from sqlalchemy import ColumnElement, Select, func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.annotation import detections, segmentations
@@ -13,7 +12,14 @@ from app.models.image import images
 from app.models.project import labels
 from app.repositories.project_image import ProjectImageRepository
 from app.repositories.project_scope import in_project
-from app.repositories.shape_filters import TABLES, Kind, kinds_needed, shapes
+from app.repositories.shape_filters import (
+    HAS_PLACE,
+    TABLES,
+    Kind,
+    kinds_needed,
+    listed_objects,
+    shapes,
+)
 from app.schemas.image_filters import ImageFilterParams
 
 #: The advisory lock of the worker that cuts objects ahead of time
@@ -30,20 +36,8 @@ _SHAPE = {
     ],
 }
 
-#: A mask can be stored without an outline, and then nothing says where it is. The outline is looked into only when there is no box.
-_HAS_PLACE = {
-    "box": true(),
-    "polygon": or_(
-        _polygon.bbox_x_min.isnot(None),
-        # The second number of a point, also when the outline is wrapped in a list of its own
-        func.jsonb_path_exists(
-            _polygon.polygon, cast('$[*][1] ? (@.type() == "number")', JSONPATH)
-        ),
-    ),
-}
 
-
-def _with_shape(kind: Kind, condition: ColumnElement[bool]) -> Select:
+def with_shape(kind: Kind, condition: ColumnElement[bool]) -> Select:
     """Objects of one kind, with their shape and the file and the size of their image."""
     table = TABLES[kind]
     return (
@@ -67,20 +61,16 @@ def _with_shape(kind: Kind, condition: ColumnElement[bool]) -> Select:
             .join(shared_images, shared_images.c.id == images.c.shared_image_id)
             .outerjoin(labels, labels.c.id == table.c.label_id)
         )
-        .where(condition, _HAS_PLACE[kind])
+        .where(condition, HAS_PLACE[kind])
     )
 
 
 def _matching(project_id: int, filters: ImageFilterParams):
     """The objects that Explore lists: those the filters ask for, on the images the gallery finds.
 
-    A filter about boxes alone, such as their size, lists no polygons, and one about polygons no boxes. Without `labels`, the labels that have to appear together are the ones of interest.
+    A filter about boxes alone, such as their size, lists no polygons, and one about polygons no boxes.
     """
-    if filters.labels_together and not filters.labels:
-        together = [str(label) for label in filters.labels_together]
-        wanted = filters.model_copy(update={"labels": together})
-    else:
-        wanted = filters
+    wanted = listed_objects(filters)
     found = ProjectImageRepository.filtered_image_ids_subquery(project_id, filters).cte("found")
     return union_all(
         *(
@@ -91,7 +81,7 @@ def _matching(project_id: int, filters: ImageFilterParams):
                 shared_images.c.filename,
                 literal(kind).label("kind"),
                 TABLES[kind].c.id,
-            ).where(images.c.shared_image_id.in_(select(found.c.id)), _HAS_PLACE[kind])
+            ).where(images.c.shared_image_id.in_(select(found.c.id)), HAS_PLACE[kind])
             for kind in kinds_needed(filters) or TABLES
         )
     ).subquery("objects")
@@ -131,7 +121,7 @@ class ObjectCropRepository:
         rows = {}
         for kind, table in TABLES.items():
             if ids := [id_ for of_kind, id_ in keys if of_kind == kind]:
-                stmt = _with_shape(kind, table.c.id.in_(ids)).where(in_project(project_id))
+                stmt = with_shape(kind, table.c.id.in_(ids)).where(in_project(project_id))
                 for row in (await connection.execute(stmt)).mappings():
                     rows[kind, row["id"]] = dict(row)
         return rows
@@ -150,7 +140,7 @@ class ObjectCropRepository:
             return [], None
         rows = []
         for kind, table in TABLES.items():
-            found = await connection.execute(_with_shape(kind, table.c.image_id.in_(ids)))
+            found = await connection.execute(with_shape(kind, table.c.image_id.in_(ids)))
             rows += [dict(row) for row in found.mappings()]
         return rows, ids[-1]
 

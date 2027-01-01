@@ -102,7 +102,7 @@ def memory(monkeypatch):
 
     fake = Redis()
     monkeypatch.setattr(task.redis, "from_url", lambda *_, **__: fake)
-    monkeypatch.setattr(quality_job, "_get_redis", AsyncRedis)
+    monkeypatch.setattr(quality_job, "get_redis", AsyncRedis)
     return fake
 
 

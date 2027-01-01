@@ -26,6 +26,7 @@ from app.models.history import annotation_events, version_snapshots
 from app.models.image import images
 from app.models.image_quality import image_quality_metrics, quality_jobs
 from app.models.job import jobs
+from app.models.object_measures import detection_measures, segmentation_measures
 from app.models.prediction import prediction_runs, predictions
 from app.models.project import labels, project_members, projects
 from app.models.qc import qc_consolidated, qc_sessions, qc_verdicts
@@ -51,6 +52,8 @@ __all__ = [
     "image_tags",
     "detections",
     "segmentations",
+    "detection_measures",
+    "segmentation_measures",
     "keypoints",
     "pose_skeletons",
     # Suggestions of models

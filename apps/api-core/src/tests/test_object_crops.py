@@ -436,6 +436,8 @@ async def test_the_list_agrees_with_the_gallery(engine, many):
             {"box_size_min": 200},
             {"box_size_min": 200, "labels": [label]},
             {"polygon_points_min": 5},
+            {"object_brightness_max": 0.5},
+            {"object_brightness_max": 0.5, "labels": [label]},
             {"box_width_max": 0.3, "polygon_fill_min": 0.1},
             {"task_ids": [many.task_id]},
             {"search": "1", "width_min": 600},
@@ -455,7 +457,7 @@ async def test_the_list_agrees_with_the_gallery(engine, many):
             }
             with_objects = {id_ for id_, count in counts.items() if count}
             assert on <= with_objects, filters
-            if not any("box" in name or "polygon" in name for name in filters):
+            if not any(name.startswith(("box", "polygon", "object")) for name in filters):
                 # An image in two jobs counts for the task as well, when only its other job has objects
                 assert on == with_objects or "task_ids" in filters, filters
             if "labels" in filters or "labels_together" in filters:

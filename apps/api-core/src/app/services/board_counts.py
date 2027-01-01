@@ -83,8 +83,11 @@ def polygon_cells(packed: np.ndarray) -> list[int]:
 class Annotated:
     """The boxes and polygons of a board and their images. Every method takes the filters to leave out, `apart`, which are those of the chart it is for."""
 
-    def __init__(self, images: Rows, objects: dict[Kind, Rows]) -> None:
-        self._images, self._objects = images, objects
+    def __init__(
+        self, images: Rows, objects: dict[Kind, Rows], of_interest: Sequence[int] = ()
+    ) -> None:
+        """`of_interest` are the labels whose objects are listed, none for all of them. They change nothing about which images match."""
+        self._images, self._objects, self._of_interest = images, objects, of_interest
         self.image_count = len(images.columns["place"])
         self._known: dict[tuple, np.ndarray] = {}
 
@@ -99,6 +102,9 @@ class Annotated:
             group for rows in (self._images, *self._objects.values()) for group in rows.groups
         }
         return frozenset(apart) & groups
+
+    def _in_use_by_objects(self) -> set[str]:
+        return {group for rows in self._objects.values() for group in rows.groups}
 
     def kinds_needed(self, apart: Collection[str] = NONE) -> list[Kind]:
         """The kinds of which an image needs an object that meets the filters, as `shape_filters.kinds_needed` has them."""
@@ -123,10 +129,8 @@ class Annotated:
             for kind, has_kind in zip(self._objects, has):
                 if kind in needed:
                     matching = matching & has_kind
-        elif (
-            any("labels" in rows.groups for rows in self._objects.values())
-            and "labels" not in apart
-        ):
+        elif self._in_use_by_objects() - {SCOPE, *apart}:
+            # What a box and a polygon can both meet, such as a label
             matching = matching & np.logical_or.reduce(has)
         return matching
 
@@ -157,13 +161,50 @@ class Annotated:
         ]
         label, image, size = (np.concatenate(columns) for columns in list(zip(*parts))[:3])
         is_box = np.repeat([kind == "box" for *_, kind in parts], [len(part[0]) for part in parts])
-        is_left = label >= 0
-        # With filters for a box and for a polygon, an image needs one of each with this label
-        pair = label.astype(np.int64) * self.image_count + image
-        for kind in self.kinds_needed(apart):
-            is_left &= np.isin(pair, pair[is_box == (kind == "box")])
+        is_left = (label >= 0) & self._has_each_kind(label, image, is_box, apart)
         found = {"label": label, "image": image, "size": size, "is_box": is_box}
         return {name: column[is_left] for name, column in found.items()}
+
+    def _has_each_kind(
+        self, places: np.ndarray, image: np.ndarray, is_box: np.ndarray, apart: Collection[str]
+    ) -> np.ndarray:
+        """Whether the image of each object has all kinds that the filters need at the same place, such as the same label or bar. With filters for a box and for a polygon, an image needs one of each there."""
+        pair = places.astype(np.int64) * self.image_count + image
+        is_left = np.ones(len(pair), dtype=bool)
+        for kind in self.kinds_needed(apart):
+            is_left &= np.isin(pair, pair[is_box == (kind == "box")])
+        return is_left
+
+    def _listed(
+        self, apart: Collection[str], columns: Sequence[str]
+    ) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
+        """These columns of the objects that meet the filters, which of them are boxes, and which of them have a label of interest."""
+        kinds = self.kinds_needed(apart) or list(self._objects)
+        parts = [self.objects(kind, apart, *columns, "label") for kind in kinds]
+        *found, label = (np.concatenate(column) for column in zip(*parts))
+        is_box = np.repeat([kind == "box" for kind in kinds], [len(part[0]) for part in parts])
+        return (
+            found,
+            is_box,
+            np.isin(label, self._of_interest) if self._of_interest else label >= -1,
+        )
+
+    def listed(self, apart: Collection[str], *columns: str) -> list[np.ndarray]:
+        """These columns of the objects that Explore lists one by one. A filter about boxes alone lists no polygons, and one about polygons no boxes."""
+        found, _, is_listed = self._listed(apart, columns)
+        return [column[is_listed] for column in found]
+
+    def listed_by_bar(
+        self, apart: Collection[str], number: str, edges: Sequence[float]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Of the listed objects with this number: the number, its bar, and the image."""
+        (numbers, image), is_box, is_listed = self._listed(apart, (number, "image"))
+        places = bar_of(numbers, edges)
+        is_left = ~np.isnan(numbers)
+        # One without a number is in no bar, and so at a place of its own
+        places[~is_left] = len(edges)
+        is_left &= is_listed & self._has_each_kind(places, image, is_box, apart)
+        return numbers[is_left], places[is_left], image[is_left]
 
     def on_images(self, labels: Sequence[int], apart: Collection[str]) -> np.ndarray:
         """Which of these labels (rows) is on which image (columns) that matches. Any object in the job or the tasks counts, whatever the filters ask of one."""
