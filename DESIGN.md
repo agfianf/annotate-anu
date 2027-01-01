@@ -8,7 +8,9 @@ These rules hold for every page. The comment below a rule has the date and the w
 
 1. **Panels on a page share 1 px lines on one white sheet, with no shadow and no grey behind them.** Menus, dialogs and other things that float keep their shadow. A project in the list of projects keeps its roomy card.
    Why: joined panels look planned and loose boxes look piled up.
+   The two side panels of Explore lie on faint squared paper (`grid-paper`), and nothing else does.
    <!-- 2026-12-31: "inspired from vals.ai design taste (not structure)", then "vals.ai ya" -->
+   <!-- 2027-01-01: "aku mau di sini ada grid paper background gitu sih untuk right sidebar dan left sidebar" -->
 2. **Every corner is 2 px (`rounded-xs`).** Only people and status dots are round (`rounded-full`).
    Why: one corner everywhere makes pages look related.
    <!-- 2026-12-31: the same words -->
@@ -35,6 +37,9 @@ These rules hold for every page. The comment below a rule has the date and the w
    <!-- 2026-12-31: "inspired from vals.ai design taste (not structure)", then "vals.ai ya" -->
 
 The charts of Explore have colors of their own (`--chart-*` in `index.css`), and use them for nothing else: red, green and blue for the three channels, blue for images, objects and boxes, amber for polygons, `--others` for all images behind the chosen ones, stripes (`chart-zone`) for what counts as a problem. Boxes and polygons stay apart for people who see no red or no green. Each chart has one sentence on top that says what it shows, and a click in it always filters.
+
+A chart of numbers in Explore has counts at the side, real values below, a range bar with two handles, and fields for exact numbers. What is chosen is blue and the rest grey. All images behind a filter are a thin line on a scale of its own, so that 18 of 369 can be read too.
+<!-- 2027-01-01: "grafiknya ngg user friendly stylenya, bingung cara pakainya"; of two drawings the owner chose "A. Batang + slider" -->
 
 ## Pages
 
@@ -74,7 +79,14 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 
 ## Explore
 
-- **The upper half of an image selects it and starts a drag, the lower half opens it.** The same as in Files.
+- **The upper half of an image selects it and starts a drag, the lower half opens it.** The same as in Files. Only the half below the pointer gets a tint, blue above and dark below, with a half transparent icon and no words.
+  <!-- 2027-01-01: "ketika dihover baru ada color fade gitu. untuk atas bawah beda [...] icon aja dan semi transparent, soalnya mengganggu!" -->
+- **What met a filter about objects stands out on the images:** it is drawn in front with a second outline, the other shapes step back, and the corner says how many of how many.
+  <!-- 2027-01-01: "untuk yang terfilter object/images harusnya terhighlight" -->
+- **Filters are on the left, Analytics on the right,** each behind a folded strip at its edge. Width, height, channels and file size are in Analytics only.
+  <!-- 2027-01-01: "+ Add chart seharusnya bisa hilang, di adakan aja di rightside untuk buka analytics" -->
+- **What was filtered or selected can be annotated together as a set,** across tasks and jobs. A set is a temporary list. The annotations stay those of the jobs, and an image that is fixed stays in the set.
+  <!-- 2027-01-01: "Harus ada temporary annotate page yang bisa nampung hasil filter, atau selected images/objects [...] meskipun beda task/jobs!" -->
 - **A review happens in the grid or in the large view, with the same two verdicts and the same keys.** In the grid only the bad images are marked; the rest is approved at once, and only what was on the screen counts as seen.
 - **A verdict is a small square with a tick or an exclamation mark,** so that it is not told by its colour alone. During a review it stands where the checkbox is.
 - **Shapes have a thin dark edge around their colour,** so that they stay visible on any picture. Names never cover each other; the larger shape keeps its name.

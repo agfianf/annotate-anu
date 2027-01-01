@@ -37,7 +37,7 @@ Entry point: Project → Explore tab.
 ## Layout
 
 - Top toolbar: search, task/job filters, filter chips, count readout, selection actions, density, export.
-- Sidebar: tags and categories, metadata filters, attribute filters, and visibility controls.
+- Sidebar on the left: labels, tags and categories, files, attribute filters, and visibility controls. Width, height, file size, format and channels are in Analytics on the right.
 - Gallery: justified rows of thumbnails in a virtualized scroller.
 - Panels: analytics and insights via `AnalyticsPanelContainer`.
 
@@ -166,6 +166,8 @@ These are **display filters**. They decide which shapes are painted on an image 
 
 The gallery endpoint caps the geometry it previews per image — by default 100 bounding boxes and 50 polygons. When a cap is reached the response sets `bboxes_truncated` / `polygons_truncated`.
 
+With a filter about objects every shape says with `is_match` whether it met the filter, and `match_count` has the exact number. Matches come first and past the caps, up to `MAX_MATCHES_DRAWN` in `repositories/annotation.py` (200 boxes and 100 polygons an image). A higher number makes a filtered page heavier, which people far from the server wait for.
+
 **These flags mean "the per-image cap was reached". They are not an overflow count**, and no exact overflow count is derivable: the bbox preview mixes detection boxes with the bounding boxes of segmentations. UI copy must say "preview limited to the first 100 boxes" and must never say "showing 100 of 812". `detection_count` and `segmentation_count` are exact regardless.
 
 ## Selection and bulk actions
@@ -219,6 +221,15 @@ The filter `review` (`good`, `needs_fix`, `unreviewed`) belongs to the filter co
 - **Charts.** With charts open, *Objects* brings the board *Objects* to the front, and *Images* the board of before (`followGallery` in `components/analytics/panel-tabs.ts`). A board that somebody chose in the meantime stays, and where no chart is open, none opens.
 - **Large view.** A click opens the image with the object marked. The arrows step through the objects. Coming back from *Annotate*, the grid stands where it was.
 
+## Sets
+
+A set is a list of job images out of any tasks and jobs of one project, to annotate them together at `/annotation?setId=<id>`. The server stores nothing about it: the list is in `localStorage`, one for each project (`lib/annotate-set.ts`).
+
+- **What is in it.** `POST /api/v1/projects/{id}/sets/resolve` takes a filter with exclusions, chosen objects, or the job images of a saved set, and answers with the images, their jobs and the ids of the objects that matched. Images that are in no job cannot be annotated and are counted in `skipped.without_job`. A picture that is in two jobs is there twice.
+- **It is settled when it is made.** An image that no longer meets the filter after a fix would otherwise vanish while somebody works on it.
+- **Saving.** There is no endpoint that writes to several jobs. `SaverGroup` (`lib/saver-group.ts`) gives each edit to the saver of its job, so the rules of `POST /jobs/{id}/annotations/sync` hold, and a job that fails keeps its edits and holds up no other. `can_edit` only tells the page what the server would refuse.
+- **What is about a whole job is not there:** handing in, accepting, returning, deleting all, import and export.
+
 ## The image dialog
 
 The large view fills the window. It is a real modal dialog (`explore/ImageDetailDialog.tsx`) implementing the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) directly:
@@ -260,7 +271,7 @@ The export execution resolves images through the same canonical query as the pre
 
 ## Charts
 
-*Add chart* opens three boards beside the gallery: *Images* for whole images, *Objects* for the pixels inside each box and polygon, and *Annotations* for where the objects are and which shape and label they have. Each is open once or not at all, which is why `panel-tabs.ts` knows a board by its type and nothing else.
+*Analytics*, the strip at the right edge (key `G`), opens three boards beside the gallery: *Images* for whole images, *Objects* for the pixels inside each box and polygon, and *Annotations* for where the objects are and which shape and label they have. Each is open once or not at all, which is why `panel-tabs.ts` knows a board by its type and nothing else.
 
 **A bar is a filter.** What a bar, a cell or an area counts is what the gallery finds when it is chosen. That is why the API sends with every bar its edges and its largest number (`edges`, `highs`), and the page turns them into a filter without any arithmetic of its own (`barsFilter` in `board-logic.ts`). The first bar has everything below it and the last one everything above, so their filters are open on that side.
 
