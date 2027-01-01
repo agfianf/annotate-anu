@@ -9,6 +9,7 @@ import { plural } from '@/lib/format';
 export type ExploreFilterChipKey =
   | 'search' | 'tags' | 'excludedTags' | 'tasks' | 'job' | 'annotated' | 'suggestions'
   | 'width' | 'height' | 'fileSize' | 'aspectRatio'
+  | 'longerSide'
   | 'objectCount' | 'bboxCount' | 'polygonCount'
   | 'quality' | 'sharpness' | 'brightness' | 'contrast' | 'uniqueness'
   | 'issues' | 'red' | 'green' | 'blue' | 'filepath' | 'imageUids';
@@ -52,7 +53,7 @@ const COUNTS = [
 const range = (min?: number, max?: number, format = (value: number) => String(value)) => {
   if (min === undefined) return `up to ${format(max!)}`;
   if (max === undefined) return `${format(min)} or more`;
-  return min === max ? format(min) : `${format(min)} to ${format(max)}`;
+  return format(min) === format(max) ? format(min) : `${format(min)} to ${format(max)}`;
 };
 
 export function filterChips(filters: ExploreFiltersState, toolbar: ToolbarFilterValues): FilterChip[] {
@@ -68,8 +69,12 @@ export function filterChips(filters: ExploreFiltersState, toolbar: ToolbarFilter
   if (hasSuggestions !== undefined) chips.push({ key: 'suggestions', label: hasSuggestions ? 'Open suggestions' : 'No open suggestions', icon: Lightbulb });
   if (widthRange) chips.push({ key: 'width', label: 'Width', value: `${range(widthRange.min, widthRange.max)} px`, icon: Ruler });
   if (heightRange) chips.push({ key: 'height', label: 'Height', value: `${range(heightRange.min, heightRange.max)} px`, icon: Ruler });
+  const { longer_side_min, longer_side_max } = filters;
+  if (longer_side_min !== undefined || longer_side_max !== undefined) {
+    chips.push({ key: 'longerSide', label: 'Longer side', value: `${range(longer_side_min, longer_side_max)} px`, icon: Ruler });
+  }
   if (aspectRatioRange) {
-    chips.push({ key: 'aspectRatio', label: 'Aspect ratio', value: range(aspectRatioRange.min, aspectRatioRange.max, (value) => value.toFixed(1)), icon: Ratio });
+    chips.push({ key: 'aspectRatio', label: 'Aspect ratio', value: range(aspectRatioRange.min, aspectRatioRange.max, (value) => value.toFixed(2)), icon: Ratio });
   }
   if (sizeRange) {
     chips.push({ key: 'fileSize', label: 'File size', value: `${range(sizeRange.min, sizeRange.max, (value) => (value / MEGABYTE).toFixed(1))} MB` });

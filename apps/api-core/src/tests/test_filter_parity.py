@@ -284,6 +284,7 @@ async def test_export_rows_are_ordered_deterministically(gallery):  # noqa: F811
         {"tag_ids": "red", "quality_min": 0.5},
         {"is_annotated": True},
         {"width_min": 100, "aspect_ratio_max": 1.5},
+        {"longer_side_min": 100, "longer_side_max": 399},
         {"issues": ["blur"]},
         {"object_count_min": 1},
     ],

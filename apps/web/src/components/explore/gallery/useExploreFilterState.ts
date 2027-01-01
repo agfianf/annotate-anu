@@ -14,7 +14,7 @@ import type { ExploreFilterChipKey } from '../toolbar';
 
 /** Filters of the analytics panels that are stored as they come, as a pair of numbers. */
 const RANGE_FIELDS = [
-  'object_count', 'bbox_count', 'polygon_count', 'quality', 'sharpness', 'brightness', 'contrast', 'uniqueness', 'red', 'green', 'blue',
+  'longer_side', 'object_count', 'bbox_count', 'polygon_count', 'quality', 'sharpness', 'brightness', 'contrast', 'uniqueness', 'red', 'green', 'blue',
 ] as const;
 
 export function useExploreFilterState() {
@@ -156,6 +156,7 @@ export function useExploreFilterState() {
         case 'excludedTags': getExcludedTagIds().forEach(removeSidebarTag); break;
         case 'width': clearWidthRange(); break;
         case 'height': clearHeightRange(); break;
+        case 'longerSide': setFilters(p => ({ ...p, longer_side_min: undefined, longer_side_max: undefined })); break;
         case 'aspectRatio': clearAspectRatioRange(); break;
         case 'fileSize': clearFileSizeRange(); break;
         case 'filepath': setSidebarFilepathFilter(''); setSidebarFilepathPaths([]); break;

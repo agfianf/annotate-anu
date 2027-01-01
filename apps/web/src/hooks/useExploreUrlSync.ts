@@ -40,6 +40,8 @@ export const imageFilterContractSchema = z.object({
   width_max: z.number().optional(),
   height_min: z.number().optional(),
   height_max: z.number().optional(),
+  longer_side_min: z.number().optional(),
+  longer_side_max: z.number().optional(),
   aspect_ratio_min: z.number().optional(),
   aspect_ratio_max: z.number().optional(),
   file_size_min: z.number().optional(),

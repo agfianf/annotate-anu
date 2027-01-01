@@ -734,6 +734,34 @@ check('a job that is known already says so when it cannot be opened', ADMIN, asy
   await page.waitForSelector('[role=application]')
 })
 
+for (const [place, chart, histogram, filter, said] of [
+  [0, 'size', 'dimension_histogram', 'Longer side', (min, max) => `${min} to ${max} px`],
+  [1, 'aspect ratio', 'aspect_ratio_histogram', 'Aspect ratio', (min, max) => `${min.toFixed(2)} to ${max.toFixed(2)}`],
+]) check(`a bar of the ${chart} chart finds the images it counts, and a link keeps them`, ADMIN, async page => {
+  const charts = []
+  page.on('response', async response => {
+    if (response.ok() && response.request().method() === 'GET' && response.url().includes('enhanced-dataset-stats')) charts.push((await response.json()).data[histogram])
+  })
+  const finds = count => until(page, count => new RegExp(`(^|\\D)${count.toLocaleString('en-US')} images? match`).test(document.body.innerText), `The gallery does not find the ${count} images of the bar`, count)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-image-id]')
+  await click(page, 'Add chart')
+  await (await page.waitForSelector('[aria-label="Add Dataset statistics panel"]')).click()
+  await click(page, 'Dimensions')
+  await page.waitForSelector('.recharts-bar-rectangle path')
+  const { count, min, max } = charts[0].find(bucket => bucket.count > 0)
+  await wait(600)
+  await (await (await page.$$('.recharts-wrapper'))[place].$('.recharts-bar-rectangle path')).click()
+  await click(page, 'Filter images')
+  await finds(count)
+  await text(page, said(min, max))
+  await until(page, () => location.search.includes('view='), 'The link does not have the filter')
+  await page.goto(page.url())
+  await finds(count)
+  await (await page.waitForSelector(`[aria-label="Remove the filter ${filter}"]`)).click()
+  await until(page, () => !/ images? match/.test(document.body.innerText), 'The chip did not take the filter away')
+})
+
 check('tags without a group are listed in Explore', ADMIN, async page => {
   const tag = (id, name, category_id) => ({ id, name, category_id, project_id: 1, color: '#ff0000', usage_count: 3 })
   const [alone, grouped] = [tag('a', 'lonely tag', 'none'), tag('b', 'grouped tag', 'group')]

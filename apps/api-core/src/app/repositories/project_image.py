@@ -4,6 +4,9 @@ from uuid import UUID
 
 from sqlalchemy import (
     ARRAY,
+    ColumnElement,
+    Float,
+    Numeric,
     Row,
     Select,
     Uuid,
@@ -107,6 +110,28 @@ def with_open_suggestions(project_id: int, filters: ImageFilterParams) -> Select
         ),
         project_id,
         filters,
+    )
+
+
+def longer_side() -> ColumnElement[int]:
+    """The larger of width and height. Only for images that pass `has_dimensions`: `greatest` passes over a missing value."""
+    return func.greatest(shared_images.c.width, shared_images.c.height)
+
+
+def has_dimensions() -> ColumnElement[bool]:
+    """Whether the size of an image is known. The charts count no other images, so a filter set from them must not find any."""
+    return and_(shared_images.c.width > 0, shared_images.c.height > 0)
+
+
+def rounded_ratio(ratio: ColumnElement) -> ColumnElement[float]:
+    """A ratio to three decimals. Rounded here and never in Python, which takes 0.5625, the ratio of 9:16, the other way."""
+    return func.round(ratio.cast(Numeric), 3).cast(Float)
+
+
+def aspect_ratio() -> ColumnElement[float]:
+    """Width divided by height, to three decimals. Computed, because the column `aspect_ratio` has the same number only for images from before it was added and is empty for all others."""
+    return rounded_ratio(
+        shared_images.c.width.cast(Float) / func.nullif(shared_images.c.height, 0).cast(Float)
     )
 
 
@@ -418,15 +443,24 @@ class ProjectImageRepository:
         if filters.height_max is not None:
             base_query = base_query.where(shared_images.c.height <= filters.height_max)
 
+        if filters.longer_side_min is not None or filters.longer_side_max is not None:
+            base_query = base_query.where(has_dimensions())
+            if filters.longer_side_min is not None:
+                base_query = base_query.where(longer_side() >= filters.longer_side_min)
+            if filters.longer_side_max is not None:
+                base_query = base_query.where(longer_side() <= filters.longer_side_max)
+
         if filters.file_size_min is not None:
             base_query = base_query.where(shared_images.c.file_size_bytes >= filters.file_size_min)
         if filters.file_size_max is not None:
             base_query = base_query.where(shared_images.c.file_size_bytes <= filters.file_size_max)
 
-        if filters.aspect_ratio_min is not None:
-            base_query = base_query.where(shared_images.c.aspect_ratio >= filters.aspect_ratio_min)
-        if filters.aspect_ratio_max is not None:
-            base_query = base_query.where(shared_images.c.aspect_ratio <= filters.aspect_ratio_max)
+        if filters.aspect_ratio_min is not None or filters.aspect_ratio_max is not None:
+            base_query = base_query.where(has_dimensions())
+            if filters.aspect_ratio_min is not None:
+                base_query = base_query.where(aspect_ratio() >= filters.aspect_ratio_min)
+            if filters.aspect_ratio_max is not None:
+                base_query = base_query.where(aspect_ratio() <= filters.aspect_ratio_max)
 
         # Object count filtering (detections + segmentations)
         if filters.object_count_min is not None or filters.object_count_max is not None:

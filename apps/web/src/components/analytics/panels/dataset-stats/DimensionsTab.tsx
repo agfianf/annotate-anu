@@ -19,7 +19,7 @@ export function DimensionsTab({
         title="Size"
         info="Choose bars to filter the images."
         buckets={data.dimension_histogram ?? []}
-        toFilter={(min, max) => ({ width_min: min, width_max: max, height_min: min, height_max: max })}
+        toFilter={(min, max) => ({ longer_side_min: min, longer_side_max: max })}
         onFilterUpdate={onFilterUpdate}
         prefersReducedMotion={prefersReducedMotion}
       />

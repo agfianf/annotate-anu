@@ -14,14 +14,20 @@ Sampling is used only where a per-row payload has to reach the browser (scatter 
 from typing import Sequence
 from uuid import UUID
 
-from sqlalchemy import Column, Float, Numeric, Select, func, literal, select, tuple_
+from sqlalchemy import Column, Float, Select, func, literal, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.annotation import detections, segmentations
 from app.models.data_management import shared_image_tags, shared_images
 from app.models.image import images
 from app.models.image_quality import image_quality_metrics
-from app.repositories.project_image import ProjectImageRepository
+from app.repositories.project_image import (
+    ProjectImageRepository,
+    aspect_ratio,
+    has_dimensions,
+    longer_side,
+    rounded_ratio,
+)
 from app.repositories.project_scope import in_project
 from app.schemas.analytics import QualityMetricsAverages
 from app.schemas.image_filters import ImageFilterParams
@@ -144,7 +150,7 @@ class AnalyticsRepository:
                 shared_images.c.width.label("width"),
                 shared_images.c.height.label("height"),
                 _ratio().label("ratio"),
-                func.greatest(shared_images.c.width, shared_images.c.height).label("dimension"),
+                longer_side().label("dimension"),
             )
             .where(shared_images.c.id.in_(select(ids.c.id)))
             .where(shared_images.c.width > 0)
@@ -162,8 +168,8 @@ class AnalyticsRepository:
                 func.max(measured.c.height).label("max_height"),
                 func.min(measured.c.dimension).label("min_dimension"),
                 func.max(measured.c.dimension).label("max_dimension"),
-                func.min(measured.c.ratio).label("min_ratio"),
-                func.max(measured.c.ratio).label("max_ratio"),
+                rounded_ratio(func.min(measured.c.ratio)).label("min_ratio"),
+                rounded_ratio(func.max(measured.c.ratio)).label("max_ratio"),
                 func.avg(measured.c.width).label("avg_width"),
                 func.avg(measured.c.height).label("avg_height"),
                 func.stddev_samp(measured.c.width).label("stddev_width"),
@@ -208,25 +214,20 @@ class AnalyticsRepository:
         filters: ImageFilterParams,
         bins: Sequence[tuple[int, int]],
     ) -> list[int]:
-        """Counts of ``max(width, height)`` per bin, half-open except for the last bin.
-
-        Matches the histogram rule the panels already used: `bin_min <= value < bin_max`, with the top bin closing on the maximum so the widest image is counted.
-        """
+        """Counts of ``max(width, height)`` per bin. Both ends of a bin belong to it, as in the filter `longer_side_min` / `longer_side_max`."""
         if not bins:
             return []
         ids = _filtered_ids(project_id, filters).subquery()
-        dimension = func.greatest(shared_images.c.width, shared_images.c.height)
-        top = bins[-1][1]
-        columns = []
-        for index, (low, high) in enumerate(bins):
-            upper = (dimension < high) if high < top else (dimension <= high)
-            columns.append(func.count().filter((dimension >= low) & upper).label(f"bucket_{index}"))
         stmt = (
-            select(*columns)
+            select(
+                *(
+                    func.count().filter(longer_side().between(low, high)).label(f"bucket_{index}")
+                    for index, (low, high) in enumerate(bins)
+                )
+            )
             .select_from(shared_images)
             .where(shared_images.c.id.in_(select(ids.c.id)))
-            .where(shared_images.c.width > 0)
-            .where(shared_images.c.height > 0)
+            .where(has_dimensions())
         )
         row = await _scalars(connection, stmt)
         return [row.get(f"bucket_{index}", 0) or 0 for index in range(len(bins))]
@@ -237,33 +238,23 @@ class AnalyticsRepository:
         project_id: int,
         filters: ImageFilterParams,
         bins: Sequence[tuple[float, float]],
-        rounding: int | None = 3,
     ) -> list[int]:
-        """Counts of ``width / height`` per bin, using the same half-open rule.
-
-        ``rounding`` reproduces the panels' habit of binning a rounded ratio; pass ``None`` to bin the exact value.
-        """
+        """Counts of ``width / height`` per bin. Both ends of a bin belong to it, as in the filter `aspect_ratio_min` / `aspect_ratio_max`."""
         if not bins:
             return []
         ids = _filtered_ids(project_id, filters).subquery()
-        value = _ratio()
-        if rounding is not None:
-            value = func.round(value.cast(Numeric), rounding).cast(Float)
         # OFFSET 0 makes Postgres compute the ratio once per image. Without it the expression is copied into every comparison below, and the rounding is most of what this query costs.
         ratios = (
-            select(value.label("ratio"))
+            select(aspect_ratio().label("ratio"))
             .where(shared_images.c.id.in_(select(ids.c.id)))
-            .where(shared_images.c.width > 0)
-            .where(shared_images.c.height > 0)
+            .where(has_dimensions())
             .offset(0)
             .subquery()
         )
-        ratio = ratios.c.ratio
-        top = bins[-1][1]
-        columns = []
-        for index, (low, high) in enumerate(bins):
-            upper = (ratio < high) if high < top else (ratio <= high)
-            columns.append(func.count().filter((ratio >= low) & upper).label(f"bucket_{index}"))
+        columns = [
+            func.count().filter(ratios.c.ratio.between(low, high)).label(f"bucket_{index}")
+            for index, (low, high) in enumerate(bins)
+        ]
         row = await _scalars(connection, select(*columns).select_from(ratios))
         return [row.get(f"bucket_{index}", 0) or 0 for index in range(len(bins))]
 

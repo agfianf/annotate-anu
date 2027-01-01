@@ -4,6 +4,15 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- **API:** the filters `longer_side_min` and `longer_side_max` are new. In `dimension_histogram`, `max` now belongs to the bar, so that a bar ends at 639 when the next one starts at 640. The same goes for `aspect_ratio_histogram`, in steps of 0.001.
+
+### Fixed
+
+- **Explore, size chart:** choosing a bar under *Dataset statistics* > *Dimensions* shows exactly the images it counts. The bars count the longer side, but a chosen bar limited the width and the height, so that an image of 1000 × 500 px disappeared from its own bar. The filter is called *Longer side*, and links and exports carry it. Links and exports from before keep their width and height.
+- **Explore, aspect ratio:** choosing a bar shows exactly the images it counts. Images that were registered since the filter exists had no stored ratio, so the chart counted them but the filter never found them. It now computes the ratio from width and height. An export with this filter that runs again can therefore have more images than before.
+
 ## [0.7.0] - 2027-01-01
 
 ### Added

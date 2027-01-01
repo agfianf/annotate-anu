@@ -698,16 +698,16 @@ class TagDistribution(BaseModel):
 
 
 class DimensionBucket(BaseModel):
-    """Dimension bucket for histogram."""
+    """How many images have a longer side from `min` to `max`, both included: the images that `longer_side_min` and `longer_side_max` find with these values."""
 
-    bucket: str  # e.g., "320-640px"
+    bucket: str  # e.g., "320-639px"
     count: int
     min: int
     max: int
 
 
 class AspectRatioBucket(BaseModel):
-    """Aspect ratio bucket for histogram."""
+    """How many images have a ratio from `min` to `max`, both included: the images that `aspect_ratio_min` and `aspect_ratio_max` find with these values."""
 
     bucket: str  # e.g., "0.50-0.75", "1.00-1.25"
     count: int
