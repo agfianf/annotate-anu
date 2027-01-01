@@ -1,6 +1,6 @@
 // Pins what the annotation page does and, above all, what it stores. Needs a stack seeded by apps/api-core/bench/seed_realistic.py, such as the one of tests/stack.sh.
 //
-//   node tests/annotation-page.mjs --base http://localhost:28743 --api http://localhost:28753 [--only undo,paste] [--read-only] [--jobs 90,91,89] [--own-jobs 93,94,95,96,97] [--look-job 92] [--workers 8]
+//   node tests/annotation-page.mjs --base http://localhost:28743 --api http://localhost:28753 [--only undo,paste] [--read-only] [--jobs 90,91,89,99] [--own-jobs 93,94,95,96,97,98] [--look-job 92] [--workers 8]
 //
 // Every writing test gets its own image of the job, which it first clears and fills with known shapes, so the tests do not depend on each other and run several at a time. A test that changes the state of its job is marked `ownJob`, and one that changes the labels of the project `alone`: those run one by one at the end. --read-only runs only the tests that change nothing.
 import assert from 'node:assert/strict'
@@ -8,7 +8,7 @@ import { AnnotationPage, Api, arg, flag, launch, until, wait } from './annotatio
 import { runAll } from './parallel.mjs'
 
 const base = arg('base', 'http://localhost:28743')
-const jobs = arg('jobs', '90,91,89').split(',')
+const jobs = arg('jobs', '90,91,89,99').split(',')
 const only = arg('only', '').split(',').filter(Boolean)
 const api = new Api(arg('api', 'http://localhost:28753'))
 await api.login()
@@ -1246,6 +1246,92 @@ test('an outline can be simplified from the menu', async ({ p, image }) => {
   for (const [x, y] of points) assert.ok(Math.abs(Math.hypot(x - 960, y - 540) - 300) < 1, 'on the old outline')
 })
 
+const ring = (x, y, radius, count) => Array.from({ length: count }, (_, i) => [x + radius * Math.cos(i / count * 2 * Math.PI), y + radius * Math.sin(i / count * 2 * Math.PI)])
+/** With Ctrl held, or ⌘ as on a Mac, a frame from one place to another. */
+const frame = async (p, from, to, key = 'Control') => {
+  await p.page.keyboard.down(key)
+  await p.drag(from, to)
+  await p.page.keyboard.up(key)
+}
+
+test('Ctrl and a drag choose points of the selected polygon, which are moved and removed together', async ({ p, image }) => {
+  const circle = ring(900, 500, 300, 40)
+  await api.reset(image.job_id, image, [{ type: 'polygon', labelId: green, points: circle }])
+  await reloaded(p, image)
+  await p.click(900, 500)
+  await frame(p, [1100, 150], [1300, 850])
+  const right = circle.filter(([x]) => x > 1100)
+  await until(() => p.text(), t => t.includes(`${right.length} points`), 'the points in the frame')
+  assert.equal(await p.selected(), 1, 'the polygon stays selected')
+  // Any of them takes all along
+  await p.drag(circle[0], [circle[0][0] + 150, circle[0][1]])
+  let [now] = await until(() => api.stored(image), ([s]) => s.points[0][0] > 1300, 'the move stored')
+  near(now.points.flat(), circle.flatMap(([x, y]) => [x > 1100 ? x + 150 : x, y]), 2 * px(p), 'only the chosen points moved')
+  await p.key('Delete')
+  ;[now] = await until(() => api.stored(image), ([s]) => s?.points.length === 40 - right.length, 'the points removed')
+  await p.key('z', 'Control')
+  ;[now] = await until(() => api.stored(image), ([s]) => s.points.length === 40, 'one step back')
+  // The polygon is still selected, with none of its points chosen
+  await frame(p, [1150, 150], [1400, 850], 'Meta')
+  await until(() => p.text(), t => t.includes(`${right.length} points`), 'the same with the key of a Mac')
+  // Without points, the same key is about the polygon again
+  await p.key('Escape')
+  await p.click(900, 500)
+  await p.key('Delete')
+  await until(() => api.stored(image), s => s.length === 0, 'the polygon deleted')
+})
+
+const inOverlaps = (p, name) => p.page.evaluate(name => {
+  const button = [...document.querySelectorAll('[role=group][aria-label=Overlaps] button')].find(b => b.innerText.trim().startsWith(name))
+  if (!button) throw new Error(`no button ${name}`)
+  button.click()
+}, name)
+
+test('shapes that overlap are found, and cut or merged', async ({ p, image }) => {
+  // A and D share 150 x 100 pixels
+  await p.key('o')
+  await until(() => p.text(), t => /Overlapping\s*1\b/.test(t) && /Inside\s*0/.test(t) && /Touching\s*0/.test(t), 'the pair')
+  await inOverlaps(p, 'Cut B')
+  // They are as large as each other, and a box without a corner is a polygon
+  let now = await until(() => api.stored(image), s => s.filter(({ type }) => type === 'polygon').length === 2 && s.length === 4, 'the cut stored')
+  const cut = now.find(s => s.type === 'polygon' && !s.frontendId?.startsWith('fixture-2'))
+  assert.equal(cut.points.length, 6)
+  await until(() => p.text(), t => /Overlapping\s*0/.test(t) && /Touching\s*1/.test(t), 'nothing shared any more')
+  await p.key('z', 'Control')
+  now = await until(() => api.stored(image), s => s.filter(({ type }) => type === 'rectangle').length === 3 && s.length === 4, 'both boxes again')
+  await inOverlaps(p, 'Overlapping')
+  await inOverlaps(p, 'Merge')
+  now = await until(() => api.stored(image), s => s.length === 3, 'one box less')
+  near(rect(now.find(s => s.type === 'rectangle' && !s.frontendId?.startsWith('fixture-1'))), [200, 200, 450, 300], 1, 'the box around both')
+  await p.key('o')
+  await until(() => p.text(), t => !t.includes('Overlapping'), 'the bar to go')
+})
+
+test('the polygons of a whole job are simplified, and get their points back', async ({ p, image, next }) => {
+  const circles = [ring(900, 500, 300, 200), ring(900, 500, 200, 150)]
+  for (const [i, each] of [image, next].entries()) await api.reset(each.job_id, each, [{ type: 'polygon', labelId: green, points: circles[i] }])
+  await reloaded(p, image)
+  const inDialog = name => p.page.evaluate(name => [...document.querySelectorAll('[role=dialog] button')].find(b => b.innerText.trim().startsWith(name)).click(), name)
+  await p.clickButton('Take points out')
+  await until(() => p.text(), t => t.includes('200 points in 1 polygon on 1 image'), 'this image counted')
+  await inDialog('This job')
+  await until(() => p.text(), t => /Simplify \d+ polygons/.test(t) && !t.includes('on 1 image'), 'the job counted')
+  await inDialog('Simplify')
+  await until(() => p.text(), t => t.includes('Polygons simplified'), 'the run', 30000)
+  for (const each of [image, next]) {
+    const [{ points }] = await api.stored(each)
+    assert.ok(points.length > 8 && points.length < 60, `${points.length} points`)
+  }
+  await inDialog('Undo')
+  await until(() => p.text(), t => t.includes('The points are back'), 'the undo', 30000)
+  for (const [i, each] of [image, next].entries()) near((await api.stored(each))[0].points.flat(), circles[i].flat(), 0.01, 'as before')
+  await inDialog('Close')
+  // The page has what the server has, so what is drawn now keeps it
+  await p.click(900, 500)
+  await p.key('ArrowRight')
+  await until(() => api.stored(image), ([s]) => Math.abs(s.points[0][0] - circles[0][0][0] - 1) < 0.1 && s.points.length === 200, 'an edit of the restored polygon')
+}, { ownJob: true })
+
 test('Shift and F go to the next image without annotations, and the gallery says how many have some', async ({ p, list }) => {
   const annotated = list.filter(image => image.annotation_count > 0).length
   assert.ok((await p.text()).includes(`${annotated} / ${list.length} annotated`), 'progress')
@@ -1464,7 +1550,7 @@ const pairsOf = list => {
   return pairs
 }
 const pairs = (await Promise.all(jobs.map(j => j === job ? images : api.images(j)))).flatMap(pairsOf)
-const ownPairs = (await Promise.all(arg('own-jobs', '93,94,95,96,97').split(',').map(j => api.images(j)))).map(list => pairsOf(list)[0])
+const ownPairs = (await Promise.all(arg('own-jobs', '93,94,95,96,97,98').split(',').map(j => api.images(j)))).map(list => pairsOf(list)[0])
 const chosen = tests.filter(t => (!only.length || only.some(o => t.name.includes(o))) && !(flag('read-only') && t.writes))
 for (const t of chosen.filter(t => t.writes)) t.images = (t.ownJob ? ownPairs : pairs).shift()
 // In a job that no test writes to, since those run at the same time
