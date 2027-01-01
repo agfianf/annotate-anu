@@ -4,6 +4,20 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Temporary sets are shared with the project:** the server keeps them, so everybody in the project sees the same list with who made each set, and the address of a set can be sent to a colleague. Annotators make sets and add to them. Who made a set or a maintainer finishes, archives and deletes it. How many images somebody opened is counted for each person. Two people can add to a set at once, and *Undo* takes out only what that press added. Who may annotate an image still depends on its job.
+- **API:** `GET` and `POST /api/v1/projects/{id}/sets`, and below it a single set, `/info`, `/additions` and `/opened`.
+
+### Changed
+
+- **Temporary sets, how long they are kept:** a set goes to the archive when nobody opened it for 14 days, and is not deleted any more. A project can have 200 sets instead of 20.
+- **Temporary sets made before this version** were only in the browser they were made in. The list of sets there offers to move them to the project.
+
+### Upgrading
+
+- There is one database migration, `e6f7a8b9c0d1`. It only adds four tables. Run `alembic upgrade head` in `apps/api-core/src` before the new `api-core` starts, because Explore asks for the sets.
+
 ## [0.10.0] - 2027-01-02
 
 ### Added

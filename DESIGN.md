@@ -86,7 +86,8 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
   <!-- 2027-01-01: "untuk yang terfilter object/images harusnya terhighlight" -->
 - **Filters are on the left, Analytics on the right,** each behind a folded strip at its edge. Width, height, channels and file size are in Analytics only.
   <!-- 2027-01-01: "+ Add chart seharusnya bisa hilang, di adakan aja di rightside untuk buka analytics" -->
-- **What was filtered or selected can be annotated together as a set,** across tasks and jobs. A set is a temporary list. The annotations stay those of the jobs, and an image that is fixed stays in the set. It has a tab of its own, says that it is temporary and how long it is kept, and ends only when somebody confirms it. What a button did to something out of sight is told where the button was, with a way to go there and one to undo it.
+- **What was filtered or selected can be annotated together as a set,** across tasks and jobs. A set is a temporary list. The annotations stay those of the jobs, and an image that is fixed stays in the set. It has a tab of its own, says that it is temporary and how long it is kept, and ends only when somebody confirms it. Everybody in the project sees it and who made it, and only that person or a maintainer ends it. What a button did to something out of sight is told where the button was, with a way to go there and one to undo it.
+  <!-- 2027-01-02: "simpan set di server aja biar bisa dibagi ke tim" -->
   <!-- 2027-01-02: "add to the set apa artinya? kok kek ngg terjadi apa-apa?", then "bikin lah list sesi set anotasi temporary yang kebukan beserta bisa di archive/delete sesinya" -->
   <!-- 2027-01-02: "enable auto-process but i still like to confirm set is okay [...] it will open new tabs! and its clear like temporary sets!" -->
   <!-- 2027-01-01: "Harus ada temporary annotate page yang bisa nampung hasil filter, atau selected images/objects [...] meskipun beda task/jobs!" -->

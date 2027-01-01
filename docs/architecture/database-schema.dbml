@@ -549,6 +549,66 @@ Table pose_skeletons {
 // EXPORT MANAGEMENT
 // =============================================================================
 
+Table image_sets {
+  id uuid [pk, default: `gen_random_uuid()`]
+  project_id integer [not null, ref: > projects.id]
+  name text [not null, note: 'The filters in words, or how many were selected']
+  explore jsonb [not null, default: '{}', note: 'Address of Explore it was made from']
+  created_by uuid [ref: > users.id]
+  made_with integer [not null, note: 'How many images it was made with']
+  image_count integer [not null, note: 'How many were put in']
+  created_at timestamptz [not null, default: `now()`]
+  changed_at timestamptz [not null, default: `now()`, note: 'When its images or matches last became others']
+  used_at timestamptz [not null, default: `now()`, note: 'After 14 days unused it counts as archived']
+  archived_at timestamptz [note: 'When somebody put it away']
+
+  indexes {
+    project_id [name: 'ix_image_sets_project_id']
+  }
+
+  Note: 'Temporary lists of job images to work through together. What is in one is the union of its additions'
+}
+
+Table image_set_additions {
+  id bigint [pk, increment]
+  set_id uuid [not null, ref: > image_sets.id]
+  user_id uuid [ref: > users.id]
+  why text [not null, note: 'What its matches have in common']
+  without_job integer [not null, default: 0]
+  over_limit integer [not null, default: 0]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    set_id [name: 'ix_image_set_additions_set_id']
+  }
+}
+
+Table image_set_images {
+  addition_id bigint [not null, ref: > image_set_additions.id]
+  image_id uuid [not null, ref: > images.id]
+  position integer [not null]
+  matches "uuid[]" [not null, default: '{}', note: 'Boxes and polygons that were asked for']
+
+  indexes {
+    (addition_id, image_id) [pk]
+    image_id [name: 'ix_image_set_images_image_id']
+  }
+}
+
+Table image_set_opened {
+  set_id uuid [not null, ref: > image_sets.id]
+  user_id uuid [not null, ref: > users.id]
+  image_id uuid [not null, ref: > images.id]
+
+  indexes {
+    (set_id, user_id, image_id) [pk]
+    image_id [name: 'ix_image_set_opened_image_id']
+    user_id [name: 'ix_image_set_opened_user_id']
+  }
+
+  Note: 'Which images of a set a person had on the screen'
+}
+
 Table saved_filters {
   id uuid [pk, default: `gen_random_uuid()`, note: 'Unique identifier']
   project_id int [not null, ref: > projects.id, note: 'Parent project']
@@ -760,6 +820,10 @@ TableGroup annotations {
 
 TableGroup exports {
   saved_filters
+  image_sets
+  image_set_additions
+  image_set_images
+  image_set_opened
   exports
 }
 
