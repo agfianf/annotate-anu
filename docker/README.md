@@ -77,6 +77,8 @@ Container-to-container URLs are not among them. `SAM3_API_URL=http://backend:800
 
 `CLAUDE.md` in the repository root lists the variables of each `.env` file, and every app has an `.env.example`. `HF_TOKEN` in `apps/api-inference/.env` is required, because the SAM3 model is gated.
 
+`MAX_REQUEST_SIZE_MB` in `apps/api-core/.env` is optional and 512 by default: the most a signed-in user can send in one request. Without sign-in it is always 1 MB.
+
 ## GPU
 
 SAM3 and the model server reserve an NVIDIA GPU. The host needs a recent NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). The images bring their own CUDA libraries, so no CUDA installation is needed.

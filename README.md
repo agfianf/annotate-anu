@@ -1,217 +1,126 @@
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
-    <img src="assets/logo.png" alt="AnnotateANU Logo" width="200"/>
-  </picture>
 
-  # AnnotateANU
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp">
+  <img src="assets/readme/hero-light.webp" alt="AnnotateANU: auto-annotate with any vision model. AI labels the first pass, you finish it." width="100%">
+</picture>
 
-  Self-hosted image annotation with SAM3-assisted segmentation and BYOM inference.
+# AnnotateANU
 
-  AnnotateANU pairs a React/Konva canvas with a FastAPI core for projects, tasks, and exports.
-  The supported setup is the Docker dev stack (web + API Core + SAM3 + worker + Postgres + Redis).
+**Self-hosted image annotation for teams, with SAM3, your own models and AI agents.**
 
-  [![Version](https://img.shields.io/github/package-json/v/agfianf/annotate-anu?filename=apps%2Fweb%2Fpackage.json&label=Version&color=2563eb)](CHANGELOG.md)
-  [![Open Source](https://img.shields.io/badge/Open%20Source-100%25-brightgreen)](https://github.com/agfianf/annotate-anu.git)
-  [![Privacy](https://img.shields.io/badge/Privacy-Self%20Hosted-blue)](https://github.com/agfianf/annotate-anu.git)
-  [![Powered by SAM3](https://img.shields.io/badge/Powered%20by-Meta%20SAM3-0467DF)](https://huggingface.co/facebook/sam3)
+[![Version](https://img.shields.io/github/package-json/v/agfianf/annotate-anu?filename=apps%2Fweb%2Fpackage.json&label=version&color=2563eb&style=flat-square)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0e0e10?style=flat-square)](LICENSE)
+[![MCP server included](https://img.shields.io/badge/MCP-server_included-2563eb?style=flat-square)](#work-with-an-ai-agent-mcp)
 
-  [Get Started](#quick-start) · [Docs](docs/README.md) · [Changelog](CHANGELOG.md) · [API Docs](#api-docs) · [Report Bug](https://github.com/agfianf/annotate-anu/issues)
+[Quick start](#quick-start) · [AI agents (MCP)](#work-with-an-ai-agent-mcp) · [Docs](docs/README.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/agfianf/annotate-anu/issues)
+
 </div>
 
----
+![A traffic photo on the annotation page. Accepted outlines are solid, suggestions from the model are dashed, and a slider accepts all of them above a confidence.](assets/readme/annotate.webp)
 
-## Overview
+## What you can do
 
-AnnotateANU is a full-stack image annotation platform for computer vision datasets.
-It includes a SAM3 inference service, a core API for workflow and data management,
-and a React/Konva UI for annotation, exploration, and exports.
+- **Label with a word, a box or a click.** SAM3 draws the outlines. Rectangles, polygons and keyboard shortcuts do the rest.
+- **Stay in charge.** What a model finds is a suggestion until somebody accepts it, one by one or all above a confidence.
+- **Label a whole project.** Auto-label runs a model over many images on the server, so you can close the browser.
+- **Bring your own model.** Upload YOLO weights, register an HTTP endpoint, or connect a vision LLM such as GPT, Gemini or Claude.
+- **Know your dataset.** Explore filters images by label, tag and quality, and every chart is a filter too.
+- **Work as a team.** Projects, tasks and jobs, with roles, approvals and quality reviews.
+- **Train on data that stays put.** Freeze a dataset version, compare two of them, and export to COCO, YOLO, CSV or image folders.
+- **Move in from CVAT.** [Import](docs/development/cvat-import.md) projects with their tasks, labels and annotations.
 
-## Features
+![The Explore page: a gallery of labelled photos next to charts of their colors.](assets/readme/explore.webp)
 
-- Annotation canvas with rectangle, polygon, and point tools, selection, vertex editing, zoom/pan, undo/redo, and shortcuts.
-- SAM3 text and bbox prompts with single, auto-apply, and batch modes plus auto-detect helpers.
-- Projects, tasks, and jobs with assignment, status tracking, approvals, and train/val/test splits.
-- File share browser with uploads, shared image registry, project image pools, and tag/category metadata.
-- Explore view with a virtualized gallery, filters, bulk tagging, and analytics panels.
-- **Analytics panels**: Dataset statistics, annotation analysis, spatial heatmaps, and image quality metrics with multi-select filtering.
-- **Image quality metrics**: Background processing for sharpness, brightness, contrast, uniqueness with real-time progress tracking.
-- Exports: server-side datasets (COCO JSON, manifest CSV, image folders) plus local COCO/YOLO export from the annotation app.
-- BYOM registry with inference proxy, plus admin user management and role-based auth.
+## Quick start
 
-## Demo
-
-### Hero GIFs (Top Priority)
-
-| Demo | GIF | Description |
-| --- | --- | --- |
-| Landing | ![Landing page demo](assets/landing_page.gif) | Marketing landing and onboarding |
-| Annotation workflow | ![Annotation tools demo](assets/features.gif) | Prompt, mask, edit, and export in the canvas |
-
-### AI-Powered Annotation
-
-| Demo | GIF | Description |
-| --- | --- | --- |
-| SAM3 Text Prompt | ![SAM3 text prompt](assets/gifs/annotation-sam3-text-prompt.gif) | Type "cat" → instant segmentation mask |
-| SAM3 Bbox Prompt | ![SAM3 bbox prompt](assets/gifs/annotation-sam3-bbox-prompt.gif) | Draw rough box → SAM refines to perfect polygon |
-| Polygon Simplification | ![Polygon simplify](assets/gifs/annotation-polygon-simplify.gif) | Reduce polygon points for easier editing |
-| BYOM Inference | ![BYOM models](assets/gifs/annotation-byom-inference.gif) | Bring your own model for custom detection |
-
-### Explore & Analytics
-
-| Demo | GIF | Description |
-| --- | --- | --- |
-| Virtualized Gallery | ![Gallery scroll](assets/gifs/explore-gallery-virtualized-scroll.gif) | Smooth scrolling through 1000+ images |
-| Tri-State Filtering | ![Tag filtering](assets/gifs/explore-gallery-tri-state-tags.gif) | Include/exclude/idle tag states with AND/OR |
-| Histogram Filters | ![Histogram filter](assets/gifs/explore-gallery-histogram-filter.gif) | Click histogram bars to filter by dimension |
-| Quality Metrics | ![Quality metrics](assets/gifs/explore-gallery-quality-metrics.gif) | Background processing with progress tracking |
-| Confidence Slider | ![Confidence filter](assets/gifs/explore-gallery-confidence-slider.gif) | Filter annotations by confidence range |
-
-> **Note**: Replace placeholder GIFs above with actual recordings. See [GIF Recording Guide](docs/features/explore-gallery.md#gif-recording-guide) for details.
-
-## Why AnnotateANU?
-
-| Feature | AnnotateANU | CVAT | FiftyOne | Encord | Roboflow |
-|---------|:-----------:|:----:|:--------:|:------:|:--------:|
-| **Self-Hosted** | ✅ | ✅ | ✅ | ❌ | ⚠️ |
-| **SAM3 Integration** | ✅ Native | ✅ | ❌ | ✅ | ✅ |
-| **Text Prompts** | ✅ | ❌ | ❌ | ✅ | ✅ |
-| **BYOM Support** | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
-| **Tri-State Tag Filters** | ✅ | ❌ | ⚠️ | ⚠️ | ❌ |
-| **Histogram Filtering** | ✅ | ❌ | ✅* | ⚠️ | ✅ |
-| **Quality Metrics** | ✅ | ❌ | ⚠️* | ✅ | ❌ |
-| **Model Source Tracking** | ✅ | ❌ | ✅ | ⚠️ | ❌ |
-| **Polygon Simplification** | ✅ | ❌ | ❌ | ❌ | ❌ |
-
-*\*Requires Python code*
-
-### Key Differentiators
-
-- **🎯 Tri-State Tag Filtering**: Include, exclude, or ignore tags with AND/OR logic—unique to AnnotateANU
-- **📊 Integrated Analytics**: Built-in histograms, heatmaps, and quality metrics without code
-- **🤖 BYOM Registry**: Register and use your own inference endpoints alongside SAM3
-- **⚡ Real-time Confidence Filtering**: Slider-based annotation filtering by confidence score
-- **🔧 Polygon Simplification**: Reduce polygon complexity for better performance
-
-## Architecture
-
-```mermaid
-flowchart LR
-  user["Annotator"] --> web["Web UI (React + Vite)"]
-  web --> core["API Core (FastAPI)"]
-
-  core --> db[(PostgreSQL)]
-  core --> redis[(Redis)]
-  core --> share["File Share /data/share"]
-  core --> exports["Export Storage /data/exports"]
-  core --> worker["API Core Worker (Celery)"]
-  worker --> exports
-
-  web --> sam3["SAM3 Inference API"]
-  sam3 --> model["SAM3 Model (HF Transformers)"]
-  core --> proxy["Inference Proxy"]
-  proxy -.-> byom["BYOM Endpoints"]
-  proxy -.-> modelserver["Model Server (uploaded .pt)"]
-```
-
-Diagram source: `docs/architecture/system-overview.mmd`.
-
-## Services (Docker dev stack)
-
-| Service | Responsibility | Host port | Container port |
-| --- | --- | --- | --- |
-| Web app | Annotation UI, dashboards, explore, exports | 18712 | 5173 |
-| API Core | Auth, projects, tasks, jobs, model registry, exports | 18711 | 8001 |
-| SAM3 Inference API | Text, bbox, batch segmentation | 18710 | 8000 |
-| MCP server | Lets AI agents work in AnnotateANU; optional, `make docker-up-mcp` | 18714 | 18714 |
-| API Core Worker | Export jobs and background tasks | - | - |
-| Model server | Runs uploaded `.pt` models; never published, reached through API Core | - | 8002 |
-| PostgreSQL | Core data store; reachable only from the host itself | 5432 | 5432 |
-| Redis | Cache and task queue | - | 6379 |
-
-Host ports use the `18710-18714` block instead of the defaults (`8000`, `8001`, `5173`) to avoid clashing with other services on the same machine. Only the host side is remapped — inside the `anu-network` bridge the services still talk over their standard ports, so `SAM3_API_URL=http://backend:8000` and friends stay unchanged.
-
-To use a different block, edit the `ports:` entries in `docker/docker-compose.yml` and keep these in sync:
-
-- `apps/web/.env` — `VITE_SAM3_API_URL`, `VITE_CORE_API_URL` (baked into the browser bundle, so they must be host-reachable URLs)
-- `apps/api-core/.env` and the `CORS_ORIGINS` override in `docker/docker-compose.yml` — must list the web app's origin
-- `Makefile` — the URLs echoed by the `docker-up` / `docker-rebuild` targets
-
-## Quick Start
-
-### Prerequisites
-
-- Docker + Docker Compose
-- HuggingFace token for `facebook/sam3` (model access is gated)
-
-### Configure env files
+You need Docker with Compose, an NVIDIA GPU with the [Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), and a Hugging Face token with access to [facebook/sam3](https://huggingface.co/facebook/sam3).
 
 ```bash
+git clone https://github.com/agfianf/annotate-anu.git
+cd annotate-anu
 cp apps/api-inference/.env.example apps/api-inference/.env
 cp apps/api-core/.env.example apps/api-core/.env
 cp apps/web/.env.example apps/web/.env
 ```
 
-Add your HuggingFace token in `apps/api-inference/.env`:
-
-```bash
-HF_TOKEN=hf_your_token_here
-```
-
-### Start the stack
+Put your token in `apps/api-inference/.env` as `HF_TOKEN=hf_...`, then start it:
 
 ```bash
 make docker-up
 ```
 
-Services:
-- Web: http://localhost:18712
-- SAM3 API docs: http://localhost:18710/docs
-- API Core docs: http://localhost:18711/docs
+Open **http://localhost:18712** and create an account. The first one becomes the admin and approves the others.
 
-### Connect an AI agent
+> [!TIP]
+> No GPU? `make docker-up-lite` starts everything except SAM3 and the model server, and needs no token. To try the AI tools with invented results, run `make backend-run-mock` next to it, which needs [uv](https://docs.astral.sh/uv/).
 
-Claude and other MCP clients can find images, suggest labels with SAM3, review and export for you. Sign in once with `make mcp-login`, then add the server to your client as described in [docs/development/mcp-server.md](docs/development/mcp-server.md).
+> [!IMPORTANT]
+> Set your own `JWT_SECRET_KEY` in `apps/api-core/.env` before other people can reach the server.
 
-## Local Development (no Docker)
+## Work with an AI agent (MCP)
+
+AnnotateANU has its own [MCP](https://modelcontextprotocol.io) server. Connect Claude or another MCP client, and ask in plain words:
+
+> *"Look through job 12 and suggest boxes for every car."*
+>
+> *"What would hurt a model trained on project 3?"*
+>
+> *"Freeze a dataset version and tell me what changed since the last one."*
+
+With AnnotateANU running and [uv](https://docs.astral.sh/uv/) installed, sign in once, then add the server to Claude Code from the root of this repository:
 
 ```bash
-# SAM3 inference
-make backend-install
-make backend-run
-
-# API core
-make core-install
-make core-run
-
-# Web app
-make frontend-install
-make frontend-dev
+make mcp-login
+claude mcp add --transport stdio --scope user annotateanu -- uv --directory "$PWD/apps/mcp-server" run annotateanu-mcp
 ```
 
-These run on the application defaults — SAM3 on `8000`, API Core on `8001`, Vite on `5173` — not the remapped Docker host ports. `apps/web/.env.example` points at the Docker ports, so when running without Docker set `VITE_SAM3_API_URL=http://localhost:8000` and `VITE_CORE_API_URL=http://localhost:8001` in `apps/web/.env`. SAM3 asks API Core who is signed in, so also set `CORE_API_URL=http://localhost:8001` in `apps/api-inference/.env`; with the Docker address there, every prompt fails.
+Prefer HTTP? Run `make docker-up-mcp`, create an access token on your Profile page, and connect to `http://localhost:18714/mcp`:
 
-## Configuration
+```bash
+claude mcp add --transport http --scope user annotateanu http://localhost:18714/mcp --header "Authorization: Bearer anu_pat_..."
+```
 
-- `apps/api-inference/.env`
-  - `HF_TOKEN` (required)
-  - `SAM3_MODEL_NAME`, `SAM3_DEVICE` (`auto`, `cpu`, `cuda`)
-  - `MAX_IMAGE_SIZE_MB`, `MAX_BATCH_SIZE`, `MAX_IMAGE_DIMENSION`
-  - `CORE_API_URL` (where to ask whether somebody is signed in; empty turns the check off)
-- `apps/api-core/.env`
-  - `DATABASE_URL`, `DATABASE_URL_SYNC`
-  - `REDIS_URL`
-  - `SAM3_API_URL`
-  - `JWT_SECRET_KEY`
-  - `MAX_REQUEST_SIZE_MB` (optional, 512: the most a signed-in user can send in one request; without sign-in it is always 1 MB)
-- `apps/web/.env`
-  - `VITE_SAM3_API_URL`
-  - `VITE_CORE_API_URL`
-  - `VITE_ENV`
+**An agent never has more rights than you.** What models find waits as suggestions, and the agent asks before it deletes, accepts in bulk or approves a job. For an agent that should only look, use a read-only token.
 
-## API Docs
+[Claude Desktop, all tools and settings →](docs/development/mcp-server.md)
 
-- SAM3 Inference API: http://localhost:18710/docs
-- API Core: http://localhost:18711/docs
+## How it fits together
 
-(Docker dev stack ports — see [Services](#services-docker-dev-stack). Running locally without Docker, these are `8000` and `8001`.)
+```mermaid
+flowchart LR
+  you["You"] --> web["Web app<br/>React, Konva"]
+  agent["AI agent"] --> mcp["MCP server"]
+  web --> core["API Core<br/>FastAPI"]
+  web --> sam3["SAM3<br/>GPU"]
+  mcp --> core
+  mcp --> sam3
+  core --> data[("PostgreSQL<br/>Redis, files")]
+  core --> worker["Worker<br/>exports, auto-label"]
+  core --> models["Your models<br/>.pt files, endpoints, LLMs"]
+```
+
+| Service | Address | Code |
+| --- | --- | --- |
+| Web app | http://localhost:18712 | [`apps/web`](apps/web) |
+| API Core | http://localhost:18711/docs | [`apps/api-core`](apps/api-core) |
+| SAM3 | http://localhost:18710/docs | [`apps/api-inference`](apps/api-inference) |
+| MCP server, optional | http://localhost:18714/mcp | [`apps/mcp-server`](apps/mcp-server) |
+| Model server | internal only, because `.pt` files can run code | [`apps/model-server`](apps/model-server) |
+
+## Learn more
+
+| You want to | Read |
+| --- | --- |
+| Update, develop locally or fix a problem | [Getting started](docs/development/getting-started.md) |
+| Deploy, change ports or serve it on your network | [Docker setups](docker/README.md) |
+| Learn the annotation page | [Annotation workspace](docs/user-guide/annotation-workspace.md) |
+| Connect your own model | [BYOM integration](docs/development/byom-integration.md) |
+| Call the API from a script | [API summary](docs/development/api-specs.md) |
+| Find anything else | [All docs](docs/README.md) |
+
+Working on the code? `make bootstrap` prepares a fresh clone, `make check` runs the checks before a pull request, and `make help` lists the rest.
+
+## License
+
+[MIT](LICENSE). SAM3 has a license of its own, on its [model page](https://huggingface.co/facebook/sam3). The photos above are public domain or CC0, see the [credits](apps/web/public/landing/CREDITS.md).
