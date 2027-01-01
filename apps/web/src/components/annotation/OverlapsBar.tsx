@@ -77,7 +77,7 @@ export function OverlapsBar({ overlaps, labels, isReadOnly, isLoading }: { overl
                     onPointerEnter={() => overlaps.preview(operation)} onPointerLeave={() => overlaps.preview(null)} onFocus={() => overlaps.preview(operation)} onBlur={() => overlaps.preview(null)}
                     className={cn(button, 'bg-[#ffffff] text-[#0e0e10] hover:bg-[#dbe7ff]')}
                   >
-                    {isForAll && pairs.length > 1 ? all : one}
+                    {isForAll ? all : one}
                   </button>
                 ))}
               </span>

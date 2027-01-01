@@ -109,10 +109,14 @@ class Places(World):
     async def simplify(self, client, **options) -> dict:
         """All parts of one run."""
         run = {"run_id": str(uuid.uuid4()), "tolerance": 0.005} | options
-        total, after = {"run_id": run["run_id"], "parts": 0, "polygons": 0, "image_ids": []}, None
+        total, after = (
+            {"run_id": run["run_id"], "parts": 0, "polygons": 0, "points": 0, "image_ids": []},
+            None,
+        )
         while True:
             part = await self.ask(client, **run, after=after)
             total["parts"] += 1
+            total["points"] += part["points_before"] - part["points_after"]
             total["polygons"] += part["polygons"]
             total["image_ids"] += part["image_ids"]
             if (after := part["next"]) is None:
@@ -198,12 +202,21 @@ async def test_a_run_goes_on_in_parts(client, world, monkeypatch):
 
 async def test_a_part_that_is_sent_again_changes_nothing_more(client, world):
     """When an answer gets lost, the page sends the same request again."""
+    # A triangle has no point to spare, so afterwards its image is none to look at
+    corners = [[0.1, 0.1], [0.5, 0.1], [0.9, 0.1], [0.5, 0.9]]
+    first = world.rounds[0]["id"]
+    world.execute(update(segmentations).where(segmentations.c.id == first).values(polygon=corners))
     run = await world.simplify(client, tolerance=0.002)
     points = world.points()
     again = await world.simplify(client, tolerance=0.01, run_id=run["run_id"])
-    assert (again["polygons"], world.points()) == (0, points)
+    # The page needs to know what the first one did: it shows these images, and offers to undo it
+    assert {**again, "image_ids": set(again["image_ids"])} == {
+        **run,
+        "image_ids": set(run["image_ids"]),
+    }
+    assert (again["polygons"], world.points()) == (3, points)
     await world.ask(client, "/undo", run_id=run["run_id"])
-    assert world.points() == [200] * 4
+    assert world.points() == [4, 200, 200, 200]
 
 
 async def test_approved_jobs_change_only_for_those_who_may_approve_and_ask_for_it(client, world):
@@ -273,6 +286,18 @@ async def test_undo_gives_the_points_back_except_where_somebody_changed_the_poly
         )
         == 0
     )
+
+
+async def test_undo_says_what_it_leaves_because_the_job_was_approved_since(client, world):
+    done = await world.simplify(client)
+    world.execute(update(jobs).where(jobs.c.id == world.job_2["id"]).values(status="approved"))
+    undone = await world.ask(client, "/undo", run_id=done["run_id"])
+    assert (undone["restored"], undone["left_approved"], undone["is_done"]) == (2, 1, True)
+    assert world.changed() == [False, False, True, False]
+    world.execute(update(jobs).where(jobs.c.id == world.job_2["id"]).values(status="in_progress"))
+    undone = await world.ask(client, "/undo", run_id=done["run_id"])
+    assert (undone["restored"], undone["left_approved"]) == (1, 0)
+    assert not any(world.changed())
 
 
 async def test_nobody_undoes_the_run_of_somebody_else(client, world):

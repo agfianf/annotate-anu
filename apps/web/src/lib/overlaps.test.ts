@@ -4,6 +4,7 @@ import { insideOutline } from '../components/canvas/hit-test.ts'
 import { outlineArea } from '../components/canvas/geometry.ts'
 import type { Annotation, PolygonAnnotation, RectangleAnnotation } from '../types/annotations'
 import { findOverlaps, resolveOverlaps, type OverlapOperation } from './overlaps.ts'
+import { decisionsOf } from './suggestions.ts'
 
 const common = { imageId: 'image', createdAt: 0, updatedAt: 0 }
 const box = (id: string, x: number, y: number, width: number, height: number, labelId = id) => ({ ...common, id, labelId, type: 'rectangle', x, y, width, height }) as RectangleAnnotation
@@ -98,6 +99,15 @@ test('a box that is cut stays a box where it can, and else becomes a polygon', (
   assert.equal(corner.type, 'polygon')
   assert.notEqual(corner.id, 'a')
   near(area(corner), 9600)
+})
+
+test('a suggestion stays accepted when its box is cut, as one shape only', () => {
+  const bar = { ...box('bar', 0, 40, 200, 20), predictionId: 'suggestion' }
+  for (const other of [box('corner', 180, 50, 90, 90), polygon('big', [[70, 0], [180, 0], [180, 100], [80, 100]])]) {
+    const { changes } = resolveOverlaps(findOverlaps([bar, other]), 'cutSmaller')
+    assert.deepEqual(changes.filter(({ after }) => after?.predictionId).length, 1)
+    assert.deepEqual([...decisionsOf(changes)], [['suggestion', 'accepted']])
+  }
 })
 
 test('what is cut out of the middle leaves a hole', () => {

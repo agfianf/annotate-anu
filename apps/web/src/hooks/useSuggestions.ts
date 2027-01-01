@@ -99,11 +99,11 @@ export function useSuggestions(storage: JobStorage, { accept, reject }: Pick<Ret
 
   const [lastDecision, setLastDecision] = useState<JobDecision | null>(null)
 
-  /** The server has changed these job images, so what the page has of them is out of date. */
-  const refresh = async (jobImageIds: string[]) => {
+  /** The server has changed these job images, or null when it may be any of them, so what the page has of them is out of date. */
+  const refresh = async (jobImageIds: string[] | null) => {
     for (const queryKey of [['suggestions', jobId], ['review-items'], ['previews']]) void queryClient.invalidateQueries({ queryKey })
-    const changed = new Set(jobImageIds)
-    const isChanged = ({ jobImageId }: ImageData) => !!jobImageId && changed.has(jobImageId)
+    const changed = jobImageIds && new Set(jobImageIds)
+    const isChanged = ({ jobImageId }: ImageData) => !!jobImageId && (!changed || changed.has(jobImageId))
     void loader.reload(images.filter(isChanged).map(({ id }) => id), currentImageId).catch(error => console.error('Failed to load annotations:', error))
     if (currentImageId) await loader.load(currentImageId).catch(() => {})
   }

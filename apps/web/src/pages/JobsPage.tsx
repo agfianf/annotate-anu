@@ -29,7 +29,7 @@ import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
 import { jobsApi, type Job } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { nextStep, openJobs } from '@/lib/my-work';
-import { invalidateShapes, invalidateWork, jobsQuery, projectQuery, taskQuery } from '@/lib/queries';
+import { invalidateWork, jobsQuery, projectQuery, taskQuery } from '@/lib/queries';
 import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -291,7 +291,6 @@ export default function JobsPage() {
             places={[{ name: `job #${simplifying.id}`, scope: { job_ids: [Number(simplifying.id)] } }]}
             projectId={projectId}
             onClose={() => setSimplifying(null)}
-            onChanged={() => invalidateShapes(queryClient)}
           />
         </Suspense>
       )}

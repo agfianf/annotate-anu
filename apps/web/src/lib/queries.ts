@@ -6,8 +6,9 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { adminApi, annotationsApi, authApi, imagesApi, jobsApi, membersApi, projectsApi, tasksApi, type Job, type Task } from './api-client';
 import { byomClient } from './byom-client';
-import { EXPLORE_QUERY_KEY, OBJECTS_QUERY_KEY } from './explore-cache';
+import { OBJECTS_QUERY_KEY } from './explore-cache';
 import { modelServerClient } from './model-server-client';
+import { outdateAnnotations, tellOtherTabs } from './other-tabs';
 import { qcClient } from './qc-client';
 import { retried } from './retry';
 import { storageClient } from './storage-client';
@@ -149,9 +150,11 @@ export function patchCachedJob(client: QueryClient, taskId: string, jobId: strin
   );
 }
 
-/** After many shapes changed at once: everything that shows them, and what a row fetched ahead of its job. */
+/** After the server changed many shapes at once: everything that shows them, here and in other tabs, and what a row fetched ahead of its job. */
 export function invalidateShapes(client: QueryClient) {
-  for (const name of ['image-annotations', 'previews', 'review-items', 'sidebar-aggregations', EXPLORE_QUERY_KEY, OBJECTS_QUERY_KEY]) void client.invalidateQueries({ queryKey: [name] });
+  outdateAnnotations(client, []);
+  for (const name of ['image-annotations', OBJECTS_QUERY_KEY]) void client.invalidateQueries({ queryKey: [name] });
+  tellOtherTabs();
 }
 
 /** After jobs or tasks changed: their lists, the counts on the project page and the overview. */

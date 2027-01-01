@@ -22,6 +22,8 @@ interface CanvasKeysOptions {
   pointer: CanvasPointer
 }
 
+const isMenuOpen = () => document.querySelector('[role="menu"], [role="listbox"], [data-popover]') !== null
+
 /** Take the chosen points out of their polygons, in one step to undo. */
 export function removePoints({ model }: CanvasPointer, state: CanvasState): void {
   const polygons = selectedPolygons(withPoints(model.selected, model.pointsOfOneOnly))
@@ -83,10 +85,12 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
       const { polygons, chosen } = points()
       if (chosen.size === 0) return false
       if (event.key === 'Delete' || event.key === 'Backspace') {
+        // The menu of a shape deletes that one, which need not be the one with the points
+        if (event.target instanceof Element && event.target.closest('[role="menu"]')) return false
         removePoints(pointer, state)
         return true
       }
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isMenuOpen()) {
         if (!pointer.cancel()) state.points.set(NO_POINTS)
         return true
       }
@@ -126,7 +130,7 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
           return true
         }
         // A menu or tooltip that is open closes first
-        if ((selectedIds.length === 0 && chosen.length === 0) || document.querySelector('[role="menu"], [role="listbox"], [data-popover]')) return false
+        if ((selectedIds.length === 0 && chosen.length === 0) || isMenuOpen()) return false
         onSelect([])
         return true
       }

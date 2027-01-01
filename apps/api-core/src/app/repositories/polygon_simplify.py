@@ -189,15 +189,27 @@ class PolygonSimplifyRepository:
         project_id: int,
         run_id: UUID,
         user_id: UUID,
-        image_ids: list[UUID],
-    ) -> set[UUID]:
-        """Polygons of these images that the run has changed already."""
-        stmt = select(annotation_events.c.target_id).where(
+        after: UUID | None,
+        last: UUID | None,
+    ) -> list[dict]:
+        """What the run has changed already on the images after `after`, up to and with `last`: the polygons with their image and their numbers of points.
+
+        By their ids, because an image whose polygons are all triangles by now is not among those with points to spare.
+        """
+        stmt = select(
+            annotation_events.c.target_id,
+            annotation_events.c.image_id,
+            func.jsonb_array_length(annotation_events.c.previous_state["polygon"]).label("before"),
+            func.jsonb_array_length(annotation_events.c.new_state["polygon"]).label("after"),
+        ).where(
             *PolygonSimplifyRepository._events(project_id, user_id),
             _run == str(run_id),
-            annotation_events.c.image_id.in_(image_ids),
         )
-        return set((await connection.execute(stmt)).scalars())
+        if after is not None:
+            stmt = stmt.where(annotation_events.c.image_id > after)
+        if last is not None:
+            stmt = stmt.where(annotation_events.c.image_id <= last)
+        return [dict(row) for row in (await connection.execute(stmt)).mappings()]
 
     @staticmethod
     def _events(project_id: int, user_id: UUID):
@@ -262,6 +274,27 @@ class PolygonSimplifyRepository:
         if not with_approved:
             stmt = stmt.where(jobs.c.status != "approved")
         return list((await connection.execute(stmt)).scalars())
+
+    @staticmethod
+    async def count_approved(
+        connection: AsyncConnection, project: dict, run_id: UUID, user_id: UUID
+    ) -> int:
+        """Polygons of the run that are in approved jobs now."""
+        stmt = (
+            select(func.count())
+            .select_from(
+                annotation_events.join(images, annotation_events.c.image_id == images.c.id).join(
+                    jobs, images.c.job_id == jobs.c.id
+                )
+            )
+            .where(
+                *PolygonSimplifyRepository._events(project["id"], user_id),
+                _run == str(run_id),
+                in_project(project["id"], project.get("_membership")),
+                jobs.c.status == "approved",
+            )
+        )
+        return await connection.scalar(stmt)
 
     @staticmethod
     async def take_events(

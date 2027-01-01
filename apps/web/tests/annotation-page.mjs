@@ -1274,6 +1274,11 @@ test('Ctrl and a drag choose points of the selected polygon, which are moved and
   // The polygon is still selected, with none of its points chosen
   await frame(p, [1150, 150], [1400, 850], 'Meta')
   await until(() => p.text(), t => t.includes(`${right.length} points`), 'the same with the key of a Mac')
+  // In the menu of a shape, Delete and Escape are about the menu
+  await p.click(900, 500, { button: 'right' })
+  await until(() => p.text(), t => /change label/i.test(t), 'the menu')
+  await p.key('Escape')
+  await until(() => p.text(), t => !/change label/i.test(t) && t.includes(`${right.length} points`), 'the menu closed, and the points still chosen')
   // Without points, the same key is about the polygon again
   await p.key('Escape')
   await p.click(900, 500)
@@ -1322,7 +1327,14 @@ test('the polygons of a whole job are simplified, and get their points back', as
     const [{ points }] = await api.stored(each)
     assert.ok(points.length > 8 && points.length < 60, `${points.length} points`)
   }
+  // The server does it, and the answer gets lost
+  const cdp = await p.page.createCDPSession()
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/polygons/simplify/undo', requestStage: 'Response' }] })
+  cdp.on('Fetch.requestPaused', e => void (e.request.method === 'OPTIONS' ? cdp.send('Fetch.continueRequest', { requestId: e.requestId }) : cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' })).catch(() => {}))
   await inDialog('Undo')
+  await until(() => p.text(), t => t.includes('Not all points are back'), 'the failure', 30000)
+  await cdp.send('Fetch.disable')
+  await inDialog('Go on')
   await until(() => p.text(), t => t.includes('The points are back'), 'the undo', 30000)
   for (const [i, each] of [image, next].entries()) near((await api.stored(each))[0].points.flat(), circles[i].flat(), 0.01, 'as before')
   await inDialog('Close')

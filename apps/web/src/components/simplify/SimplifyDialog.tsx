@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Loader2 } from '@/components/ui/icons'
 import { Modal } from '@/components/ui/Modal'
@@ -8,6 +8,7 @@ import { simplifyApi, type PolygonScope } from '@/lib/api-client'
 import { describeServiceError } from '@/lib/api-error'
 import { formatRelativeTime, percent, plural } from '@/lib/format'
 import { countSimplified, DEFAULT_LEVEL, SIMPLIFY_LEVELS, simplifiedPolygons, type SimplifyExample } from '@/lib/simplify'
+import { invalidateShapes } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import type { PolygonAnnotation } from '@/types/annotations'
 import { useSimplifyRun, type SimplifyRun } from './useSimplifyRun'
@@ -23,8 +24,8 @@ interface SimplifyDialogProps {
   projectId?: string | number
   /** Saves what the server does not know yet, before it counts or changes anything. */
   prepare?: () => Promise<unknown>
-  /** The server has changed these job images. */
-  onChanged?: (jobImageIds: string[]) => void
+  /** The server has changed these job images, or null when it may be any of them. For a page that keeps shapes of its own. */
+  onChanged?: (jobImageIds: string[] | null) => void
   /** Changes polygons that the page has itself. */
   onUpdate?: (polygons: PolygonAnnotation[]) => void
 }
@@ -34,10 +35,14 @@ const GOES_ON = 'flex items-center gap-2 text-sm text-gray-600'
 
 /** Takes the points out of many polygons that hardly change their outlines: of one image, or of a set, a job, a task or the whole project. */
 export function SimplifyDialog({ places, onClose, projectId, prepare, onChanged, onUpdate }: SimplifyDialogProps) {
+  const queryClient = useQueryClient()
   const [position, setPosition] = useState(0)
   const [level, setLevel] = useState(DEFAULT_LEVEL)
   const [withApproved, setWithApproved] = useState(false)
-  const { run, start, undo, goOn, stop } = useSimplifyRun(projectId, ids => onChanged?.(ids))
+  const { run, start, undo, goOn, stop } = useSimplifyRun(projectId, ids => {
+    invalidateShapes(queryClient)
+    onChanged?.(ids)
+  })
   const place = places[position] ?? places[0]
   const scope = place.scope && { ...place.scope, include_approved: withApproved }
 
@@ -159,7 +164,7 @@ function RunDialog({ run, total, onStop, onGoOn, onUndo, onClose }: { run: Simpl
   const isRunning = run.state === 'running'
   const [isStopping, setIsStopping] = useState(false)
   const changed = plural(run.polygons, 'polygon')
-  const title = run.isUndo ? (isRunning ? 'Putting the points back' : run.state === 'done' ? 'The points are back' : 'Not all points are back')
+  const title = run.isUndo ? (isRunning ? 'Putting the points back' : run.state === 'done' && run.leftApproved === 0 ? 'The points are back' : 'Not all points are back')
     : isRunning ? 'Simplifying polygons' : run.state === 'done' ? 'Polygons simplified' : 'Stopped on the way'
   return (
     <Modal
@@ -180,6 +185,7 @@ function RunDialog({ run, total, onStop, onGoOn, onUndo, onClose }: { run: Simpl
         {isRunning && (run.isUndo || !total) && <p className={GOES_ON}><Loader2 className="size-4 animate-spin" />{changed}</p>}
         {!isRunning && (run.isUndo ? <p>{changed} {run.polygons === 1 ? 'has its' : 'have their'} points back.</p>
           : <p>{changed} went from <span className="type-figure">{run.pointsBefore.toLocaleString()}</span> to <span className="type-figure">{run.pointsAfter.toLocaleString()}</span> points.</p>)}
+        {!isRunning && run.leftApproved > 0 && <p className="text-gray-600">{plural(run.leftApproved, 'polygon')} {run.leftApproved === 1 ? 'is' : 'are'} in jobs that were approved since. A maintainer has to return them first.</p>}
         {!isRunning && run.changedSince > 0 && <p className="text-gray-600">{plural(run.changedSince, 'polygon')} {run.changedSince === 1 ? 'was' : 'were'} edited since and {run.changedSince === 1 ? 'stays' : 'stay'} as {run.changedSince === 1 ? 'it is' : 'they are'}.</p>}
       </div>
     </Modal>

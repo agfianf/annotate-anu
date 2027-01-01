@@ -180,14 +180,14 @@ class PolygonSimplifyService:
         # Held until this part is saved, so that somebody who saves the same image waits. Read again after that
         await ImageRepository.lock_many(connection, part)
         rows = await repository.on_images(connection, project, part, approved) if part else []
-        # A part is sent again when its answer got lost. What it did must not count as what the polygons were
-        done = (
-            await repository.done_by(connection, project["id"], run_id, user_id, part)
-            if part
-            else set()
+        # A part is sent again when its answer got lost. What it did must not count as what the polygons were, and belongs in the answer that arrives
+        next_after = part[-1] if len(part) < len(found) else None
+        done = await repository.done_by(
+            connection, project["id"], run_id, user_id, request.after, next_after
         )
+        done_ids = {event["target_id"] for event in done}
         changes = await asyncio.to_thread(
-            _simplified, [row for row in rows if row["id"] not in done], request.tolerance
+            _simplified, [row for row in rows if row["id"] not in done_ids], request.tolerance
         )
         if changes:
             await repository.remember(connection, project["id"], run_id, user_id, changes)
@@ -197,12 +197,16 @@ class PolygonSimplifyService:
                 [{"id": row["id"], "polygon": new, "area": None} for row, new in changes],
             )
         return SimplifyPart(
-            image_ids=list(dict.fromkeys(row["image_id"] for row, _ in changes)),
-            polygons=len(changes),
+            image_ids=list(
+                dict.fromkeys(row["image_id"] for row in [*done, *(row for row, _ in changes)])
+            ),
+            polygons=len(done) + len(changes),
             seen=len(rows),
-            points_before=sum(len(row["polygon"]) for row, _ in changes),
-            points_after=sum(len(polygon) for _, polygon in changes),
-            next=part[-1] if len(part) < len(found) else None,
+            points_before=sum(event["before"] for event in done)
+            + sum(len(row["polygon"]) for row, _ in changes),
+            points_after=sum(event["after"] for event in done)
+            + sum(len(polygon) for _, polygon in changes),
+            next=next_after,
         )
 
     @staticmethod
@@ -218,8 +222,13 @@ class PolygonSimplifyService:
             IMAGES_A_PART + 1,
         )
         is_done, part = len(part) <= IMAGES_A_PART, part[:IMAGES_A_PART]
+        left = 0
+        if is_done and not _may_change_approved(project):
+            left = await repository.count_approved(connection, project, run_id, user_id)
         if not part:
-            return SimplifyUndone(image_ids=[], restored=0, changed_since=0, is_done=True)
+            return SimplifyUndone(
+                image_ids=[], restored=0, changed_since=0, left_approved=left, is_done=True
+            )
         await ImageRepository.lock_many(connection, part)
         events = await repository.take_events(connection, project["id"], run_id, user_id, part)
         now = await repository.outlines(connection, part)
@@ -231,5 +240,6 @@ class PolygonSimplifyService:
             image_ids=list(dict.fromkeys(event["image_id"] for event in same)),
             restored=len(same),
             changed_since=len(events) - len(same),
+            left_approved=left,
             is_done=is_done,
         )

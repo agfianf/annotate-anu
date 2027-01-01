@@ -25,13 +25,14 @@ export function useOverlaps({ imageId, annotations, selectedIds, edit, zoomTo }:
   const [library, setLibrary] = useState<typeof import('../lib/overlaps') | null>(null)
   const [chosenKind, setKind] = useState<OverlapKind | null>(null)
   const [sameLabel, setSameLabel] = useState(false)
-  const [isForAll, setIsForAll] = useState(false)
+  const [wantsAll, setIsForAll] = useState(false)
   const [previewed, setPreviewed] = useState<OverlapOperation | null>(null)
   /** With its place in the list, where the next one is once it is gone, and with what was selected then. */
   const [current, setCurrent] = useState<{ id: string; position: number; selected: readonly string[] } | null>(null)
 
   const toggle = useCallback(() => {
     setIsOn(isOn => !isOn)
+    setIsForAll(false)
     setKind(null)
     setCurrent(null)
     setPreviewed(null)
@@ -61,6 +62,8 @@ export function useOverlaps({ imageId, annotations, selectedIds, edit, zoomTo }:
   const counts = useMemo(() => Object.fromEntries(OVERLAP_KINDS.map(kind => [kind, found.filter(pair => pair.kind === kind).length])) as Record<OverlapKind, number>, [found])
   const kind = chosenKind ?? OVERLAP_KINDS.find(kind => counts[kind] > 0) ?? 'overlap'
   const pairs = useMemo(() => found.filter(pair => pair.kind === kind), [found, kind])
+  // With a single pair there is nothing to choose, and its shapes have their letters
+  const isForAll = wantsAll && pairs.length > 1
 
   const position = useMemo(() => {
     if (pairs.length === 0) return -1

@@ -219,9 +219,10 @@ class AnnotationService:
             image["_user_id"] = user_id
             image["_labels_checked"] = True
             image_ops = 0
-            for kind, (creates, updates, deleted) in changes_of[image_id].items():
-                # First, because a suggestion accepted, opened and accepted again since the last save has its old label among these. Creating the new one first would find that label, and then delete it.
+            # First and of every kind, because a suggestion accepted, opened and accepted again since the last save has its old label among these, or the box that became a polygon. Creating the new one first would find that label, and then delete it.
+            for kind, (_, _, deleted) in changes_of[image_id].items():
                 image_ops += await AnnotationService.delete_many(connection, image, kind, deleted)
+            for kind, (creates, updates, _) in changes_of[image_id].items():
                 if creates:
                     rows = await AnnotationService.create_once(connection, image, kind, creates)
                     for row in rows:

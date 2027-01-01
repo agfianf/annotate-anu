@@ -1234,8 +1234,8 @@ export const simplifyApi = {
   },
 
   /** Puts a part of a run back. Repeat it until it is done. */
-  async undoPart(projectId: string | number, runId: string): Promise<{ image_ids: string[]; restored: number; changed_since: number; is_done: boolean }> {
-    const response = await apiClient.post<ApiResponse<{ image_ids: string[]; restored: number; changed_since: number; is_done: boolean }>>(`/api/v1/projects/${projectId}/polygons/simplify/undo`, { run_id: runId });
+  async undoPart(projectId: string | number, runId: string): Promise<{ image_ids: string[]; restored: number; changed_since: number; left_approved: number; is_done: boolean }> {
+    const response = await apiClient.post<ApiResponse<{ image_ids: string[]; restored: number; changed_since: number; left_approved: number; is_done: boolean }>>(`/api/v1/projects/${projectId}/polygons/simplify/undo`, { run_id: runId });
     return response.data.data;
   },
 };

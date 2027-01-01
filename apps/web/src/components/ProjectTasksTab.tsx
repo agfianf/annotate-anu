@@ -14,7 +14,7 @@ import { tasksApi, type ProjectDetail, type Task } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { PREVIEW_IDS, previewsQuery } from '@/lib/previews';
 import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
-import { invalidateShapes, invalidateWork, patchCachedTask, tasksQuery } from '@/lib/queries';
+import { invalidateWork, patchCachedTask, tasksQuery } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import ConfirmationModal from './ConfirmationModal';
 import type { Split } from './kanban/types';
@@ -297,7 +297,6 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
             places={[simplifying === 'project' ? { name: 'the whole project', scope: {} } : { name: `“${simplifying.name}”`, scope: { task_ids: [simplifying.id] } }]}
             projectId={projectId}
             onClose={() => setSimplifying(null)}
-            onChanged={() => invalidateShapes(queryClient)}
           />
         </Suspense>
       )}

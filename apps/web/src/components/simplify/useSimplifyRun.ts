@@ -15,16 +15,18 @@ export interface SimplifyRun {
   pointsAfter: number
   /** Polygons that somebody edited since, so that they were not put back. */
   changedSince: number
+  /** Polygons in jobs that were approved since, which this user may not change. */
+  leftApproved: number
   error?: string
 }
 
 /** What one request did. */
 interface Part extends Partial<Omit<SimplifyRun, 'isUndo' | 'state' | 'error'>> { imageIds: string[]; isLast: boolean }
 
-const NOTHING = { seen: 0, polygons: 0, pointsBefore: 0, pointsAfter: 0, changedSince: 0 }
+const NOTHING = { seen: 0, polygons: 0, pointsBefore: 0, pointsAfter: 0, changedSince: 0, leftApproved: 0 }
 
-/** Simplifies on the server, one part after the other, so that it can be stopped and a failure loses nothing. `onChanged` gets the job images that are different from before, also when only some of the parts were done. */
-export function useSimplifyRun(projectId: string | number | undefined, onChanged: (jobImageIds: string[]) => void) {
+/** Simplifies on the server, one part after the other, so that it can be stopped and a failure loses nothing. `onChanged` gets the job images that are different from before, also when only some of the parts were done. After a failure it gets null: what was on its way may be done, and nobody knows on which images. */
+export function useSimplifyRun(projectId: string | number | undefined, onChanged: (jobImageIds: string[] | null) => void) {
   const [run, setRun] = useState<SimplifyRun | null>(null)
   const isStopped = useRef(false)
   const next = useRef<() => Promise<Part>>(null)
@@ -53,7 +55,8 @@ export function useSimplifyRun(projectId: string | number | undefined, onChanged
       error = describeServiceError(failure)
     }
     setRun(run => run && { ...run, state: isDone ? 'done' : 'stopped', error })
-    if (changed.size > 0) onChanged([...changed])
+    if (error !== undefined) onChanged(null)
+    else if (changed.size > 0) onChanged([...changed])
   }
 
   const start = (scope: PolygonScope, tolerance: number) => {
@@ -72,7 +75,7 @@ export function useSimplifyRun(projectId: string | number | undefined, onChanged
   const undo = (runId = started.current) => {
     next.current = async () => {
       const part = await simplifyApi.undoPart(projectId!, runId!)
-      return { imageIds: part.image_ids, isLast: part.is_done, polygons: part.restored, changedSince: part.changed_since }
+      return { imageIds: part.image_ids, isLast: part.is_done, polygons: part.restored, changedSince: part.changed_since, leftApproved: part.left_approved }
     }
     setRun({ ...NOTHING, isUndo: true, state: 'running' })
     return goOn()

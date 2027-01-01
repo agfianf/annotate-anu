@@ -84,7 +84,7 @@ class SimplifyRequest(PolygonScope):
 
 
 class SimplifyPart(BaseModel):
-    """What one request did. A large scope takes several."""
+    """What one request did, or had done already when it is sent again. A large scope takes several."""
 
     image_ids: list[UUID] = Field(description="Job images with a polygon that changed")
     polygons: int
@@ -104,4 +104,7 @@ class SimplifyUndone(BaseModel):
     image_ids: list[UUID]
     restored: int
     changed_since: int = Field(description="Polygons that somebody edited since, which stay")
+    left_approved: int = Field(
+        description="Polygons in jobs that were approved since, which the caller may not change. Only with the last part"
+    )
     is_done: bool
