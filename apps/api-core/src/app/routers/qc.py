@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
@@ -16,6 +16,7 @@ from app.helpers.response_api import JsonResponse
 from app.schemas.auth import UserBase
 from app.schemas.preview import PreviewPicture
 from app.services.qc import QCService
+from app.tasks.object_crop import prepare_when_done
 
 router = APIRouter(prefix="/api/v1/qc", tags=["QC"])
 
@@ -318,6 +319,7 @@ async def sync_session(
     payload: SyncRequest,
     current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
+    background: BackgroundTasks,
 ):
     """Apply QC results: tag rows, move the job on, and optionally write the manifest.
 
@@ -331,6 +333,7 @@ async def sync_session(
         connection_id=payload.connection_id,
         key=payload.key,
     )
+    prepare_when_done(background, result["job"])
     return JsonResponse(
         data=result,
         message=f"Applied {result['applied']['tagged']} verdict(s)",

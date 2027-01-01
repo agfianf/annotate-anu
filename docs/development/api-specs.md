@@ -190,6 +190,8 @@ A version is a frozen copy of the images and labels of a project, made by the Ce
 - `DELETE /projects/{project_id}/images`
 - `GET /projects/{project_id}/images/available`
 - `GET /projects/{project_id}/explore`
+- `GET /projects/{project_id}/explore/objects`
+- `GET /projects/{project_id}/explore/crops`
 - `GET /projects/{project_id}/explore/sidebar`
 - `POST /projects/{project_id}/images/bulk-tag`
 - `DELETE /projects/{project_id}/images/bulk-tag`
