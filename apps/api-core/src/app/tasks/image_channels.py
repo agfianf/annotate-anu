@@ -12,7 +12,7 @@ from app.helpers.logger import logger
 from app.services.image_channels import read_project
 from app.tasks.main import celery_app
 
-#: How long nobody else starts it for the project, counted from the last files it read. It is also how long the task may wait for a worker, and how long files whose folder is not there are left alone
+#: How long nobody else starts it for the project, counted from the last files it read. It is also how long the task may wait for a worker, and how long files that could not be opened are left alone
 LOCK_SECONDS = 600
 #: After the queue could not be reached, this process does not try again for so long
 REST_SECONDS = 60

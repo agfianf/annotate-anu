@@ -1,6 +1,7 @@
 """How many channels an image has: what its header says, where it is kept, and how the images of before get it."""
 
 import asyncio
+import errno
 
 import pytest
 from PIL import Image
@@ -12,7 +13,7 @@ from app.helpers.images import channels_of
 from app.models.data_management import project_images, shared_images
 from app.repositories.project_image import file_format
 from app.repositories.shared_image import SharedImageRepository
-from app.services.image_channels import read_project
+from app.services.image_channels import read_channels, read_project
 from app.services.image_quality_service import ImageQualityService
 from app.tasks import image_channels
 from tests.api_support import asgi_client, make_world
@@ -203,6 +204,25 @@ async def test_images_of_before_are_looked_into(engine, share, queue):
         {"id": "4", "name": "RGB with transparency", "color": None, "images": 1},
         {"id": "unknown", "name": "Unknown", "color": None, "images": 3},
     ]
+
+
+@pytest.mark.parametrize("number", [errno.EIO, errno.ESTALE, errno.EACCES])
+def test_a_disk_that_fails_for_a_moment_leaves_the_file_for_later(share, monkeypatch, number):
+    Image.new("RGB", (4, 4)).save(share / "there.png")
+
+    def fail(*_args, **_kwargs):
+        raise OSError(number, "not now")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(Image, "open", fail)
+        assert read_channels("there.png") is None
+    assert read_channels("there.png") == 3
+
+
+@pytest.mark.parametrize("content", [b"", b"no picture", b"\x89PNG\r\n\x1a\n\x00\x00"])
+def test_a_damaged_file_is_not_read_again(share, content):
+    (share / "broken.png").write_bytes(content)
+    assert read_channels("broken.png") == 0
 
 
 async def test_all_files_are_read_in_several_rounds(engine, share, monkeypatch):

@@ -25,7 +25,7 @@ FILES_A_ROUND = 500
 
 
 def read_channels(file_path: str) -> int | None:
-    """The channels of a file, 0 when it is gone or no picture, and None when its folder is not there now. Blocking."""
+    """The channels of a file, 0 when it is gone or no picture, and None when that cannot be told now: its folder is not there, or the disk or the network failed. Blocking."""
     try:
         with Image.open(resolve_image_path(file_path)) as img:
             return channels_of(img)
@@ -35,6 +35,10 @@ def read_channels(file_path: str) -> int | None:
         except OSError:
             return None
     except Exception as error:
+        # An error of the system has a number, and can be over by the next time
+        if isinstance(error, OSError) and error.errno is not None:
+            logger.warning("%s cannot be opened now: %s", file_path, error)
+            return None
         # Pillow raises nearly anything for a damaged file
         logger.warning("The channels of %s cannot be read: %s", file_path, error)
         return 0
@@ -43,7 +47,7 @@ def read_channels(file_path: str) -> int | None:
 async def read_project(
     connection: AsyncConnection, project_id: int, after_each_round: Callable[[], Awaitable[None]]
 ) -> tuple[int, int]:
-    """Look into every file of the project that nobody looked into. Returns how many were, and how many have to wait because their folder is not there."""
+    """Look into every file of the project that nobody looked into. Returns how many were, and how many have to wait because they could not be opened now."""
     done = left = 0
     after, loop = None, asyncio.get_running_loop()
     with ThreadPoolExecutor(READERS) as pool:
