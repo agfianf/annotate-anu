@@ -21,11 +21,12 @@ const GROUPS: Array<{ title: string; keys: Array<[keys: string, action: string]>
     ['Command + C', 'Copy all that are selected'], ['Command + V', 'Paste at the pointer, or at the same place on another image'], ['Command + D', 'Duplicate'], ['Delete / Backspace', 'Delete'], ['Right-click', 'Change the label or attributes'],
   ] },
   { title: 'Suggestions of a model', keys: [['A', 'Accept, and go to the next one'], ['X', 'Reject, and go to the next one'], ['1 – 9', 'Accept with this label']] },
-  { title: 'Points of a selected polygon', keys: [['Click / Drag', 'On an edge: add a point there'], ['Command + Click', 'Add a point wherever the edge is short'], ['Double-click', 'Remove a point']] },
+  { title: 'Points of a selected polygon', keys: [['Click / Drag', 'On an edge: add a point there'], ['Command + Drag', 'Choose the points in the frame'], ['Command + Click', 'Choose a point or take it out; beside the outline, add one'], ['Command + Shift + Drag', 'Take the points in the frame out'], ['Drag / Arrow keys', 'Move all chosen points'], ['Delete / Backspace', 'Remove all chosen points'], ['Double-click', 'Remove a point']] },
   { title: 'History', keys: [['Command + Z', 'Undo'], ['Command + Shift + Z / Command + Y', 'Redo']] },
   { title: 'View', keys: [
     ['Wheel', 'Zoom at the pointer'], ['+', 'Zoom in'], ['-', 'Zoom out'], ['0', 'Fit the image to the screen'], ['Space + Drag', 'Move the image; the middle mouse button does it too'],
     ['Z', 'Zoom to the selected annotations; a double-click in the list does it too'], ['H', 'Highlight mode: darken everything outside the annotations'],
+    ['O', 'Show shapes that overlap or touch'], ['[ / ]', 'Overlapping pair before or after this one'],
     ['Command + B', 'Show or hide the annotations'], ['?', 'This help'],
   ] },
 ]

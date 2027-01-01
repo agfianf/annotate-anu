@@ -7,7 +7,7 @@ import { ImagesDone } from '@/components/tasks/ImagesDone';
 import { imagesNote } from '@/components/tasks/task-list';
 import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu';
 import { buttonVariants } from '@/components/ui/button-variants';
-import { Archive, ArchiveRestore, Check, RotateCcw, Trash2, Undo } from '@/components/ui/icons';
+import { Archive, ArchiveRestore, Check, Pentagon, RotateCcw, Trash2, Undo } from '@/components/ui/icons';
 import { StatusDot } from '@/components/ui/StatusDot';
 import type { Job } from '@/lib/api-client';
 import { formatRelativeTime } from '@/lib/format';
@@ -26,6 +26,8 @@ export interface JobListProps {
   onAccept: (job: Job) => void;
   onReturn: (job: Job) => void;
   onReopen: (job: Job) => void;
+  /** Who may annotate. */
+  onSimplify?: (job: Job) => void;
   /** Administrators only. */
   onArchiveToggle?: (job: Job) => void;
   onDelete?: (job: Job) => void;
@@ -56,7 +58,7 @@ export function JobList({ jobs, ...row }: JobListProps) {
 /** Above the link that covers the row. */
 const ON_TOP = 'relative z-[2]';
 
-function JobRow({ job, projectId, userId, canManage, onAssigneeChange, onComplete, onAccept, onReturn, onReopen, onArchiveToggle, onDelete }: { job: Job } & Omit<JobListProps, 'jobs'>) {
+function JobRow({ job, projectId, userId, canManage, onAssigneeChange, onComplete, onAccept, onReturn, onReopen, onSimplify, onArchiveToggle, onDelete }: { job: Job } & Omit<JobListProps, 'jobs'>) {
   const isMine = !!userId && job.assignee_id === userId;
   const isBack = isReturned(job);
 
@@ -66,6 +68,7 @@ function JobRow({ job, projectId, userId, canManage, onAssigneeChange, onComplet
   if (job.status === 'in_progress' && (canManage || isMine)) items.push({ icon: <Check />, name: 'Mark as done', onClick: () => onComplete(job) });
   if (canManage && job.status === 'approved') items.push({ icon: <Undo />, name: 'Return', onClick: () => onReturn(job) });
   if (canManage && job.status === 'rejected') items.push({ icon: <RotateCcw />, name: 'Reopen', onClick: () => onReopen(job) });
+  if (onSimplify) items.push({ icon: <Pentagon />, name: 'Simplify polygons', onClick: () => onSimplify(job) });
   if (onArchiveToggle) items.push({ icon: job.is_archived ? <ArchiveRestore /> : <Archive />, name: job.is_archived ? 'Restore' : 'Archive', onClick: () => onArchiveToggle(job) });
   if (onDelete && job.is_archived) items.push({ icon: <Trash2 />, name: 'Delete for good', isDanger: true, onClick: () => onDelete(job) });
 

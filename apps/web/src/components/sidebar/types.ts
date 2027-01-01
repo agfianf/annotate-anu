@@ -53,6 +53,11 @@ export interface AnnotationsSidebarProps {
   // Deletion handlers
   onDeleteAnnotation: (id: string) => void;
   onBulkDeleteAnnotations: (ids: string[]) => void;
+  /** Whether shapes that overlap are marked on the canvas. */
+  isShowingOverlaps: boolean;
+  onToggleOverlaps: () => void;
+  /** Opens the dialog that takes points out of polygons. */
+  onSimplify: () => void;
   onDeleteAnnotationsAnywhere: (annotations: Annotation[]) => void; // also on other images
 
   // Modification handlers

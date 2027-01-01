@@ -333,16 +333,20 @@ class PredictionRepository:
     async def linkable(
         connection: AsyncConnection, kind: str, image_id: UUID, ids: set[UUID]
     ) -> dict[UUID, UUID | None]:
-        """Those of these suggestions that are on the image and of this kind of shape, each with the label already made from it."""
+        """Those of these suggestions that are on the image and can become this kind of label, each with the label already made from it.
+
+        A suggested box may have become a polygon, when a part of it was cut off. A suggestion is one label at most, whatever its kind.
+        """
         table = LABEL_TABLES[kind]
-        is_kind = predictions.c.polygon.is_(None)
+        (other,) = (other for name, other in LABEL_TABLES.items() if name != kind)
         stmt = (
             select(predictions.c.id, table.c.id.label("made"))
             .select_from(predictions.outerjoin(table, table.c.prediction_id == predictions.c.id))
             .where(
                 predictions.c.image_id == image_id,
                 predictions.c.id.in_(ids),
-                is_kind if kind == "detections" else ~is_kind,
+                or_(predictions.c.polygon.is_(None), kind != "detections"),
+                ~select(other.c.id).where(other.c.prediction_id == predictions.c.id).exists(),
             )
         )
         return {row.id: row.made for row in await connection.execute(stmt)}

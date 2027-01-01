@@ -35,6 +35,7 @@ READING_POSTS = {
     "/api/v1/projects/{project_id}/auto-label/selection",
     "/api/v1/projects/{project_id}/sets/resolve",
     "/api/v1/projects/{project_id}/annotations/batch",
+    "/api/v1/projects/{project_id}/polygons/simplify/preview",
     "/api/v1/share/batch-info",
     "/api/v1/share/resolve-selection",
 }

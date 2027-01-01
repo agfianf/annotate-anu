@@ -13,6 +13,9 @@
 - `observable.ts` holds values that change with the pointer. `view.ts` (zoom and offset), `useHover.ts` and the `CanvasState` of `gestures.ts` are made of them, so only what shows such a value is updated.
 - `pointer.ts` turns mouse, pen and touch into gestures, `gestures.ts` says what a press, drag or click does to the annotations, `useCanvasKeys.ts` does the same for keys. Keys of the page itself are in `lib/shortcuts.ts`; the list a user sees is `components/annotation/ShortcutsHelp.tsx`.
 
+- `points.ts` knows which points of selected polygons are chosen (`CanvasState.points`). A polygon whose number of points changed has none chosen any more.
+- `OverlapLayer.tsx` marks what `lib/overlaps.ts` found. That file and its clipping library (`clipper2-ts`) are loaded when somebody asks for overlaps; `hooks/useOverlaps.ts` holds the pair that is looked at. A shape has one outline, so a hole is reached through a slit without width, which the non-zero fill leaves empty.
+
 ## Annotations
 
 1. An edit is a list of `{ before, after }`, made in `hooks/useAnnotationActions.ts`. It is applied to the store (`lib/annotation-store.ts`), noted in the history of its image (`annotation-history.ts`) and given to the saver.
@@ -28,6 +31,8 @@ In a job, what a model finds with a text prompt, boxes or Auto-Detect is no anno
 - Accepting is one edit: the suggestion goes and an annotation with its `predictionId` comes. The saver sends the two together, so undo takes both back, and a suggestion that was accepted twice makes one annotation.
 - What somebody rejected is remembered, and the server leaves it out when a model finds it again. Removing an annotation that was a suggestion counts as rejecting it.
 - Deciding on a whole job happens on the server (`POST /api/v1/jobs/{id}/predictions/decide`), after the page has saved its edits. `reopen` with the IDs of the answer takes it back.
+
+- Simplifying a job, a set, a task or a project happens on the server too (`components/simplify/`), and the page loads what changed again. What the page has itself, such as the image on screen, is simplified in the browser with `lib/simplify.ts`. Both keep to the same rules.
 
 Without a job there are no suggestions, and models make annotations right away. The page then keeps images, labels and annotations in IndexedDB (`hooks/useStorage.ts`, `lib/storage.ts`).
 

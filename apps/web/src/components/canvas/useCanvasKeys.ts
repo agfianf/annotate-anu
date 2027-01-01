@@ -5,7 +5,8 @@ import { newAnnotationId } from '@/lib/annotation-store'
 import { plural } from '@/lib/plural'
 import { isDialogOpen, isTyping } from '@/lib/shortcuts'
 import { annotationBounds, clipBox, moveAnnotation, type Point } from './geometry'
-import { copiesOf, finishPolygon, pasted, type CanvasState } from './gestures'
+import { copiesOf, finishPolygon, pasted, selectedPolygons, withPoints, type CanvasState } from './gestures'
+import { movedPoints, NO_POINTS, stillChosen, withoutPoints } from './points'
 import type { CanvasPointer } from './pointer'
 import type { CanvasView } from './view'
 
@@ -19,6 +20,18 @@ interface CanvasKeysOptions {
   view: CanvasView
   state: CanvasState
   pointer: CanvasPointer
+}
+
+const isMenuOpen = () => document.querySelector('[role="menu"], [role="listbox"], [data-popover]') !== null
+
+/** Take the chosen points out of their polygons, in one step to undo. */
+export function removePoints({ model }: CanvasPointer, state: CanvasState): void {
+  const polygons = selectedPolygons(withPoints(model.selected, model.pointsOfOneOnly))
+  const { changed, tooFew } = withoutPoints(polygons, stillChosen(state.points.get(), polygons))
+  if (tooFew > 0) toast.error('A polygon needs three points, so nothing was removed from it. Escape lets go of the points, and then Delete removes the whole polygon.')
+  if (changed.length === 0) return
+  state.points.set(NO_POINTS)
+  model.onUpdate(changed)
 }
 
 /** Keys that act on the canvas itself. Tools, images, undo and zoom are the page's (useKeyboardShortcuts). */
@@ -60,6 +73,34 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
       onAdd({ id: newAnnotationId(), type: 'rectangle', ...clipBox({ x: middle.x - width / 2, y: middle.y - height / 2, width, height }, image) })
     }
 
+    /** The selected polygons that show their points, and which of these are chosen. */
+    const points = () => {
+      const { selected, tool, isReadOnly, pointsOfOneOnly } = pointer.model
+      const polygons = tool === 'select' && !isReadOnly ? selectedPolygons(withPoints(selected, pointsOfOneOnly)) : []
+      return { polygons, chosen: stillChosen(state.points.get(), polygons) }
+    }
+
+    /** Keys that are about the chosen points, as long as there are any, and not about the whole shape. Returns whether this was one. */
+    const onPointsKey = (event: KeyboardEvent, onCanvas: boolean): boolean => {
+      const { polygons, chosen } = points()
+      if (chosen.size === 0) return false
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        // The menu of a shape deletes that one, which need not be the one with the points
+        if (event.target instanceof Element && event.target.closest('[role="menu"]')) return false
+        removePoints(pointer, state)
+        return true
+      }
+      if (event.key === 'Escape' && !isMenuOpen()) {
+        if (!pointer.cancel()) state.points.set(NO_POINTS)
+        return true
+      }
+      if (!(event.key in ARROWS) || !onCanvas || event.altKey) return false
+      const { x, y } = ARROWS[event.key]
+      const step = event.shiftKey ? 10 : 1
+      pointer.model.onUpdate(movedPoints(polygons, chosen, { x: x * step, y: y * step }, pointer.model.image))
+      return true
+    }
+
     const nudge = ({ x, y }: Point, event: KeyboardEvent) => {
       const { selected, image, onUpdate } = pointer.model
       const step = event.shiftKey ? 10 : 1
@@ -81,6 +122,7 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
       const draft = state.draft.get()
       const command = event.ctrlKey || event.metaKey
       const onCanvas = event.target === document.body || event.target === container.current
+      if (onPointsKey(event, onCanvas)) return true
       if (event.key === 'Escape') {
         if (pointer.cancel()) return true
         if (draft && draft.kind === tool) {
@@ -88,7 +130,7 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
           return true
         }
         // A menu or tooltip that is open closes first
-        if ((selectedIds.length === 0 && chosen.length === 0) || document.querySelector('[role="menu"], [role="listbox"], [data-popover]')) return false
+        if ((selectedIds.length === 0 && chosen.length === 0) || isMenuOpen()) return false
         onSelect([])
         return true
       }
@@ -131,6 +173,7 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Tab') focusByKeyboard = true
+      if (event.key === 'Control' || event.key === 'Meta') setPointKey(points().polygons.length > 0)
       if (isTyping(event.target) || isDialogOpen() || !onKey(event)) return
       event.preventDefault()
       event.stopPropagation()
@@ -141,19 +184,31 @@ export function useCanvasKeys({ container, imageId, view, state, pointer }: Canv
       pointer.updateCursor()
       return true
     }
-    const onKeyUp = (event: KeyboardEvent) => { if (event.key === ' ' && releasePan()) event.preventDefault() }
+    const setPointKey = (isHeld: boolean) => {
+      if (state.pointKey.get() === isHeld) return
+      state.pointKey.set(isHeld)
+      pointer.updateCursor()
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Control' || event.key === 'Meta') setPointKey(false)
+      if (event.key === ' ' && releasePan()) event.preventDefault()
+    }
+    const onBlur = () => {
+      releasePan()
+      setPointKey(false)
+    }
     const onPointerDown = () => { focusByKeyboard = false }
 
     // In the capture phase, so that a key used here does not reach the page's shortcuts as well.
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp, true)
     window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('blur', releasePan)
+    window.addEventListener('blur', onBlur)
     return () => {
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp, true)
       window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('blur', releasePan)
+      window.removeEventListener('blur', onBlur)
     }
   }, [container, imageId, view, state, pointer])
 }

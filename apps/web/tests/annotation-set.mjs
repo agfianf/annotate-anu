@@ -528,6 +528,26 @@ test('an arrow key does not throw away a shape that is being drawn', async ({ p,
   await shown(p, 1)
 })
 
+test('the polygons of a set are simplified in every job, and get their points back', async ({ p, fixture }) => {
+  const { label, images } = fixture
+  const circle = Array.from({ length: 200 }, (_, i) => [900 + 300 * Math.cos(i * Math.PI / 100), 500 + 300 * Math.sin(i * Math.PI / 100)])
+  for (const image of images) await api.reset(image.job_id, image, [{ type: 'polygon', labelId: label, points: circle }])
+  const points = () => Promise.all(images.map(async image => (await api.stored(image))[0].points.length))
+  await annotateAll(p, fixture)
+  await shown(p, 1)
+  await p.clickButton('Take points out')
+  await has(p, 'This set')
+  await p.page.evaluate(() => [...document.querySelectorAll('[role=dialog] [role=radio]')].find(({ innerText }) => innerText.trim() === 'This set').click())
+  await has(p, '600 points in 3 polygons on 3 images')
+  await shot(p, 'set-simplify')
+  await p.clickButton('Simplify 3 polygons', '[role=dialog]')
+  await has(p, 'Polygons simplified')
+  assert.ok((await points()).every(n => n > 8 && n < 60), `${await points()} points`)
+  await p.clickButton('Undo', '[role=dialog]')
+  await has(p, 'The points are back')
+  assert.deepEqual(await points(), [200, 200, 200])
+})
+
 test('a set that is gone says so and leads back', async ({ p }) => {
   await open('/annotation?setId=p1-gone')(p)
   await has(p, 'This set could not be opened')

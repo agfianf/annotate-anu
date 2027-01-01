@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useDeferredValue, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { findJobs, JOB_ORDERS, ofAssignee, sortJobs, type JobOrder } from '@/components/jobs/job-list';
@@ -33,6 +33,8 @@ import { invalidateWork, jobsQuery, projectQuery, taskQuery } from '@/lib/querie
 import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
+const SimplifyDialog = lazy(() => import('@/components/simplify/SimplifyDialog').then((module) => ({ default: module.SimplifyDialog })));
+
 type Pending = { action: 'archive' | 'delete' | 'complete'; job: Job };
 
 export default function JobsPage() {
@@ -49,6 +51,7 @@ export default function JobsPage() {
   const [order, setOrder] = useState<JobOrder>('first');
   const [pending, setPending] = useState<Pending | null>(null);
   const [returning, setReturning] = useState<Job | null>(null);
+  const [simplifying, setSimplifying] = useState<Job | null>(null);
 
   const task = useQuery(taskQuery(taskId));
   const jobList = useQuery({ ...jobsQuery(taskId, includeArchived), placeholderData: keepPreviousData });
@@ -268,6 +271,7 @@ export default function JobsPage() {
             onReopen={(job) =>
               void change(job, () => jobsApi.reopen(job.id), `Job #${job.id} is open again`, 'The job could not be reopened')
             }
+            onSimplify={role && role !== 'viewer' ? setSimplifying : undefined}
             onArchiveToggle={
               isAdmin
                 ? (job) =>
@@ -281,6 +285,15 @@ export default function JobsPage() {
         )}
       </div>
 
+      {simplifying && (
+        <Suspense fallback={null}>
+          <SimplifyDialog
+            places={[{ name: `job #${simplifying.id}`, scope: { job_ids: [Number(simplifying.id)] } }]}
+            projectId={projectId}
+            onClose={() => setSimplifying(null)}
+          />
+        </Suspense>
+      )}
       <ReturnJobDialog job={returning} onClose={() => setReturning(null)} onReturn={returnJob} />
       <ConfirmationModal
         isOpen={pending !== null}

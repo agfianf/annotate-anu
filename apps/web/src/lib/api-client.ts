@@ -7,6 +7,7 @@ import type { SavePayload } from './annotation-payload';
 import type { ImageFilterContract } from './explore-filter-contract';
 import type { MyWork } from './my-work';
 import type { PredictionItem, PredictionRow } from './suggestions';
+import type { SimplifyCounts } from './simplify';
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import axios from 'axios';
 
@@ -1186,6 +1187,55 @@ export const setsApi = {
   /** The annotations of up to 100 job images of any job of the project, in the order of their IDs. */
   async annotations(projectId: string, imageIds: string[]): Promise<ImageAnnotationsResponse[]> {
     const response = await apiClient.post<ApiResponse<ImageAnnotationsResponse[]>>(`/api/v1/projects/${projectId}/annotations/batch`, { image_ids: imageIds });
+    return response.data.data;
+  },
+};
+
+/** Which polygons of a project: of these tasks, of these jobs, of the images of a set, or without any of them all. */
+export interface PolygonScope {
+  task_ids?: number[];
+  job_ids?: number[];
+  job_image_ids?: string[];
+  /** Approved jobs too, for those who may approve. */
+  include_approved?: boolean;
+}
+
+export interface SimplifyPreview extends SimplifyCounts {
+  /** The levels were worked out from a part of the polygons, because there are many. */
+  is_estimate: boolean;
+  approved_jobs: number;
+  may_include_approved: boolean;
+  /** What this user did last and can still undo. */
+  last_run: { run_id: string; created_at: string; polygons: number } | null;
+}
+
+export interface SimplifyPart {
+  /** Job images with a polygon that changed. */
+  image_ids: string[];
+  polygons: number;
+  seen: number;
+  points_before: number;
+  points_after: number;
+  /** Where to go on. Null when it is done. */
+  next: string | null;
+}
+
+/** Takes points out of many polygons. A large scope takes several requests, and each of them is either done or not. */
+export const simplifyApi = {
+  async preview(projectId: string | number, scope: PolygonScope, tolerances: readonly number[], signal?: AbortSignal): Promise<SimplifyPreview> {
+    const response = await apiClient.post<ApiResponse<SimplifyPreview>>(`/api/v1/projects/${projectId}/polygons/simplify/preview`, { ...scope, tolerances }, { signal });
+    return response.data.data;
+  },
+
+  /** Every part of one run has the same `run_id`, and starts `after` the one before. */
+  async part(projectId: string | number, scope: PolygonScope, body: { run_id: string; tolerance: number; after: string | null }): Promise<SimplifyPart> {
+    const response = await apiClient.post<ApiResponse<SimplifyPart>>(`/api/v1/projects/${projectId}/polygons/simplify`, { ...scope, ...body });
+    return response.data.data;
+  },
+
+  /** Puts a part of a run back. Repeat it until it is done. */
+  async undoPart(projectId: string | number, runId: string): Promise<{ image_ids: string[]; restored: number; changed_since: number; left_approved: number; is_done: boolean }> {
+    const response = await apiClient.post<ApiResponse<{ image_ids: string[]; restored: number; changed_since: number; left_approved: number; is_done: boolean }>>(`/api/v1/projects/${projectId}/polygons/simplify/undo`, { run_id: runId });
     return response.data.data;
   },
 };

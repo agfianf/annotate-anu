@@ -213,3 +213,67 @@ test('a frame takes what the list shows', () => {
   deciding.press([10, 10], [400, 400])
   assert.deepEqual([deciding.selected(), deciding.chosen()], [[], ['s']])
 })
+
+const ctrl = { shift: false, ctrl: true }
+const octagon: PolygonAnnotation = { ...base, id: 'o', type: 'polygon', points: [[300, 100], [400, 100], [500, 200], [500, 300], [400, 400], [300, 400], [200, 300], [200, 200]].map(([x, y]) => ({ x, y })) }
+const indicesOf = (c: ReturnType<typeof setup>, id = 'o') => [...c.state.points.get().get(id)?.indices ?? []].sort((a, b) => a - b)
+
+test('with Ctrl a frame chooses points of the selected polygon, which then move together', () => {
+  const c = setup([octagon, box('a', 600, 600)], ['o'])
+  c.press([250, 50], [450, 150], ctrl)
+  assert.deepEqual(indicesOf(c), [0, 1])
+  assert.deepEqual(c.selected(), ['o'], 'it lets go of nothing')
+  c.press([480, 180], [520, 320], ctrl)
+  assert.deepEqual(indicesOf(c), [0, 1, 2, 3], 'the next frame adds')
+  c.press([480, 280], [520, 320], { shift: true, ctrl: true })
+  assert.deepEqual(indicesOf(c), [0, 1, 2], 'with Shift it takes out')
+  c.press([300, 100], undefined, ctrl)
+  assert.deepEqual(indicesOf(c), [1, 2], 'a click on a point takes it out')
+  c.press([300, 100], undefined, ctrl)
+  c.press([400, 100], [410, 130])
+  const moved = c.updated.pop() as PolygonAnnotation
+  assert.deepEqual(moved.points.slice(0, 4), [{ x: 310, y: 130 }, { x: 410, y: 130 }, { x: 510, y: 230 }, { x: 500, y: 300 }])
+  assert.equal(moved.points.length, 8)
+  assert.deepEqual(indicesOf(c), [0, 1, 2], 'they stay chosen')
+})
+
+test('chosen points keep their places to each other at the edge of the image', () => {
+  const c = setup([octagon], ['o'])
+  c.press([250, 50], [550, 220], ctrl)
+  assert.deepEqual(indicesOf(c), [0, 1, 2])
+  c.press([300, 100], [300, -300])
+  assert.deepEqual((c.updated.pop() as PolygonAnnotation).points.slice(0, 3), [{ x: 300, y: 0 }, { x: 400, y: 0 }, { x: 500, y: 100 }])
+})
+
+test('a click beside them lets go of the points first, and of the polygon after that', () => {
+  const c = setup([octagon], ['o'])
+  c.press([250, 50], [450, 150], ctrl)
+  c.press([900, 900])
+  assert.deepEqual([indicesOf(c), c.selected()], [[], ['o']])
+  c.press([900, 900])
+  assert.deepEqual(c.selected(), [])
+  const inside = setup([octagon], ['o'])
+  inside.press([250, 50], [450, 150], ctrl)
+  inside.press([350, 250])
+  assert.deepEqual([indicesOf(inside), inside.selected(), inside.updated], [[], ['o'], []])
+})
+
+test('a click with Ctrl adds a point beside the outline only, and elsewhere selects or does nothing', () => {
+  const c = setup([octagon, box('a', 600, 600)], ['o'])
+  c.press([350, 250], undefined, ctrl)
+  c.press([900, 900], undefined, ctrl)
+  assert.deepEqual([c.updated, c.selected()], [[], ['o']])
+  c.press([350, 92], undefined, ctrl)
+  assert.deepEqual((c.updated.pop() as PolygonAnnotation).points[1], { x: 350, y: 92 })
+  c.press([650, 650], undefined, ctrl)
+  assert.deepEqual(c.selected(), ['a'])
+})
+
+test('with Ctrl and no polygon selected a frame is about shapes, and where nothing may change too', () => {
+  const c = setup([octagon, box('a', 600, 600)], ['a'])
+  c.press([10, 10], [450, 450], ctrl)
+  assert.deepEqual([c.selected(), c.state.points.get().size], [['o'], 0])
+  const readOnly = setup([octagon], ['o'], {}, { isReadOnly: true })
+  readOnly.press([250, 50], [450, 150], ctrl)
+  assert.equal(readOnly.state.points.get().size, 0)
+})

@@ -36,6 +36,7 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
   canManage,
   onChoose,
   onSplitChange,
+  onSimplify,
   onArchiveToggle,
   onDelete,
   onGrab,
@@ -60,7 +61,7 @@ export const KanbanTaskCard = memo(function KanbanTaskCard({
               <GripVertical className="size-4" />
             </span>
           )}
-          <TaskMenu task={task} onDetails={onChoose} canManage={canManage} onSplitChange={onSplitChange} onArchiveToggle={onArchiveToggle} onDelete={onDelete} />
+          <TaskMenu task={task} onDetails={onChoose} canManage={canManage} onSplitChange={onSplitChange} onSimplify={onSimplify} onArchiveToggle={onArchiveToggle} onDelete={onDelete} />
         </span>
       </div>
       <CardFace task={task} />

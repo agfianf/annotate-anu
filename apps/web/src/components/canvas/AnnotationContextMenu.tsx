@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom'
 import { Check, Edit3, Pentagon, Trash2 } from '@/components/ui/icons'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
 import { shortcutFor } from '@/lib/shortcuts'
+import { fewerPoints, isPolygon, SIMPLIFY_LEVELS } from '@/lib/simplify'
 import type { Annotation, AttributeValue, Label, LabelAttributeDefinition, PolygonAnnotation } from '@/types/annotations'
-import { annotationBounds, simplified, type Point } from './geometry'
+import type { Point } from './geometry'
 import { FALLBACK_COLOR } from './paint'
 import { keepInside } from './placement'
 
@@ -27,18 +28,15 @@ const itemClass = 'w-full px-3 py-1.5 flex items-center gap-2 text-xs text-left 
 
 const Swatch = ({ color }: { color: string }) => <span className="w-3 h-3 rounded-xs shrink-0 border border-gray-400/50" style={{ backgroundColor: color }} />
 
-/** How far the outline may move, as a share of the diagonal of the shape. */
-const SIMPLER: Array<[name: string, tolerance: number]> = [['Simplify', 0.002], ['Simplify more', 0.01]]
+const SIMPLER: Array<[name: string, tolerance: number]> = [['Simplify', SIMPLIFY_LEVELS[0].tolerance], ['Simplify more', SIMPLIFY_LEVELS[2].tolerance]]
 
 /** The outline with fewer points, where that makes a difference. */
 function simplerOutlines(annotation: Annotation) {
-  if (annotation.type !== 'polygon') return []
-  const { points } = annotation as PolygonAnnotation
-  const { width, height } = annotationBounds(annotation)
-  let fewest = points.length
+  if (!isPolygon(annotation)) return []
+  let fewest = annotation.points.length
   return SIMPLER.flatMap(([name, tolerance]) => {
-    const fewer = simplified(points, Math.hypot(width, height) * tolerance)
-    if (fewer.length >= fewest) return []
+    const fewer = fewerPoints(annotation.points, tolerance)
+    if (!fewer || fewer.length >= fewest) return []
     fewest = fewer.length
     return [{ name, points: fewer }]
   })

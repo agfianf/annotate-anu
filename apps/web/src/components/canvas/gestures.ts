@@ -1,11 +1,12 @@
 import { newAnnotationId } from '../../lib/annotation-store.ts'
 import type { Annotation, PolygonAnnotation, RectangleAnnotation, Tool } from '../../types/annotations'
 import {
-  annotationArea, annotationBounds, boxBetween, clampPoint, clipBox, distance, insertionIndex, moveAnnotation, nearestOnSegment, outlineArea, overlaps, union, withoutRepeats,
+  annotationArea, annotationBounds, boxBetween, clampPoint, clipBox, distance, distanceToSegment, insertionIndex, moveAnnotation, nearestOnSegment, outlineArea, overlaps, union, withoutRepeats,
   type Bounds, type Point, type Size,
 } from './geometry.ts'
 import { hitsAnnotation, type ShownAnnotations } from './hit-test.ts'
 import { Observable } from './observable.ts'
+import { isChosen, movedPoints, NO_POINTS, stillChosen, toggled, withFrame, withinImage, withMovedPoints, type PointChoice } from './points.ts'
 import type { CanvasView } from './view.ts'
 
 export type NewShape = Pick<RectangleAnnotation, 'id' | 'type' | 'x' | 'y' | 'width' | 'height'> | Pick<PolygonAnnotation, 'id' | 'type' | 'points'>
@@ -18,13 +19,14 @@ export type Drag =
   | { kind: 'move'; dx: number; dy: number }
   | { kind: 'point'; id: string; index: number; point: Point }
   | { kind: 'newPoint'; id: string; index: number; point: Point }
+  | { kind: 'points'; of: PointChoice; by: Point }
   | { kind: 'resize'; boxes: ReadonlyMap<string, Bounds> }
 
 /** Something being drawn. */
 export type Draft =
   | { kind: 'rectangle'; start: Point }
   | { kind: 'polygon'; points: Point[] }
-  | { kind: 'band'; start: Point; end: Point }
+  | { kind: 'band'; start: Point; end: Point; /** It is around points of the selected polygons, which it adds or takes out. */ points?: 'add' | 'takeOut' }
 
 /** A place on an outline, between two of its points. */
 export interface Edge { polygon: PolygonAnnotation; index: number; point: Point }
@@ -39,6 +41,10 @@ export class CanvasState {
   readonly edge = new Observable<Edge | null>(null)
   /** Space is held, so dragging moves the image with any tool. */
   readonly panKey = new Observable(false)
+  /** Points of the selected polygons that are moved and deleted together. */
+  readonly points = new Observable<PointChoice>(NO_POINTS)
+  /** Ctrl or Command is held, so a press is about points of the selected polygons. */
+  readonly pointKey = new Observable(false)
 }
 
 /** What the gestures work on. */
@@ -94,6 +100,8 @@ const MIN_EDGE = 28
 const MIN_WITH_EDGES = 36
 /** Screen pixels around the first point of a polygon where a click closes it. */
 const CLOSE_RADIUS = 10
+/** Screen pixels from the outline within which a click with Ctrl adds a point. Farther inside it would pull a spike into the shape. */
+const ADD_RADIUS = 14
 /** Image pixels. */
 const MIN_BOX = 5
 const MIN_BAND = 5
@@ -186,6 +194,7 @@ export function sizeOfDraft(draft: Draft | null, cursor: Point | null): string {
 export function withDrag(annotation: Annotation, drag: Drag | null): Annotation {
   if (drag?.kind === 'point' && drag.id === annotation.id) return movePoint(annotation as PolygonAnnotation, drag.index, drag.point)
   if (drag?.kind === 'newPoint' && drag.id === annotation.id) return addPoint(annotation as PolygonAnnotation, drag.index, drag.point)
+  if (drag?.kind === 'points' && annotation.type === 'polygon') return withMovedPoints(annotation, drag.of, drag.by)
   if (drag?.kind === 'resize' && drag.boxes.has(annotation.id)) return { ...annotation, ...drag.boxes.get(annotation.id) } as RectangleAnnotation
   return annotation
 }
@@ -198,13 +207,58 @@ function addPoint(polygon: PolygonAnnotation, index: number, point: Point): Poly
   return { ...polygon, points: [...polygon.points.slice(0, index), point, ...polygon.points.slice(index)] }
 }
 
+/** Drag all the chosen points. */
+function dragPoints(model: () => CanvasModel, state: CanvasState, polygons: readonly PolygonAnnotation[], chosen: PointChoice, start: Point, click?: () => void): Gesture {
+  const by = (p: Point) => ({ x: p.x - start.x, y: p.y - start.y })
+  return {
+    move: p => state.drag.set({ kind: 'points', of: chosen, by: withinImage(chosen, polygons, by(p), model().image) }),
+    end: (p, moved) => {
+      if (moved) model().onUpdate(movedPoints(polygons, chosen, by(p), model().image))
+      else click?.()
+    },
+  }
+}
+
+/** With Ctrl held, the points of the selected polygons are meant: a frame around them chooses them, and a click adds one or takes it out. */
+function pressPoints(model: () => CanvasModel, state: CanvasState, polygons: readonly PolygonAnnotation[], chosen: PointChoice, start: Point, scale: number, shift: boolean): Gesture {
+  const handle = handleAt(polygons, start, scale)
+  const toggle = handle && (() => state.points.set(toggled(chosen, handle.polygon, handle.index)))
+  if (handle && !shift && isChosen(chosen, handle.polygon, handle.index)) return dragPoints(model, state, polygons, chosen, start, toggle)
+  const points = shift ? 'takeOut' : 'add'
+  return {
+    move: end => state.draft.set({ kind: 'band', start, end, points }),
+    end: (end, moved) => {
+      if (moved) return state.points.set(withFrame(chosen, polygons, boxBetween(start, end), shift))
+      if (toggle) return toggle()
+      const near = polygons.map(polygon => {
+        const index = insertionIndex(polygon.points, start)
+        return { polygon, index, distance: distanceToSegment(start, polygon.points[index - 1], polygon.points[index % polygon.points.length]) }
+      }).sort((a, b) => a.distance - b.distance)[0]
+      if (near.distance * scale <= ADD_RADIUS) {
+        state.points.set(NO_POINTS)
+        model().onUpdate([addPoint(near.polygon, near.index, clampPoint(start, model().image))])
+        return
+      }
+      // Somewhere else it is a click like any other, except that it does not let go of what is being worked on
+      const hit = shapeAt(model(), start, scale)
+      if (hit && !hit.isSuggestion && !polygons.some(({ id }) => id === hit.id)) model().onSelect([hit.id])
+    },
+  }
+}
+
 export function pressSelect(model: () => CanvasModel, state: CanvasState, view: CanvasView, start: Point, { shift, ctrl }: Modifiers): Gesture {
   const { selected, selectedIds, chosen, isReadOnly, pointsOfOneOnly, onSelect, onChoose } = model()
   const grips = withPoints(selected, pointsOfOneOnly)
   const { scale } = view.get()
 
+  const polygons = isReadOnly ? [] : selectedPolygons(grips)
+  const points = stillChosen(state.points.get(), polygons)
+  if (ctrl && polygons.length > 0) return pressPoints(model, state, polygons, points, start, scale, shift)
+
   const handle = isReadOnly ? undefined : handleAt(grips, start, scale)
+  if (handle && isChosen(points, handle.polygon, handle.index)) return dragPoints(model, state, polygons, points, start)
   if (handle) {
+    state.points.set(NO_POINTS)
     const { polygon, index } = handle
     const grip = polygon.points[index]
     const at = (p: Point) => ({ x: grip.x + p.x - start.x, y: grip.y + p.y - start.y })
@@ -214,8 +268,9 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
     }
   }
 
-  const edge = isReadOnly || shift || ctrl ? undefined : edgeAt(grips, start, scale)
+  const edge = isReadOnly || shift ? undefined : edgeAt(grips, start, scale)
   if (edge) {
+    state.points.set(NO_POINTS)
     const { polygon, index, point } = edge
     const at = (p: Point) => ({ x: point.x + p.x - start.x, y: point.y + p.y - start.y })
     return {
@@ -226,7 +281,9 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
 
   const hit = shapeAt(model(), start, scale)
   if (!hit) {
-    if (!shift && (selectedIds.length > 0 || chosen.length > 0)) onSelect([])
+    // First the points are let go, and the polygon they belong to with the next click
+    if (points.size > 0) state.points.set(NO_POINTS)
+    else if (!shift && (selectedIds.length > 0 || chosen.length > 0)) onSelect([])
     return {
       move: end => state.draft.set({ kind: 'band', start, end }),
       end: (end, moved) => {
@@ -252,9 +309,8 @@ export function pressSelect(model: () => CanvasModel, state: CanvasState, view: 
 
   const isSelected = selectedIds.includes(hit.id)
   const click = () => {
-    if (isSelected && ctrl && hit.type === 'polygon' && !isReadOnly) {
-      const polygon = hit as PolygonAnnotation
-      model().onUpdate([addPoint(polygon, insertionIndex(polygon.points, start), start)])
+    if (isSelected && points.size > 0 && !shift) {
+      state.points.set(NO_POINTS)
     } else if (shift) {
       onSelect(isSelected ? selectedIds.filter(id => id !== hit.id) : [...selectedIds, hit.id])
     } else {

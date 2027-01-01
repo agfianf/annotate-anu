@@ -328,6 +328,35 @@ async def test_changing_a_label_later_makes_it_corrected_and_keeps_its_suggestio
     assert str(job.world.row(detections, uuid.UUID(row_id))["prediction_id"]) == one["id"]
 
 
+async def test_a_suggested_box_that_was_cut_into_a_polygon_was_corrected(client, db_engine):
+    job = Job(client, db_engine)
+    (one,) = (await job.suggest([job.box(0.1)]))["predictions"]
+    box_id = next(
+        iter((await job.sync(detections={"created": [job.accepted(one)]}))["created_ids"].values())
+    )
+    cut = {
+        "label_id": one["label_id"],
+        "polygon": SQUARE,
+        "prediction_id": one["id"],
+        "attributes": {"frontendId": "cut"},
+    }
+    # As long as the box is there, the suggestion is the box
+    await job.sync(segmentations={"created": [{**cut, "attributes": {"frontendId": "second"}}]})
+    assert [s["prediction_id"] for s in (await job.shown())["segmentations"]] == [None]
+
+    made = await job.sync(detections={"deleted": [box_id]}, segmentations={"created": [cut]})
+    assert job.state(one) == "corrected"
+    polygon_id = made["created_ids"]["cut"]
+    row = job.world.row(segmentations, uuid.UUID(polygon_id))
+    assert str(row["prediction_id"]) == one["id"]
+
+    # Undone, it is the suggested box again
+    await job.sync(
+        detections={"created": [job.accepted(one)]}, segmentations={"deleted": [polygon_id]}
+    )
+    assert job.state(one) == "accepted"
+
+
 async def test_two_people_accepting_one_suggestion_make_one_label(client, db_engine):
     job = Job(client, db_engine)
     (one,) = (await job.suggest([job.box(0.1)]))["predictions"]

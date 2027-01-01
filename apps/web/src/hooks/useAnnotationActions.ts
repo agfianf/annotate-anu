@@ -76,6 +76,16 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
     }))
   }, [edit, find])
 
+  /** Also on other images, as long as they are loaded. Each image has a step of its own to undo. */
+  const updateAnywhere = useCallback((annotations: readonly Annotation[]) => {
+    const updatedAt = Date.now()
+    const current = new Map(store.all().map(a => [a.id, a]))
+    edit(annotations.flatMap(annotation => {
+      const before = current.get(annotation.id) as Annotation | undefined
+      return before ? [{ before, after: { ...annotation, updatedAt } }] : []
+    }))
+  }, [edit, store])
+
   const update = useCallback((annotation: Annotation) => updateMany([annotation]), [updateMany])
 
   const removeAnnotations = useCallback((annotations: readonly Annotation[]) => {
@@ -159,7 +169,7 @@ export function useAnnotationActions(storage: JobStorage, selectedLabelId: strin
 
   return {
     canUndo, canRedo, undo, redo, clearHistory, edit,
-    add, addCopies, update, updateMany, remove, removeMany, removeAnnotations, relabelAnnotations,
+    add, addCopies, update, updateMany, updateAnywhere, remove, removeMany, removeAnnotations, relabelAnnotations,
     changeLabel, changeLabels, changeAttributes, toggleVisibility, toggleOne, addDetections, suggest, accept, reject,
   }
 }

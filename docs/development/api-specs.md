@@ -195,6 +195,9 @@ A version is a frozen copy of the images and labels of a project, made by the Ce
 - `GET /projects/{project_id}/explore/sidebar`
 - `POST /projects/{project_id}/sets/resolve` - Only reads. The job images, from any task and job, for a `scope` of filters, for `object_ids` or for `job_image_ids`, up to 2,000, with their jobs, labels and the objects that met the filters
 - `POST /projects/{project_id}/annotations/batch` - Only reads. The annotations and open suggestions of up to 100 job images of any job of the project. Saving goes through the job of each image
+- `POST /projects/{project_id}/polygons/simplify/preview` - Only reads. How many points the polygons have and would have with each of up to five `tolerances` (a share of the diagonal of the shape), with examples. At most one of `task_ids`, `job_ids` and `job_image_ids`; without any, the whole project
+- `POST /projects/{project_id}/polygons/simplify` - Does up to 200 images or 2,000 polygons. Repeat it with the same `run_id`, a UUID of your own, and `next` as `after` until `next` is null. Approved jobs need `include_approved` and the role maintainer. The stored area and the measures of the objects are dropped
+- `POST /projects/{project_id}/polygons/simplify/undo` - Gives the polygons of your own run their points back, for 30 days. Repeat it until `is_done`. What was edited since stays
 - `POST /projects/{project_id}/images/bulk-tag`
 - `DELETE /projects/{project_id}/images/bulk-tag`
 

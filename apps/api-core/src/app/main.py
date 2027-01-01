@@ -34,6 +34,7 @@ from app.routers import jobs as jobs_router
 from app.routers import model_server as model_server_router
 from app.routers import models as models_router
 from app.routers import moondream as moondream_router
+from app.routers import polygon_simplify as polygon_simplify_router
 from app.routers import predictions as predictions_router
 from app.routers import project_images as project_images_router
 from app.routers import projects as projects_router
@@ -266,6 +267,7 @@ app.include_router(tag_categories_router.router)
 app.include_router(tags_router.router)
 app.include_router(project_images_router.router)
 app.include_router(image_sets_router.router)
+app.include_router(polygon_simplify_router.router)
 app.include_router(attributes_router.router)
 app.include_router(exports_router.router)
 app.include_router(dataset_versions_router.router)
