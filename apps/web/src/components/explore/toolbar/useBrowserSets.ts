@@ -1,4 +1,4 @@
-/** Sets of version 0.9.0, which were only in this browser. Nobody else sees them until somebody moves them to the project. */
+/** Sets of versions 0.9.0 and 0.10.0, which were only in this browser. Nobody else sees them until somebody moves them to the project. */
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';

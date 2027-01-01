@@ -1,4 +1,4 @@
-/** Sets of version 0.9.0, which were only in the browser they were made in. They can be moved to the project, and no new ones are made here. */
+/** Sets of versions 0.9.0 and 0.10.0, which were only in the browser they were made in. They can be moved to the project, and no new ones are made here. */
 
 const KEY = 'annotate-set:'
 const OPENED_KEY = 'annotate-set-opened:'

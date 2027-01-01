@@ -1,4 +1,4 @@
-/** In the list of sets, as long as some of version 0.9.0 are only in this browser. */
+/** In the list of sets, as long as some of versions 0.9.0 and 0.10.0 are only in this browser. */
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';

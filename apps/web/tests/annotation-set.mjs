@@ -553,6 +553,7 @@ test('the polygons of a set are simplified in every job, and get their points ba
   const points = () => Promise.all(images.map(async image => (await api.stored(image))[0].points.length))
   await annotateAll(p, fixture)
   await shown(p, 1)
+  await until(() => p.header(), header => header?.annotations === 1, 'the polygon of the first image')
   await p.clickButton('Take points out')
   await has(p, 'This set')
   await p.page.evaluate(() => [...document.querySelectorAll('[role=dialog] [role=radio]')].find(({ innerText }) => innerText.trim() === 'This set').click())
