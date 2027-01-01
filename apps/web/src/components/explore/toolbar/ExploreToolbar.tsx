@@ -86,7 +86,7 @@ export function ExploreToolbar({
         {...bar}
         isReviewing={isReviewing}
         filters={sidebarFilters}
-        chips={filterChips(sidebarFilters, { search, selectedTaskIds, selectedJobId, isAnnotated: isAnnotatedFilter })}
+        chips={filterChips(sidebarFilters, { search, selectedTaskIds, selectedJobId, isAnnotated: isAnnotatedFilter }, bar.labels)}
         onRemoveFilter={handleRemoveFilter}
         onRemoveTag={removeSidebarTag}
         onRemoveLabel={toggleLabel}

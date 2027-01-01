@@ -6,15 +6,20 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Added
 
+- **Explore, statistics of the images:** the chart *Images* (before: *Dataset statistics*) shows red, green and blue for each image or for all pixels, every image as a dot in its own color, brightness, sharpness, contrast, colorfulness, overall quality, uniqueness, image size, aspect ratio, file size, problems and tags. Striped areas are what the quality check calls a problem.
+- **Explore, statistics of the annotations:** the chart *Annotations* (before: *Annotation analysis*) shows where the boxes and the polygons are, their sizes, the size of each label, box shapes, points of a polygon, how much of its box a polygon fills, objects per image, box width against height, and which labels appear together.
+- **Explore, every chart filters the images:** click a bar or drag over a part of a chart, and the gallery and all other charts follow. A bar finds exactly the images it counts. The same again takes the filter off. Grey shows all images behind the chosen ones, and the image under the pointer is marked in the charts. The arrow keys, Shift and Enter do the same.
 - **Explore, review:** every image of a project can be marked *Good* or *Needs a fix*. The button *Review* turns the grid into a review: drag over the images that need a fix, then *Approve the other* ones that were on the screen at once. In the large view, `1` is *Good*, `2` is *Needs a fix*, and the next image follows. `Z` takes the last verdict back. The marks are kept with the project for everybody, can be filtered for, and go along into saved links and exports.
 - **Explore, selecting:** the upper half of an image selects it and the lower half opens it, as in *Files*. A drag takes every image from the first to the last one touched, and the page scrolls along at its edge. *Good* and *Needs a fix* are in the bar of the selection too.
 - **Explore, large view:** it fills the window, with the images before and after as a strip below. The wheel, `+`, `-` and a double click zoom in, and then the image comes in its full size. Point at a label in the list to see only its shapes.
 - **Explore, highlight:** the button with the sun above the images, and in the large view, darkens everything outside the boxes and polygons. The key is `H`. The arrow beside it has the five levels of the annotation page for how dark it gets. Both were hidden in the filter panel before, with three levels.
 - **Explore, looks for the shapes:** *Fine*, *Outline*, *Bold*, *Filled* and *Named*, as on the annotation page.
+- **API:** `GET /api/v1/projects/{id}/analytics/boards/images` and `/boards/annotations` have the numbers of these charts for any filter, and `POST …/boards/values` says where single images stand in them. New filters: `laplacian`, `colorfulness`, `warmth`, `box_size`, `box_ratio`, `box_width`, `box_height`, `polygon_size`, `polygon_points` and `polygon_fill`, each with `_min` and `_max`, and `box_region`, `polygon_region` and `labels_together`.
 - **API:** `PUT /api/v1/projects/{id}/images/review` saves verdicts, the filter `review` finds them, and `GET /api/v1/share/thumbnails` sends several thumbnails in one answer.
 
 ### Changed
 
+- **Explore, room for the charts:** on a wide window they take up to half of it, in up to four columns. The line beside them changes the width, also with the arrow keys, and a double click resets it.
 - **Explore has the look of the other pages.** The filter panel, the charts, the export and the dialogs follow `DESIGN.md` too.
 - **Explore, annotations:** lines are sharp at every size and have a thin dark edge, so that they stay visible on any picture. Names no longer cover each other.
 - **Explore, the bar of the selection** has a light ground, a blue edge and coloured buttons, so that it stands out from the images below it.
@@ -24,6 +29,9 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Fixed
 
+- **Explore, charts opened several times:** *Add chart* now goes to a chart that is already open. Layouts that had one several times are cleaned up when they load.
+- **Explore, the charts follow the filters.** Before, they always counted all images of the project.
+- **Image quality, sharpness:** it was cut off at 1.00, which nearly every sharp photo reached. The chart uses the uncut value now.
 - **Explore:** a click to open an image could hit the button that takes a tag off, which appears under the pointer. That button now waits half a second before it takes a click.
 - **Explore, a new tag for selected images** was created but not put on them, although it looked finished. *Create and add* now does both, together with the tags chosen before it.
 - **Files:** after a drag that ended outside of the images, the next press of Space on an image did nothing. It selects again.
@@ -32,7 +40,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Upgrading
 
-- There is a database migration, which adds three columns to `project_images` for the verdicts. Run it before the new version starts: `docker compose -f docker/docker-compose.yml run --rm api-core sh -c 'cd src && uv run alembic upgrade head'`, with a second `-f docker/docker-compose.override.yml` if you have one. Then rebuild the images of `api-core`, `frontend-prod` and, if you use it, `mcp-server`.
+- There is a database migration, which adds three columns to `project_images` for the verdicts. A second migration adds measures of the images and of the polygons, and fills those of the polygons that exist already. It takes about half a minute for 100,000 polygons, and nobody can save annotations meanwhile. Run both before the new version starts: `docker compose -f docker/docker-compose.yml run --rm api-core sh -c 'cd src && uv run alembic upgrade head'`, with a second `-f docker/docker-compose.override.yml` if you have one. Then rebuild the images of `api-core`, `frontend-prod` and, if you use it, `mcp-server`.
+- Images that were checked before are checked once more, for the uncut sharpness and the colors of all pixels. It starts with *Check* above the charts in Explore, and with the next upload to the project. Until then *All pixels* leaves those images out, and *Sharpness* the sharpest of them. All other charts work at once. Restart `api-core-worker` with the new version.
 
 ## [0.7.0] - 2027-01-01
 

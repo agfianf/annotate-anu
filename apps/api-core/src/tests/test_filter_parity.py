@@ -697,6 +697,8 @@ def test_every_contract_field_is_bindable():
             samples[name] = "2"
         elif name in {"include_match_mode", "exclude_match_mode"}:
             samples[name] = "AND"
+        elif name.endswith("_region"):
+            samples[name] = "0,0,3,3"
         elif name == "issues":
             samples[name] = "blur"
         elif name == "review":

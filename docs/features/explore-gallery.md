@@ -1,6 +1,6 @@
 # Explore Gallery and Filters
 
-The Explore view is a virtualized image gallery with filtering, selection, a review mode, bulk tagging, analytics panels, and a large view. Use it to review a project's image pool, tag images, and start exports.
+The Explore view is a virtualized image gallery with filtering, selection, a review mode, bulk tagging, charts, and a large view. Use it to review a project's image pool, tag images, and start exports.
 
 **How to read this document.** "Current behaviour" describes what the code in this repository does today. "Planned" describes work that is proposed but not implemented, and is written in the future tense. Nothing outside the Planned section describes a capability that does not exist. The sections on the grid, selecting, the review and the large view were rewritten on 2027-01-01. The other statements were checked against the source on 2026-09-12, after an independent review of the gallery work found 18 defects and a fix round closed them; the research log they came from is [`.claude/plans/image-gallery-improvements.md`](../../.claude/plans/image-gallery-improvements.md).
 
@@ -96,15 +96,15 @@ While a filter change is committed but unresolved, the toolbar shows a "Results 
 
 ### One contract, four consumers
 
-There is a single definition of which images a filter set selects, and the gallery, the export snapshot, the saved-view URL, and the analytics panels all use it.
+There is a single definition of which images a filter set selects, and the gallery, the export snapshot, the saved-view URL, and the charts all use it.
 
 On the client that is `ImageFilterContract` in `apps/web/src/lib/explore-filter-contract.ts`: membership fields only, with paging (`page`, `page_size`) and display-only fields (`include_annotations`, `include_bboxes`, `include_polygons`) deliberately outside it, because changing them must never change which images match. The field list is typed as an exhaustive map, so a field added to the gallery query fails to compile until it is added to the contract.
 
-On the server that is `ImageFilterParams` in `apps/api-core/src/app/schemas/image_filters.py`, resolved by `ProjectImageRepository.build_filtered_query` and `filtered_image_ids_subquery`. Export and the filtered analytics panels resolve their images through the same builder, which is what makes the gallery, the export preview, and the exported artifact agree.
+On the server that is `ImageFilterParams` in `apps/api-core/src/app/schemas/image_filters.py`, resolved by `ProjectImageRepository.build_filtered_query` and `filtered_image_ids_subquery`. Export and the charts resolve their images through the same builder, which is what makes the gallery, the export preview, and the exported artifact agree.
 
 ### Membership filters
 
-These change which images match, and therefore the counts, the analytics panels, and the export scope.
+These change which images match, and therefore the counts, the charts, and the export scope.
 
 - **Tags and categories** — tri-state per tag (include, exclude, idle), with an AND/OR match mode for the include set and for the exclude set. Exclusion is applied before inclusion. Category-level toggles apply to every tag in the category.
 - **Task and job** — task IDs, job ID, and annotated/unannotated. A job ID overrides task IDs. See [Annotated and unannotated](#annotated-and-unannotated) below; this filter changed meaning on 2026-09-12.
@@ -114,7 +114,8 @@ These change which images match, and therefore the counts, the analytics panels,
 - **Image UIDs** — a list of shared-image IDs, for targeted review. This is also how "export only my selection" is expressed.
 - **Dimensions** — width, height, longer side, aspect ratio, and file size ranges. The longer side (`longer_side_min` / `longer_side_max`) is the larger of width and height; the size chart counts by it and its bars set it. Like the chart, it leaves out images whose width or height is unknown. The aspect ratio is width divided by height, rounded to three decimals. Filter and chart compare it with one expression (`aspect_ratio_within()` in `repositories/project_image.py`), because the column `shared_images.aspect_ratio` was filled by a migration only and is empty for images registered since.
 - **Annotation counts** — object count, bbox count, and polygon count ranges, each with its own minimum and maximum.
-- **Quality metrics** — quality, sharpness, brightness, contrast, uniqueness ranges, RGB channel ranges, and quality issues. Any quality or RGB or issues constraint implicitly requires the image's quality metrics to have status `completed`.
+- **Boxes and polygons** — `box_size`, `box_ratio`, `box_width`, `box_height`, `polygon_size`, `polygon_points`, `polygon_fill` as ranges, and `box_region` and `polygon_region` as `<left>,<top>,<right>,<bottom>`, cells of a grid of 32 × 24 over the image with both ends included. One and the same box has to meet all filters for boxes, its label and confidence included, and one and the same polygon all filters for polygons. With both kinds, an image needs such a box and such a polygon. `labels_together` asks for an object of each of the given labels, whichever objects these are. The rules are in `repositories/shape_filters.py`.
+- **Quality metrics** — quality, sharpness, laplacian (the uncut sharpness), colorfulness, warmth (red minus blue), brightness, contrast, uniqueness ranges, RGB channel ranges, and quality issues. Any quality or RGB or issues constraint implicitly requires the image's quality metrics to have status `completed`.
 
 ### Annotated and unannotated
 
@@ -128,7 +129,7 @@ One related question is deliberately answered separately. The export preview's "
 
 ### Chips, removal, and Clear All
 
-Every active constraint renders its own chip, and removing a chip clears only that constraint — removing a Brightness chip leaves Sharpness in place. The job filter has its own chip, including when it was applied from an analytics panel, and RGB constraints applied from a panel are visible as chips rather than staying invisible.
+Every active constraint renders its own chip, and removing a chip clears only that constraint — removing a Brightness chip leaves Sharpness in place. The job filter has its own chip, including when it was applied from a chart, and RGB constraints applied from a chart are visible as chips rather than staying invisible.
 
 Clear All resets every chip key, the job filter included.
 
@@ -244,38 +245,37 @@ The export preview reports the scope it resolved — the image count, which cont
 
 The export execution resolves images through the same canonical query as the preview, ordered deterministically, so a manifest of an unchanged project does not reshuffle between exports. Membership is resolved when each request arrives, so a preview and a later run can differ if the project changes in between; the UI says so.
 
-## Analytics panels
+## Charts
 
-Panels are driven by API Core endpoints and are filtered by the same contract as the gallery.
+*Add chart* opens two boards beside the gallery: *Images* and *Annotations*. Each is open once or not at all, which is why `panel-tabs.ts` knows a board by its type and nothing else.
 
-### Enhanced dataset statistics
+**A bar is a filter.** What a bar, a cell or an area counts is what the gallery finds when it is chosen. That is why the API sends with every bar its edges and its largest number (`edges`, `highs`), and the page turns them into a filter without any arithmetic of its own (`barsFilter` in `board-logic.ts`). The first bar has everything below it and the last one everything above, so their filters are open on that side.
 
-- **Dimensions** — width/height distribution, aspect ratio histogram, resize recommendations.
-- **Tags** — tag distribution with category grouping.
-- **Quality** — quality score histogram, status counts (pending / completed / failed), issue breakdown.
-- Multi-select filtering: click bars to filter, Cmd/Ctrl+click to add to the selection, then apply.
+**A chart leaves out its own filter and follows all others.** So a chosen range stays one among others and can be moved or widened. `OWN_FILTERS` in `services/explore_board.py` says which filters belong to which chart.
 
-### Annotation analysis
+**Images are counted on one board, objects on the other.** An image can have objects in several bars, so a bar of objects also says on how many images they are, which is the number the gallery then shows.
 
-- **Coverage** — object count histogram and annotation density.
-- **BBox / Polygon counts** — separate histograms per image.
-- **Spatial** — a 2D heatmap of annotation centre distribution.
-- **Classes** — label distribution with balance metrics.
+**Scales come from the whole project.** Bars do not move when a filter changes, and the grey bars of all images stay comparable. Edges fall on the limits of the quality check, so a striped area always covers whole bars.
 
-### Individual panels (legacy)
+One request answers a board, in three steps with a file each:
 
-`dataset-stats`, `annotation-coverage`, `class-balance`, `spatial-heatmap`, `image-quality`.
+1. `repositories/explore_board.py` reads every image and every object once, in a packed form that goes straight into numpy. A filter that belongs to a chart is not applied yet: each row gets a bit that says whether it meets it.
+2. `services/board_counts.py` puts the bits together for each chart, without its own filter, and counts. It knows no database.
+3. `services/explore_board.py` says which chart counts what, and `services/board_scales.py` where its bars begin and end.
 
-### Panel behaviour
+So one more filter costs next to nothing. On 10,000 images with 74,000 objects a board takes between 0.1 and 0.25 seconds, most of it for reading the rows.
 
-- Histogram bins use Sturges' rule.
-- Aggregations are computed in SQL over the filtered set rather than by materialising image IDs in Python, so they stay exact above the sizes at which the old handlers truncated.
-- A zero-match filter reports zero. It is distinguishable from "no filter applied", which was previously not the case — an empty result used to fall back to the project total.
-- Where a panel samples rather than counting, it reports its sample size instead of presenting the result as exact.
-- Quality processing runs as a background job with progress tracking.
-- Quality averages reach the response model under the field names it declares. They were briefly dropped in transit by a label/field mismatch, which rendered every average empty for every project without erroring anywhere; `test_analytics_panels.py` now asserts values rather than status, and `test_no_panel_silently_drops_a_repository_key` generalises that check over every dict-to-model hand-off in the router.
+The older endpoints (`dataset-stats`, `enhanced-dataset-stats`, `annotation-analysis` and the others) are still there for other programs, such as the MCP server. The web app no longer asks them.
 
-The sidebar aggregation endpoint (`/explore/sidebar`) is a separate path from the analytics panels, but it is on the same canonical contract as of 2026-09-12: it binds the whole `ImageFilterParams` contract, counts in SQL, and carries the filtered set as a subquery rather than as a materialised ID list. Its facet semantics are described under [Sidebar facets](#sidebar-facets-what-the-numbers-describe).
+The sidebar aggregation endpoint (`/explore/sidebar`) is a separate path, but it takes the same filters. Its facet semantics are described under [Sidebar facets](#sidebar-facets-what-the-numbers-describe).
+
+### Adding a chart
+
+1. A filter for it, if there is none: `RANGE_NAMES` in `lib/explore-filter-contract.ts` and `ImageFilterParams` in api-core. The compiler then asks for its name in `filterChips.tsx` and `exportScopes.ts`.
+2. Its bars: the number in `repositories/project_image.py` or `repositories/shape_filters.py`, its scale in `services/board_scales.py`, and both in the board of `services/explore_board.py`. A filter that is not called like its chart goes into `OWN_FILTERS`, and every filter of a chart into `IMAGE_FILTERS` or `OBJECT_FILTERS`.
+3. A file in `components/analytics/boards/image/` or `annotation/`, or a line in `quality-charts.ts` or `ObjectTile.tsx` if it only shows one more number. It is a `Tile` with a `Histogram`, `Heatmap`, `Scatter` or `Rows` from `components/analytics/boards/`, which bring the keyboard, the tooltip and the choice along.
+4. A title that says what is counted, a finding in one sentence, and the median or the scale.
+5. `test_explore_boards.py` checks every bar against the gallery. Add the chart to the list in `page-journeys.mjs`, which does the same in a browser for some of them.
 
 ## Saved views and URL state
 
@@ -301,6 +301,8 @@ The Explore view serialises to the URL as a versioned `view` parameter: base64ur
 | What | Where |
 | --- | --- |
 | Sidebar width | `localStorage` — `explorePanelWidth` |
+| Width of the charts, once it was changed | `localStorage` — `exploreChartsWidth` |
+| Charts that are open | `localStorage` — `explore-analytics-panels-{projectId}` |
 | Visibility settings | `localStorage` — `explore-visibility-{projectId}` |
 | Labels drawn and lowest confidence drawn | `localStorage` — `annotation-filters-{projectId}` |
 | "Resume at" image | `sessionStorage` — `explore-resume-{projectId}` |

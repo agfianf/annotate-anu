@@ -20,7 +20,6 @@ from sqlalchemy import (
     literal,
     or_,
     select,
-    union,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -34,18 +33,39 @@ from app.models.prediction import prediction_runs, predictions
 from app.models.project import labels
 from app.models.user import users
 from app.repositories.annotation_write import TABLES as ANNOTATION_TABLES
-from app.repositories.project_scope import in_project, in_project_tasks
+from app.repositories.project_scope import in_job_or_tasks, in_project, in_project_tasks
+from app.repositories.shape_filters import images_with_shapes
 from app.schemas.image_filters import (
     ImageFilterParams,
     MatchMode,
     ReviewVerdict,
-    parse_label_condition,
 )
 
 #: Ordering for every paged or ordered image query. Filenames repeat across directories, so
 #: the id tie-breaker is what makes page boundaries stable and prevents rows appearing twice
 #: or not at all during a paginated walk.
 IMAGE_ORDER_BY = (shared_images.c.filename.asc(), shared_images.c.id.asc())
+
+
+_quality = image_quality_metrics.c
+
+#: What a check measured about an image, by the name of its filter: `<name>_min` and `<name>_max`
+QUALITY_NUMBERS: dict[str, ColumnElement[float]] = {
+    "quality": _quality.overall_quality,
+    "sharpness": _quality.sharpness,
+    "laplacian": _quality.laplacian_variance,
+    "brightness": _quality.brightness,
+    "contrast": _quality.contrast,
+    "uniqueness": _quality.uniqueness,
+    "red": _quality.red_avg,
+    "green": _quality.green_avg,
+    "blue": _quality.blue_avg,
+    # Between the strongest and the weakest of the three colors: 0 is grey
+    "colorfulness": func.greatest(_quality.red_avg, _quality.green_avg, _quality.blue_avg)
+    - func.least(_quality.red_avg, _quality.green_avg, _quality.blue_avg),
+    # Above 0 towards red, below 0 towards blue
+    "warmth": _quality.red_avg - _quality.blue_avg,
+}
 
 
 def has_any_annotation():
@@ -68,40 +88,6 @@ def has_any_annotation():
             for table in ANNOTATION_TABLES.values()
         ]
     )
-
-
-def in_job_or_tasks(query: Select, project_id: int, filters: ImageFilterParams) -> Select:
-    """Narrow a query over job images (``images`` rows) to the project, and in it to the job or the tasks the filters name."""
-    if filters.job_id is None and filters.task_ids:
-        # Looked up per job image, as in `in_project`: these queries find their images by label or by picture, and joined with the jobs as well they made Postgres compare every image with every job
-        return query.where(in_project_tasks(project_id, filters.task_ids).is_(True))
-    if filters.job_id is not None:
-        query = query.where(images.c.job_id == filters.job_id)
-    return query.where(in_project(project_id))
-
-
-def _with_any_label(project_id: int, filters: ImageFilterParams) -> Select:
-    """The images with a box or an outline that meets one of ``filters.labels``."""
-    conditions = [parse_label_condition(text) for text in filters.labels]
-    parts = []
-    for shapes in (detections, segmentations):
-        matches = []
-        for label_id, confidence in conditions:
-            match = shapes.c.label_id == label_id
-            if confidence:
-                # A shape without a confidence was drawn by a person
-                match = and_(match, func.coalesce(shapes.c.confidence, 1).between(*confidence))
-            matches.append(match)
-        parts.append(
-            in_job_or_tasks(
-                select(images.c.shared_image_id)
-                .select_from(shapes.join(images, shapes.c.image_id == images.c.id))
-                .where(or_(*matches), images.c.shared_image_id.isnot(None)),
-                project_id,
-                filters,
-            )
-        )
-    return select(union(*parts).subquery().c.shared_image_id)
 
 
 def with_open_suggestions(project_id: int, filters: ImageFilterParams) -> Select:
@@ -599,52 +585,16 @@ class ProjectImageRepository:
             base_query = base_query.where(shared_images.c.id.in_(filters.image_uids))
 
         # Quality metric filters - join with image_quality_metrics if any quality filter is set
-        has_quality_filter = any(
-            [
-                filters.quality_min is not None,
-                filters.quality_max is not None,
-                filters.sharpness_min is not None,
-                filters.sharpness_max is not None,
-                filters.brightness_min is not None,
-                filters.brightness_max is not None,
-                filters.contrast_min is not None,
-                filters.contrast_max is not None,
-                filters.uniqueness_min is not None,
-                filters.uniqueness_max is not None,
-                filters.red_min is not None,
-                filters.red_max is not None,
-                filters.green_min is not None,
-                filters.green_max is not None,
-                filters.blue_min is not None,
-                filters.blue_max is not None,
-                filters.issues is not None and len(filters.issues) > 0,
-            ]
-        )
-
-        if has_quality_filter:
+        metric_bounds = [
+            (column, getattr(filters, f"{name}_min"), getattr(filters, f"{name}_max"))
+            for name, column in QUALITY_NUMBERS.items()
+        ]
+        if filters.issues or any(bound is not None for _, *ends in metric_bounds for bound in ends):
             # Use subquery to filter by quality metrics
             quality_subquery = select(image_quality_metrics.c.shared_image_id).where(
                 image_quality_metrics.c.status == "completed"
             )
 
-            metric_bounds = (
-                (image_quality_metrics.c.overall_quality, filters.quality_min, filters.quality_max),
-                (image_quality_metrics.c.sharpness, filters.sharpness_min, filters.sharpness_max),
-                (
-                    image_quality_metrics.c.brightness,
-                    filters.brightness_min,
-                    filters.brightness_max,
-                ),
-                (image_quality_metrics.c.contrast, filters.contrast_min, filters.contrast_max),
-                (
-                    image_quality_metrics.c.uniqueness,
-                    filters.uniqueness_min,
-                    filters.uniqueness_max,
-                ),
-                (image_quality_metrics.c.red_avg, filters.red_min, filters.red_max),
-                (image_quality_metrics.c.green_avg, filters.green_min, filters.green_max),
-                (image_quality_metrics.c.blue_avg, filters.blue_min, filters.blue_max),
-            )
             for column, minimum, maximum in metric_bounds:
                 if minimum is not None:
                     quality_subquery = quality_subquery.where(column >= minimum)
@@ -703,10 +653,8 @@ class ProjectImageRepository:
                     )
                     base_query = base_query.where(shared_images.c.id.in_(subquery))
 
-        if filters.labels:
-            base_query = base_query.where(
-                shared_images.c.id.in_(_with_any_label(project_id, filters))
-            )
+        for with_shapes in images_with_shapes(project_id, filters):
+            base_query = base_query.where(shared_images.c.id.in_(with_shapes))
 
         if filters.has_suggestions is not None:
             suggested = shared_images.c.id.in_(with_open_suggestions(project_id, filters))

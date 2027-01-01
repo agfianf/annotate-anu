@@ -5,11 +5,12 @@ A picture of the shared pool can be in several projects. Its annotations hang of
 
 from collections.abc import Sequence
 
-from sqlalchemy import ColumnElement, Select, select
+from sqlalchemy import ColumnElement, Select, and_, select
 
 from app.models.image import images
 from app.models.job import jobs
 from app.models.task import tasks
+from app.schemas.image_filters import ImageFilterParams
 
 
 def project_jobs(project_id: int, membership: dict | None = None) -> Select:
@@ -44,3 +45,18 @@ def in_project_tasks(project_id: int, task_ids: Sequence[int]) -> ColumnElement[
     A join here, unlike `in_project`: a few named tasks are few jobs, and starting from those is the quick way.
     """
     return images.c.job_id.in_(project_jobs(project_id).where(tasks.c.id.in_(task_ids)))
+
+
+def is_in_job_or_tasks(project_id: int, filters: ImageFilterParams) -> ColumnElement[bool]:
+    """SQL predicate: this job image is in the job or the tasks the filters name, as far as they are the project's, or without those in the project."""
+    if filters.job_id is not None:
+        return and_(images.c.job_id == filters.job_id, in_project(project_id))
+    if filters.task_ids:
+        # Looked up per job image, as in `in_project`: these queries find their images by label or by picture, and joined with the jobs as well they made Postgres compare every image with every job
+        return in_project_tasks(project_id, filters.task_ids).is_(True)
+    return in_project(project_id)
+
+
+def in_job_or_tasks(query: Select, project_id: int, filters: ImageFilterParams) -> Select:
+    """Narrow a query over job images to those of `is_in_job_or_tasks`."""
+    return query.where(is_in_job_or_tasks(project_id, filters))

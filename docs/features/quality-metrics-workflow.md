@@ -52,17 +52,11 @@ The Quality Metrics Workflow provides automated computation of image quality met
 | Start/Cancel job API | ✅ Complete | POST endpoints with job management |
 | Progress polling API | ✅ Complete | GET endpoint with 2-second frontend polling |
 | useQualityProgress hook | ✅ Complete | React Query with auto-refetch |
-| Enhanced Dataset Stats panel | ✅ Complete | Quality tab in consolidated panel |
-| Quality histogram filters | ✅ Complete | Multi-select filtering by quality range |
+| Board *Images* in Explore | ✅ Complete | See [Explore gallery](explore-gallery.md#charts) |
+| Filters from a chart | ✅ Complete | Every bar finds the images it counts |
 | Issue detection | ✅ Complete | Auto-detects blur, brightness, contrast issues |
 
-**Recent Updates (c255398, 236264f)**:
-- Added consolidated `EnhancedDatasetStatsPanel` with Quality tab
-- Integrated quality histogram with multi-select filtering
-- Added quality status counts display (pending/completed/failed)
-- Added issue breakdown visualization
-- Added quality metric filter integration with Explore view
-- Added BBox and Polygon object count histograms in Annotation Analysis panel
+**Measured twice:** `laplacian_variance` is the sharpness before it is cut off at 1.00, and `pixel_histogram` has the part of all pixels in 32 steps of red, green and blue, in ten-thousandths. Images of an earlier version lack both. They count as waiting (`NOT_MEASURED` in `repositories/image_quality.py`), and a new check only adds what is missing.
 
 ---
 
@@ -317,7 +311,9 @@ CREATE TABLE image_quality_metrics (
     shared_image_id UUID NOT NULL UNIQUE REFERENCES shared_images(id) ON DELETE CASCADE,
 
     -- Quality metrics (normalized 0-1)
-    sharpness FLOAT,          -- Laplacian variance, higher = sharper
+    sharpness FLOAT,          -- Laplacian variance cut off at 1, higher = sharper
+    laplacian_variance FLOAT, -- The same before it is cut off
+    pixel_histogram SMALLINT[], -- 32 steps each of red, green and blue, in ten-thousandths of the pixels
     brightness FLOAT,         -- Mean pixel intensity, 0.3-0.7 optimal
     contrast FLOAT,           -- Std dev of pixels, higher = more contrast
     uniqueness FLOAT,         -- 1 - max similarity, 1 = unique
@@ -759,7 +755,7 @@ apps/
         └── components/
             └── analytics/
                 └── panels/
-                    └── EnhancedDatasetStatsPanel.tsx  # QualityTab UI
+                    └── boards/CheckStrip.tsx  # Starts the check and shows how far it is
 ```
 
 ### Key Design Decisions

@@ -1,3 +1,4 @@
+import { refreshBoards } from '@/lib/board-queries';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -278,6 +279,7 @@ export function UnifiedExploreSidebar({
     onError: error => toast.error(getApiErrorMessage(error, 'Unable to save changes. Please retry.')),
     onSuccess: (_, tagId) => {
       queryClient.invalidateQueries({ queryKey: ['sidebar-aggregations', projectId] });
+      refreshBoards(queryClient, projectId);
       onSetTagModes([tagId], 'idle');
       setTagToDelete(null);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] });
@@ -295,6 +297,7 @@ export function UnifiedExploreSidebar({
     onError: error => toast.error(getApiErrorMessage(error, 'Unable to save changes. Please retry.')),
     onSuccess: (_, data) => {
       queryClient.invalidateQueries({ queryKey: ['sidebar-aggregations', projectId] });
+      refreshBoards(queryClient, projectId);
       onSetTagModes(data.tagIds, 'idle');
       queryClient.invalidateQueries({ queryKey: ['tag-categories', projectId] });
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] });
@@ -791,7 +794,8 @@ export function UnifiedExploreSidebar({
                       return (
                         <NumericRangeFilter
                           aggregation={sizeAggregation}
-                          currentRange={filters.sizeRange ?? null}
+                          // A range without an upper end, which a chart sets, goes to the largest file
+                          currentRange={filters.sizeRange ? { ...filters.sizeRange, max: Math.min(filters.sizeRange.max, Math.max(filters.sizeRange.min, sizeAggregation.max_value)) } : null}
                           onRangeChange={onSizeRangeChange}
                           displayDivisor={sizeUnit === 'KB' ? 1024 : 1024 * 1024}
                           onClear={onClearSizeRange}
