@@ -227,31 +227,36 @@ function remove(setId: string): void {
   read.delete(KEY + setId)
 }
 
-/** Keeps the set beside the others, or in the place of how it was before. Throws when the browser has no room. */
+/** Keeps the set beside the others, or in the place of how it was before. Throws when the browser has no room, and then it is as it was. */
 export function keepSet(set: AnnotateSet, now = Date.now()): void {
   for (const key of keysOfSets()) {
     const old = readKey(key)
     if (!old || !isKept(old, now)) remove(key.slice(KEY.length))
   }
-  const write = (kept: AnnotateSet) => localStorage.setItem(KEY + set.id, JSON.stringify(kept))
-  try {
-    write(set)
-  } catch {
-    // Thousands of matches can be more than the browser has room for. The images matter more
-    write({ ...set, entries: set.entries.map(({ jobImageId }) => ({ jobImageId, matches: [] })) })
-  }
+  localStorage.setItem(KEY + set.id, JSON.stringify(set))
   changed()
+}
+
+/** For a change of a few letters, which a full browser may still have no room for. */
+function keepNote(set: AnnotateSet, now: number): void {
+  try {
+    keepSet(set, now)
+  } catch {
+    // Which images were opened matters less than where the set is
+    localStorage.removeItem(OPENED_KEY + set.id)
+    keepSet(set, now)
+  }
 }
 
 /** Puts it away as it is now. The annotations are in the jobs anyway. */
 export function archiveSet(setId: string, now = Date.now()): void {
   const set = setById(setId, now)
-  if (set) keepSet({ ...set, archivedAt: now }, now)
+  if (set) keepNote({ ...set, archivedAt: now }, now)
 }
 
 export function restoreSet(setId: string, now = Date.now()): void {
   const set = setById(setId, now)
-  if (set) keepSet({ ...set, archivedAt: undefined, restoredAt: now }, now)
+  if (set) keepNote({ ...set, archivedAt: undefined, restoredAt: now }, now)
 }
 
 /** Only the list. The images and their annotations stay. */

@@ -2,13 +2,15 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
 const memory = new Map<string, string>()
+/** For all values together, as in a browser. */
 let room = Infinity
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
   value: {
     getItem: (key: string) => memory.get(key) ?? null,
     setItem: (key: string, value: string) => {
-      if (value.length > room) throw new Error('QuotaExceededError')
+      const others = [...memory].filter(([other]) => other !== key).reduce((sum, [, { length }]) => sum + length, 0)
+      if (others + value.length > room) throw new Error('QuotaExceededError')
       memory.set(key, value)
     },
     removeItem: (key: string) => void memory.delete(key),
@@ -112,11 +114,24 @@ test('a full set takes no more, and says so', () => {
   assert.equal(leftOutWords({ withoutJob: 0, overLimit: 0 }, 2), '2 images are not in the project any more.')
 })
 
-test('without room for the matches, the images are kept', () => {
-  room = 500
-  const set = newSet(origin, found(['a'], { a: Array.from({ length: 100 }, (_, i) => `match-${i}`) }))
+test('without room for it, a set stays as it was', () => {
+  const set = newSet(origin, found(['a'], { a: ['m1'] }))
   keepSet(set)
-  assert.deepEqual(setById(set.id)?.entries, [{ jobImageId: 'a', matches: [] }])
+  const stored = memory.get(`annotate-set:${set.id}`)
+  room = stored!.length + 20
+  assert.throws(() => keepSet(withMore(set, { why: '' }, found(['b'], { b: Array.from({ length: 100 }, (_, i) => `match-${i}`) }))))
+  assert.equal(memory.get(`annotate-set:${set.id}`), stored)
+})
+
+test('a full browser can still put a set away', () => {
+  const ids = ['image-number-one', 'image-number-two']
+  const set = newSet(origin, found(ids, { [ids[0]]: ['m1'] }))
+  keepSet(set)
+  keepOpened(set.id, ids)
+  room = [...memory.values()].join('').length
+  archiveSet(set.id)
+  assert.ok(setById(set.id)?.archivedAt)
+  assert.deepEqual(setById(set.id)?.entries, set.entries)
 })
 
 test('which images were opened goes with the set', () => {

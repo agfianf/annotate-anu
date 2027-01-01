@@ -112,11 +112,11 @@ export function useSetWork({ setId, storage: { set: { set, jobs, entries, gone, 
       await saveNow()
       if (pendingEdits() > 0) throw new Error('Some changes are not saved yet.')
       if (marksGood) for (const ids of inRequests(question.good)) await projectImagesApi.review(set.projectId, 'good', ids)
+      archiveSet(set.id)
     } catch (error) {
       toast.error(`The set is not finished. ${describeServiceError(error)}`)
       return null
     }
-    archiveSet(set.id)
     outdateAnnotations(queryClient, [])
     tellOtherTabs()
     return { marked: marksGood ? question.good.length : 0 }

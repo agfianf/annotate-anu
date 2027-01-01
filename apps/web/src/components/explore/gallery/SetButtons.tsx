@@ -1,6 +1,6 @@
 /** In the bar over the gallery: take what is selected to the annotation page, or put it with what is there already. */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Edit3, ExternalLink, Loader2, Plus } from '@/components/ui/icons';
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover';
 import { MOST_IMAGES_IN_SET, nameOf, type AnnotateSet } from '@/lib/annotate-set';
@@ -17,7 +17,9 @@ interface SetButtonsProps {
   onAdded: () => void;
 }
 
-export function SetButtons({ set: { current, working, busy, prepare, annotate, add, open }, isShort, waitsFor, onAdded }: SetButtonsProps) {
+export function SetButtons({ set: { current, working, busy, prepare, annotate, add, open, dismissReport }, isShort, waitsFor, onAdded }: SetButtonsProps) {
+  // These buttons come with a new selection, and what was said about the last one is over
+  useEffect(dismissReport, [dismissReport]);
   const isBlocked = !!waitsFor || busy !== null;
   const asked = { onPointerEnter: isBlocked ? undefined : prepare, onFocus: isBlocked ? undefined : prepare, disabled: isBlocked };
   const group = useRef<HTMLSpanElement>(null);

@@ -2,9 +2,9 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import toast from 'react-hot-toast';
-import { addedTo, keepSet, MOST_SETS, newSet, setById, setsOfProject, subscribeToSets, withMore, type AnnotateSet, type SetOrigin } from '@/lib/annotate-set';
+import { addedTo, keepSet, MOST_IMAGES_IN_SET, MOST_SETS, newSet, setById, setsOfProject, subscribeToSets, withMore, type AnnotateSet, type SetOrigin } from '@/lib/annotate-set';
 import type { ResolvedSet, SetRequest } from '@/lib/api-client';
 import { describeServiceError } from '@/lib/api-error';
 import { plural } from '@/lib/format';
@@ -47,6 +47,7 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
   const [chosenId, setChosenId] = useState<string | null>(null);
   const current = working.find(({ id }) => id === chosenId) ?? working[0] ?? null;
   const [report, setReport] = useState<Report | null>(null);
+  const dismissReport = useCallback(() => setReport(null), []);
   const change = useRef<{ before: AnnotateSet; after: AnnotateSet } | null>(null);
   const [busy, setBusy] = useState<'annotate' | 'add' | null>(null);
 
@@ -100,7 +101,7 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
     prepare,
     open,
     report,
-    dismissReport: () => setReport(null),
+    dismissReport,
     annotate: async () => {
       if (sets.length >= MOST_SETS) return void toast.error(`There are ${MOST_SETS} temporary sets in this project, and more do not fit. Delete one in the list of sets above the gallery, or add to one of them.`);
       const from = origin();
@@ -137,6 +138,8 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
       const imageId = first ?? found.images.find(({ id }) => there.has(id))?.id;
       const notInJob = found.skipped.without_job > 0 ? `. ${plural(found.skipped.without_job, 'image')} left out: in no job yet` : '';
       const size = after.entries.length.toLocaleString();
+      const noRoom = after.leftOut.overLimit - before.leftOut.overLimit;
+      const notFitting = noRoom > 0 ? `. ${plural(noRoom, 'image')} left out: a set holds ${MOST_IMAGES_IN_SET.toLocaleString()}` : '';
       if (images + objects === 0) {
         say({ setId, imageId, canUndo: false, text: (known < found.images.length ? `The set is full with ${size} images, so nothing was added` : `Already in the set: ${plural(known, 'image')}`) + notInJob });
         return true;
@@ -150,15 +153,17 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
       queryClient.removeQueries({ queryKey: setQuery(setId).queryKey });
       const marked = objects > 0 ? `${plural(objects, 'object')} marked` : '';
       const text = images > 0 ? `${plural(images, 'image')} added, ${size} in the set` : `Already in the set: ${plural(known, 'image')}. ${marked}`;
-      say({ setId, imageId, canUndo: true, text: text + notInJob }, { before, after });
+      say({ setId, imageId, canUndo: true, text: text + notFitting + notInJob }, { before, after });
       return true;
     },
     undoAdd: () => {
       const done = change.current;
       if (!done) return;
       const { before, after } = done;
-      if (setById(before.id)?.changedAt !== after.changedAt) return say({ setId: before.id, canUndo: false, text: 'The set was changed again since then, so nothing was taken back' });
-      keepSet(before);
+      const now = setById(before.id);
+      if (now?.changedAt !== after.changedAt) return say({ setId: before.id, canUndo: false, text: 'The set was changed again since then, so nothing was taken back' });
+      // It may have gone to the archive meanwhile, and stays there
+      keepSet({ ...before, archivedAt: now?.archivedAt, restoredAt: now?.restoredAt });
       queryClient.removeQueries({ queryKey: setQuery(before.id).queryKey });
       say({ setId: before.id, canUndo: false, text: `Taken back, ${before.entries.length.toLocaleString()} in the set` });
     },

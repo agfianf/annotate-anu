@@ -1,6 +1,7 @@
 /** Above the gallery: the temporary set that is worked on, and behind the arrow all of them. */
 
 import { useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { Button } from '@/components/ui/button';
 import { Archive, ArchiveRestore, ChevronDown, Edit3, Trash2 } from '@/components/ui/icons';
@@ -99,6 +100,15 @@ const IconAction = ({ name, isDanger, onClick, children }: { name: string; isDan
   </button>
 );
 
+/** Each of them writes a little, for which a full browser can have no room. */
+function keeping(change: () => void) {
+  try {
+    change();
+  } catch {
+    toast.error('This browser has no room left to keep that. Delete a set in this list first.');
+  }
+}
+
 function SetRow({ set, onOpen, onDelete }: { set: AnnotateSet; onOpen: () => void; onDelete: () => void }) {
   const name = nameOf(set);
   const isArchived = set.archivedAt !== undefined;
@@ -114,8 +124,8 @@ function SetRow({ set, onOpen, onDelete }: { set: AnnotateSet; onOpen: () => voi
       </div>
       <Button variant="outline" size="sm" onClick={onOpen} aria-label={`Open ${name}`}>Open</Button>
       {isArchived
-        ? <IconAction name={`Bring ${name} back for 14 days`} onClick={() => restoreSet(set.id)}><ArchiveRestore /></IconAction>
-        : <IconAction name={`Archive ${name}`} onClick={() => archiveSet(set.id)}><Archive /></IconAction>}
+        ? <IconAction name={`Bring ${name} back for 14 days`} onClick={() => keeping(() => restoreSet(set.id))}><ArchiveRestore /></IconAction>
+        : <IconAction name={`Archive ${name}`} onClick={() => keeping(() => archiveSet(set.id))}><Archive /></IconAction>}
       <IconAction name={`Delete ${name}`} isDanger onClick={onDelete}><Trash2 /></IconAction>
     </li>
   );

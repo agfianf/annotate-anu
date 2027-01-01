@@ -267,6 +267,61 @@ test('selected images make a set, and more can be added to it', async ({ p, fixt
   await until(() => p.header().catch(() => null), h => h?.number === images + 1 && h.images === 3, 'the image that was added')
 })
 
+test('what was added is said once, and undo leaves the set in the archive', async ({ p, fixture }) => {
+  await explore(p)
+  await filterBy(p, fixture.name)
+  await has(p, '2 images match')
+  const tile = async index => {
+    const box = await (await p.page.waitForSelector(`[data-index="${index}"]`)).boundingBox()
+    await p.page.mouse.click(box.x + box.width / 2, box.y + box.height / 4)
+    await has(p, '1 image selected')
+  }
+  const report = () => p.page.$('[aria-label="Added to the set"]')
+  await tile(0)
+  await press(p, 'Annotate')
+  const explorer = await toSetTab(p)
+  const { images } = await until(() => p.header(), h => h?.images > 0, 'the set')
+  const setTab = p.page
+  p.page = explorer
+  await p.page.bringToFront()
+  await openSet(p, images)
+  await p.page.keyboard.press('Escape')
+  await tile(1)
+  await press(p, `Add to set (${images})`)
+  await has(p, 'added, 3 in the set')
+  await tile(0)
+  await p.page.keyboard.press('Escape')
+  await until(() => p.page.$('[aria-label="Selected images"]'), bar => !bar, 'nothing is selected')
+  assert.equal(await report(), null, 'the old report is back')
+
+  // The tab of the set went to another site, which hides its address
+  await Promise.all([setTab.waitForNavigation(), setTab.evaluate(url => { location.href = url }, `${api.url}/health`)])
+  await p.page.bringToFront()
+  await (await openSet(p, 3)).click()
+  await until(() => setTab.url(), url => url.includes('/annotation'), 'the tab is at the set again')
+  await setTab.close()
+  await p.page.bringToFront()
+
+  // A new set takes the other image, goes to the archive, and stays there when the image is taken back
+  await tile(0)
+  await press(p, 'Annotate')
+  await openSet(p, images)
+  const other = await until(async () => (await p.context.pages()).find(page => page !== explorer && page.url().includes('/annotation')), Boolean, 'the tab of the new set')
+  await other.close()
+  await p.page.bringToFront()
+  await p.page.keyboard.press('Escape')
+  await tile(1)
+  await press(p, `Add to set (${images})`)
+  await has(p, 'added, 3 in the set')
+  await p.page.click('[aria-label="All temporary sets"]')
+  await p.page.waitForSelector('[aria-label="Temporary sets"] li')
+  await p.page.evaluate(() => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(({ ariaLabel }) => ariaLabel?.startsWith('Archive ')).click())
+  await p.page.waitForSelector('[aria-label="Archived sets"] li')
+  await p.page.evaluate(() => [...document.querySelectorAll('[aria-label="Added to the set"] button')].find(({ innerText }) => innerText.trim() === 'Undo').click())
+  await has(p, `Taken back, ${images} in the set`)
+  assert.ok(await p.page.$('[aria-label="Archived sets"] li'), 'the set is still in the archive')
+})
+
 test('each Annotate makes a set of its own, which the list opens, archives, brings back and deletes', async ({ p, fixture }) => {
   await annotateAll(p, fixture)
   await shown(p, 1)
