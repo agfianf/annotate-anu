@@ -18,6 +18,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Explore has the look of the other pages.** The filter panel, the charts, the export and the dialogs follow `DESIGN.md` too.
 - **Explore, annotations:** lines are sharp at every size and have a thin dark edge, so that they stay visible on any picture. Names no longer cover each other.
 - **Explore, the bar of the selection** has a light ground, a blue edge and coloured buttons, so that it stands out from the images below it.
+- **Explore, tags on the images** are smaller, without the coloured square before the name, so that more names fit.
 - **Explore is faster:** thumbnails come 24 at a time instead of one by one, which fills the first screen sooner far away from the server. With small tiles, scrolling is more than twice as smooth and shows half as many empty tiles.
 - **API:** the filters `longer_side_min` and `longer_side_max` are new. In `dimension_histogram`, `max` now belongs to the bar, so that a bar ends at 639 when the next one starts at 640. The same goes for `aspect_ratio_histogram`, in steps of 0.001.
 

@@ -22,7 +22,7 @@ import { VerdictMark } from './VerdictMark';
 /** On a lower tile, words would cover most of the picture. They come when the pointer does. */
 const LOWEST_WITH_WORDS = 110;
 /** A tag with its name and the gap after it, at its widest. The dots of the other tags need some room too. */
-const TAG_WIDTH = 108;
+const TAG_WIDTH = 92;
 const DOTS_WIDTH = 40;
 /** A narrower tile has no room for the words of the two halves. */
 const NARROWEST_WITH_HINTS = 130;
@@ -215,7 +215,7 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
                 const { ground, text } = softColors(color || DEFAULT_TAG_COLOR);
                 return (
                   <span key={id} className="inline-flex max-w-full items-center rounded-xs" style={{ backgroundColor: ground, color: text }}>
-                    <SoftTag name={name} color={color || DEFAULT_TAG_COLOR} title={name} className={cn('max-w-26', onRemoveTag && 'pr-0')} />
+                    <SoftTag name={name} color={color || DEFAULT_TAG_COLOR} title={name} isPlain className={cn('max-w-22', onRemoveTag && 'pr-0')} />
                     {onRemoveTag && (
                       <button
                         type="button"
@@ -235,7 +235,7 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
               })
             : tags.map(({ id, name, color }, place) =>
                 hasRoom && place < namedTags ? (
-                  <SoftTag key={id} name={name} color={color || DEFAULT_TAG_COLOR} className="max-w-26" />
+                  <SoftTag key={id} name={name} color={color || DEFAULT_TAG_COLOR} isPlain className="max-w-22" />
                 ) : (
                   place < namedTags + 4 && <span key={id} title={name} className="size-2 rounded-[2px] ring-1 ring-white/80" style={{ backgroundColor: color || DEFAULT_TAG_COLOR }} />
                 )
