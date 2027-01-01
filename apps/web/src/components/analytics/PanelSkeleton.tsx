@@ -5,7 +5,7 @@ const BAR_HEIGHTS = ['h-10', 'h-24', 'h-16', 'h-28', 'h-20', 'h-8'];
 
 export function PanelSkeleton() {
   return (
-    <div role="status" aria-label="Loading the numbers" className="space-y-6 p-4">
+    <div role="status" aria-label="Loading the numbers" className="space-y-6 px-4 py-4 sm:px-6">
       <div className="space-y-3">
         {ROW_WIDTHS.map((width) => (
           <div key={width} className={`skeleton h-4 ${width}`} />
@@ -13,7 +13,7 @@ export function PanelSkeleton() {
       </div>
       <div className="flex h-32 items-end gap-2">
         {BAR_HEIGHTS.map((height) => (
-          <div key={height} className={`skeleton flex-1 !rounded-none ${height}`} />
+          <div key={height} className={`skeleton flex-1 ${height}`} />
         ))}
       </div>
     </div>

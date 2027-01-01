@@ -2,9 +2,7 @@
 
 The pictures are loud. The app is quiet. People come here to look at images for hours, so everything around the images stays calm.
 
-These rules hold for every page except Explore, which keeps the look it has. The comment below a rule has the date and the words of the owner; when two rules seem to conflict, the newer one wins.
-
-Explore has the class `kept-look` at its root. While it is on the page, `src/index.css` gives the colours, corners and buttons of before to everything, also to the parts they share with other pages. In such a part, write a corner as `rounded-(--kept-lg,2px)` and put `quiet:` before what must change only on the other pages.
+These rules hold for every page. The comment below a rule has the date and the words of the owner; when two rules seem to conflict, the newer one wins.
 
 ## Surfaces
 
@@ -72,6 +70,14 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 - **As long as nothing is wrong, saving is a cloud without words.**
   <!-- 2027-01-01: "annotations/objects table details i think no need to change", "appearence need add some preset to select [...] easy to grab", "label can select when selct rect/polygon like CVAT method/way", "models can move to left sidebar", "upda to date can be more compact" -->
 
+## Explore
+
+- **The upper half of an image selects it and starts a drag, the lower half opens it.** The same as in Files.
+- **A review happens in the grid or in the large view, with the same two verdicts and the same keys.** In the grid only the bad images are marked; the rest is approved at once, and only what was on the screen counts as seen.
+- **A verdict is a small square with a tick or an exclamation mark,** so that it is not told by its colour alone. During a review it stands where the checkbox is.
+- **Shapes have a thin dark edge around their colour,** so that they stay visible on any picture. Names never cover each other; the larger shape keeps its name.
+  <!-- 2027-01-01: "improve and implement our design systeom on explore page", "bring multiselect dragging, implement half select half fullscreen", "improve drawed annotations too" -->
+
 ## Checks
 
-`apps/web/src/lib/design.test.ts` counts corners other than 2 px (rule 2) and status pills (rule 5) outside Explore, and fails when there is one.
+`apps/web/src/lib/design.test.ts` counts corners other than 2 px (rule 2) and status pills (rule 5), and fails when there is one.

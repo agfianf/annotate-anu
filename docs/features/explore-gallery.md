@@ -1,10 +1,10 @@
 # Explore Gallery and Filters
 
-The Explore view is a virtualized image gallery with filtering, selection, bulk tagging, analytics panels, and an image viewer. Use it to review a project's image pool, tag images, and start exports.
+The Explore view is a virtualized image gallery with filtering, selection, a review mode, bulk tagging, analytics panels, and a large view. Use it to review a project's image pool, tag images, and start exports.
 
-**How to read this document.** "Current behaviour" describes what the code in this repository does today. "Planned" describes work that is proposed but not implemented, and is written in the future tense. Nothing outside the Planned section describes a capability that does not exist. Statements here were checked against the source on 2026-09-12, after an independent review of the gallery work found 18 defects and a fix round closed them; the research log they came from is [`.claude/plans/image-gallery-improvements.md`](../../.claude/plans/image-gallery-improvements.md).
+**How to read this document.** "Current behaviour" describes what the code in this repository does today. "Planned" describes work that is proposed but not implemented, and is written in the future tense. Nothing outside the Planned section describes a capability that does not exist. The sections on the grid, selecting, the review and the large view were rewritten on 2027-01-01. The other statements were checked against the source on 2026-09-12, after an independent review of the gallery work found 18 defects and a fix round closed them; the research log they came from is [`.claude/plans/image-gallery-improvements.md`](../../.claude/plans/image-gallery-improvements.md).
 
-**No gallery performance figures appear in this document, because none have been measured.** No browser or API baseline exists for the Explore view. One server-side write was measured, and it is named where it belongs — the bulk-tag throughput under Selection and bulk actions — but it sizes a request ceiling and is not a gallery benchmark. Do not derive one from it.
+**Performance figures** are under [Measurements](#measurements). The bulk-tag throughput under Selection and bulk actions sizes a request ceiling and is not a gallery benchmark.
 
 > **Changed on 2026-09-12: the Annotated filter now counts more images.** "Annotated" used to mean *has a detection or a segmentation*. It now means *has an annotation of any kind* — a classification tag, a detection, a segmentation, or a keypoint. If you run a classification or pose project, its images will move from Unannotated to Annotated, and the analytics coverage tiles will move with them. Nothing was re-annotated; the filter was asking the wrong question and now asks the right one. See [Annotated and unannotated](#annotated-and-unannotated).
 
@@ -17,8 +17,12 @@ The Explore view is a virtualized image gallery with filtering, selection, bulk 
 | Container, selection, export wiring, viewer state | `apps/web/src/components/ProjectExploreTab.tsx` |
 | Image dialog | `apps/web/src/components/explore/ImageDetailDialog.tsx` |
 | Grid and row virtualization | `apps/web/src/components/explore/VirtualizedImageGrid.tsx` |
-| Tile | `apps/web/src/components/explore/ImageThumbnail.tsx` |
-| Viewer image and overlay bounds | `apps/web/src/components/explore/FullscreenImage.tsx` |
+| Tile | `apps/web/src/components/explore/ImageTile.tsx` |
+| Shapes on a picture | `apps/web/src/components/explore/AnnotationOverlay.tsx`, `apps/web/src/lib/drawn-shapes.ts` |
+| Large view: picture, zoom, strip of images | `apps/web/src/components/explore/large/` |
+| Selection and drag | `apps/web/src/components/explore/gallery/useImageSelection.ts`, `apps/web/src/hooks/useTileDrag.ts` |
+| Review | `apps/web/src/components/explore/gallery/useReview.ts`, `apps/web/src/lib/verdict-queue.ts` |
+| Thumbnails in packs | `apps/web/src/lib/thumbnail-pack.ts` |
 | Toolbar, chips, counts, density | `apps/web/src/components/explore/toolbar/` |
 | Sidebar | `apps/web/src/components/explore/sidebar/unified/UnifiedExploreSidebar.tsx` |
 | Canonical filter contract (client) | `apps/web/src/lib/explore-filter-contract.ts` |
@@ -46,7 +50,7 @@ Images are laid out in justified rows and the rows are virtualized, so only rows
 
 The density control has five stops — XS, S, M, L, XL — with target row heights of 80, 120, 200, 300, and 400 CSS px (`toolbar/GridSlider.tsx`). The slider is operable with the keyboard and exposes ARIA value attributes; dragging uses Pointer Events, so it works with touch and pen as well as a mouse.
 
-Each tile picks its thumbnail tier from the size it is actually rendered at. The server offers 256, 512, and 1,024 px tiers; the tile chooses the smallest tier that covers its rendered CSS bounds at the device pixel ratio, capped at 2× (`MAX_EFFECTIVE_DPR` in `ImageThumbnail.tsx`). Thumbnails are fetched as authenticated blobs, not through `srcset` — the request carries a bearer token, which a native responsive-image attribute cannot do.
+Each tile picks its thumbnail tier from the size it is actually rendered at. The server offers 256, 512, and 1,024 px tiers; the tile chooses the smallest tier that covers its rendered CSS bounds at the device pixel ratio, capped at 2× (`lib/thumbnail-tier.ts`). Thumbnails are fetched as authenticated blobs, not through `srcset` — the request carries a bearer token, which a native responsive-image attribute cannot do. Those asked for in one moment come together, up to 24 in one answer of `GET /api/v1/share/thumbnails`; one that is missing there is asked for alone, which also says what is wrong with it.
 
 Pagination feedback is local to the bottom of the grid: the sentinel row reserves the height of one incoming row and shows skeleton placeholders while the next page is in flight, honouring the reduced-motion helpers. Loading another page does not blur or cover the images already on screen.
 
@@ -60,10 +64,11 @@ Three failure states are distinct:
 
 ## Keyboard and pointer access
 
-When the gallery is in explicit-actions mode — which is how `ProjectExploreTab` mounts it — every tile carries two real controls instead of hover-only halves of the tile:
+**A click has two halves.** The upper half of a tile selects the image, the lower half opens it. A press on the upper half begins a drag: every image from the first to the last one touched is selected, or deselected when the first one was selected, and the grid scrolls while the pointer is near its edge. Escape during a drag goes back to the selection before it. On touch a drag scrolls as usual, so there only taps count. The Files page uses the same code (`hooks/useTileDrag.ts`).
 
-- A labelled checkbox (`Select {filename}`) toggles selection.
-- A labelled button (`Open {filename}`) opens the image dialog.
+For the keyboard and for screen readers each tile has two controls, which fill the two halves: a checkbox (`Select {filename}`) and a button (`Open {filename}`).
+
+The buttons that take a tag off appear when the pointer is over the tile, so they can appear where a click is about to land. They take no click in the first half second (`.arms-late` in `index.css`).
 
 The grid keeps one roving tab stop. Arrow keys move between images across rows, `Home` and `End` jump to the first and last loaded image, and the tab stop stays on the same image when virtualized rows mount and unmount. Tag controls inside a tile stop propagation, so removing a tag neither selects nor opens the image.
 
@@ -186,14 +191,27 @@ The write itself is set-based: the scope is frozen once as a statement, then one
 
 Bulk tag and untag accept either an explicit list of image IDs or a filter scope with exclusions.
 
+## Review
+
+A review gives every image of the project a verdict: *Good* or *Needs a fix*. The verdict belongs to the image in this project, not to a job, and it is not an annotation. It is stored on `project_images` with who gave it and when, and everybody in the project sees it.
+
+- **In the grid**, *Review* changes what the upper half does: it marks the image as *Needs a fix* instead of selecting it, and a drag marks many. *Approve the other N* then gives *Good* to those that were seen and not marked. Seen means that the middle of the row stayed on the screen for a moment; images that were only loaded, or scrolled past quickly, do not count.
+- **In the large view**, `1` is *Good* and `2` is *Needs a fix*, and the next image follows. The same key again takes the verdict back.
+- `Z` takes back the last step, in both.
+- A selection can get a verdict outside of a review too, also when it is *all matching* images.
+
+Verdicts are sent one request at a time and the last word about an image wins (`lib/verdict-queue.ts`). One that cannot be saved is taken back on the screen, with a message.
+
+The filter `review` (`good`, `needs_fix`, `unreviewed`) belongs to the filter contract, so saved links, exports and charts know it. `mode=review` in the address opens the page in a review. `PUT /api/v1/projects/{id}/images/review` takes the same two scopes as bulk tags: a list of images or a filter with exclusions.
+
 ## The image dialog
 
-The viewer is a real modal dialog (`explore/ImageDetailDialog.tsx`) implementing the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) directly:
+The large view fills the window. It is a real modal dialog (`explore/ImageDetailDialog.tsx`) implementing the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) directly:
 
 - `role="dialog"`, `aria-modal`, and a named title.
 - It renders through a portal, and the application root is marked `inert` and `aria-hidden` while it is open — which is what actually keeps pointer input and a screen reader's virtual cursor out of the gallery behind it. Portals opened after the dialog, such as the tag picker's dropdown, stay interactive.
 - **The focus trap spans the portals the dialog opens.** The tag picker's dropdown renders as a *sibling* of the dialog, not a descendant, so a trap written as `dialog.contains(target)` would let Tab walk straight out of the modal. Tab off the last control of such a panel returns into the dialog, and Shift+Tab off the first control wraps to the last control of the panel rather than of the dialog. Any new portal opened from inside the viewer has to join the same trap.
-- **Escape is scoped.** Escape inside the tag picker closes the picker, not the viewer. Escape closes the viewer even after a backdrop click has moved focus to the body, because the handler is not bound to the dialog element. A press-and-release on the backdrop closes the viewer; a drag that starts inside the dialog and ends on the backdrop does not.
+- **Escape is scoped.** Escape inside the tag picker closes the picker, not the viewer. Escape closes the viewer even after focus has moved to the body, because the handler is not bound to the dialog element.
 - Tab wraps inside the dialog, focus starts on the dialog, and on close focus returns to the control that opened the viewer, falling back to the tile when the original element was unmounted by row virtualization. A caller can override the destination with `restoreFocusTo`.
 - Arrow keys are handled on the dialog, not on `window`, and are ignored while focus is in a text field, a select, or any editable control.
 
@@ -203,12 +221,15 @@ Inside it:
 
 - Metadata, tags, and job associations for the image. The jobs request is a TanStack query keyed on the image ID, so a slow response for a previously viewed image cannot land on the current one.
 - Previous/Next navigation that continues past the last loaded image: the viewer prefetches near the review boundary and Next stays enabled while another page exists.
-- An "Annotate" action when a job is selected.
+- An "Annotate" button for each job of the image.
+- A strip with the images before and after it.
+- Zoom with the wheel, `+`, `-`, a double click, and `0` to fit. A drag moves the picture.
+- The labels of the image with their counts. Pointing at one leaves only its shapes, and a click keeps it that way.
 - A Retry control when the image itself fails to load, inside the focus trap.
 - The same per-label visibility and confidence rules the thumbnails use.
 - A badge when the loaded geometry is a capped subset, and a badge naming the preview resolution when the source image is larger than the preview.
 
-**Preview resolution.** The viewer loads a thumbnail tier capped at 1,024 px, not original pixels. It labels this rather than pretending otherwise. Enlarging a thumbnail cannot reveal original detail; a true 100 % inspection mode needs a separate authorized original-pixels endpoint.
+**Resolution.** The picture is a thumbnail of up to 1,024 px until it is zoomed. Then the original file is loaded from `GET /api/v1/share/original`, and a note says so until it is there.
 
 Returning from the annotation editor does not restore the grid's scroll position. Instead the gallery header offers an explicit "Resume at {filename}" action, driven by a `sessionStorage` entry written when you leave for the annotation editor.
 
@@ -270,7 +291,7 @@ The Explore view serialises to the URL as a versioned `view` parameter: base64ur
 
 - The gallery and analytics requests carry TanStack Query's abort signal through to Axios, so a superseded filter's request is cancelled rather than racing the current one.
 - Shared thumbnail fetching is **reference counted**: several mounted tiles can share one request, and a tile unmounting does not abort a request another mounted tile still needs.
-- Blob results are held in an LRU cache (300 entries / 256 MiB) that is cleared when the authentication token changes, so one session cannot serve another session's images.
+- Blob results are held in an LRU cache (1,200 entries / 256 MiB) that is cleared when the authentication token changes, so one session cannot serve another session's images.
 - Overlay geometry flags are deliberately **not** part of the gallery query key. They are a display preference, and putting them in the key meant that toggling the overlay changed the key and discarded every loaded page — twenty pages of scrolling lost to a display toggle. The flags are read at fetch time instead: turning geometry on triggers an explicit refetch so the loaded pages gain the geometry they lack, and turning it off keeps what is already downloaded while later pages are fetched without it. The only thing given up is shedding geometry that has already been transferred, which was never the saving worth having.
 - The sidebar aggregation query key is the serialised filter contract, so flipping a tag from include to exclude no longer reuses the previous cache entry.
 
@@ -301,7 +322,24 @@ This section exists so that "the document says so" is never mistaken for "someon
 
 **Executed and passing.** `pytest src/tests` in `apps/api-core` — **188 passed**, up from 27 at the branch point — covering the canonical filter contract, gallery/export/analytics/sidebar parity, deterministic ordering, the annotated predicate across all four annotation kinds, the export preview's counts and warning, zero-match handling, facet scoping, and the set-based bulk-tag write and its ceilings. The suite also passes with SQLAlchemy warnings promoted to errors (`-W "error::sqlalchemy.exc.SAWarning"`), which is how a self cross-join in the export preview was found. `node tests/browser-regressions.mjs` in `apps/web` — **12/12**, up from 5/5 — covering, for this feature, the image dialog's modal semantics and inertness, arrow keys versus editable controls, Escape after a backdrop click and backdrop click versus drag, focus across a portal the dialog opens and that portal's own Escape, focus restoration to the opening control and its `restoreFocusTo` override, the viewer's job-response race, and authenticated-image cache isolation across sessions. `tsc -b --force` — **0 errors**. `npm run build` — passes. `npm run lint` — 485 problems, against 503 at the branch point; this is a pre-existing backlog, not a clean gate.
 
-**Not executed.** No performance baseline of any kind for this gallery. No screen reader. No real touch input, 200 % zoom, or narrow-viewport layout check. No live resize while the viewer is open. No controlled-failure run of the three error states. No browser check of grid keyboard navigation, chip removal, the count readout, the sidebar sliders, the saved-view error banner, Back/Forward, scroll behaviour, or thumbnail tier selection. The reference-counted image-fetch check exists but cannot currently be run. Everything in this document outside the paragraph above was verified by reading the source.
+**Added on 2027-01-01.** `tests/page-journeys.mjs` drives the drag, the two halves, Escape, the review in the grid and in the large view, its undo, and a verdict that cannot be saved. `tests/browser-regressions.mjs` stops at a check of the Quality page, "crops that are not shown", which fails on the code before this change as well; the checks of Explore come before it and pass.
+
+**Not executed.** No screen reader, no real touch input and no 200 % zoom. No live resize while the large view is open. No controlled-failure run of the three error states.
+
+# Measurements
+
+Made with `node tests/explore-bench.mjs` on 2027-01-01: a project of 10,000 images, headless Chrome at 1440 × 900, the stack of `tests/stack.sh` on a busy machine. The build before and the one after the redesign took turns, three times each; the numbers are the middle ones. Compare them with each other, not with a screen.
+
+| | Before | After |
+| --- | --- | --- |
+| First picture, 270 ms away from the server | 1,760 ms | 1,767 ms |
+| Fifteen pictures, 270 ms away | 2,250 ms | 1,788 ms |
+| Requests until the page is there | 145 | 78 |
+| Scrolling at size XS, 2,000 px a second | 13 frames a second | 32 frames a second |
+| Tiles without a picture during that | 57% | 22% |
+| Scrolling at size M | 57 frames a second | 59 frames a second |
+
+The first picture waits for the sign-in, the project and the list of images, one after the other, so packs do not help it.
 
 ---
 
@@ -314,10 +352,9 @@ Real constraints a maintainer will otherwise be bitten by:
 - Annotation preview truncation flags mean the per-image cap was reached. They are not an overflow count.
 - The project total is not displayed, because no unfiltered project image count is available to the gallery container.
 - Removing a numeric range clears it rather than widening it to sentinel bounds. Any new range filter must follow that rule; a widened range still narrows the gallery, the export and the saved-view link.
-- The viewer shows a preview capped at 1,024 px. There is no original-pixels inspection mode.
 - Grid scroll position is not restored when returning from the annotation editor; the "Resume at" action stands in for it.
 - `sort` round-trips through a saved view but is not sent, because the explore endpoint has no sort parameter and the toolbar has no sort selector.
-- No performance baseline exists. Overscan, cache budgets, page retention, and the rendering stack have not been profiled, and no benchmark numbers exist for this gallery.
+- Performance was measured on one machine and with sample data only, see [Measurements](#measurements).
 - Pagination is offset-based. Ordering is now deterministic, but insert/delete/rename during browsing, and first-page versus deep-page query plans, have not been tested or measured.
 - Browser coverage is narrow. Twelve regressions run in a real browser (see [Verification status](#verification-status)) and they cover the image dialog and the authenticated-image cache only. The grid's keyboard navigation, the filter chips and count readout, the sidebar facets and their sliders, the saved-view error banner, Back/Forward, the pagination footer, the thumbnail tier selection, and the viewer's overlay-bounds observer are verified by reading the source, not by driving a browser.
 - No screen reader, real touch input, 200 % zoom, narrow-viewport layout, or live resize while the viewer is open has been exercised. Every accessibility statement in this document that is not listed under Verification status was verified by reading the source.
@@ -330,10 +367,8 @@ Real constraints a maintainer will otherwise be bitten by:
 Nothing in this section exists yet.
 
 - **Cursor pagination, count caching, and bounded query pages.** All three are deferred pending measurement. Bounded pages in particular would require backward loading and scroll/focus anchoring before they could replace the current flattened list.
-- **Performance baselines.** Browser and API baselines for first usable gallery, filter response, frame times, transfer sizes, memory, and repeated-scroll cache behaviour, recorded with hardware, browser, network, dataset size, and cache state, before any further tuning.
-- **A 100 % inspection mode**, backed by a separate authorized original-pixels endpoint.
 - **A sort selector**, which would make the `sort` field already carried in saved views meaningful.
-- **Discovery workflows** — named review presets, duplicate comparison built on the existing perceptual hashes, and similarity search. These are unvalidated product opportunities, not committed work.
+- **Discovery workflows** — duplicate comparison built on the existing perceptual hashes, and similarity search. These are unvalidated product opportunities, not committed work.
 
 ---
 

@@ -13,9 +13,9 @@ interface FilterModeSelectorProps {
 
 function ModeRow({ label, mode, onChange }: { label: string; mode: MatchMode; onChange: (mode: MatchMode) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex items-center justify-between gap-2 text-xs text-gray-800">
+    <div role="radiogroup" aria-label={label} className="flex items-center justify-between gap-2 text-xs text-gray-700">
       <span>{label}</span>
-      <div className="flex rounded-md border border-gray-300 p-0.5">
+      <div className="flex shrink-0 divide-x divide-rule rounded-xs border border-rule">
         {(['OR', 'AND'] as const).map((option) => (
           <button
             key={option}
@@ -23,7 +23,7 @@ function ModeRow({ label, mode, onChange }: { label: string; mode: MatchMode; on
             role="radio"
             aria-checked={mode === option}
             onClick={() => onChange(option)}
-            className={`rounded px-2 py-0.5 font-medium transition-colors ${mode === option ? 'bg-brand-100 text-brand-900' : 'text-gray-700 hover:bg-gray-100'}`}
+            className={`h-6 px-2.5 font-medium transition-colors ${mode === option ? 'bg-brand-50 text-brand-700' : 'text-gray-600 hover:bg-band hover:text-gray-900'}`}
           >
             {option === 'OR' ? 'Any' : 'All'}
           </button>

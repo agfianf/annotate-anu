@@ -7,7 +7,10 @@ import { useAuthenticatedImage } from '../src/hooks/useAuthenticatedImage'
 import { sharedImagesApi, type JobAssociation, type SharedImage } from '../src/lib/data-management-client'
 import { ImageDetailDialog } from '../src/components/explore/ImageDetailDialog'
 import { VirtualizedImageGrid } from '../src/components/explore/VirtualizedImageGrid'
-import { GRID_SIZE_CONFIGS } from '../src/components/explore/toolbar/GridSlider'
+import { GRID_SIZE_CONFIGS } from '../src/components/explore/toolbar/gridSize'
+import { useChoosing } from '../src/components/explore/gallery/useChoosing'
+import { loadVisibility } from '../src/hooks/useExploreVisibility'
+import { createSelectionStore } from '../src/lib/image-selection'
 import { checkSlowAndFailing } from './review-regressions'
 
 declare global {
@@ -23,7 +26,7 @@ let setImageUrl: (url: string) => void
 let setViewerImage: (image: SharedImage | null) => void
 let setRestoreTarget: (element: HTMLElement | null) => void
 let setGallery: (gallery: { images: SharedImage[]; targetRowHeight: number } | null) => void
-const viewerCalls = { next: 0, previous: 0, close: 0 }
+const viewerCalls = { next: 0, previous: 0, close: 0, verdicts: [] as unknown[] }
 const galleryCalls = { opened: [] as string[] }
 /** Every thumbnail URL the grid asked for, so the delivered tier can be asserted. */
 const thumbnailRequests: string[] = []
@@ -36,6 +39,9 @@ const sharedImage = (id: string, filename: string): SharedImage => ({
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
+const visibility = loadVisibility('regressions')
+const openGrid = (opened: SharedImage) => { galleryCalls.opened.push(opened.id) }
+
 export function Harness() {
   const [range, updateRange] = useState<{ min: number; max: number } | null>({ min: 10, max: 80 })
   useEffect(() => { setRange = updateRange }, [])
@@ -45,7 +51,8 @@ export function Harness() {
   const [viewer, setViewer] = useState<SharedImage | null>(null)
   const [restoreTarget, setRestore] = useState<HTMLElement | null>(null)
   const [gallery, setGalleryState] = useState<{ images: SharedImage[]; targetRowHeight: number } | null>(null)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [store] = useState(createSelectionStore)
+  const choosing = useChoosing(store, gallery?.images ?? [])
   const authenticated = useAuthenticatedImage(url)
   useEffect(() => {
     image = authenticated
@@ -63,9 +70,13 @@ export function Harness() {
         <ImageDetailDialog
           image={viewer}
           restoreFocusTo={restoreTarget}
-          position={1}
+          images={[viewer]}
+          index={0}
           matchingTotal={8420}
-          loadedCount={100}
+          display={visibility.annotationDisplay}
+          onToggleOverlays={() => {}}
+          onShow={() => {}}
+          onVerdict={(_, verdict) => { viewerCalls.verdicts.push(verdict) }}
           onClose={() => { viewerCalls.close += 1 }}
           onPrevious={() => { viewerCalls.previous += 1 }}
           onNext={() => { viewerCalls.next += 1 }}
@@ -82,22 +93,15 @@ export function Harness() {
         <div id="gallery-host" style={{ position: 'relative', width: 1200, height: 600 }}>
           <VirtualizedImageGrid
             images={gallery.images}
-            selectedImages={selected}
-            onToggleImage={id =>
-              setSelected(previous => {
-                const next = new Set(previous)
-                if (next.has(id)) next.delete(id)
-                else next.add(id)
-                return next
-              })
-            }
-            onImageDoubleClick={() => {}}
+            choosing={choosing}
+            isReviewing={false}
+            visibility={visibility}
             targetRowHeight={gallery.targetRowHeight}
-            thumbnailSize={GRID_SIZE_CONFIGS.xs.thumbnailSize}
             hasNextPage={false}
             isFetchingNextPage={false}
+            isFetching={false}
             fetchNextPage={() => {}}
-            onOpenImage={opened => { galleryCalls.opened.push(opened.id) }}
+            onOpen={openGrid}
           />
         </div>
       )}
@@ -174,35 +178,25 @@ async function run() {
     assert(!document.body.textContent!.includes('Task A'), 'A late job response must not overwrite the current image')
     passed.push('viewer job state is keyed by image id, so obsolete responses are ignored')
 
-    // Editable controls own their arrow keys; the dialog owns them everywhere else.
-    const jobSelect = document.getElementById('image-detail-job-select') as HTMLSelectElement
-    assert(!!jobSelect, 'Two active jobs should render the job selector')
+    // Two jobs, and each has its own way to the annotation page
+    assert(dialog.querySelectorAll('button[aria-label^="Annotate in Task B"]').length === 2, 'Every active job should have a button')
+    const press = (target: Element, key: string) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
     const before = viewerCalls.next
-    jobSelect.focus()
-    jobSelect.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
-    assert(viewerCalls.next === before, 'Arrow keys inside the job selector must not navigate images')
-    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    press(dialog, 'ArrowRight')
     assert(viewerCalls.next === before + 1, 'Arrow keys in the dialog navigate images')
-    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    press(dialog, '2')
+    assert(viewerCalls.verdicts.join() === 'needs_fix' && viewerCalls.next === before + 2, 'A verdict by its key goes on to the next image')
+    press(dialog, 'Escape')
     assert(viewerCalls.close === 1, 'Escape closes the dialog')
-    passed.push('arrow keys navigate the viewer but never steal keystrokes from editable controls')
+    passed.push('arrow keys navigate the viewer, and a verdict goes on to the next image')
 
-    // Pressing the backdrop leaves focus on <body>, where a keydown never reaches the dialog's
-    // React tree. Without a document-level fallback Escape became a no-op with no way back out.
-    const backdrop = dialog.parentElement as HTMLElement
-    const closesBeforeBackdrop = viewerCalls.close
+    // With the focus on <body>, a keydown never reaches the dialog's React tree.
+    const closesBefore = viewerCalls.close
     ;(document.activeElement as HTMLElement | null)?.blur()
-    assert(document.activeElement === document.body, 'Blurring leaves focus on the body, as a backdrop press does')
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    assert(viewerCalls.close === closesBeforeBackdrop + 1, 'Escape must close the viewer even when focus has left the dialog')
-    backdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-    backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    assert(viewerCalls.close === closesBeforeBackdrop + 2, 'Pressing and releasing on the backdrop closes the viewer')
-    const closesAfterBackdrop = viewerCalls.close
-    dialog.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-    backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    assert(viewerCalls.close === closesAfterBackdrop, 'A drag that starts inside the dialog must not close it')
-    passed.push('the viewer closes on Escape after focus has left it, and on a backdrop click but not a drag')
+    assert(document.activeElement === document.body, 'Blurring leaves focus on the body')
+    press(document.body, 'Escape')
+    assert(viewerCalls.close === closesBefore + 1, 'Escape must close the viewer even when focus has left the dialog')
+    passed.push('the viewer closes on Escape after focus has left it')
 
     // The tag picker renders its panel through its own portal onto document.body, so it is a DOM
     // sibling of the dialog. A focus trap built only from the dialog's subtree sent Tab off the
@@ -213,8 +207,8 @@ async function run() {
     const addTags = Array.from(dialog.querySelectorAll('button')).find(b => b.textContent?.includes('Add tags'))
     assert(!!addTags, 'The viewer offers a tag picker')
     addTags!.click()
-    await until(() => !!backdrop.nextElementSibling?.querySelector('input'))
-    const panel = backdrop.nextElementSibling as HTMLElement
+    await until(() => !!dialog.nextElementSibling?.querySelector('input'))
+    const panel = dialog.nextElementSibling as HTMLElement
     assert(!dialog.contains(panel), 'The tag panel is a sibling of the dialog, not a descendant')
     const panelControls = visibleFocusable(panel)
     assert(panelControls.length > 1, 'The tag panel has controls to tab through')
@@ -234,9 +228,14 @@ async function run() {
     assert(panel.contains(document.activeElement), 'Shift+Tab off the first control must wrap to the last control of the panel, not of the dialog')
     // Escape inside that panel belongs to the panel, not to the viewer.
     const closesBeforePanelEscape = viewerCalls.close
+    // The keys of the viewer stay out of the search for a tag
+    const steps = viewerCalls.next
+    press(panel.querySelector('input')!, '1')
+    press(panel.querySelector('input')!, 'ArrowRight')
+    assert(viewerCalls.next === steps && viewerCalls.verdicts.length === 1, 'Typing in the tag panel must not navigate or give a verdict')
     panelControls[0].focus()
     panelControls[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await until(() => !backdrop.nextElementSibling?.querySelector('input'))
+    await until(() => !dialog.nextElementSibling?.querySelector('input'))
     assert(viewerCalls.close === closesBeforePanelEscape, 'Escape in the tag panel must close the panel, not the viewer')
     passed.push('focus stays trapped across a portal the dialog opened, and that portal keeps its own Escape')
 

@@ -1,21 +1,13 @@
-/**
- * TagSelectorDropdown Component
- * A reusable floating dropdown for selecting and adding tags with multi-select support
- *
- * Features:
- * - Portal-based floating positioning with smart flip logic
- * - Search/filter functionality
- * - Multi-select with checkboxes
- * - Auto-focus on open
- * - Click-outside and escape key to close
- * - Responsive positioning (resize/scroll listeners)
- */
+/** A button with a floating list of tags, to choose several and add them at once. */
 
-import { Check, Loader2, Plus, Search, Tag } from '@/components/ui/icons';
+import { Plus } from '@/components/ui/icons';
+import { Button } from '@/components/ui/button';
+import { SearchField } from '@/components/ui/SearchField';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Tag as TagType, TagCategory } from '../lib/data-management-client';
 import { filterCategoriesBySearch } from '../lib/tag-utils';
+import { cn } from '../lib/utils';
 import CategoryGroup from './CategoryGroup';
 
 export interface TagSelectorDropdownProps {
@@ -29,7 +21,6 @@ export interface TagSelectorDropdownProps {
   buttonText?: string;
   placeholder?: string;
   disabled?: boolean;
-  size?: 'sm' | 'md' | 'lg';
 
   // Optional features
   showUsageCount?: boolean;
@@ -52,7 +43,6 @@ export default function TagSelectorDropdown({
   buttonText = 'Add Tags',
   placeholder = 'Search tags...',
   disabled = false,
-  size = 'sm',
   showUsageCount = false,
   isSubmitting = false,
   showCategoryGrouping = true,
@@ -67,13 +57,6 @@ export default function TagSelectorDropdown({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-
-  // Size classes for button
-  const sizeClasses = {
-    sm: 'px-3 py-1.5 text-xs',
-    md: 'px-4 py-2 text-sm',
-    lg: 'px-5 py-2.5 text-base',
-  };
 
   // Calculate dropdown position with smart flip logic
   const calculatePosition = (): DropdownPosition | null => {
@@ -257,7 +240,8 @@ export default function TagSelectorDropdown({
     if (!isOpen) return;
 
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // The first one empties the search
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         handleClose();
       }
     };
@@ -266,187 +250,86 @@ export default function TagSelectorDropdown({
     return () => document.removeEventListener('keydown', handleEscape);
   }, [isOpen]);
 
+  const isGrouped = !!categories && showCategoryGrouping;
+  const isEmpty = isGrouped ? filteredCategories.length === 0 : availableTags.length === 0;
+
   return (
     <>
-      {/* Trigger Button */}
-      <button
-        ref={buttonRef}
-        onClick={handleToggle}
-        disabled={disabled || isSubmitting}
-        className={`
-          ${sizeClasses[size]}
-          border border-brand-500 text-brand-600 rounded-lg bg-white
-          hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-500
-          disabled:opacity-50 disabled:cursor-not-allowed
-          transition-colors flex items-center gap-1
-        `}
-      >
+      <Button ref={buttonRef} type="button" variant="ghost" size="sm" className="-mr-3" onClick={handleToggle} disabled={disabled} isLoading={isSubmitting} aria-expanded={isOpen}>
         {isSubmitting ? (
-          <>
-            <Loader2 className="w-3 h-3 animate-spin" />
-            Adding...
-          </>
+          'Adding...'
         ) : (
           <>
-            <Plus className="w-3 h-3" />
+            <Plus />
             {buttonText}
           </>
         )}
-      </button>
+      </Button>
 
-      {/* Dropdown Portal */}
       {isOpen &&
         dropdownPosition &&
         createPortal(
           <div
             ref={dropdownRef}
-            style={{
-              position: 'fixed',
-              top: dropdownPosition.top,
-              left: dropdownPosition.left,
-              width: dropdownPosition.width,
-              zIndex: 9999,
-            }}
-            className="bg-white rounded-xl border border-gray-200 shadow-xl overflow-hidden"
+            style={{ top: dropdownPosition.top, left: dropdownPosition.left, width: dropdownPosition.width }}
+            className="fixed z-[9999] overflow-hidden rounded-xs border border-rule bg-white shadow-xl"
           >
-            {/* Search Section */}
-            <div className="p-2 border-b border-gray-100">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={placeholder}
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
-                />
-              </div>
+            <div className="border-b border-rule p-2">
+              <SearchField ref={searchInputRef} label={placeholder} value={search} onChange={setSearch} className="block" />
             </div>
 
-            {/* Tags List */}
             <div className="max-h-64 overflow-y-auto">
-              {/* Categorized view when categories provided */}
-              {categories && showCategoryGrouping ? (
-                filteredCategories.length === 0 ? (
-                  <div className="py-8 text-center">
-                    {search.trim() ? (
-                      <>
-                        <Search className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-sm text-gray-500">No tags match &quot;{search}&quot;</p>
-                        <button
-                          onClick={() => setSearch('')}
-                          className="text-xs text-brand-600 hover:text-brand-700 mt-2"
-                        >
-                          Clear search
-                        </button>
-                      </>
-                    ) : excludeTagIds.length > 0 && tags.length > 0 ? (
-                      <>
-                        <Tag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-sm text-gray-500">All tags already added</p>
-                      </>
-                    ) : (
-                      <>
-                        <Tag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-sm text-gray-500">No tags available</p>
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <div className="p-2 space-y-2">
-                    {/* Categorized Tags */}
-                    {filteredCategories.map((category) => (
-                      <CategoryGroup
-                        key={category.id}
-                        category={category}
-                        selectedTagIds={selectedTagIds}
-                        onToggleTag={handleToggleTag}
-                        onSelectAll={handleSelectAllInCategory}
-                        showUsageCount={showUsageCount}
-                        isForcedOpen={search.trim() !== ''}
-                      />
-                    ))}
-                  </div>
-                )
+              {isEmpty ? (
+                <div className="px-3 py-6 text-center text-sm text-gray-600">
+                  {search.trim() ? (
+                    <>
+                      <p>No tags match &quot;{search}&quot;</p>
+                      <button type="button" onClick={() => setSearch('')} className="mt-1.5 rounded-xs text-xs font-medium text-brand-700 hover:underline">
+                        Clear search
+                      </button>
+                    </>
+                  ) : (
+                    <p>{excludeTagIds.length > 0 && tags.length > 0 ? 'All tags already added' : 'No tags available'}</p>
+                  )}
+                </div>
+              ) : isGrouped ? (
+                <div className="divide-y divide-rule">
+                  {filteredCategories.map((category) => (
+                    <CategoryGroup
+                      key={category.id}
+                      category={category}
+                      selectedTagIds={selectedTagIds}
+                      onToggleTag={handleToggleTag}
+                      onSelectAll={handleSelectAllInCategory}
+                      showUsageCount={showUsageCount}
+                      isForcedOpen={search.trim() !== ''}
+                    />
+                  ))}
+                </div>
               ) : (
-                /* Fallback flat list when no categories */
-                availableTags.length === 0 ? (
-                  <div className="py-8 text-center">
-                    {search.trim() ? (
-                      <>
-                        <Search className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-sm text-gray-500">No tags match &quot;{search}&quot;</p>
-                        <button
-                          onClick={() => setSearch('')}
-                          className="text-xs text-brand-600 hover:text-brand-700 mt-2"
-                        >
-                          Clear search
-                        </button>
-                      </>
-                    ) : excludeTagIds.length > 0 && tags.length > 0 ? (
-                      <>
-                        <Tag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-sm text-gray-500">All tags already added</p>
-                      </>
-                    ) : (
-                      <>
-                        <Tag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-sm text-gray-500">No tags available</p>
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <div className="py-1">
-                    {availableTags.map((tag) => {
-                      const isSelected = selectedTagIds.includes(tag.id);
-                      return (
-                        <label
-                          key={tag.id}
-                          className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50 cursor-pointer transition-colors"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => handleToggleTag(tag.id)}
-                            className="w-4 h-4 text-brand-600 border-gray-300 rounded focus:ring-brand-500"
-                          />
-                          <span
-                            className="w-3 h-3 rounded-full flex-shrink-0"
-                            style={{ backgroundColor: tag.color }}
-                          />
-                          <span className="text-sm text-gray-700 flex-1 truncate" title={tag.name}>
-                            {tag.name}
-                          </span>
-                          {showUsageCount && tag.usage_count != null && (
-                            <span className="text-xs text-gray-400">({tag.usage_count})</span>
-                          )}
-                          {isSelected && (
-                            <Check className="w-4 h-4 text-brand-600 flex-shrink-0" />
-                          )}
-                        </label>
-                      );
-                    })}
-                  </div>
-                )
+                availableTags.map((tag) => {
+                  const isSelected = selectedTagIds.includes(tag.id);
+                  return (
+                    <label key={tag.id} className={cn('flex h-8 cursor-pointer items-center gap-2.5 px-3 transition-colors', isSelected ? 'bg-brand-50' : 'hover:bg-band')}>
+                      <input type="checkbox" checked={isSelected} onChange={() => handleToggleTag(tag.id)} className="size-4 shrink-0 accent-brand-600" />
+                      <span aria-hidden="true" className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: tag.color }} />
+                      <span className="min-w-0 flex-1 truncate text-sm text-gray-900" title={tag.name}>
+                        {tag.name}
+                      </span>
+                      {showUsageCount && tag.usage_count != null && <span className="type-figure text-gray-600">{tag.usage_count.toLocaleString()}</span>}
+                    </label>
+                  );
+                })
               )}
             </div>
 
-            {/* Footer Actions */}
-            <div className="px-3 py-2 border-t border-gray-100 bg-gray-50 flex gap-2">
-              <button
-                onClick={handleAddTags}
-                disabled={selectedTagIds.length === 0}
-                className="flex-1 px-3 py-1.5 bg-primary hover:bg-primary-hover disabled:bg-gray-300 text-primary-foreground text-xs font-medium rounded-lg transition-colors"
-              >
-                Add {selectedTagIds.length > 0 && `(${selectedTagIds.length})`}
-              </button>
-              <button
-                onClick={handleClose}
-                className="px-3 py-1.5 text-gray-600 hover:text-gray-800 text-xs font-medium rounded-lg"
-              >
+            <div className="flex justify-end gap-2 border-t border-rule bg-band p-2">
+              <Button type="button" variant="ghost" size="sm" onClick={handleClose}>
                 Cancel
-              </button>
+              </Button>
+              <Button type="button" size="sm" onClick={handleAddTags} disabled={selectedTagIds.length === 0}>
+                Add {selectedTagIds.length > 0 && `(${selectedTagIds.length})`}
+              </Button>
             </div>
           </div>,
           document.body

@@ -96,6 +96,8 @@ const projectDetailSearchSchema = z
     list: z.literal('exports').optional().catch(undefined),
     /** Explore is open to choose the images of a version. */
     pick: z.literal('version').optional().catch(undefined),
+    /** Explore is open to review the images. */
+    mode: z.literal('review').optional().catch(undefined),
   })
   .extend(exploreViewSearchSchema.shape)
 

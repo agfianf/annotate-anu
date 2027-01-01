@@ -1,3 +1,4 @@
+import type { ReviewState } from '../lib/data-management-client';
 import type { SidebarAggregationResponse } from '@/lib/data-management-client';
 import {
   buildImageFilterContract,
@@ -18,6 +19,7 @@ export interface ExploreFiltersState {
   labelRanges: Record<string, { min: number; max: number }>;
   /** Only images with an open suggestion of a model, or only images without one. */
   hasSuggestions?: boolean;
+  review?: ReviewState[];
   selectedAttributes: Record<string, string[]>; // schema_id -> selected values
   numericRanges: Record<string, { min: number; max: number }>; // schema_id -> range
   sizeFilter: ('small' | 'medium' | 'large')[];
@@ -136,6 +138,7 @@ export function useSidebarAggregations(
     labelCounts: query.data?.labels,
     hasSuggestions: suggestedProjectId === projectId,
     suggestionCount: query.data?.images_with_suggestions,
+    reviewCounts: query.data?.review,
     widthAggregation,
     heightAggregation,
     sizeAggregation,
@@ -199,6 +202,13 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
 
   const toggleSuggestions = useCallback(() => {
     setFilters((prev) => ({ ...prev, hasSuggestions: prev.hasSuggestions ? undefined : true }));
+  }, []);
+
+  const toggleReview = useCallback((state: ReviewState) => {
+    setFilters(({ review = [], ...prev }) => {
+      const next = review.includes(state) ? review.filter((other) => other !== state) : [...review, state];
+      return { ...prev, review: next.length > 0 ? next : undefined };
+    });
   }, []);
 
   const getIncludedTagIds = useCallback(() => {
@@ -336,6 +346,7 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     Object.keys(filters.tagFilters).length > 0 ||
     Object.keys(filters.labelRanges).length > 0 ||
     filters.hasSuggestions !== undefined ||
+    !!filters.review?.length ||
     Object.values(filters.selectedAttributes).some((arr) => arr.length > 0) ||
     Object.keys(filters.numericRanges).length > 0 ||
     filters.sizeFilter.length > 0 ||
@@ -362,6 +373,7 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     removeTag,
     toggleLabel,
     toggleSuggestions,
+    toggleReview,
     setLabelRange,
     getIncludedTagIds,
     getExcludedTagIds,

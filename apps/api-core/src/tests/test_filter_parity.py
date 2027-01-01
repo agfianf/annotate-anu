@@ -698,6 +698,8 @@ def test_every_contract_field_is_bindable():
             samples[name] = "AND"
         elif name == "issues":
             samples[name] = "blur"
+        elif name == "review":
+            samples[name] = "needs_fix"
         else:
             samples[name] = "x"
 

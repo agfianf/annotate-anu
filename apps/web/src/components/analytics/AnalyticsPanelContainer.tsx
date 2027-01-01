@@ -7,6 +7,8 @@
 import { Suspense, memo, useMemo, useRef, useCallback, useLayoutEffect } from 'react';
 import { motion } from 'framer-motion';
 import { X } from '@/components/ui/icons';
+import { PanelStrip } from '@/components/ui/Panel';
+import { tabClass } from '@/components/ui/tab-class';
 import { useAnalyticsPanels } from '@/hooks/useAnalyticsPanels';
 import { getPanelDefinition, isPanelType } from './panelRegistry';
 import type { ExploreFilters } from '@/lib/data-management-client';
@@ -101,21 +103,21 @@ export const AnalyticsPanelContainer = memo(function AnalyticsPanelContainer({
       initial={prefersReducedMotion ? {} : { opacity: 0, x: 20 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: prefersReducedMotion ? 0.01 : 0.25 }}
-      className="flex h-full w-full min-w-0 flex-col overflow-hidden rounded-xl bg-white"
+      className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-white"
       role="region"
       aria-label="Charts"
     >
-      <div className="flex shrink-0 items-center gap-1 overflow-x-auto px-3 pt-2 scrollbar-none">
+      <PanelStrip className="shrink-0 overflow-x-auto [scrollbar-width:none]">
         {panels.map((panel) => {
           const { name } = getPanelDefinition(panel.type);
           const isActive = panel.id === activePanelId;
           return (
-            <div key={panel.id} className={cn('flex shrink-0 items-center rounded-lg', isActive && 'bg-gray-100')}>
+            <div key={panel.id} className="flex h-full shrink-0 items-center gap-1">
               <button
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => setActiveTab(panel.id)}
-                className={cn('whitespace-nowrap rounded-lg py-1.5 pl-2.5 pr-1 text-sm font-semibold transition-colors', isActive ? 'text-gray-900' : 'text-gray-600 hover:text-gray-900')}
+                className={tabClass(isActive)}
               >
                 {name}
               </button>
@@ -124,14 +126,14 @@ export const AnalyticsPanelContainer = memo(function AnalyticsPanelContainer({
                 onClick={() => removePanel(panel.id)}
                 aria-label={`Close ${name}`}
                 title="Close"
-                className="mr-1 rounded p-1 text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-900"
+                className="rounded-xs p-1 text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900 focus-visible:-outline-offset-2"
               >
-                <X className="h-3 w-3" />
+                <X className="size-3.5" />
               </button>
             </div>
           );
         })}
-      </div>
+      </PanelStrip>
 
       {/* Closed panels stay mounted, so they keep their place and their open tab */}
       <div className="relative flex-1 overflow-hidden">

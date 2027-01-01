@@ -50,7 +50,7 @@ function AccountMenu({ user, anchor, onClose, onProfile, onUsers, onLogout }: { 
     return isWide ? { left, bottom: innerHeight - top + 8 } : { left: right + 26, bottom: innerHeight - bottom };
   });
   return createPortal(
-    <div ref={element} role="menu" aria-label="Your account" onKeyDown={onMenuKeyDown} style={position} className="own-look fixed z-50 w-60 rounded-xs border border-rule bg-white pb-1 shadow-xl">
+    <div ref={element} role="menu" aria-label="Your account" onKeyDown={onMenuKeyDown} style={position} className="fixed z-50 w-60 rounded-xs border border-rule bg-white pb-1 shadow-xl">
       <div className="mb-1 border-b border-rule px-3 py-2.5">
         <p className="truncate text-sm font-semibold text-gray-900">{nameOf(user)}</p>
         <p className="truncate text-xs text-gray-600">
@@ -155,7 +155,7 @@ export default function DashboardLayout() {
         Skip to the page
       </a>
 
-      <header className="own-look sticky top-0 z-40 border-b border-rule bg-white lg:hidden">
+      <header className="sticky top-0 z-40 border-b border-rule bg-white lg:hidden">
         <div className="flex h-16 items-center justify-between px-4">
           <Link to="/" className="flex items-center gap-2">
             <CrystalLogo size={40} live />
@@ -204,7 +204,7 @@ export default function DashboardLayout() {
 
       <div className="flex">
         {/* The icons keep their distance to the edge, open or not, so that nothing jumps sideways. */}
-        <aside ref={aside} className={cn('own-look sticky top-0 z-40 hidden h-dvh shrink-0 lg:block', isNavOpen ? 'w-56' : 'w-[72px]')}>
+        <aside ref={aside} className={cn('sticky top-0 z-40 hidden h-dvh shrink-0 lg:block', isNavOpen ? 'w-56' : 'w-[72px]')}>
           {/* The white and the line at its edge: always as wide as the open menu, and half out of the window when it is folded, so that it can slide */}
           <div aria-hidden="true" data-nav="ground" className={cn('absolute inset-y-0 left-0 -z-10 w-56 border-r border-rule bg-white', !isNavOpen && '-translate-x-[152px]')} />
           <div data-nav="content" className="flex h-full flex-col border-r border-transparent">

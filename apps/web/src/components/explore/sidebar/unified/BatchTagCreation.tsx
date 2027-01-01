@@ -1,200 +1,104 @@
-import { Check, Plus, X, Trash2 } from '@/components/ui/icons';
 import { useState, type KeyboardEvent } from 'react';
-import { ColorPickerPopup } from '@/components/ui/ColorPickerPopup';
+import { Button } from '@/components/ui/button';
+import { ColorField } from '@/components/ui/ColorField';
+import { Plus, Trash2 } from '@/components/ui/icons';
+import { plural } from '@/lib/format';
 
 interface TagInput {
-  id: string;
+  id: number;
   name: string;
   color: string;
 }
 
 interface BatchTagCreationProps {
-  /** Default color to use for new tags */
+  /** The colour that new tags start with. */
   categoryColor: string;
-  /** Callback when tags are submitted */
+  /** Gives back the tags that could not be created. */
   onSubmit: (tags: Array<{ name: string; color: string }>) => Promise<Array<{ name: string; color: string }>>;
-  /** Callback when cancelled */
   onCancel: () => void;
 }
 
-// Generate unique ID for tag inputs
 let nextId = 0;
-function generateId() {
-  return `tag-${Date.now()}-${nextId++}`;
-}
+const emptyRow = (color: string): TagInput => ({ id: nextId++, name: '', color });
 
-export function BatchTagCreation({
-  categoryColor,
-  onSubmit,
-  onCancel,
-}: BatchTagCreationProps) {
-  const [tagInputs, setTagInputs] = useState<TagInput[]>([
-    { id: generateId(), name: '', color: categoryColor },
-    { id: generateId(), name: '', color: categoryColor },
-    { id: generateId(), name: '', color: categoryColor },
-  ]);
+export function BatchTagCreation({ categoryColor, onSubmit, onCancel }: BatchTagCreationProps) {
+  const [rows, setRows] = useState(() => [emptyRow(categoryColor), emptyRow(categoryColor), emptyRow(categoryColor)]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  /** The row whose colour picker is open, and the button it opened from. */
-  const [picker, setPicker] = useState<{ id: string; anchor: HTMLElement } | null>(null);
-
-  const handleNameChange = (id: string, name: string) => {
-    setTagInputs((prev) =>
-      prev.map((input) => (input.id === id ? { ...input, name } : input))
-    );
-  };
-
-  const handleColorChange = (id: string, color: string) => {
-    setTagInputs((prev) =>
-      prev.map((input) => (input.id === id ? { ...input, color } : input))
-    );
-  };
-
-  const handleAddRow = () => {
-    setTagInputs((prev) => [
-      ...prev,
-      { id: generateId(), name: '', color: categoryColor },
-    ]);
-  };
-
-  const handleRemoveRow = (id: string) => {
-    if (tagInputs.length > 1) {
-      setTagInputs((prev) => prev.filter((input) => input.id !== id));
-    }
-  };
-
   const [error, setError] = useState('');
-  const handleSubmit = async () => {
-    if (isSubmitting) return;
-    // Filter out empty names
-    const validTags = tagInputs
-      .filter((input) => input.name.trim())
-      .map((input) => ({
-        name: input.name.trim(),
-        color: input.color,
-      }));
 
-    if (validTags.length === 0) {
-      return;
-    }
+  const change = (id: number, changes: Partial<TagInput>) => setRows((previous) => previous.map((row) => (row.id === id ? { ...row, ...changes } : row)));
+  const named = rows.filter(({ name }) => name.trim()).map(({ name, color }) => ({ name: name.trim(), color }));
 
+  const submit = async () => {
+    if (isSubmitting || named.length === 0) return;
     setIsSubmitting(true);
     try {
-      const failed = await onSubmit(validTags);
+      const failed = await onSubmit(named);
       if (failed.length) {
-        setTagInputs(failed.map(tag => ({ ...tag, id: generateId() })));
-        setError(`${failed.length} tags could not be created. Only failed rows remain; correct them and retry.`);
+        setRows(failed.map((tag) => ({ ...emptyRow(tag.color), name: tag.name })));
+        setError(`${plural(failed.length, 'tag')} could not be created. Only failed rows remain; correct them and retry.`);
       }
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Unable to create tags.');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Unable to create tags.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleSubmit();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onCancel();
-    }
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    event.preventDefault();
+    if (event.key === 'Enter') submit();
+    else onCancel();
   };
 
-  const validTagCount = tagInputs.filter((input) => input.name.trim()).length;
-
   return (
-    <div className="space-y-3">
-      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
-      {/* Tag Input Rows */}
-      <div className="space-y-2">
-        {tagInputs.map((input, index) => (
-          <div key={input.id} className="flex items-center gap-2">
-            {/* Tag Name Input */}
-            <input
-              type="text"
-              value={input.name}
-              onChange={(e) => handleNameChange(input.id, e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={`Tag ${index + 1} name...`}
-              className="min-w-0 flex-1 bg-white px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-brand-500"
-              autoFocus={index === 0}
-              disabled={isSubmitting}
-            />
-
-            {/* Color Picker Button */}
-            <button
-              type="button"
-              onClick={(e) => setPicker(picker?.id === input.id ? null : { id: input.id, anchor: e.currentTarget })}
-              className="w-6 h-6 shrink-0 rounded ring-1 ring-inset ring-black/10 hover:ring-gray-500 transition-shadow"
-              style={{ backgroundColor: input.color }}
-              title="Choose color"
-              disabled={isSubmitting}
-            />
-            <ColorPickerPopup
-              selectedColor={input.color}
-              onColorChange={(color) => handleColorChange(input.id, color)}
-              isOpen={picker?.id === input.id}
-              onClose={() => setPicker(null)}
-              anchorEl={picker?.id === input.id ? picker.anchor : null}
-            />
-
-            {/* Remove Row Button */}
-            <button
-              type="button"
-              onClick={() => handleRemoveRow(input.id)}
-              disabled={tagInputs.length <= 1 || isSubmitting}
-              className={`p-1 rounded transition-colors ${
-                tagInputs.length <= 1
-                  ? 'text-gray-300 cursor-not-allowed'
-                  : 'text-gray-500 hover:bg-red-50 hover:text-red-700'
-              }`}
-              title="Remove row"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {/* Add Row Button */}
-      <button
-        type="button"
-        onClick={handleAddRow}
-        disabled={isSubmitting}
-        className="w-full px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 border border-gray-300 border-dashed rounded transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <Plus className="w-3.5 h-3.5" />
-        Add another tag
-      </button>
-
-      {/* Actions */}
-      <div className="flex items-center justify-between pt-2">
-        <span className="text-xs text-slate-500">
-          {validTagCount} valid tag{validTagCount !== 1 ? 's' : ''}
-        </span>
-
-        <div className="flex items-center gap-2">
+    // Escape closes the form or a colour picker, and not the whole panel with it
+    <fieldset disabled={isSubmitting} onKeyDown={(event) => event.key === 'Escape' && event.preventDefault()} className="min-w-0 space-y-2">
+      {error && (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
+      {rows.map(({ id, name, color }, index) => (
+        <div key={id} className="flex items-center gap-2">
+          <input
+            type="text"
+            value={name}
+            onChange={(event) => change(id, { name: event.target.value })}
+            onKeyDown={onKeyDown}
+            aria-label={`Name of tag ${index + 1}`}
+            placeholder={`Tag ${index + 1} name...`}
+            className="field h-10 min-w-0"
+            autoFocus={index === 0}
+          />
+          <ColorField value={color} onChange={(next) => change(id, { color: next })} label={`Colour of tag ${index + 1}`} />
           <button
             type="button"
-            onClick={onCancel}
-            disabled={isSubmitting}
-            className="px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-200 rounded transition-colors flex items-center gap-1 disabled:opacity-50"
+            onClick={() => setRows((previous) => previous.filter((row) => row.id !== id))}
+            disabled={rows.length <= 1}
+            className="grid size-6 shrink-0 place-items-center rounded-xs text-gray-600 transition-colors enabled:hover:bg-red-50 enabled:hover:text-red-700 disabled:opacity-40"
+            aria-label={`Remove row ${index + 1}`}
+            title="Remove row"
           >
-            <X className="w-3 h-3" />
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={validTagCount === 0 || isSubmitting}
-            className="px-3 py-1 text-xs font-medium text-primary-foreground bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors flex items-center gap-1"
-          >
-            <Check className="w-3 h-3" />
-            {isSubmitting ? 'Creating...' : `Create ${validTagCount} Tag${validTagCount !== 1 ? 's' : ''}`}
+            <Trash2 className="size-3.5" />
           </button>
         </div>
+      ))}
+
+      <Button type="button" variant="ghost" size="sm" onClick={() => setRows((previous) => [...previous, emptyRow(categoryColor)])} className="-ml-3 text-brand-700">
+        <Plus />
+        Add another tag
+      </Button>
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" size="sm" onClick={submit} disabled={named.length === 0} isLoading={isSubmitting}>
+          Create {named.length} {named.length === 1 ? 'Tag' : 'Tags'}
+        </Button>
       </div>
-    </div>
+    </fieldset>
   );
 }

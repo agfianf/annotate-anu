@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Cpu } from '@/components/ui/icons';
 import { EmptyState } from '@/components/ui/PageState';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useAuth } from '@/contexts/AuthContext';
 import { percent } from '@/lib/format';
 import type { AvailableModel } from '@/types/byom';
@@ -36,7 +37,7 @@ interface ModelSelectProps {
 
 export function ModelSelect({ models, value, onChange, disabled }: ModelSelectProps) {
   return (
-    <label className="block text-sm font-medium text-gray-800">
+    <label className="block text-sm font-medium text-gray-900">
       Model
       <select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} className="field mt-1.5 font-normal">
         {models.map((model) => (
@@ -57,17 +58,16 @@ interface RunProgressProps {
 }
 
 export function RunProgress({ label, done, total, failed }: RunProgressProps) {
-  const share = percent(done, total);
   return (
     <div>
-      <div className="flex items-center justify-between text-sm text-gray-700">
+      <div className="mb-1.5 flex items-center justify-between gap-3 text-sm text-gray-700">
         <span>{label}</span>
-        <span className="tabular-nums">
+        <span className="type-figure text-gray-900">
           {done.toLocaleString()} of {total.toLocaleString()}
         </span>
       </div>
-      <div role="progressbar" aria-label={label} aria-valuenow={share} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-200">
-        <div className="h-full origin-left rounded-full bg-brand-500 transition-transform duration-300 ease-out" style={{ transform: `scaleX(${share / 100})` }} />
+      <div role="progressbar" aria-label={label} aria-valuenow={percent(done, total)} aria-valuemin={0} aria-valuemax={100}>
+        <ProgressBar done={done} total={total} />
       </div>
       {failed > 0 && <p className="mt-1.5 text-sm text-red-700">{failed.toLocaleString()} failed</p>}
     </div>
@@ -76,7 +76,7 @@ export function RunProgress({ label, done, total, failed }: RunProgressProps) {
 
 export function RunError({ children }: { children: string }) {
   return (
-    <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+    <p role="alert" className="text-sm text-red-700">
       {children}
     </p>
   );

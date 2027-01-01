@@ -3,16 +3,21 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { Radio } from '@/components/auto-label/Radio';
 import { Button } from '@/components/ui/button';
-import { Box, CheckCircle, Download, Hexagon, Loader2, Tag } from '@/components/ui/icons';
+import { Choice } from '@/components/ui/Choice';
+import { CheckCircle, Download, Loader2 } from '@/components/ui/icons';
 import { Modal } from '@/components/ui/Modal';
 import { ErrorState } from '@/components/ui/PageState';
+import { TextField } from '@/components/ui/TextField';
+import { Remark } from '@/components/versions/Remark';
 import { describeError } from '@/lib/api-error';
 import { downloadExportArtifact, exportsApi, formatFileSize } from '@/lib/export-client';
 import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ExportCreate, ExportMode, ExportOutputFormat, FilterSnapshot, ModeOptions } from '@/types/export';
 import { ClassificationMappingUI } from './ClassificationMappingUI';
+import { ToggleChip } from './ToggleChip';
 
 export interface ExportScope {
   id: string;
@@ -29,14 +34,12 @@ interface ExportDialogProps {
 
 const MODES: {
   id: ExportMode;
-  icon: typeof Tag;
   title: string;
   detail: string;
   formats: { id: ExportOutputFormat; label: string }[];
 }[] = [
   {
     id: 'detection',
-    icon: Box,
     title: 'Boxes',
     detail: 'For object detection',
     formats: [
@@ -46,7 +49,6 @@ const MODES: {
   },
   {
     id: 'segmentation',
-    icon: Hexagon,
     title: 'Outlines',
     detail: 'For segmentation',
     formats: [
@@ -57,7 +59,6 @@ const MODES: {
   },
   {
     id: 'classification',
-    icon: Tag,
     title: 'Tags as classes',
     detail: 'For classification',
     formats: [
@@ -80,6 +81,9 @@ const EMPTY: ExportCreate = {
   mode_options: DEFAULT_OPTIONS.detection,
   version_mode: 'latest',
 };
+
+/** The dialog is parts with a line between them. */
+const part = 'px-6 py-4';
 
 function isComplete({ export_mode, classification_config: mapping }: ExportCreate) {
   if (export_mode !== 'classification') return true;
@@ -141,9 +145,9 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
       footer={
         <>
           {error && (
-            <p role="alert" className="mr-auto text-sm text-red-700">
+            <Remark tone="bad" role="alert" className="mr-auto min-w-0 flex-1 basis-52">
               {error}
-            </p>
+            </Remark>
           )}
           <Button variant="ghost" onClick={onClose} disabled={isCreating}>
             Cancel
@@ -154,37 +158,27 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
         </>
       }
     >
-      <div className="even-borders space-y-5">
-        {scopes.length > 1 && (
-          <div>
-            <label htmlFor="export-scope" className="mb-1.5 block text-sm font-medium text-gray-800">
-              Images
-            </label>
-            <select id="export-scope" className="field" value={scope.id} onChange={(event) => setScopeId(event.target.value)}>
+      <div className="-m-6 divide-y divide-rule">
+        <div className={cn(part, 'space-y-4')}>
+          {scopes.length > 1 && (
+            <Choice isField label="Images" value={scope.id} onChange={setScopeId}>
               {scopes.map(({ id, label }) => (
                 <option key={id} value={id}>
                   {label}
                 </option>
               ))}
-            </select>
-          </div>
-        )}
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-medium text-gray-800">Annotations</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {MODES.map(({ id, icon: Icon, title, detail, formats }) => (
-              <label
-                key={id}
-                className={cn(
-                  'flex cursor-pointer items-center gap-3 rounded-(--kept-lg,2px) border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600',
-                  mode.id === id ? 'border-brand-600 bg-brand-50' : 'border-gray-300 hover:border-brand-400'
-                )}
-              >
-                <input
-                  type="radio"
+            </Choice>
+          )}
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium text-gray-800">Annotations</legend>
+            <div className="-mx-3 grid sm:grid-cols-3">
+              {MODES.map(({ id, title, detail, formats }) => (
+                <Radio
+                  key={id}
                   name="export-mode"
-                  className="sr-only"
                   checked={mode.id === id}
+                  title={title}
+                  detail={detail}
                   onChange={() =>
                     change({
                       export_mode: id,
@@ -194,34 +188,19 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
                     })
                   }
                 />
-                <Icon className="h-5 w-5 shrink-0 text-brand-700" />
-                <span>
-                  <span className="block text-sm font-semibold text-gray-900">{title}</span>
-                  <span className="block text-xs text-gray-600">{detail}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        <div className="grid items-end gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="export-format" className="mb-1.5 block text-sm font-medium text-gray-800">
-              Format
-            </label>
-            <select
-              id="export-format"
-              className="field"
-              value={config.output_format}
-              onChange={(event) => change({ output_format: event.target.value as ExportOutputFormat })}
-            >
-              {mode.formats.map(({ id, label }) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
               ))}
-            </select>
-          </div>
+            </div>
+          </fieldset>
+        </div>
+
+        <div className={cn(part, 'grid items-end gap-4 sm:grid-cols-2')}>
+          <Choice isField label="Format" value={config.output_format} onChange={(format) => change({ output_format: format as ExportOutputFormat })}>
+            {mode.formats.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </Choice>
           {config.output_format === 'image_folder' ? (
             <p className="text-sm text-gray-700">The image files are always in it. Images without a class are left out.</p>
           ) : (
@@ -239,23 +218,13 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
 
         <ExportOptions projectId={projectId} config={config} onChange={change} />
 
-        <div>
-          <label htmlFor="export-note" className="mb-1.5 block text-sm font-medium text-gray-800">
-            Note <span className="font-normal text-gray-600">(optional)</span>
-          </label>
-          <input
-            id="export-note"
-            className="field"
-            maxLength={1000}
-            placeholder="What this export is for"
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-          />
+        <div className={part}>
+          <TextField label="Note (optional)" maxLength={1000} placeholder="What this export is for" value={message} onChange={(event) => setMessage(event.target.value)} />
         </div>
 
-        <div className="min-h-24 rounded-(--kept-lg,2px) bg-gray-50 px-4 py-3 text-sm" aria-live="polite" aria-busy={preview.isFetching}>
+        <div className={cn(part, 'min-h-28 text-sm')} aria-live="polite" aria-busy={preview.isFetching}>
           {!isComplete(request) ? (
-            <p className="text-gray-700">Choose which tags become classes to see what the export contains.</p>
+            <p className="text-gray-600">Choose which tags become classes to see what the export contains.</p>
           ) : preview.isError ? (
             <ErrorState
               title="Could not count the images"
@@ -266,7 +235,7 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
             />
           ) : preview.data ? (
             <div className={cn('space-y-2 transition-opacity', preview.isPlaceholderData && 'opacity-50')}>
-              <p className="font-medium text-gray-900">
+              <p className="type-finding text-gray-900">
                 {plural(preview.data.image_count, 'image')} with{' '}
                 {plural(
                   Object.values(preview.data.annotation_counts).reduce((sum, count) => sum + count, 0),
@@ -275,16 +244,16 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
               </p>
               <Counts counts={preview.data.split_counts} />
               <Counts counts={preview.data.class_counts} />
-              {preview.data.image_count === 0 && <p className="text-amber-800">No image matches, so there is nothing to export.</p>}
+              {preview.data.image_count === 0 && <Remark tone="warning">No image matches, so there is nothing to export.</Remark>}
               {preview.data.warnings.map((warning) => (
-                <p key={warning} className="text-amber-800">
+                <Remark key={warning} tone="warning">
                   {warning}
-                </p>
+                </Remark>
               ))}
             </div>
           ) : (
             <div role="status" aria-label="Counting the images" className="space-y-2.5">
-              <div className="skeleton h-4 w-56" />
+              <div className="skeleton h-6 w-56" />
               <div className="skeleton h-4 w-80 max-w-full" />
             </div>
           )}
@@ -304,7 +273,7 @@ function Check({ checked, onChange, detail, children }: {
     <label className="flex cursor-pointer items-start gap-2.5 text-sm">
       <input
         type="checkbox"
-        className="mt-0.5 h-4 w-4 accent-brand-600"
+        className="mt-0.5 size-4 shrink-0 accent-brand-600"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />
@@ -325,13 +294,14 @@ function Counts({ counts }: { counts: Record<string, number> }) {
   // Images without a split are only worth naming next to others that have one.
   if (entries.length === 0 || (entries.length === 1 && entries[0][0] === 'none')) return null;
   return (
-    <p className="text-gray-700">
-      {entries
-        .slice(0, SHOWN_CLASSES)
-        .map(([name, count]) => `${name === 'none' ? 'no split' : name} ${count.toLocaleString()}`)
-        .join(', ')}
-      {entries.length > SHOWN_CLASSES && ` and ${entries.length - SHOWN_CLASSES} more`}
-    </p>
+    <ul className="flex flex-wrap gap-x-5 gap-y-1 text-gray-900">
+      {entries.slice(0, SHOWN_CLASSES).map(([name, count]) => (
+        <li key={name} className="min-w-0 break-words">
+          {name === 'none' ? 'no split' : name} <span className="type-figure text-gray-600">{count.toLocaleString()}</span>
+        </li>
+      ))}
+      {entries.length > SHOWN_CLASSES && <li className="text-gray-600">and {entries.length - SHOWN_CLASSES} more</li>}
+    </ul>
   );
 }
 
@@ -352,29 +322,33 @@ function ExportOptions({ projectId, config, onChange }: ExportOptionsProps) {
   const setOptions = (values: Partial<ModeOptions>) => onChange({ mode_options: { ...options, ...values } });
 
   if (config.export_mode === 'classification') {
-    return data ? (
-      <ClassificationMappingUI
-        categories={data.categories}
-        config={config.classification_config}
-        onChange={(classification_config) => onChange({ classification_config })}
-      />
-    ) : isError ? (
-      <ErrorState title="Could not load the tags" error={error} onRetry={() => void refetch()} isRetrying={isFetching} className="py-2" />
-    ) : (
-      <div className="skeleton h-16" role="status" aria-label="Loading the tags" />
+    return (
+      <div className={part}>
+        {data ? (
+          <ClassificationMappingUI
+            categories={data.categories}
+            config={config.classification_config}
+            onChange={(classification_config) => onChange({ classification_config })}
+          />
+        ) : isError ? (
+          <ErrorState title="Could not load the tags" error={error} onRetry={() => void refetch()} isRetrying={isFetching} className="py-2" />
+        ) : (
+          <div className="skeleton h-16" role="status" aria-label="Loading the tags" />
+        )}
+      </div>
     );
   }
 
   const chosenLabels = options.label_filter ?? [];
   return (
-    <details className="rounded-(--kept-lg,2px) border border-gray-200">
-      <summary className="cursor-pointer rounded-(--kept-lg,2px) px-3 py-2.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
+    <details>
+      <summary className="cursor-pointer px-6 py-3 text-sm font-medium text-gray-900 transition-colors hover:bg-band focus-visible:-outline-offset-2">
         Labels and shapes
         <span className="font-normal text-gray-600">
           , {chosenLabels.length > 0 ? `${plural(chosenLabels.length, 'label')} chosen` : 'all labels'}
         </span>
       </summary>
-      <div className="space-y-4 border-t border-gray-200 p-4">
+      <div className="space-y-4 px-6 pb-4 pt-1">
         {config.export_mode === 'detection' ? (
           <Check
             checked={!!options.include_bbox_from_segmentation}
@@ -402,28 +376,20 @@ function ExportOptions({ projectId, config, onChange }: ExportOptionsProps) {
         {!!data?.labels.length && (
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium text-gray-800">Only these labels</legend>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {data.labels.map((label) => {
                 const isChosen = chosenLabels.includes(label.id);
                 return (
-                  <button
+                  <ToggleChip
                     key={label.id}
-                    type="button"
-                    aria-pressed={isChosen}
-                    onClick={() => {
+                    name={label.name}
+                    color={label.color}
+                    isChosen={isChosen}
+                    onToggle={() => {
                       const next = isChosen ? chosenLabels.filter((id) => id !== label.id) : [...chosenLabels, label.id];
                       setOptions({ label_filter: next.length > 0 ? next : undefined });
                     }}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors',
-                      isChosen
-                        ? 'border-brand-600 bg-brand-50 text-brand-800'
-                        : 'border-gray-300 text-gray-700 hover:border-brand-400'
-                    )}
-                  >
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: label.color }} />
-                    {label.name}
-                  </button>
+                  />
                 );
               })}
             </div>
@@ -470,22 +436,22 @@ function ExportProgress({ projectId, exportId, onClose, onRestart }: ExportProgr
       <div className="flex flex-col items-center gap-3 py-6 text-center" aria-live="polite">
         {data?.status === 'completed' ? (
           <>
-            <CheckCircle className="h-10 w-10 text-success-600" />
-            <p className="text-lg font-semibold text-gray-900">Your export is ready</p>
+            <CheckCircle className="size-8 text-success-600" />
+            <p className="type-title text-gray-900">Your export is ready</p>
             {data.summary && (
-              <p className="text-sm text-gray-700">
+              <p className="type-figure text-gray-600">
                 {plural(data.summary.image_count, 'image')}, {plural(data.summary.annotation_count, 'annotation')}
                 {data.artifact_size_bytes ? `, ${formatFileSize(data.artifact_size_bytes)}` : ''}
               </p>
             )}
-            <Button size="lg" onClick={() => void download()} isLoading={isDownloading} autoFocus>
+            <Button onClick={() => void download()} isLoading={isDownloading} autoFocus>
               <Download />
               Download
             </Button>
             {downloadError && (
-              <p role="alert" className="text-sm text-red-700">
+              <Remark tone="bad" role="alert">
                 {downloadError}
-              </p>
+              </Remark>
             )}
           </>
         ) : data?.status === 'failed' ? (
@@ -505,14 +471,14 @@ function ExportProgress({ projectId, exportId, onClose, onRestart }: ExportProgr
           />
         ) : (
           <>
-            <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
-            <p className="text-lg font-semibold text-gray-900">Building the file</p>
-            <p className="text-sm text-gray-700">You can close this. The export goes on and appears in Versions, under Quick exports.</p>
+            <Loader2 className="size-8 animate-spin text-brand-600" />
+            <p className="type-title text-gray-900">Building the file</p>
+            <p className="text-sm text-gray-600">You can close this. The export goes on and appears in Versions, under Quick exports.</p>
           </>
         )}
         <button
           type="button"
-          className="rounded-(--kept-sm,2px) text-sm font-medium text-brand-700 hover:underline"
+          className="rounded-xs text-sm font-medium text-brand-700 hover:underline"
           onClick={() => {
             onClose();
             void navigate({ to: '/dashboard/projects/$projectId', params: { projectId: String(projectId) }, search: { tab: 'versions', list: 'exports' } });

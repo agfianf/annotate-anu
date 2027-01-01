@@ -27,6 +27,8 @@ from app.schemas.data_management import (
     TagResponse,
 )
 from app.schemas.image_filters import (
+    BulkReviewRequest,
+    BulkReviewResponse,
     BulkTagPreviewScopedRequest,
     BulkTagScopedRequest,
     ExplorePageResponse,
@@ -420,5 +422,29 @@ async def bulk_untag_images(
             images_affected=image_count,
         ),
         message=f"Removed {tags_removed} tag(s) from {image_count} image(s)",
+        status_code=status.HTTP_200_OK,
+    )
+
+
+# ============================================================================
+# Review
+# ============================================================================
+@router.put("/{project_id}/images/review", response_model=JsonResponse[BulkReviewResponse, None])
+async def review_images(
+    payload: BulkReviewRequest,
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
+):
+    """Say of one or many images that they are good or need a fix, or take that back.
+
+    Targets are named either with an explicit ``shared_image_ids`` list or with a ``scope`` (a filter set plus ``excluded_image_ids``), whose membership is resolved at action time. An image that has the verdict already keeps who gave it, and when.
+    """
+    covered, changed = await project_image.bulk_review(
+        connection, project["id"], payload, current_user.id
+    )
+    return JsonResponse(
+        data=BulkReviewResponse(images_affected=covered, images_changed=changed),
+        message=f"Reviewed {covered} image(s)",
         status_code=status.HTTP_200_OK,
     )

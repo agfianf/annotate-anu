@@ -1,634 +1,327 @@
-/**
- * Image detail viewer, implemented as a real modal dialog (G06).
- *
- * The viewer used to be plain `div`s inside the gallery: no dialog role, no modal semantics, no focus management, and a window-level arrow-key listener that navigated images while the user was typing in a field. This component implements the WAI-ARIA modal dialog pattern (https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) directly — the repository has no accessible dialog primitive and no focus-trap dependency, and adding one for a single call site was not worth a new package.
- *
- * Three things make it modal rather than merely overlaid:
- *
- * - It renders through a portal on `document.body`, and the application root is marked `inert` plus `aria-hidden` while it is open. That is what actually keeps Tab, pointer input, and assistive-technology navigation out of the gallery behind it — a keydown trap alone cannot stop a screen reader's virtual cursor.
- * - Tab cycles through the dialog *and* through any portal the dialog itself opened afterwards. The tag picker renders its panel with its own `createPortal` onto `document.body`, so that panel is a DOM sibling of this dialog rather than a descendant: a trap built only from the dialog's own subtree would send Tab off the last panel control straight out of the page (`#root` is inert and nothing else in `body` takes focus) and would skip the open panel entirely when tabbing off the dialog's last control. The ring is therefore the dialog's backdrop plus every later sibling of it in `body`, in document order.
- * - Escape closes the viewer from inside the dialog, and also when focus has escaped to `<body>` — a keydown there never reaches this component's React tree, which is why there is a document-level fallback as well as the React handler. Escape raised inside a later portal is left to that portal, so dismissing the tag picker does not also discard the viewer. Pressing on the backdrop and releasing there closes the viewer too, which is the pointer equivalent of Escape.
- * - Focus starts on the dialog, and on close it returns to the control that opened the viewer, falling back to the tile itself when the original element was unmounted by row virtualization.
- * - Arrow keys are handled here, not on `window`, and never while focus is in a text field, a select, or any editable control; those own their own arrow keys.
- *
- * Viewer data is keyed by image id (G07): the jobs request is a query keyed on the image, so a slow response for the previously viewed image cannot land on the current one.
- */
+/** One image over the whole window: what is drawn on it, its labels, tags and jobs, and the verdict of a review. The arrow keys go to the images next to it. */
 
-import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/ui/StatusBadge';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, Loader2, X } from '@/components/ui/icons';
-import { DEFAULT_TAG_COLOR, softColors } from '@/lib/colors';
-import { getBestCachedThumbnail, useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import TagSelectorDropdown from '@/components/TagSelectorDropdown';
+import { Button } from '@/components/ui/button';
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, X } from '@/components/ui/icons';
+import { PanelStrip } from '@/components/ui/Panel';
+import { StatusDot } from '@/components/ui/StatusDot';
+import { formatFileSize, formatImageType } from '@/features/file-explorer/utils/format';
+import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import type { AnnotationVisibilityPredicate } from '@/hooks/useDrawnAnnotations';
 import type { AnnotationDisplayState } from '@/hooks/useExploreVisibility';
-import {
-  getAbsoluteThumbnailUrl,
-  getFullSizeThumbnailUrl,
-  sharedImagesApi,
-  type SharedImage,
-  type Tag as TagType,
-  type TagCategory,
-} from '@/lib/data-management-client';
-import { FullscreenImage } from './FullscreenImage';
-import TagSelectorDropdown from '../TagSelectorDropdown';
+import { DEFAULT_TAG_COLOR, softColors } from '@/lib/colors';
+import { sharedImagesApi, type ReviewVerdict, type SharedImage, type Tag, type TagCategory } from '@/lib/data-management-client';
+import { labelsOf, shapesOf } from '@/lib/drawn-shapes';
+import { formatRelativeTime } from '@/lib/format';
+import { REVIEW_WORDS } from '@/lib/review';
+import { isTyping } from '@/lib/shortcuts';
+import { thumbnailUrlFor } from '@/lib/thumbnail-tier';
+import { cn } from '@/lib/utils';
+import { GoodIcon, NeedsFixIcon } from './explore-icons';
+import { Filmstrip } from './large/Filmstrip';
+import { Stage } from './large/Stage';
+import { useViewerDialog } from './large/useViewerDialog';
+import { VerdictMark } from './VerdictMark';
 
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',');
-
-/**
- * Elements that belong to the dialog's focus ring but live outside its subtree: every later sibling
- * of the backdrop in `body`, which is where a portal opened from inside the dialog lands. `#root` is
- * excluded defensively — it precedes the portal, and it is inert while the dialog is open.
- */
-function satelliteContainers(backdrop: HTMLElement | null): HTMLElement[] {
-  if (!backdrop) return [];
-  const containers: HTMLElement[] = [];
-  for (let sibling = backdrop.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
-    if (sibling instanceof HTMLElement && sibling.id !== 'root') containers.push(sibling);
-  }
-  return containers;
-}
-
-/** Everything Tab may reach while the dialog is open, in document order: the dialog first, then any portal it opened. */
-function collectFocusable(backdrop: HTMLElement | null): HTMLElement[] {
-  if (!backdrop) return [];
-  const focusable: HTMLElement[] = [];
-  [backdrop, ...satelliteContainers(backdrop)].forEach((container) => {
-    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR).forEach((element) => {
-      if (element.offsetParent === null && element !== document.activeElement) return;
-      if (!focusable.includes(element)) focusable.push(element);
-    });
-  });
-  return focusable;
-}
-
-/** True when a portal opened from inside the dialog is still on screen and can take focus. */
-function hasOpenSatellite(backdrop: HTMLElement | null): boolean {
-  return satelliteContainers(backdrop).some(
-    (container) => container.querySelector(FOCUSABLE_SELECTOR) !== null
-  );
-}
-
-/** Controls that own their arrow keys. Navigating images while one of them has focus would steal the keystroke from the user's caret or option list. */
-function ownsArrowKeys(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  const role = target.getAttribute('role');
-  return role === 'combobox' || role === 'listbox' || role === 'textbox' || role === 'slider';
-}
-
-/** Warms the shared authenticated-image cache for a neighbouring image so stepping to it is instant. Renders nothing; the cache entry outlives this subscriber. */
-function PrefetchImage({ url }: { url: string | null }) {
-  useAuthenticatedImage(url);
+/** Loads an image before it is asked for. */
+function Ahead({ image }: { image: SharedImage }) {
+  useAuthenticatedImage(thumbnailUrlFor(image, '4x'));
   return null;
 }
 
-export interface ImageDetailDialogProps {
-  /** The image to show. Always the live object from the gallery query, looked up by id, so tag edits elsewhere are reflected here. */
+const Section = ({ title, end, children }: { title: string; end?: ReactNode; children: ReactNode }) => (
+  <section aria-label={title}>
+    <PanelStrip>
+      <h3 className="type-column text-gray-600">{title}</h3>
+      {end && <div className="ml-auto flex items-center">{end}</div>}
+    </PanelStrip>
+    <div className="border-b border-rule px-4 py-3 text-sm sm:px-6">{children}</div>
+  </section>
+);
+
+const Nothing = ({ children }: { children: ReactNode }) => <p className="text-gray-600">{children}</p>;
+
+interface LabelsProps {
   image: SharedImage;
-  /** 1-based position within the matching result set. */
-  position: number;
-  /** Server-reported total for the current filters — the honest denominator, not the number of loaded images. */
+  labels: ReturnType<typeof labelsOf>;
+  areDrawn: boolean;
+  pinned: string | null;
+  onPin: (label: string | null) => void;
+  onPoint: (label: string | null) => void;
+}
+
+/** A label to point at shows where it is. A click keeps it so. */
+function Labels({ image, labels, areDrawn, pinned, onPin, onPoint }: LabelsProps) {
+  const { detection_count = 0, segmentation_count = 0 } = image.annotation_summary ?? {};
+  const count = detection_count + segmentation_count;
+  if (labels.length === 0) {
+    if (count > 0) return <Nothing>{areDrawn ? `${count.toLocaleString()} annotations, hidden by what you chose to draw` : `${count.toLocaleString()} annotations, not drawn`}</Nothing>;
+    return <Nothing>Nothing is annotated</Nothing>;
+  }
+  const drawn = labels.reduce((sum, { count }) => sum + count, 0);
+  return (
+    <>
+    <ul className="-mx-2" onPointerLeave={() => onPoint(null)}>
+      {labels.map(({ key, name, color, count, suggested }) => (
+        <li key={key}>
+          <button
+            type="button"
+            aria-pressed={pinned === key}
+            title={pinned === key ? 'Show all labels again' : `Show only ${name}`}
+            onPointerEnter={() => onPoint(key)}
+            onFocus={() => onPoint(key)}
+            onBlur={() => onPoint(null)}
+            onClick={() => onPin(pinned === key ? null : key)}
+            className={cn('flex w-full items-center gap-2.5 rounded-xs px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600', pinned === key ? 'bg-brand-50' : 'hover:bg-band')}
+          >
+            <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: color }} />
+            <span className="min-w-0 flex-1 truncate text-gray-900">{name}</span>
+            {suggested > 0 && <span className="text-xs text-gray-600">{suggested.toLocaleString()} suggested</span>}
+            {count > 0 && <span className="type-figure text-gray-900">{count.toLocaleString()}</span>}
+          </button>
+        </li>
+      ))}
+    </ul>
+    {drawn < count && <p className="mt-2 text-xs text-gray-600">Counts the {drawn.toLocaleString()} that are drawn, of {count.toLocaleString()}</p>}
+    </>
+  );
+}
+
+function Tags({ image, categories, onRemove, isRemoving }: { image: SharedImage; categories: TagCategory[]; onRemove: (tagId: string) => void; isRemoving: boolean }) {
+  if (image.tags.length === 0) return <Nothing>No tags</Nothing>;
+  const groups = new Map<string, Tag[]>();
+  for (const tag of image.tags) {
+    const group = categories.find(({ id }) => id === tag.category_id)?.name ?? '';
+    groups.set(group, [...(groups.get(group) ?? []), tag]);
+  }
+  return (
+    <dl className="space-y-2.5">
+      {[...groups].sort(([a], [b]) => Number(!a) - Number(!b)).map(([group, tags]) => (
+        <div key={group}>
+          <dt className={cn('mb-1 text-xs text-gray-600', groups.size === 1 && !group && 'sr-only')}>{group || 'Without a group'}</dt>
+          <dd className="flex flex-wrap gap-1.5">
+            {tags.map(({ id, name, color: given }) => {
+              const color = given || DEFAULT_TAG_COLOR;
+              const { ground, text } = softColors(color);
+              return (
+                <span key={id} className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-xs pl-2 text-xs font-medium" style={{ background: ground, color: text }}>
+                  <span aria-hidden="true" className="size-2 shrink-0 rounded-[2px]" style={{ background: color }} />
+                  <span className="truncate">{name}</span>
+                  <button type="button" onClick={() => onRemove(id)} disabled={isRemoving} title={`Remove tag ${name}`} aria-label={`Remove tag ${name}`} className="grid size-6 shrink-0 place-items-center rounded-xs opacity-70 hover:opacity-100 focus-visible:opacity-100 disabled:opacity-40">
+                    <X className="size-3" />
+                  </button>
+                </span>
+              );
+            })}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Jobs({ imageId, onAnnotate }: { imageId: string; onAnnotate: (jobId: number) => void }) {
+  // By image, so that a slow answer for the image before cannot end up at this one
+  const { data: jobs, isPending, isError } = useQuery({ queryKey: ['shared-image-jobs', imageId], queryFn: () => sharedImagesApi.getImageJobs(imageId), staleTime: 30_000 });
+  if (isPending) return <span className="skeleton block h-9" />;
+  if (isError) return <p role="alert" className="text-red-700">The jobs could not be loaded</p>;
+  if (jobs.length === 0) return <Nothing>In no job</Nothing>;
+  return (
+    <ul className="space-y-3">
+      {jobs.map(({ job_id, task_name, job_status, job_is_archived, assignee_email }) => (
+        <li key={job_id} className="flex items-center gap-3">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-gray-900" title={task_name}>{task_name}</span>
+            <span className="mt-0.5 flex items-center gap-2 text-xs text-gray-600" title={assignee_email ?? undefined}>
+              <span className="type-figure text-xs">#{job_id}</span>
+              {job_is_archived ? 'Archived' : <StatusDot status={job_status} className="text-xs" />}
+            </span>
+          </span>
+          {!job_is_archived && <Button variant="open" size="sm" aria-label={`Annotate in ${task_name}, job ${job_id}`} onClick={() => onAnnotate(job_id)}>Annotate</Button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const Fact = ({ name, isFigure, children }: { name: string; isFigure?: boolean; children: ReactNode }) => (
+  <div className="flex items-baseline gap-4 py-1">
+    <dt className="w-20 shrink-0 text-gray-600">{name}</dt>
+    <dd className={cn('min-w-0 flex-1 text-gray-900 [overflow-wrap:anywhere]', isFigure && 'type-figure')}>{children}</dd>
+  </div>
+);
+
+interface VerdictButtonProps {
+  verdict: ReviewVerdict;
+  current: ReviewVerdict | null;
+  onGive: (verdict: ReviewVerdict | null) => void;
+}
+
+function VerdictButton({ verdict, current, onGive }: VerdictButtonProps) {
+  const isGiven = current === verdict;
+  const [Icon, key, look] = verdict === 'good' ? [GoodIcon, '1', 'border-success-700 bg-success-50 text-success-800'] : [NeedsFixIcon, '2', 'border-red-600 bg-red-50 text-red-700'];
+  return (
+    <Button variant="outline" size="sm" aria-pressed={isGiven} title={isGiven ? 'Take the verdict back' : `${REVIEW_WORDS[verdict]}, then the next image (${key})`} onClick={() => onGive(isGiven ? null : verdict)} className={cn(isGiven && look)}>
+      <Icon />
+      <span className="max-md:sr-only">{REVIEW_WORDS[verdict]}</span>
+      <kbd className="font-mono text-[11px] font-normal text-gray-600 max-md:hidden">{key}</kbd>
+    </Button>
+  );
+}
+
+export interface ImageDetailDialogProps {
+  /** Always the one from the loaded pages, so that a change elsewhere shows here. */
+  image: SharedImage;
+  /** What the filters found and the browser has, for the strip and the steps. */
+  images: readonly SharedImage[];
+  /** The place of the image in them, or -1 when it does not match any more. */
+  index: number;
+  /** What the filters found, loaded or not. */
   matchingTotal: number;
-  /** Images materialised in the client, reported alongside the position when it differs from the total. */
-  loadedCount: number;
   onClose: () => void;
+  onShow: (image: SharedImage) => void;
   onPrevious: () => void;
   onNext: () => void;
   hasPrevious: boolean;
   hasNext: boolean;
-  /** True while the next page is being fetched to continue past the last loaded image. */
+  /** The page with the next image is on its way. */
   isAdvancing?: boolean;
-  /** Full-size URLs of the adjacent images, prefetched through the shared cache. */
-  prefetchUrls?: (string | null)[];
-  allTags: TagType[];
+  allTags: Tag[];
   tagCategories: TagCategory[];
   onAddTags: (imageId: string, tagIds: string[]) => void;
   onRemoveTag: (imageId: string, tagId: string) => void;
   isAddTagPending?: boolean;
   isRemoveTagPending?: boolean;
-  displayOptions?: AnnotationDisplayState;
+  display: AnnotationDisplayState;
+  onToggleOverlays: () => void;
   shouldShowAnnotation?: AnnotationVisibilityPredicate;
   onAnnotate: (imageId: string, jobId: number) => void;
-  /** The control the viewer was opened from. Focus returns here on close when it is still in the document. */
+  /** Only for those who may review. */
+  onVerdict?: (image: SharedImage, verdict: ReviewVerdict | null) => void;
+  onUndoVerdict?: () => void;
+  /** What opened it. The focus goes back there. */
   restoreFocusTo?: HTMLElement | null;
 }
 
 export function ImageDetailDialog({
-  image,
-  position,
-  matchingTotal,
-  loadedCount,
-  onClose,
-  onPrevious,
-  onNext,
-  hasPrevious,
-  hasNext,
-  isAdvancing = false,
-  prefetchUrls = [],
-  allTags,
-  tagCategories,
-  onAddTags,
-  onRemoveTag,
-  isAddTagPending = false,
-  isRemoveTagPending = false,
-  displayOptions,
-  shouldShowAnnotation,
-  onAnnotate,
-  restoreFocusTo,
+  image, images, index, matchingTotal, onClose, onShow, onPrevious, onNext, hasPrevious, hasNext, isAdvancing = false, allTags, tagCategories, onAddTags, onRemoveTag,
+  isAddTagPending = false, isRemoveTagPending = false, display, onToggleOverlays, shouldShowAnnotation, onAnnotate, onVerdict, onUndoVerdict, restoreFocusTo,
 }: ImageDetailDialogProps) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const backdropRef = useRef<HTMLDivElement>(null);
-  /**
-   * What the pointer press that is about to become a click should do. Decided on mousedown, not on
-   * the click: a drag that begins inside the dialog and ends on the backdrop is not a dismissal, and
-   * the tag picker dismisses itself on the same mousedown, so by click time it is no longer possible
-   * to tell that a press landed on the backdrop only to close that panel.
-   */
-  const backdropPressRef = useRef<'none' | 'dismiss' | 'refocus'>('none');
-  const imageId = image.id;
+  const element = useRef<HTMLDivElement>(null);
+  const handleDialogKey = useViewerDialog(element, { imageId: image.id, restoreFocusTo, onClose });
 
-  // Jobs are a query keyed by image id, which is what makes a slow response
-  // harmless: it resolves into its own cache entry instead of overwriting the
-  // job list of whichever image the user has moved on to (G07).
-  const {
-    data: jobs,
-    isLoading: jobsLoading,
-    isError: jobsIsError,
-  } = useQuery({
-    queryKey: ['shared-image-jobs', imageId],
-    queryFn: () => sharedImagesApi.getImageJobs(imageId),
-    staleTime: 30000,
-  });
+  const { showBboxes, showPolygons } = display;
+  const areDrawn = showBboxes || showPolygons;
+  const summary = image.annotation_summary;
+  const shapes = useMemo(() => shapesOf(summary, { boxes: showBboxes, outlines: showPolygons, isShown: shouldShowAnnotation }), [summary, showBboxes, showPolygons, shouldShowAnnotation]);
+  const labels = useMemo(() => labelsOf(shapes), [shapes]);
+  // A kept label stays kept from image to image: to check all the cars of a project, one looks at nothing but cars
+  const [pinnedLabel, setPinnedLabel] = useState<string | null>(null);
+  const [pointedLabel, setPointedLabel] = useState<string | null>(null);
+  const onlyLabel = [pointedLabel, pinnedLabel].find((label) => labels.some(({ key }) => key === label)) ?? null;
 
-  // The chosen job is stored with the image it belongs to, so stepping to another image cannot
-  // carry the previous image's annotation target with it.
-  const [jobChoice, setJobChoice] = useState<{ imageId: string; jobId: number } | null>(null);
-  const selectedJobId = jobChoice?.imageId === imageId ? jobChoice.jobId : null;
+  const verdict = image.review_state ?? null;
+  const give = (given: ReviewVerdict | null) => {
+    onVerdict?.(image, given);
+    if (given && hasNext) onNext();
+  };
 
-  const activeJobs = useMemo(() => (jobs ?? []).filter((job) => !job.job_is_archived), [jobs]);
-  const annotateJobId = activeJobs.length === 1 ? activeJobs[0].job_id : selectedJobId;
+  const previous = () => hasPrevious && onPrevious();
+  const next = () => hasNext && !isAdvancing && onNext();
+  const keys: Record<string, (() => unknown) | undefined> = {
+    ArrowLeft: previous,
+    ArrowRight: next,
+    a: onToggleOverlays,
+    1: onVerdict && (() => give('good')),
+    2: onVerdict && (() => give('needs_fix')),
+    z: onUndoVerdict,
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (handleDialogKey(event) || event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
+    // The panel of the tags stands outside, and its keys are its own
+    if (!element.current?.contains(event.target as Node)) return;
+    const act = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+    if (!act || (event.repeat && !event.key.startsWith('Arrow'))) return;
+    event.preventDefault();
+    act();
+  };
 
-  const tagsByCategory = useMemo(() => {
-    const grouped: Record<string, { category: TagCategory | null; tags: TagType[] }> = {};
-    const sorted = [...image.tags].sort((a, b) => {
-      if (a.category_id && !b.category_id) return -1;
-      if (!a.category_id && b.category_id) return 1;
-      return 0;
-    });
-    sorted.forEach((tag) => {
-      const key = tag.category_id || 'uncategorized';
-      if (!grouped[key]) {
-        const category = tag.category_id
-          ? tagCategories.find((c) => c.id === tag.category_id) || null
-          : null;
-        grouped[key] = { category, tags: [] };
-      }
-      grouped[key].tags.push(tag);
-    });
-    return grouped;
-  }, [image.tags, tagCategories]);
-
-  // Modal semantics: the rest of the application is inert and hidden from
-  // assistive technology for as long as the dialog is open, and focus is moved
-  // into the dialog and returned to its opener afterwards.
-  useEffect(() => {
-    const opener =
-      restoreFocusTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    const appRoot = document.getElementById('root');
-    const previousOverflow = document.body.style.overflow;
-
-    appRoot?.setAttribute('inert', '');
-    appRoot?.setAttribute('aria-hidden', 'true');
-    document.body.style.overflow = 'hidden';
-
-    const frame = requestAnimationFrame(() => {
-      const node = dialogRef.current;
-      if (!node) return;
-      if (node.contains(document.activeElement)) return;
-      node.focus();
-    });
-
-    return () => {
-      cancelAnimationFrame(frame);
-      appRoot?.removeAttribute('inert');
-      appRoot?.removeAttribute('aria-hidden');
-      document.body.style.overflow = previousOverflow;
-
-      // Prefer the exact control that opened the viewer. Row virtualization can
-      // unmount it while the dialog is open, so fall back to the tile's own open
-      // button, which the grid keeps as its tab stop for that image.
-      const fallback = document.querySelector<HTMLElement>(
-        `[data-image-id="${CSS.escape(imageId)}"] [data-tile-control="open"]`
-      );
-      const target = opener && opener.isConnected ? opener : fallback;
-      target?.focus();
-    };
-    // The opener and the inert background are established once per dialog, not
-    // per image: stepping to the next image must not re-run focus management.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Escape has to work even when nothing in the dialog has focus. Pressing the backdrop moves
-  // focus to `<body>`, and a keydown on `body` never passes through the React tree that owns the
-  // dialog, so the handler below would never see it. Anything focused — including a later portal's
-  // own controls — is left to the React handler, which keeps the tag picker's Escape to itself.
-  useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (event.target !== document.body && event.target !== document.documentElement) return;
-      event.preventDefault();
-      onClose();
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [onClose]);
-
-  const handleBackdropMouseDown = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) {
-      backdropPressRef.current = 'none';
-      return;
-    }
-    // With the tag picker's panel open, a press outside it is dismissing that panel and must not
-    // also discard the viewer underneath — but it would still leave focus on `<body>`, so the
-    // dialog takes focus back instead.
-    backdropPressRef.current = hasOpenSatellite(backdropRef.current) ? 'refocus' : 'dismiss';
-  }, []);
-
-  const handleBackdropClick = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      const press = backdropPressRef.current;
-      backdropPressRef.current = 'none';
-      if (event.target !== event.currentTarget) return;
-      if (press === 'dismiss') onClose();
-      else if (press === 'refocus') dialogRef.current?.focus();
-    },
-    [onClose]
-  );
-
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === 'Escape') {
-        // A portal the dialog opened (the tag picker) reaches this handler through the React tree
-        // even though it is a DOM sibling. Escape there closes that panel, not the viewer.
-        if (!dialogRef.current?.contains(event.target as Node)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-
-      if (event.key === 'Tab') {
-        const node = dialogRef.current;
-        if (!node) return;
-        const focusable = collectFocusable(backdropRef.current);
-        if (focusable.length === 0) {
-          event.preventDefault();
-          node.focus();
-          return;
-        }
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        const active = document.activeElement;
-        // Focus that is neither on the dialog nor anywhere in the ring has escaped — a backdrop
-        // press leaves it on `<body>` — so the next Tab pulls it back in rather than walking off
-        // into an inert page.
-        const escaped =
-          active !== node && !(active instanceof HTMLElement && focusable.includes(active));
-        if (!event.shiftKey && (escaped || active === last || active === node)) {
-          event.preventDefault();
-          first.focus();
-        } else if (event.shiftKey && (escaped || active === first || active === node)) {
-          event.preventDefault();
-          last.focus();
-        }
-        return;
-      }
-
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      if (ownsArrowKeys(event.target)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.key === 'ArrowLeft') {
-        if (hasPrevious) onPrevious();
-      } else if (hasNext) {
-        onNext();
-      }
-    },
-    [onClose, onPrevious, onNext, hasPrevious, hasNext]
-  );
-
-  const positionLabel =
-    matchingTotal > 0
-      ? `${position.toLocaleString()} of ${matchingTotal.toLocaleString()}`
-      : `${position.toLocaleString()}`;
-  const positionTitle =
-    matchingTotal > loadedCount
-      ? `Image ${position.toLocaleString()} of ${matchingTotal.toLocaleString()} matching the current filters; ${loadedCount.toLocaleString()} loaded so far`
-      : `Image ${position.toLocaleString()} of ${matchingTotal.toLocaleString()}`;
-
+  const ahead = index < 0 ? [] : [images[index + 1], images[index - 1], images[index + 2]].filter(Boolean);
   return createPortal(
-    <div
-      ref={backdropRef}
-      onMouseDown={handleBackdropMouseDown}
-      onClick={handleBackdropClick}
-      className="even-borders fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="image-detail-dialog-title"
-        aria-describedby="image-detail-dialog-position"
-        tabIndex={-1}
-        onKeyDown={handleKeyDown}
-        className="bg-white rounded-2xl shadow-2xl w-[90vw] h-[90vh] overflow-hidden flex flex-col focus:outline-none"
-      >
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <h2 id="image-detail-dialog-title" className="text-lg font-semibold text-gray-900 truncate">
-              {image.filename}
-            </h2>
-            <span
-              id="image-detail-dialog-position"
-              className="text-sm text-gray-500 whitespace-nowrap tabular-nums"
-              title={positionTitle}
-            >
-              {positionLabel}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onPrevious}
-              disabled={!hasPrevious}
-              className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              title="Previous image (Left arrow)"
-              aria-label="Previous image"
-            >
-              <ChevronDown className="w-5 h-5 rotate-90" />
-            </button>
-            <button
-              type="button"
-              onClick={onNext}
-              disabled={!hasNext || isAdvancing}
-              className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              title="Next image (Right arrow)"
-              aria-label="Next image"
-            >
-              {isAdvancing ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <ChevronDown className="w-5 h-5 -rotate-90" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 text-gray-400 hover:text-gray-600 rounded-lg"
-              title="Close (Esc)"
-              aria-label="Close image viewer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+    <div ref={element} role="dialog" aria-modal="true" aria-labelledby="image-detail-title" tabIndex={-1} onKeyDown={onKeyDown} className="fixed inset-0 z-50 flex flex-col bg-white outline-none">
+      <header className="flex min-h-[69px] shrink-0 items-center gap-1 border-b border-rule py-2 pl-4 pr-2 sm:pl-6 lg:pr-4">
+        <div id="image-detail-title" aria-live="polite" className="mr-auto min-w-0 pr-2">
+          <p className="type-figure text-gray-600">{index >= 0 ? `${(index + 1).toLocaleString()} of ${matchingTotal.toLocaleString()}` : 'Does not match the filters any more'}</p>
+          <h2 title={image.filename} className="type-finding truncate text-gray-900">{image.filename}</h2>
         </div>
-
-        <div className="flex-1 overflow-hidden p-6">
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 h-full">
-            <div className="lg:col-span-3 bg-gray-900 rounded-xl overflow-hidden flex items-center justify-center">
-              <FullscreenImage
-                src={getFullSizeThumbnailUrl(image.thumbnail_url)}
-                placeholderSrc={getBestCachedThumbnail(getAbsoluteThumbnailUrl(image.thumbnail_url))}
-                alt={image.filename}
-                className="w-full h-full object-contain"
-                bboxes={image.annotation_summary?.bboxes}
-                polygons={image.annotation_summary?.polygons}
-                displayOptions={displayOptions}
-                shouldShowAnnotation={shouldShowAnnotation}
-                annotationSummary={image.annotation_summary}
-                sourceWidth={image.width}
-                sourceHeight={image.height}
-              />
-            </div>
-
-            <div className="lg:col-span-1 overflow-y-auto space-y-4 pr-1">
-              <div>
-                <h3 className="text-sm font-medium text-gray-500 mb-1">File</h3>
-                <div className="bg-gray-50 rounded-lg p-3 space-y-3 text-sm">
-                  <div>
-                    <span className="text-xs text-gray-500">Path</span>
-                    <p className="text-gray-900 font-mono text-xs break-all mt-1">{image.file_path}</p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                    <div>
-                      <span className="text-xs text-gray-500">Dimensions</span>
-                      <p className="text-gray-900 mt-0.5">
-                        {image.width || '?'} × {image.height || '?'}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-xs text-gray-500">Size</span>
-                      <p className="text-gray-900 mt-0.5">
-                        {image.file_size_bytes
-                          ? `${(image.file_size_bytes / 1024 / 1024).toFixed(2)} MB`
-                          : 'Unknown'}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-xs text-gray-500">Type</span>
-                      <p className="text-gray-900 mt-0.5">{image.mime_type || 'Unknown'}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-sm font-medium text-gray-500">Tags</h3>
-                  <TagSelectorDropdown
-                    tags={allTags.filter((t) => t.category_id === null)}
-                    categories={tagCategories}
-                    excludeTagIds={image.tags.map((t) => t.id)}
-                    onAddTags={(tagIds) => onAddTags(imageId, tagIds)}
-                    buttonText="Add tags"
-                    disabled={isAddTagPending}
-                    showUsageCount={true}
-                    size="sm"
-                    showCategoryGrouping={true}
-                  />
-                </div>
-
-                {image.tags.length === 0 ? (
-                  <span className="text-sm text-gray-400">No tags assigned</span>
-                ) : (
-                  <div className="space-y-3">
-                    {Object.entries(tagsByCategory).map(([categoryId, { category, tags }]) => (
-                      <div key={categoryId}>
-                        <div className="flex items-center gap-2 mb-1.5">
-                          {category ? (
-                            <>
-                              <div
-                                className="w-2 h-2 rounded-full"
-                                style={{ backgroundColor: category.color }}
-                              />
-                              <span className="text-xs font-medium text-gray-600">{category.name}</span>
-                            </>
-                          ) : (
-                            <span className="text-xs font-medium text-gray-400 italic">Uncategorized</span>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap gap-2 pl-4">
-                          {tags.map((tag) => {
-                            const color = tag.color || DEFAULT_TAG_COLOR;
-                            const { ground, text } = softColors(color);
-                            return (
-                              <div
-                                key={tag.id}
-                                className="px-2 py-1 rounded text-xs font-medium flex items-center gap-1.5"
-                                style={{ background: ground, color: text }}
-                              >
-                                <span aria-hidden="true" className="size-2 shrink-0 rounded-[2px]" style={{ background: color }} />
-                                <span>{tag.name}</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onRemoveTag(imageId, tag.id);
-                                  }}
-                                  disabled={isRemoveTagPending}
-                                  className="ml-0.5 opacity-70 hover:opacity-100 focus:opacity-100 transition-opacity"
-                                  title={`Remove tag ${tag.name}`}
-                                  aria-label={`Remove tag ${tag.name}`}
-                                >
-                                  <X className="w-3 h-3 hover:scale-110" />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <h3 className="text-sm font-medium text-gray-500 mb-2">Jobs</h3>
-                {jobsLoading ? (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <div className="animate-pulse h-8 bg-gray-200 rounded" />
-                  </div>
-                ) : jobsIsError ? (
-                  <div className="text-sm text-red-600" role="alert">
-                    Failed to load job information
-                  </div>
-                ) : jobs && jobs.length > 0 ? (
-                  <div className="space-y-2 max-h-48 overflow-y-auto">
-                    {jobs.map((job) => (
-                      <div key={`${job.task_id}-${job.job_id}`} className="bg-gray-50 rounded-lg p-3 text-sm">
-                        <div className="flex justify-between items-start mb-2">
-                          <div className="flex-1">
-                            <div className="font-medium text-gray-900">{job.task_name}</div>
-                            <div className="text-xs text-gray-500 mt-1">Job #{job.job_id}</div>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <StatusBadge status={job.job_status} />
-                          {job.job_is_archived && (
-                            <span className="text-xs px-2 py-1 bg-gray-200 text-gray-600 rounded">Archived</span>
-                          )}
-                          {job.assignee_email && (
-                            <span className="text-xs text-gray-600 truncate max-w-[150px]">
-                              {job.assignee_email}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-gray-400">No jobs assigned</p>
-                )}
-              </div>
-
-              {image.annotation_summary && (
-                <div>
-                  <h3 className="text-sm font-medium text-gray-500 mb-2">Annotations</h3>
-                  <div className="bg-gray-50 rounded-lg p-3 space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Detections</span>
-                      <span className="text-gray-900">{image.annotation_summary.detection_count}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Segmentations</span>
-                      <span className="text-gray-900">{image.annotation_summary.segmentation_count}</span>
-                    </div>
-                    {!!image.annotation_summary.suggestions && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Open suggestions</span>
-                        <span className="text-gray-900">{image.annotation_summary.suggestions.count}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+        {onVerdict && (
+          <div role="group" aria-label="Verdict" className="mr-2 flex items-center gap-2">
+            <VerdictButton verdict="good" current={verdict} onGive={give} />
+            <VerdictButton verdict="needs_fix" current={verdict} onGive={give} />
           </div>
+        )}
+        {/* Not disabled at the ends: a disabled button would lose the focus, and the keys with it. */}
+        <Button variant="ghost" size="icon" aria-label="Previous image" title="Previous (left arrow)" aria-disabled={!hasPrevious} onClick={previous} className="aria-disabled:opacity-40"><ChevronLeft /></Button>
+        <Button variant="ghost" size="icon" aria-label="Next image" title="Next (right arrow)" aria-disabled={!hasNext || isAdvancing} onClick={next} className="aria-disabled:opacity-40">{isAdvancing ? <Loader2 className="animate-spin" /> : <ChevronRight />}</Button>
+        <Button variant="ghost" size="icon" aria-label="Close" title="Close (Esc)" onClick={onClose}><X /></Button>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="min-h-0 min-w-0 flex-1 bg-chip">
+          <Stage key={image.id} image={image} shapes={shapes} display={display} onlyLabel={onlyLabel} />
         </div>
-
-        <div className="px-6 py-4 border-t border-gray-100 flex flex-wrap justify-between items-center gap-3">
-          <div className="flex-1 min-w-[200px]">
-            {activeJobs.length > 1 && (
-              <>
-                <label htmlFor="image-detail-job-select" className="sr-only">
-                  Job to annotate
-                </label>
-                <select
-                  id="image-detail-job-select"
-                  value={selectedJobId ?? ''}
-                  onChange={(e) =>
-                    setJobChoice(e.target.value ? { imageId, jobId: Number(e.target.value) } : null)
-                  }
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-                >
-                  <option value="">Choose a job to annotate in</option>
-                  {activeJobs.map((job) => (
-                    <option key={job.job_id} value={job.job_id}>
-                      {job.task_name} - Job #{job.job_id}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>
-              Close
-            </Button>
-            {activeJobs.length > 0 && (
-              <Button onClick={() => annotateJobId && onAnnotate(imageId, annotateJobId)} disabled={!annotateJobId}>
-                Annotate
+        <aside aria-label="About this image" className="max-h-[40%] shrink-0 overflow-y-auto border-rule max-lg:border-t lg:max-h-none lg:w-[340px] lg:border-l">
+          <Section
+            title="Labels"
+            end={
+              <Button variant="ghost" size="sm" aria-pressed={areDrawn} onClick={onToggleOverlays} title={areDrawn ? 'Hide the annotations (A)' : 'Show the annotations (A)'} className="-mr-3">
+                {areDrawn ? <Eye /> : <EyeOff />}
+                {areDrawn ? 'Shown' : 'Hidden'}
               </Button>
-            )}
-          </div>
-        </div>
+            }
+          >
+            <Labels image={image} labels={labels} areDrawn={areDrawn} pinned={pinnedLabel} onPin={setPinnedLabel} onPoint={setPointedLabel} />
+          </Section>
+          <Section
+            title="Tags"
+            end={
+              <TagSelectorDropdown
+                tags={allTags.filter(({ category_id }) => category_id === null)}
+                categories={tagCategories}
+                excludeTagIds={image.tags.map(({ id }) => id)}
+                onAddTags={(tagIds) => onAddTags(image.id, tagIds)}
+                buttonText="Add tags"
+                disabled={isAddTagPending}
+                showUsageCount
+              />
+            }
+          >
+            <Tags image={image} categories={tagCategories} onRemove={(tagId) => onRemoveTag(image.id, tagId)} isRemoving={isRemoveTagPending} />
+          </Section>
+          <Section title="Jobs">
+            <Jobs key={image.id} imageId={image.id} onAnnotate={(jobId) => onAnnotate(image.id, jobId)} />
+          </Section>
+          <Section title="Details">
+            <dl>
+              {verdict && (
+                <Fact name="Review">
+                  <span className="inline-flex items-center gap-2"><VerdictMark verdict={verdict} />{REVIEW_WORDS[verdict]}</span>
+                  {image.reviewed_at && image.reviewed_by_name && <span className="block text-xs text-gray-600">{image.reviewed_by_name}, {formatRelativeTime(image.reviewed_at)}</span>}
+                </Fact>
+              )}
+              {image.width && image.height && <Fact name="Dimensions" isFigure>{image.width} × {image.height} px</Fact>}
+              {image.file_size_bytes && <Fact name="Size" isFigure>{formatFileSize(image.file_size_bytes)}</Fact>}
+              {image.mime_type && <Fact name="Type">{formatImageType(image.mime_type)}</Fact>}
+              <Fact name="File">{image.file_path}</Fact>
+            </dl>
+          </Section>
+        </aside>
       </div>
-      {prefetchUrls.map((url) => (
-        <PrefetchImage key={url ?? 'none'} url={url} />
-      ))}
+      {index >= 0 && images.length > 1 && <Filmstrip images={images} index={index} onShow={onShow} />}
+      {ahead.map((other) => <Ahead key={other.id} image={other} />)}
     </div>,
     document.body
   );

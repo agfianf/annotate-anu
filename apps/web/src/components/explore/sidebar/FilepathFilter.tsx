@@ -5,7 +5,8 @@ import { useMemo, useState } from 'react';
 import { FolderOpen } from '@/components/ui/icons';
 import { projectImagesApi } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
-import { FilterDropdown, type TileDisplayProps } from './FilterDropdown';
+import { FilterDropdown } from './FilterDropdown';
+import type { TileDisplayProps } from './TileDisplay';
 
 interface FilepathFilterProps extends TileDisplayProps {
   projectId: string;
@@ -43,7 +44,7 @@ export function FilepathFilter({ projectId, selectedPaths, onSelectionChange, ..
       }
       renderItem={(path) => (
         <span className="flex min-w-0 flex-1 items-center gap-1.5" style={{ paddingLeft: Math.min((path.match(/\//g) ?? []).length, 4) * 10 }} title={path}>
-          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-gray-500" />
+          <FolderOpen className="size-3.5 shrink-0 text-gray-600" />
           <span className="truncate">{path || 'Not in a folder'}</span>
         </span>
       )}

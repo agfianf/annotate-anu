@@ -24,7 +24,7 @@ export function AppToaster() {
           fontWeight: 500,
           maxWidth: '32rem',
           padding: '10px 14px',
-          borderRadius: 'var(--kept-xl, 2px)',
+          borderRadius: 2,
         },
         success: { iconTheme: { primary: 'var(--color-success-600)', secondary: 'white' } },
         // Long enough to read a reason.

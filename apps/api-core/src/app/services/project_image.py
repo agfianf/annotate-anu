@@ -31,6 +31,7 @@ from app.schemas.data_management import (
     PolygonPreview,
     PoolImageName,
     ReplacedTagInfo,
+    ReviewCounts,
     SharedImageResponse,
     SidebarAggregationResponse,
     SizeDistribution,
@@ -39,6 +40,8 @@ from app.schemas.data_management import (
 )
 from app.schemas.image_filters import (
     MAX_FILTER_RESOLVED_IMAGES,
+    BulkImageTargets,
+    BulkReviewRequest,
     BulkTagScopedRequest,
     ExploreAnnotationSummary,
     ExplorePageResponse,
@@ -240,11 +243,19 @@ async def explore(
         connection, project_id, image_ids, max_bboxes=bbox_limit, max_polygons=polygon_limit
     )
     tags_by_image = await SharedImageRepository.get_tags_bulk(connection, image_ids, project_id)
+    reviewers = await ProjectImageRepository.reviewer_names(
+        connection, {image["reviewed_by"] for image in images if image["reviewed_by"]}
+    )
     models = _TagModels()
     return ExplorePageResponse(
         images=[
             SharedImageWithAnnotationPreview(
-                **{key: value for key, value in image.items() if key != "added_to_pool_at"},
+                **{
+                    key: value
+                    for key, value in image.items()
+                    if key not in ("added_to_pool_at", "reviewed_by")
+                },
+                reviewed_by_name=reviewers.get(image["reviewed_by"]),
                 thumbnail_url=thumbnail_url(image["file_path"]),
                 tags=models.of(tags_by_image.get(image["id"], [])),
                 annotation_summary=_annotation_preview(
@@ -283,6 +294,8 @@ def _filters_applied(filters: ImageFilterParams) -> dict:
         filters_applied["is_annotated"] = filters.is_annotated
     if filters.has_suggestions is not None:
         filters_applied["has_suggestions"] = filters.has_suggestions
+    if filters.review:
+        filters_applied["review"] = filters.review
     if filters.filepath_paths is not None and len(filters.filepath_paths) > 0:
         filters_applied["filepath_paths"] = filters.filepath_paths
     if filters.image_uids is not None and len(filters.image_uids) > 0:
@@ -376,6 +389,8 @@ async def sidebar(
         connection, project_id, filters, filtered_ids
     )
 
+    review_counts = await ImageScopeRepository.review_counts(connection, project_id, filtered_ids)
+
     # Get attribute schemas
     schemas = await AttributeSchemaRepository.list_for_project(
         connection, project_id, is_filterable=True
@@ -432,6 +447,7 @@ async def sidebar(
         images_with_suggestions=suggested_images,
         has_suggestions=suggested_images > 0
         or await ImageScopeRepository.any_suggestion(connection, project_id),
+        review=ReviewCounts(**review_counts),
         categorical_attributes=categorical_aggregations,
         numeric_attributes=numeric_aggregations,
         computed=ComputedFieldsAggregation(
@@ -516,7 +532,7 @@ async def remove_tag(
 async def resolve_bulk_targets(
     connection: AsyncConnection,
     project_id: int,
-    payload: BulkTagScopedRequest,
+    payload: BulkImageTargets,
 ) -> list[UUID] | Select:
     """Resolve which images a bulk request acts on.
 
@@ -556,12 +572,13 @@ async def resolve_bulk_targets(
                 "narrow the filters before applying a bulk action"
             ),
         )
-    pairs = matched * len(payload.tag_ids)
+    tag_count = len(payload.tag_ids) if isinstance(payload, BulkTagScopedRequest) else 0
+    pairs = matched * tag_count
     if pairs > MAX_BULK_TAG_PAIRS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                f"{matched} images x {len(payload.tag_ids)} tags is {pairs} tag assignments, "
+                f"{matched} images x {tag_count} tags is {pairs} tag assignments, "
                 f"over the {MAX_BULK_TAG_PAIRS} limit for one request; "
                 "narrow the filters or apply fewer tags at a time"
             ),
@@ -617,3 +634,29 @@ async def bulk_untag(
         connection, project_id, targets, payload.tag_ids
     )
     return removed, image_count
+
+
+# ============================================================================
+# Review
+# ============================================================================
+async def bulk_review(
+    connection: AsyncConnection, project_id: int, payload: BulkReviewRequest, user_id: UUID
+) -> tuple[int, int]:
+    """Gives many images one verdict. Returns how many the request covered and how many changed."""
+    targets = await resolve_bulk_targets(connection, project_id, payload)
+    if isinstance(targets, list):
+        missing = await ProjectImageRepository.first_not_in_pool(connection, project_id, targets)
+        if missing:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Image {missing} is not in this project's pool",
+            )
+        covered = len(set(targets))
+    else:
+        # Looked up once: with a filter on the verdict itself, the images would stop matching as they change
+        targets = await ImageScopeRepository.keep_scope(connection, targets)
+        covered = await ImageScopeRepository.count_scope(connection, targets)
+    changed = await ProjectImageRepository.set_review(
+        connection, project_id, targets, payload.state, user_id
+    )
+    return covered, changed
