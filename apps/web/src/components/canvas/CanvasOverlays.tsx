@@ -10,7 +10,7 @@ import type { CanvasView } from './view'
 import { getTextColorForBackground } from '@/lib/colors'
 import { percentOf } from '@/lib/suggestions'
 
-const chip = 'absolute px-1.5 py-0.5 rounded text-[11px] font-mono pointer-events-none leading-tight whitespace-nowrap'
+const chip = 'absolute px-1.5 py-0.5 rounded-xs text-[11px] font-mono pointer-events-none leading-tight whitespace-nowrap'
 
 /** Corner coordinates of the only selected shape. */
 export function CornerCoordinates({ annotation, label, view, state }: { annotation: Annotation; label: Label | undefined; view: CanvasView; state: CanvasState }) {
@@ -39,8 +39,8 @@ interface SuggestionButtonsProps {
   onReject?: () => void
 }
 
-const Key = ({ name, className }: { name: string; className: string }) => <kbd className={`grid h-4 w-4 place-items-center rounded-[3px] font-sans text-[10px] font-semibold leading-3 ${className}`}>{name}</kbd>
-const decideButton = 'flex h-7 items-center gap-1.5 rounded-[5px] px-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white'
+const Key = ({ name, className }: { name: string; className: string }) => <kbd className={`grid h-4 w-4 place-items-center rounded-xs font-sans text-[10px] font-semibold leading-3 ${className}`}>{name}</kbd>
+const decideButton = 'flex h-7 items-center gap-1.5 rounded-xs px-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white'
 /** Pixels between the buttons and the shape or the edge of the canvas. */
 const GAP = 10
 const EDGE = 6
@@ -63,9 +63,9 @@ export function SuggestionButtons({ chosen, labels, view, onAccept, onReject }: 
   const label = labels.get(chosen[0].labelId)
   const percent = percentOf(chosen[0])
   return (
-    <div ref={element} role="group" aria-label="Decide on this suggestion" className="absolute flex h-9 items-center rounded-lg bg-[#0e0e10] pl-2.5 pr-1 text-xs font-medium text-white shadow-lg shadow-black/35">
+    <div ref={element} role="group" aria-label="Decide on this suggestion" className="absolute flex h-9 items-center rounded-xs bg-[#0e0e10] pl-2.5 pr-1 text-xs font-medium text-white shadow-lg shadow-black/35">
       <span className="flex items-center gap-1.5 whitespace-nowrap pr-3">
-        {chosen.length === 1 && <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: label?.color || FALLBACK_COLOR }} />}
+        {chosen.length === 1 && <span className="h-2 w-2 shrink-0 rounded-xs" style={{ backgroundColor: label?.color || FALLBACK_COLOR }} />}
         {chosen.length === 1 ? <><span className="max-w-40 truncate">{label?.name || 'Unknown'}</span>{percent !== null && `${percent}%`}</> : `${chosen.length} suggestions`}
       </span>
       {onAccept && <button type="button" onClick={onAccept} className={`${decideButton} bg-[#ffffff] text-[#0e0e10] hover:bg-[#e5e7eb]`}>Accept<Key name="A" className="bg-[#e5e7eb] text-[#364153]" /></button>}
@@ -100,7 +100,7 @@ export function DrawingHint({ tool, view, state }: { tool: Tool; view: CanvasVie
   const closing = useObservablePart(state.cursor, cursor => draft?.kind === 'polygon' && !!cursor && closesPolygon(draft.points, cursor, view.get().scale))
   if (!draft || draft.kind !== tool) return null
   return (
-    <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-24rem)] min-w-48 bg-gray-800 text-white px-4 py-2 rounded shadow-lg text-sm text-center pointer-events-none flex flex-col items-center gap-0.5">
+    <div role="status" className="absolute bottom-3 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-24rem)] min-w-48 bg-[#0e0e10] text-white px-4 py-2 rounded-xs shadow-lg text-sm text-center pointer-events-none flex flex-col items-center gap-0.5">
       <DraftSize state={state} />
       {draft.kind === 'rectangle' ? 'Click or release at the opposite corner. Escape cancels.'
         : closing ? <span className="text-green-400 font-semibold">Click to close polygon</span>

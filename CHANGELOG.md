@@ -4,6 +4,20 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Annotation, labels at the tool:** a click on *Rectangle*, *Polygon* or *Magic Select* also opens the list of labels beside it. Choose one by a click, by its number or by typing, or just start drawing with the label in use, whose colour the tool shows. The keys `R`, `P`, `N` and `G` open no list.
+- **Annotation, looks for the shapes:** *Fine*, *Outline*, *Bold*, *Filled* and *Named* are one click away below the list, and in the bar beside it when the list is closed. What you set by hand under *Details* stays there as *Yours*.
+
+### Changed
+
+- **Annotation has the look of the other pages.** The project, the task and the job stand in the header, and the first two are links. The position of the image, the number of annotations and the arrows are there once.
+- **Annotation, model:** it is chosen on the left, above the AI tools that ask it. Detection, segmentation, classifier, SAM3 and vision LLM each have an icon of their own, in the list and on the button.
+- **Annotation, saving:** a cloud in the header says whether everything is stored, and shows words only when something is wrong. A click on it has *Save now*, the time of the last save and how often to save.
+- **Annotation, export:** in a job, *Export* is in the menu at the end of the header.
+- **Annotation, zoom:** the buttons are in the corner of the image only. The keys `+`, `-` and `0` work as before.
+- **Annotation, selected annotations:** *Change label* applies the label at once, without *Apply*.
+
 ## [0.6.0] - 2026-12-31
 
 ### Added

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
-import { BarChart3, Tags, Trophy } from '@/components/ui/icons'
+import { Tags } from '@/components/ui/icons'
 import { imageFile } from '@/lib/image-file'
 import { inferenceClient } from '@/lib/inference-client'
 import type { ClassificationResult } from '@/types/byom'
@@ -32,27 +32,27 @@ export function ClassificationPanel({ currentImage, onClose, selectedModel }: Pi
 
   return (
     <Panel
-      color="violet" icon={Tags} title="Classify Image" onClose={onClose}
+      icon={Tags} title="Classify Image" onClose={onClose}
       intro={<><strong className="font-medium">{selectedModel.name}</strong> will analyze the entire image and predict what it contains.</>}
-      footer={<RunButton color="violet" icon={Tags} busy={isRunning && 'Classifying...'} blocked={!currentImage && 'There is no image to work on'} onClick={() => void classify()}>Classify Image</RunButton>}
+      footer={<RunButton icon={Tags} busy={isRunning && 'Classifying...'} blocked={!currentImage && 'There is no image to work on'} onClick={() => void classify()}>Classify Image</RunButton>}
     >
-      <Slider color="violet" name={`Number of Predictions: ${topK}`} min={1} max={10} step={1} value={topK} onChange={setTopK} disabled={isRunning} />
+      <Slider name={`Number of Predictions: ${topK}`} min={1} max={10} step={1} value={topK} onChange={setTopK} disabled={isRunning} />
       {result && (
         <div className="space-y-4">
-          <div className="bg-violet-700 rounded-lg p-4 text-white">
-            <p className="flex items-center gap-2 mb-2 text-sm font-medium"><Trophy className="w-5 h-5" />Top Prediction</p>
-            <p className="text-2xl font-bold capitalize">{result.predicted_class}</p>
-            <p className="mt-1">{percent(result.confidence)} confidence</p>
+          <div className="border-l-2 border-brand-500 pl-3">
+            <p className="text-sm text-gray-600">Top prediction</p>
+            <p className="type-finding capitalize text-gray-900">{result.predicted_class}</p>
+            <p className="mt-0.5 text-sm text-gray-600"><span className="type-figure">{percent(result.confidence)}</span> confidence</p>
           </div>
           <div>
-            <h3 className="flex items-center gap-2 mb-3 text-sm font-medium text-gray-700"><BarChart3 className="w-4 h-4 text-gray-600" />Top {result.top_k_predictions.length} Predictions</h3>
+            <h3 className="mb-3 text-sm font-medium text-gray-700">Top {result.top_k_predictions.length} Predictions</h3>
             <ol className="space-y-2 text-sm">
               {result.top_k_predictions.map(({ class_name, probability }, i) => (
                 <li key={class_name} className="flex items-center gap-3">
-                  <span className="w-6 text-gray-600">{i + 1}.</span>
+                  <span className="type-figure w-6 text-gray-600">{i + 1}.</span>
                   <div className="flex-1">
-                    <div className="flex justify-between mb-1"><span className="font-medium text-gray-700 capitalize">{class_name}</span><span className="text-gray-600">{percent(probability)}</span></div>
-                    <div className="bg-gray-200 rounded-full h-2"><div className="bg-violet-500 h-2 rounded-full" style={{ width: `${probability * 100}%` }} /></div>
+                    <div className="flex justify-between mb-1"><span className="font-medium text-gray-700 capitalize">{class_name}</span><span className="type-figure text-gray-600">{percent(probability)}</span></div>
+                    <div className="h-1 bg-gray-200"><div className="h-1 bg-brand-600" style={{ width: `${probability * 100}%` }} /></div>
                   </div>
                 </li>
               ))}

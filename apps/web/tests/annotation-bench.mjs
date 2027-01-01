@@ -52,7 +52,7 @@ if (wants('network')) {
     opened.push({ ms: Math.round(ready), annotationRequests: count(ANNOTATIONS).length, allRequests: count(/^\/api\//).length })
     forget()
     const click = performance.now()
-    await p.clickButton('Export')
+    await p.fromMenu('Export')
     await p.page.waitForSelector('[role="dialog"]', { timeout: 60000 })
     exported.push({ ms: Math.round(performance.now() - click), annotationRequests: count(ANNOTATIONS).length })
     await p.close()

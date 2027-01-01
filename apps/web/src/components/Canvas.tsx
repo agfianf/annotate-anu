@@ -190,19 +190,19 @@ const Canvas = memo(function Canvas({
       <HoverTooltip hover={hover} find={id => index.get(id) ?? suggested.get(id)} labels={labelsById} image={imageSize} view={view} />
 
       {!image && imageStatus === 'loading' && (
-        <div role="status" className="absolute bottom-4 right-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-800/90 text-white text-sm pointer-events-none">
+        <div role="status" className="absolute bottom-4 right-4 flex items-center gap-2 px-3 py-2 rounded-xs bg-gray-800/90 text-white text-sm pointer-events-none">
           <Loader2 className="w-4 h-4 animate-spin" />
           Loading image...
         </div>
       )}
       {imageStatus === 'error' && (
-        <div role="alert" className="absolute bottom-4 right-4 flex items-center gap-3 px-4 py-3 rounded-lg bg-white text-gray-900 text-sm shadow-lg border border-red-300">
+        <div role="alert" className="absolute bottom-4 right-4 flex items-center gap-3 px-4 py-3 rounded-xs bg-white text-gray-900 text-sm shadow-lg border border-red-300">
           This image could not be loaded.
-          <button onClick={onRetryImage} className="px-3 py-1 rounded bg-primary hover:bg-primary-hover text-primary-foreground">Try again</button>
+          <button onClick={onRetryImage} className="px-3 py-1 rounded-xs bg-primary hover:bg-primary-hover text-primary-foreground">Try again</button>
         </div>
       )}
       {saveError && (
-        <div role="alert" className="absolute top-4 right-4 flex items-center gap-2 px-3 py-2 rounded-lg shadow-lg border-2 bg-red-600 border-red-400 text-white pointer-events-none">
+        <div role="alert" className="absolute top-4 right-4 flex items-center gap-2 px-3 py-2 rounded-xs shadow-lg border-2 bg-red-600 border-red-400 text-white pointer-events-none">
           <AlertTriangle className="w-5 h-5" />
           <span className="font-semibold text-sm">Changes on this image are not saved yet</span>
         </div>

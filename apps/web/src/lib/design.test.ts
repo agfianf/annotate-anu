@@ -4,9 +4,9 @@ import { test } from 'node:test'
 
 /* Holds two rules of DESIGN.md. */
 
-/* Annotation and Explore keep the look they have. Some of their parts lie loose in components/. */
+/* Explore keeps the look it has. Some of its parts lie loose in components/. */
 const KEPT =
-  /^(components\/(annotation|canvas|sidebar|explore|analytics)\/|components\/(AutoDetectPanel|BboxPromptPanel|Canvas|CategoryGroup|ClassificationPanel|ExportModal|ImportLabelsModal|LeftSidebar|ModelSelector|Moondream\w+|ProjectExploreTab|TagSelectorDropdown|TextPromptPanel|ui\/AIModeIndicator)\.tsx$|pages\/AnnotationApp\.tsx$)/
+  /^(components\/(explore|analytics)\/|components\/(CategoryGroup|ProjectExploreTab|TagSelectorDropdown)\.tsx$)/
 
 const src = new URL('../', import.meta.url)
 const files = (readdirSync(src, { recursive: true }) as string[])

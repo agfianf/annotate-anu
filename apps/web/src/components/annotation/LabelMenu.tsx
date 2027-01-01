@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { Search } from '@/components/ui/icons'
 import { usePopover } from '@/hooks/usePopover'
@@ -6,8 +6,21 @@ import { plural } from '@/lib/plural'
 import type { Annotation, Label } from '@/types/annotations'
 
 const WIDTH = 280
+const HEIGHT = 360
+/** With less room than this it opens upwards, where there is more. */
+const LEAST = 160
 /** From the edge of the window. */
 const MARGIN = 8
+
+function placed(anchor: HTMLElement, isBeside: boolean): CSSProperties {
+  const { left, right, top, bottom } = anchor.getBoundingClientRect()
+  const width = `min(${WIDTH}px, 100vw - ${2 * MARGIN}px)`
+  const inside = (left: number) => Math.max(MARGIN, Math.min(left, innerWidth - WIDTH - MARGIN))
+  if (isBeside) return { top: Math.max(MARGIN, Math.min(top, innerHeight - HEIGHT - MARGIN)), left: inside(right + 2 * MARGIN), width, maxHeight: HEIGHT }
+  const below = innerHeight - bottom - 2 * MARGIN, above = top - 2 * MARGIN
+  if (below < LEAST && above > below) return { bottom: innerHeight - top + MARGIN, left: inside(left), width, maxHeight: Math.min(HEIGHT, above) }
+  return { top: bottom + MARGIN, left: inside(left), width, maxHeight: Math.max(LEAST, Math.min(HEIGHT, below)) }
+}
 
 interface LabelMenuProps {
   labels: Label[]
@@ -17,21 +30,21 @@ interface LabelMenuProps {
   anchor: HTMLElement
   /** Without the number keys, which only the annotation page has. */
   hasNoKeys?: boolean
+  /** On the right of the button instead of below it. */
+  isBeside?: boolean
+  /** What the label is for, above the search. */
+  title?: string
   onSelect: (labelId: string) => void
   onClose: () => void
 }
 
 /** All labels, with a search that has the focus all the time: the arrow keys go through what it found. */
-export function LabelMenu({ labels, selectedLabelId, annotations, anchor, hasNoKeys, onSelect, onClose }: LabelMenuProps) {
+export function LabelMenu({ labels, selectedLabelId, annotations, anchor, hasNoKeys, isBeside = false, title, onSelect, onClose }: LabelMenuProps) {
   const element = usePopover(onClose, anchor)
   const listId = useId()
   const [search, setSearch] = useState('')
   const [activeId, setActiveId] = useState(selectedLabelId)
-  const [position] = useState(() => {
-    const { left, bottom } = anchor.getBoundingClientRect()
-    const top = bottom + MARGIN
-    return { top, left: Math.max(MARGIN, Math.min(left, innerWidth - WIDTH - MARGIN)), width: `min(${WIDTH}px, 100vw - ${2 * MARGIN}px)`, maxHeight: Math.max(160, Math.min(320, innerHeight - top - MARGIN)) }
-  })
+  const [position] = useState(() => placed(anchor, isBeside))
   const counts = useMemo(() => {
     const counts = new Map<string, number>()
     for (const { labelId } of annotations) counts.set(labelId, (counts.get(labelId) ?? 0) + 1)
@@ -65,6 +78,12 @@ export function LabelMenu({ labels, selectedLabelId, annotations, anchor, hasNoK
     // Back to the button first, so that the key goes on from there
     if (event.key === 'Tab') return flushSync(onClose)
     if (found.length === 0 || event.nativeEvent.isComposing) return
+    // The numbers beside the names work here too, as long as nothing is searched for and no name has that number in it
+    if (!hasNoKeys && search === '' && /^[1-9]$/.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey && found[+event.key - 1] && !labels.some(({ name }) => name.includes(event.key))) {
+      event.preventDefault()
+      event.stopPropagation()
+      return choose(found[+event.key - 1].label.id)
+    }
     const last = found.length - 1
     const to = { ArrowDown: active === last ? 0 : active + 1, ArrowUp: active === 0 ? last : active - 1, PageDown: Math.min(last, active + 8), PageUp: Math.max(0, active - 8) }[event.key]
     if (to !== undefined) setActiveId(found[to].label.id)
@@ -75,8 +94,9 @@ export function LabelMenu({ labels, selectedLabelId, annotations, anchor, hasNoK
   }
 
   return createPortal(
-    <div ref={element} style={position} className="fixed z-[9999] flex flex-col overflow-hidden rounded-lg border border-gray-200 bg-white text-[13px] shadow-xl">
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-gray-200 px-3">
+    <div ref={element} style={position} className="fixed z-[9999] flex flex-col overflow-hidden rounded-xs border border-rule bg-white text-sm shadow-xl">
+      {title && <p className="type-column shrink-0 border-b border-rule bg-band px-3 py-2 text-gray-600">{title}</p>}
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-rule px-3">
         <Search className="size-[15px] shrink-0 text-gray-500" />
         <input
           type="text" role="combobox" aria-label="Find a label" aria-expanded aria-autocomplete="list" aria-controls={listId} aria-activedescendant={found.length > 0 ? optionId(active) : undefined}
@@ -98,10 +118,10 @@ export function LabelMenu({ labels, selectedLabelId, annotations, anchor, hasNoK
               onPointerMove={() => setActiveId(id)} onClick={() => choose(id)}
               className={`flex h-8 cursor-pointer select-none items-center gap-2.5 px-3 text-gray-900 ${i === active ? 'bg-brand-50' : ''}`}
             >
-              <span className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: color }} />
+              <span className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: color }} />
               <span className={`min-w-0 flex-1 truncate ${id === selectedLabelId ? 'font-semibold' : ''}`} title={name}>{name}</span>
-              {count > 0 && <span className="tabular-nums text-gray-600" title="Shapes on this image">{count}</span>}
-              {hasNoKeys ? null : key ? <kbd className="grid size-5 shrink-0 place-items-center rounded border border-gray-200 font-sans text-[11px] font-medium text-gray-600">{key}</kbd> : <span className="w-5 shrink-0" />}
+              {count > 0 && <span className="type-figure text-gray-600" title="Shapes on this image">{count}</span>}
+              {hasNoKeys ? null : key ? <kbd className="grid size-5 shrink-0 place-items-center rounded-xs border border-rule type-figure text-gray-600">{key}</kbd> : <span className="w-5 shrink-0" />}
             </div>
           )
         })}

@@ -1,6 +1,8 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
-import { AlertTriangle, ChevronDown, Palette, RotateCcw, XCircle } from '@/components/ui/icons'
-import type { AppearanceSettings, TinyThresholdSettings } from '@/lib/appearance'
+import { AlertTriangle, ChevronDown, RotateCcw, XCircle } from '@/components/ui/icons'
+import Toggle from '@/components/Toggle'
+import { ownLookOf, type AppearanceSettings, type TinyThresholdSettings } from '@/lib/appearance'
+import { AppearancePresets } from './AppearancePresets'
 import type { AppearanceSectionProps } from './types'
 
 const SLIDER_STYLE = `
@@ -20,11 +22,11 @@ function Slider({ label, value, min, max, step, unit, onChange }: {
     <div>
       <label htmlFor={id} className="text-xs text-gray-700 flex justify-between mb-1">
         <span>{label}</span>
-        <span className="font-medium text-gray-900 tabular-nums">{unit === 'px' ? value.toFixed(1) : value}{unit}</span>
+        <span className="type-figure text-gray-900">{unit === 'px' ? value.toFixed(1) : value}{unit}</span>
       </label>
       <input
         id={id} type="range" min={min} max={max} step={step} value={value} onChange={event => onChange(+event.target.value)}
-        className="appearance-slider w-full h-1.5 rounded-lg appearance-none cursor-pointer"
+        className="appearance-slider w-full h-1.5 rounded-xs appearance-none cursor-pointer"
         style={{ '--slider-progress': `${(value - min) / (max - min) * 100}%` } as CSSProperties}
       />
     </div>
@@ -32,13 +34,12 @@ function Slider({ label, value, min, max, step, unit, onChange }: {
 }
 
 function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const id = useId()
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="group w-full flex items-center justify-between rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
-      <span className="text-xs text-gray-700">{label}</span>
-      <span className={`w-9 h-5 rounded-full transition-colors relative ${checked ? 'bg-brand-500' : 'bg-gray-300'}`}>
-        <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-knob shadow transition-transform ${checked ? 'translate-x-4' : ''}`} />
-      </span>
-    </button>
+    <div className="flex items-center gap-3 text-xs text-gray-700">
+      <label htmlFor={id} className="flex-1 cursor-pointer">{label}</label>
+      <Toggle id={id} size="sm" aria-label={label} checked={checked} onChange={onChange} />
+    </div>
   )
 }
 
@@ -56,7 +57,7 @@ function NumberField({ label, icon, value, step, invalid = false, onChange }: {
           setDraft(event.target.value)
           if (+event.target.value > 0) onChange(+event.target.value)
         }}
-        className={`w-full px-1.5 py-1 text-xs text-gray-900 border rounded focus:outline-none focus:ring-1 focus:ring-brand-500 tabular-nums ${invalid ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}
+        className={`type-figure w-full rounded-xs border bg-(--field) px-1.5 py-1 text-gray-900 focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 ${invalid ? 'border-red-600' : 'border-(--control-line)'}`}
       />
     </label>
   )
@@ -70,14 +71,14 @@ function TinyShapes({ settings, onChange }: { settings: TinyThresholdSettings; o
   const invalid = settings[critical] >= settings[warning]
   const step = percent ? 0.1 : 0.5
   return (
-    <div className="border-t border-gray-200 pt-3 space-y-1.5">
+    <div className="border-t border-rule pt-3 space-y-1.5">
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-1.5 text-xs font-medium text-gray-700"><AlertTriangle className="w-3.5 h-3.5 text-amber-500" />Tiny Detection</span>
-        <span className="flex rounded overflow-hidden border border-gray-200 text-xs" role="group" aria-label="Unit of the thresholds">
+        <span className="flex rounded-xs overflow-hidden border border-rule text-xs" role="group" aria-label="Unit of the thresholds">
           {([['percentage', '%'], ['pixels', 'k px']] as const).map(([unit, name]) => (
             <button
               key={unit} type="button" aria-pressed={settings.unit === unit} onClick={() => onChange({ ...settings, unit })}
-              className={`px-2 py-0.5 font-medium transition-colors ${settings.unit === unit ? 'bg-brand-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
+              className={`px-2 py-0.5 font-medium transition-colors ${settings.unit === unit ? 'bg-primary text-primary-foreground' : 'bg-white text-gray-700 hover:bg-band'}`}
             >
               {name}
             </button>
@@ -94,17 +95,20 @@ function TinyShapes({ settings, onChange }: { settings: TinyThresholdSettings; o
   )
 }
 
+/** How the shapes look. The presets are always there, one click away; what they are made of is behind the name. */
 export function AppearanceSection({ settings, defaults, onChange, isExpanded, onToggle }: AppearanceSectionProps) {
   const set = <K extends keyof AppearanceSettings>(key: K) => (value: AppearanceSettings[K]) => onChange({ ...settings, [key]: value })
   return (
-    <section className="shrink-0 border-t border-gray-200">
-      <button onClick={onToggle} aria-expanded={isExpanded} className="w-full px-3 py-2.5 flex items-center justify-between hover:bg-gray-50 transition-colors">
-        <span className="flex items-center gap-2 text-sm font-medium text-gray-700"><Palette className="w-4 h-4" />Appearance</span>
-        <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${isExpanded ? '' : '-rotate-90'}`} />
+    <section aria-label="Appearance" className="shrink-0 border-t border-rule">
+      <button type="button" onClick={onToggle} aria-expanded={isExpanded} aria-label="Appearance" title={isExpanded ? 'Hide the details' : 'Set the details by hand'} className="flex h-9 w-full items-center justify-between border-b border-rule bg-band px-3 text-gray-600 transition-colors hover:text-gray-900 focus-visible:-outline-offset-2">
+        <span className="type-column">Appearance</span>
+        <span className="flex items-center gap-1 text-xs font-medium">Details<ChevronDown className={`size-4 ${isExpanded ? '' : '-rotate-90'}`} /></span>
       </button>
 
+      <div className="px-3 py-2.5"><AppearancePresets settings={settings} onChange={onChange} /></div>
+
       {isExpanded && (
-        <div className="px-3 pb-3 space-y-3 max-h-80 overflow-y-auto">
+        <div className="max-h-72 space-y-3 overflow-y-auto border-t border-rule px-3 py-3">
           <style>{SLIDER_STYLE}</style>
           <Slider label="Fill Opacity" value={settings.fillOpacity} min={0} max={100} step={1} unit="%" onChange={set('fillOpacity')} />
           <Slider label="Selected Opacity" value={settings.selectedOpacity} min={0} max={100} step={1} unit="%" onChange={set('selectedOpacity')} />
@@ -116,8 +120,9 @@ export function AppearanceSection({ settings, defaults, onChange, isExpanded, on
 
           <TinyShapes settings={settings.tinyThresholdSettings} onChange={set('tinyThresholdSettings')} />
 
-          <button type="button" onClick={() => onChange(defaults)} className="w-full py-1.5 text-xs font-medium rounded transition-colors text-gray-700 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center gap-1.5">
-            <RotateCcw className="w-3.5 h-3.5" />
+          {/* A look that was set by hand stays among the presets */}
+          <button type="button" onClick={() => onChange({ ...defaults, ownLook: ownLookOf(settings) })} className="flex items-center gap-1.5 rounded-xs text-xs font-medium text-gray-600 transition-colors hover:text-gray-900">
+            <RotateCcw className="size-3.5" />
             Reset to defaults
           </button>
         </div>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2 } from '@/components/ui/icons';
+import { dialogButton } from '@/components/annotation/dialog-styles';
 import { Modal } from '@/components/ui/Modal';
 import { DEFAULT_DEDUP_OPTIONS, findDuplicateAnnotations } from '@/lib/annotation-dedup';
 import type { Annotation } from '@/types/annotations';
@@ -15,8 +16,8 @@ interface DuplicatesModalProps {
 }
 
 const scopeClass = (active: boolean) =>
-  `flex-1 px-3 py-1.5 text-sm rounded transition-colors border ${
-    active ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-gray-900 border-gray-300 hover:bg-gray-100'
+  `flex-1 px-3 py-1.5 text-sm rounded-xs transition-colors border ${
+    active ? 'bg-primary text-primary-foreground border-primary' : 'bg-white text-gray-900 border-(--control-line) hover:bg-band'
   }`;
 
 export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRemove, onSelect }: DuplicatesModalProps) {
@@ -48,7 +49,7 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
 
   return createPortal(
     <Modal isOpen onClose={onClose} title="Clean Duplicate Annotations" maxWidth="md">
-      <div className="even-borders space-y-4">
+      <div className="space-y-4">
         <p className="text-gray-800 text-sm">
           Finds annotations that overlap heavily and keeps the best one from each cluster. Manual annotations win over auto-generated, then higher confidence, then polygons over boxes.
         </p>
@@ -68,7 +69,7 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label htmlFor="duplicates-iou" className="text-sm font-medium text-gray-800">Overlap threshold (IoU)</label>
-            <span className="text-sm text-brand-600 font-mono">{iouThreshold.toFixed(2)}</span>
+            <span className="type-figure">{iouThreshold.toFixed(2)}</span>
           </div>
           <input
             id="duplicates-iou"
@@ -95,7 +96,7 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
           Only compare annotations with the same label
         </label>
 
-        <div className="glass rounded p-3 border border-gray-200/50 text-sm text-gray-800" role="status">
+        <div className="border-l-2 border-brand-500 pl-3 text-sm text-gray-800" role="status">
           {failed && scope === 'dataset' ? (
             <span className="text-red-600">
               Some annotations could not be loaded, so nothing was compared.{' '}
@@ -105,20 +106,20 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
             <span className="flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading the annotations of all images...</span>
           ) : (
             <>
-              <span className="font-bold text-brand-600">{duplicates.length}</span>
-              {' '}duplicate{duplicates.length === 1 ? '' : 's'} across <span className="font-bold">{groups.length}</span> cluster{groups.length === 1 ? '' : 's'}.
+              <span className="font-medium">{duplicates.length}</span>
+              {' '}duplicate{duplicates.length === 1 ? '' : 's'} across <span className="font-medium">{groups.length}</span> cluster{groups.length === 1 ? '' : 's'}.
             </>
           )}
         </div>
 
         <div className="flex justify-end gap-3">
-          <button onClick={onClose} className="px-4 py-2 glass hover:glass-strong text-gray-900 rounded transition-colors border border-gray-300">
+          <button onClick={onClose} className={dialogButton.cancel}>
             Cancel
           </button>
           <button
             onClick={() => { onSelect(duplicates.map((a) => a.id)); onClose(); }}
             disabled={duplicates.length === 0 || scope === 'dataset'}
-            className="px-4 py-2 bg-white hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed text-gray-900 rounded transition-colors border border-gray-300"
+            className={dialogButton.cancel}
             title={scope === 'dataset' ? 'Preview only works on the current image' : 'Select them on the canvas instead of deleting'}
           >
             Select Only
@@ -126,7 +127,7 @@ export function DuplicatesModal({ onClose, annotations, loadAllAnnotations, onRe
           <button
             onClick={() => { onRemove(duplicates); onClose(); }}
             disabled={duplicates.length === 0}
-            className="px-4 py-2 bg-red-500 hover:bg-red-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded transition-colors"
+            className={dialogButton.danger}
           >
             Remove {duplicates.length}
           </button>

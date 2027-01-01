@@ -310,19 +310,18 @@ function AnnotationApp() {
         : <CanvasMessage kind="empty" title="Upload an image to start annotating">Use the buttons below to add files or a whole folder. They stay in this browser.</CanvasMessage>
 
   return (
-    <div className="even-borders kept-look relative h-screen overflow-hidden flex flex-col bg-gray-50">
+    <div className="relative flex h-screen flex-col overflow-hidden bg-white">
       <PageHeader
         job={jobId ? {
-          id: jobId, taskName: work.taskName, status: work.status, readme: work.readme, onBack: leaving.leave, isFromReview: work.isFromReview,
+          id: jobId, project: error ? work.project ?? null : work.project, taskId: work.taskId, taskName: work.taskName, status: work.status, readme: work.readme, onBack: leaving.leave, isFromReview: work.isFromReview,
           onFinish: work.canFinish ? () => void work.handIn(false) : undefined, onAccept: work.accept, onReturn: work.askToReturn, isBusy: work.isBusy,
         } : undefined}
-        imageNumber={index + 1} imageCount={images.length} annotationCount={currentAnnotations.length}
         exportBlocked={loading ? 'Still loading' : images.length === 0 ? 'There are no images yet' : !isJobMode && store.all().length === 0 ? 'There are no annotations to export yet' : undefined}
         importBlocked={loading ? 'Still loading' : images.length === 0 ? 'Upload the images first' : undefined}
         onExport={() => void openExport()}
         onImport={isJobMode ? undefined : () => setDialog({ name: 'import' })}
         isLoading={loading}
-        onDelete={isReadOnly ? undefined : isJobMode ? () => void askToDeleteAll() : () => setDialog({ name: 'reset' })}
+        onDelete={isReadOnly || (isJobMode && images.length === 0) ? undefined : isJobMode ? () => void askToDeleteAll() : () => setDialog({ name: 'reset' })}
         onManageLabels={isJobMode ? undefined : () => setDialog({ name: 'labels' })}
       >
         {isJobMode && !loading && !error && (
@@ -331,10 +330,6 @@ function AnnotationApp() {
             onSaveNow={() => { void saveNow().catch(() => {}) }}
           />
         )}
-        <ModelSelector
-          selectedModel={selectedModel} allModels={models.allModels} onSelectModel={models.selectModel} onRefresh={models.refreshModels} isLoading={isJobMode && loading}
-          onOpenSettings={isJobMode ? undefined : () => void navigate({ to: '/dashboard/models' })}
-        />
       </PageHeader>
 
       {work.returnedBecause && <ReturnedNote reason={work.returnedBecause} />}
@@ -342,9 +337,16 @@ function AnnotationApp() {
 
       <div className="flex-1 min-h-0 flex relative">
         <LeftSidebar
-          tools={tools} selectedModel={selectedModel} blocked={nothingToDrawOn} readOnly={isReadOnly ? 'This job is approved. A maintainer can return it.' : undefined}
+          tools={tools} labels={isReadOnly ? NO_LABELS : labels} selectedLabelId={selectedLabelId} onSelectLabel={setSelectedLabelId} annotations={currentAnnotations}
+          modelButton={
+            <ModelSelector
+              selectedModel={selectedModel} allModels={models.allModels} onSelectModel={models.selectModel} onRefresh={models.refreshModels} isLoading={isJobMode && loading}
+              onOpenSettings={isJobMode ? undefined : () => void navigate({ to: '/dashboard/models' })}
+            />
+          }
+          selectedModel={selectedModel} blocked={nothingToDrawOn} readOnly={isReadOnly ? 'This job is approved. A maintainer can return it.' : undefined}
           canUndo={actions.canUndo} canRedo={actions.canRedo} onUndo={actions.undo} onRedo={actions.redo}
-          onZoomIn={zoomIn} onZoomOut={zoomOut} onAutofit={fit} onShowShortcuts={() => setDialog({ name: 'shortcuts' })}
+          onShowShortcuts={() => setDialog({ name: 'shortcuts' })}
         >
           {panel && selectedModel && (
             <AiPanels
@@ -360,7 +362,7 @@ function AnnotationApp() {
           )}
         </LeftSidebar>
 
-        <main className="flex-1 min-w-0 bg-white flex flex-col border-x border-gray-200">
+        <main className="flex-1 min-w-0 bg-white flex flex-col">
           {currentImage ? (
             <ImageBar
               image={currentImage} number={index + 1} count={images.length} labels={isReadOnly ? NO_LABELS : labels} selectedLabelId={selectedLabelId} onSelectLabel={setSelectedLabelId} annotations={currentAnnotations}
@@ -368,7 +370,7 @@ function AnnotationApp() {
             >
               {panel === 'text-prompt' && promptMode === 'auto-apply' && <AIModeIndicator prompt={textPrompt} isProcessing={isAutoApplying} />}
             </ImageBar>
-          ) : loading && <div className="shrink-0 h-[46px] border-b border-gray-200" />}
+          ) : loading && <div className="shrink-0 h-[46px] border-b border-rule" />}
 
           <div className="flex-1 min-h-0 overflow-hidden relative">
             {message ?? (currentImageId &&
@@ -387,7 +389,7 @@ function AnnotationApp() {
             {!message && !isReadOnly && tool === 'magic' && magic.canRefine && <MagicHint />}
             {(isAutoApplying || magic.isLoading) && (
               <div role="status" className="absolute inset-0 bg-black/30 flex items-center justify-center pointer-events-none">
-                <div className="glass-strong px-6 py-4 rounded-lg shadow-xl flex items-center gap-3 text-gray-900 font-medium">
+                <div className="flex items-center gap-3 rounded-xs bg-white px-6 py-4 font-medium text-gray-900 shadow-xl">
                   <Loader2 className="w-5 h-5 text-brand-600 animate-spin" />
                   {magic.isLoading ? 'Segmenting object...' : 'Auto-detecting objects...'}
                 </div>

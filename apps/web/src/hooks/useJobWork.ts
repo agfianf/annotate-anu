@@ -36,7 +36,7 @@ export function useJobWork(job: JobDetail | null, saveNow: () => Promise<void>, 
   const taskId = String(job?.task_id ?? '')
   const projectId = job?.project_id ?? null
   const { data: task } = useQuery({ ...taskQuery(taskId), enabled: job !== null })
-  const { data: project } = useQuery({ ...projectQuery(projectId ?? 0), enabled: projectId !== null })
+  const { data: project, isError: hasNoProject } = useQuery({ ...projectQuery(projectId ?? 0), enabled: projectId !== null })
   const role = useProjectRoles(projectId === null ? [] : [projectId]).get(projectId ?? 0)
   // As in the job list: who does the work hands it in, or who runs the project
   const isMaintainer = hasProjectRole(role, 'maintainer')
@@ -112,7 +112,10 @@ export function useJobWork(job: JobDetail | null, saveNow: () => Promise<void>, 
 
   return {
     status: job?.status,
+    taskId,
     taskName: task?.name,
+    /** Undefined until it is loaded, and null when it could not be. */
+    project: project ? { id: project.id, name: project.name } : hasNoProject ? null : undefined,
     readme: projectId !== null && project?.readme?.trim() ? projectId : null,
     returnedBecause: job && isReturned(job) ? job.rejection_reason : null,
     goBack, isFromReview: reviewId !== undefined,

@@ -111,7 +111,7 @@ if (weights) {
     const model = (await api.call('/models')).models.filter(m => m.name.toLowerCase().includes(weights.split('/').pop().replace('.pt', '').toLowerCase())).pop()
     assert.ok(model, 'the model is in the list')
     await p.open(job, images[1])
-    await page.click('button[title="Select Model"]')
+    await p.clickButton('Select Model')
     await page.evaluate(name => [...document.querySelectorAll('[role=menuitemradio]')].filter(b => b.innerText.includes(name)).pop().click(), model.name)
     await openTool('Auto-Detect')
     await p.clickButton('Run Auto-Detect')

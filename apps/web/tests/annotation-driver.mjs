@@ -129,10 +129,14 @@ export class AnnotationPage {
 
   text() { return this.page.evaluate(() => document.body.innerText) }
 
-  /** Position and total as the header shows them. */
+  /** Position and total as the bar above the canvas shows them, and how many annotations the list has. */
   async header() {
-    const m = (await this.text()).match(/Image (\d+) of (\d+), ([\d,]+) annotations?/)
-    return m && { number: +m[1], images: +m[2], annotations: +m[3].replace(/,/g, '') }
+    const [text, listed] = await this.page.evaluate(() => [
+      document.body.innerText,
+      document.querySelector('button[title^="Show all annotations ("]')?.title ?? document.querySelector('[data-annotation-count]')?.title ?? '',
+    ])
+    const m = text.match(/Image (\d+) of (\d+)/)
+    return m && { number: +m[1], images: +m[2], annotations: +(listed.match(/[\d,]+/)?.[0].replace(/,/g, '') ?? 0) }
   }
 
   /** Wait until the given image is on the canvas with its annotations loaded. */
@@ -238,6 +242,12 @@ export class AnnotationPage {
     }, name, scope)
     if (!done) throw new Error(`no visible button “${name}”`)
     await wait(120)
+  }
+
+  /** Something that is done rarely, behind the three dots of the header. */
+  async fromMenu(name) {
+    await this.clickButton('More actions')
+    await this.clickButton(name, '[role=menu]')
   }
 
   /** The page has nothing left to send. */

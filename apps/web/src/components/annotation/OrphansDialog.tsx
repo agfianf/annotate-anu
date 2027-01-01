@@ -23,8 +23,8 @@ export function OrphansDialog({ store, labels, refreshLabels, onDelete, onReassi
   const target = chosen ?? labels[0]?.id
   return (
     <Modal isOpen={orphans.length > 0} onClose={() => {}} title="Orphaned Annotations Detected" blocking showCloseButton={false} maxWidth="lg">
-      <div className="even-borders space-y-4">
-        <p className="bg-amber-50/80 border border-amber-200 rounded-lg p-4 text-amber-900 font-medium">Found {plural(orphans.length, 'annotation')} with deleted labels</p>
+      <div className="space-y-4">
+        <p className="bg-amber-50/80 border border-amber-200 rounded-xs p-4 text-amber-900 font-medium">Found {plural(orphans.length, 'annotation')} with deleted labels</p>
         <p className="text-gray-800">These annotations were created with labels that no longer exist. You can reassign them to an existing label or delete them.</p>
         <div>
           <label htmlFor={selectId} className="text-sm font-medium text-gray-700 mb-2 block">Reassign to label:</label>
@@ -32,7 +32,7 @@ export function OrphansDialog({ store, labels, refreshLabels, onDelete, onReassi
             {labels.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
-        <div className="flex justify-end gap-3 pt-4 border-t border-gray-200/50">
+        <div className="flex justify-end gap-3 pt-4 border-t border-rule">
           <button onClick={() => onDelete(orphans)} className={dialogButton.danger}>Delete Orphans</button>
           <button onClick={() => onReassign(orphans, target)} className={dialogButton.confirm}>Reassign Annotations</button>
         </div>

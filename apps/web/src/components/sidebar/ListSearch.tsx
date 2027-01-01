@@ -21,12 +21,12 @@ export function ListSearch({ value, onChange, found }: ListSearchProps) {
           if (value) onChange('')
           else event.currentTarget.blur()
         }}
-        className="w-full h-7 pl-7 pr-20 text-xs text-gray-900 bg-white border border-gray-200 rounded placeholder:text-gray-500 focus:outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
+        className="w-full h-8 pl-7 pr-20 text-xs text-gray-900 bg-(--field) border border-(--control-line) rounded-xs placeholder:text-gray-500 focus:outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
       />
       {value && (
         <span className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1 text-xs text-gray-600 tabular-nums">
           <span role="status">{found} found</span>
-          <button type="button" onClick={() => onChange('')} aria-label="Clear the search" title="Clear the search" className="p-1 rounded hover:bg-gray-100 hover:text-gray-900"><X className="w-3 h-3" /></button>
+          <button type="button" onClick={() => onChange('')} aria-label="Clear the search" title="Clear the search" className="p-1 rounded-xs hover:bg-band hover:text-gray-900"><X className="w-3 h-3" /></button>
         </span>
       )}
     </div>

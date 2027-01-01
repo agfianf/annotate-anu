@@ -9,9 +9,9 @@ import { SuggestionCount } from './SuggestionCount'
 
 function UnsavedBadge({ count, hasError }: ImageSaveState) {
   const text = `${count} unsaved change${count === 1 ? '' : 's'}`
-  if (hasError) return <span title={`Sync error - ${text}`} className="absolute top-1 left-1 w-5 h-5 bg-red-600 rounded-full border border-white flex items-center justify-center text-white text-xs font-bold">!</span>
-  if (count > 5) return <span title={text} className="absolute top-1 left-1 bg-orange-700 text-white text-xs px-1.5 rounded-full border border-white font-medium">{count}</span>
-  return <span title={text} className="absolute top-1.5 left-1.5 w-2.5 h-2.5 bg-orange-500 rounded-full border border-white" />
+  if (hasError) return <span title={`Sync error - ${text}`} className="absolute top-1 left-1 w-5 h-5 bg-red-600 rounded-xs border border-white flex items-center justify-center text-white text-xs font-bold">!</span>
+  if (count > 5) return <span title={text} className="type-figure absolute left-1.5 top-1.5 rounded-xs bg-amber-700 px-1.5 py-0.5 text-white">{count}</span>
+  return <span title={text} className="absolute top-2 left-2 w-2.5 h-2.5 bg-amber-500 rounded-full border border-white" />
 }
 
 interface ImageThumbnailProps {
@@ -42,19 +42,19 @@ export function ImageThumbnail({ image, position, isCurrent, store, stored = 0, 
         aria-label={`Image ${position}: ${image.displayName}${count > 0 ? `, ${plural(count, 'annotation')}` : ''}${suggested > 0 ? `, ${plural(suggested, 'suggestion')}` : ''}`}
         aria-current={isCurrent}
         tabIndex={isCurrent ? 0 : -1}
-        className={`block w-full h-full rounded overflow-hidden border-3 transition-[transform,border-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
-          isCurrent ? 'border-brand-400 ring-2 ring-brand-500/60 shadow-md shadow-brand-500/30 scale-110' : 'border-gray-600 hover:border-gray-500'
-        }`}
+        className="block h-full w-full overflow-hidden rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {url ? <img src={url} alt="" draggable={false} className="w-full h-full object-cover bg-gray-900" /> : <span className="block w-full h-full bg-gray-300 animate-pulse" />}
-        {count > 0 && <span className="absolute top-1 right-1 bg-chip text-white text-xs px-1.5 py-0.5 rounded">{count}</span>}
+        {/* On top of the picture, which would cover a border of the button in part */}
+        <span aria-hidden="true" className={`absolute inset-0 rounded-xs transition-shadow ${isCurrent ? 'shadow-[inset_0_0_0_3px_var(--color-brand-500)]' : 'group-hover:shadow-[inset_0_0_0_2px_var(--color-gray-400)]'}`} />
+        {count > 0 && <span className="absolute top-1.5 right-1.5 type-figure rounded-xs bg-chip px-1.5 py-0.5 text-white">{count}</span>}
         {suggested > 0 && <SuggestionCount count={suggested} />}
         {unsaved && <UnsavedBadge {...unsaved} />}
       </button>
       {onRemove && (
         <button
           type="button" onClick={onRemove} title="Delete image" aria-label={`Delete ${image.displayName}`} tabIndex={isCurrent ? 0 : -1}
-          className="absolute bottom-1 left-1 p-1 bg-red-600 hover:bg-red-700 text-white rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+          className="absolute bottom-1 left-1 p-1 bg-red-600 hover:bg-red-700 text-white rounded-xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
         >
           <Trash2 className="w-3 h-3" />
         </button>

@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button'
+import { ProgressBar } from '@/components/ui/ProgressBar'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Images, Scan } from '@/components/ui/icons'
@@ -113,22 +115,22 @@ export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images,
     }
   }
 
-  const common = { color: 'orange', disabled: isRunning } as const
+  const common = { disabled: isRunning } as const
   const share = progress && Math.round((progress.current / progress.total) * 100)
 
   return (
     <Panel
-      color="orange" icon={Scan} title="Auto-Detect" onClose={onClose}
+      icon={Scan} title="Auto-Detect" onClose={onClose}
       intro={<><strong className="font-medium">{selectedModel.name}</strong> will automatically detect all objects in the image without prompts.</>}
       footer={progress ? (
         <div className="space-y-2 text-sm text-gray-700">
-          <p role="status" className="flex justify-between"><span>Processing {progress.current} / {progress.total}</span><span>{share}%</span></p>
-          <div className="bg-gray-200 rounded-full h-2"><div className="bg-orange-600 h-2 rounded-full transition-[width] duration-300" style={{ width: `${share}%` }} /></div>
+          <p role="status" className="flex justify-between"><span>Processing {progress.current} / {progress.total}</span><span className="type-figure">{share}%</span></p>
+          <ProgressBar done={progress.current} total={progress.total} />
           {progress.skipped > 0 && <p className="text-xs text-gray-600">{plural(progress.skipped, 'image')} skipped (already detected)</p>}
-          <button onClick={() => { isCancelled.current = true }} className="w-full h-10 rounded-md border border-orange-400 text-orange-800 font-medium hover:bg-orange-50">Cancel</button>
+          <Button variant="outline" className="w-full" onClick={() => { isCancelled.current = true }}>Cancel</Button>
         </div>
       ) : (
-        <RunButton color="orange" icon={isBatch ? Images : Scan} busy={isRunning && 'Detecting...'} blocked={!isBatch && !currentImage && 'There is no image to work on'} onClick={() => void start()}>
+        <RunButton icon={isBatch ? Images : Scan} busy={isRunning && 'Detecting...'} blocked={!isBatch && !currentImage && 'There is no image to work on'} onClick={() => void start()}>
           {isBatch ? `Run on All ${images.length} Images` : 'Run Auto-Detect'}
         </RunButton>
       )}
@@ -143,14 +145,14 @@ export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images,
               return (
                 <button
                   key={name} aria-pressed={isOn} onClick={() => setFilter(isOn ? filter.filter(c => c !== name) : [...filter, name])}
-                  className={`px-2 py-1 text-xs rounded-full border transition-colors ${isOn ? 'bg-orange-700 text-white border-orange-700' : 'bg-white text-gray-700 border-gray-300 hover:border-orange-400'}`}
+                  className={`px-2 py-1 text-xs rounded-xs border transition-colors ${isOn ? 'border-primary bg-primary text-primary-foreground' : 'border-(--control-line) bg-white text-gray-700 hover:bg-band'}`}
                 >
                   {name}
                 </button>
               )
             })}
           </div>
-          {filter.length > 0 && <button onClick={() => setFilter([])} className="mt-2 text-xs text-orange-800 hover:underline">Clear selection</button>}
+          {filter.length > 0 && <button onClick={() => setFilter([])} className="mt-2 text-xs font-medium text-brand-700 hover:text-brand-900">Clear selection</button>}
         </div>
       )}
       {classes.length > 0 && labels.length > 0 && (
@@ -162,7 +164,7 @@ export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images,
         <p className="text-sm text-gray-700">Everything found gets the label <strong className="font-medium">{labels.find(l => l.id === selectedLabelId)?.name ?? '(none selected)'}</strong>.</p>
       )}
       {images.length > 1 && (
-        <div className="py-2 px-3 bg-gray-50 rounded-lg border border-gray-200">
+        <div className="border-t border-rule pt-4">
           <Switch {...common} name="Run on all images" value={isBatch} onChange={setIsBatch} />
           {isBatch && <p className="text-xs text-gray-600 mt-2">Goes through {plural(images.length, 'image')} and skips those where this model found something before.</p>}
         </div>

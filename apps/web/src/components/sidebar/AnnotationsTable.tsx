@@ -42,7 +42,7 @@ const threshold = (tiny: TinyThresholdSettings, level: 'Critical' | 'Warning') =
 
 function Checkbox({ checked }: { checked: boolean | 'some' }) {
   return (
-    <span className={`w-3.5 h-3.5 border-2 rounded flex items-center justify-center ${checked ? `border-brand-500 ${checked === 'some' ? 'bg-brand-500/50' : 'bg-brand-500'}` : 'border-gray-400 dark:border-control!'}`}>
+    <span className={`w-3.5 h-3.5 border-2 rounded-xs flex items-center justify-center ${checked ? `border-brand-500 ${checked === 'some' ? 'bg-brand-500/50' : 'bg-brand-500'}` : 'border-gray-400 dark:border-control!'}`}>
       {checked && <Check className="w-2.5 h-2.5 text-white" strokeWidth={4} />}
     </span>
   )
@@ -68,7 +68,7 @@ function LineButton({ label, hint, active, className = '', onClick, children, ..
       tabIndex={active ? 0 : -1}
       onClick={event => { event.stopPropagation(); onClick(event) }}
       onDoubleClick={event => event.stopPropagation()}
-      className={`p-1 rounded transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${className}`}
+      className={`p-1 rounded-xs transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${className}`}
       {...rest}
     >
       {children}
@@ -211,22 +211,22 @@ export function AnnotationsTable({
         key={group.key} data-line={group.key} aria-rowindex={index + 2} aria-expanded={group.expanded} tabIndex={active ? 0 : -1} onFocus={() => setActiveKey(group.key)}
         className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
       >
-        <th colSpan={COLUMN_COUNT} scope="rowgroup" className="sticky z-10 h-7 p-0 bg-gray-100 border-b border-gray-200 font-normal" style={{ top: LINE }}>
+        <th colSpan={COLUMN_COUNT} scope="rowgroup" className="sticky z-10 h-7 p-0 bg-band border-b border-rule font-normal" style={{ top: LINE }}>
           <div className="flex items-center gap-1 pr-1.5">
-            <LineButton label={all ? `Deselect all ${name}` : `Select all ${name}`} active={active} onClick={() => toggleGroup(group)} className="mr-0.5 hover:bg-gray-200">
+            <LineButton label={all ? `Deselect all ${name}` : `Select all ${name}`} active={active} onClick={() => toggleGroup(group)} className="mr-0.5 hover:bg-band">
               <Checkbox checked={all || (chosen > 0 && 'some')} />
             </LineButton>
             <button
               type="button" tabIndex={active ? 0 : -1} aria-expanded={group.expanded} onClick={() => toggleExpanded(group)}
-              className="flex-1 min-w-0 flex items-center gap-1.5 py-0.5 rounded text-left text-xs font-medium text-gray-800 hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-brand-600"
+              className="flex-1 min-w-0 flex items-center gap-1.5 py-0.5 rounded-xs text-left text-xs font-medium text-gray-800 hover:bg-band focus-visible:outline-2 focus-visible:outline-brand-600"
             >
               {group.expanded ? <ChevronDown className="w-4 h-4 shrink-0 text-gray-600" /> : <ChevronRight className="w-4 h-4 shrink-0 text-gray-600" />}
-              <span className="w-3 h-3 rounded shrink-0" style={{ backgroundColor: color }} />
+              <span className="w-3 h-3 rounded-xs shrink-0" style={{ backgroundColor: color }} />
               <span className="truncate" title={name}>{name}</span>
             </button>
-            <span className="px-1.5 bg-brand-100 text-brand-800 text-xs font-medium rounded-full">{group.rows.length}</span>
+            <span className="type-figure px-1.5 text-gray-600">{group.rows.length}</span>
             <LineButton
-              label={visible ? `Hide all ${name}` : `Show all ${name}`} hint="Alt + click shows only these, or everything again" active={active} className="hover:bg-gray-200"
+              label={visible ? `Hide all ${name}` : `Show all ${name}`} hint="Alt + click shows only these, or everything again" active={active} className="hover:bg-band"
               onClick={event => (event.altKey ? onSolo : onBulkToggleVisibility)(group.rows.map(row => row.id))}
             >
               {visible ? <Eye className="w-4 h-4 text-gray-600" /> : <EyeOff className="w-4 h-4 text-gray-500" />}
@@ -241,9 +241,9 @@ export function AnnotationsTable({
     const selected = selectedIds.has(row.id)
     const active = row.id === reachable
     const Icon = TYPE_ICONS[row.type] ?? Shapes
-    const color = selected ? 'bg-brand-50 hover:bg-brand-100 shadow-[inset_2px_0_0_var(--color-brand-500)]' : 'hover:bg-gray-50'
+    const color = selected ? 'bg-brand-50 hover:bg-brand-100 shadow-[inset_2px_0_0_var(--color-brand-500)]' : 'hover:bg-band'
     const isPale = !!suggested && !selected && !isAtLeast(row, suggested.percent)
-    const cell = 'h-7 px-1 py-0 border-b border-gray-100 whitespace-nowrap overflow-hidden'
+    const cell = 'h-7 px-1 py-0 border-b border-rule whitespace-nowrap overflow-hidden'
     return (
       <tr
         key={row.id} data-line={row.id} aria-rowindex={index + 2} aria-selected={selected} tabIndex={active ? 0 : -1} onFocus={() => setActiveKey(row.id)}
@@ -270,7 +270,7 @@ export function AnnotationsTable({
         <td className={cell}>
           {suggested ? !isReadOnly && (
             <div className="flex justify-end gap-0.5">
-              <LineButton label="Accept" active={active} onClick={() => suggested.onAccept([row.id])} className={`px-1.5! ${selected ? 'bg-primary text-primary-foreground hover:bg-primary-hover' : 'text-gray-600 hover:bg-gray-200 hover:text-gray-900'}`}>
+              <LineButton label="Accept" active={active} onClick={() => suggested.onAccept([row.id])} className={`px-1.5! ${selected ? 'bg-primary text-primary-foreground hover:bg-primary-hover' : 'text-gray-600 hover:bg-band hover:text-gray-900'}`}>
                 <Check className="w-3.5 h-3.5" strokeWidth={2.2} />
               </LineButton>
               <LineButton label="Reject" active={active} onClick={() => suggested.onReject([row.id])} className="px-1.5! text-gray-600 hover:bg-red-100 hover:text-red-700">
@@ -278,10 +278,10 @@ export function AnnotationsTable({
               </LineButton>
             </div>
           ) : <div className="flex justify-end">
-            {!isReadOnly && <LineButton label={row.hasAttributes ? 'Edit attributes' : 'Add attributes'} active={active} onClick={event => onEditAttributes(row.id, event.currentTarget)} className={`hover:bg-gray-200 ${row.hasAttributes ? 'text-brand-600' : 'text-gray-500'}`}>
+            {!isReadOnly && <LineButton label={row.hasAttributes ? 'Edit attributes' : 'Add attributes'} active={active} onClick={event => onEditAttributes(row.id, event.currentTarget)} className={`hover:bg-band ${row.hasAttributes ? 'text-brand-600' : 'text-gray-500'}`}>
               <Settings2 className="w-3.5 h-3.5" />
             </LineButton>}
-            <LineButton label={row.isVisible ? 'Hide' : 'Show'} active={active} onClick={() => onToggleVisibility(row.id)} className="hover:bg-gray-200 text-gray-500">
+            <LineButton label={row.isVisible ? 'Hide' : 'Show'} active={active} onClick={() => onToggleVisibility(row.id)} className="hover:bg-band text-gray-500">
               {row.isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
             </LineButton>
             {!isReadOnly && <LineButton label="Delete" active={active} onClick={() => onDelete(row.id)} className="hover:bg-red-100 text-gray-500 hover:text-red-600">
@@ -303,14 +303,14 @@ export function AnnotationsTable({
         </colgroup>
         <thead>
           <tr aria-rowindex={1}>
-            <th className="sticky top-0 z-20 h-7 bg-gray-50 border-b border-gray-200"><span className="sr-only">Selected</span></th>
+            <th className="sticky top-0 z-20 h-7 bg-band border-b border-rule"><span className="sr-only">Selected</span></th>
             {COLUMNS.map(({ key, title, name }) => {
               const direction = sorting?.key === key ? sorting.descending ? 'descending' : 'ascending' : undefined
               return (
-                <th key={key} aria-sort={direction} className="sticky top-0 z-20 h-7 p-0 bg-gray-50 border-b border-gray-200">
+                <th key={key} aria-sort={direction} className="sticky top-0 z-20 h-7 p-0 bg-band border-b border-rule">
                   <button
                     type="button" title={`${name}. Click to sort`} onClick={() => setSorting(nextSorting(sorting, key))}
-                    className="w-full h-full pl-1 flex items-center gap-px text-[11px] font-medium text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
+                    className="w-full h-full pl-1 flex items-center gap-px text-[11px] font-medium text-gray-600 hover:bg-band focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
                   >
                     {!(suggested && key === 'isAutoGenerated') && title}
                     {direction && (direction === 'ascending' ? <ArrowUp className="w-3 h-3 shrink-0 text-brand-700" /> : <ArrowDown className="w-3 h-3 shrink-0 text-brand-700" />)}
@@ -318,7 +318,7 @@ export function AnnotationsTable({
                 </th>
               )
             })}
-            <th className="sticky top-0 z-20 h-7 bg-gray-50 border-b border-gray-200"><span className="sr-only">Actions</span></th>
+            <th className="sticky top-0 z-20 h-7 bg-band border-b border-rule"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody onKeyDown={onKeyDown}>

@@ -17,8 +17,8 @@ export function HighlightToggle({ settings, onChange, compact = false }: Highlig
     <button
       type="button" aria-pressed={isOn} aria-label="Highlight mode" title={HINT} aria-keyshortcuts="h"
       onClick={() => onChange({ ...settings, highlightMode: !isOn })}
-      className={`flex items-center gap-1.5 rounded text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${compact ? 'p-2' : 'h-7 px-2'} ${
-        isOn ? 'bg-primary text-primary-foreground hover:bg-primary-hover' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+      className={`flex items-center gap-1.5 rounded-xs text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${compact ? 'size-9 justify-center' : 'h-7 px-2'} ${
+        isOn ? 'bg-primary text-primary-foreground hover:bg-primary-hover' : 'text-gray-600 hover:text-gray-900'
       }`}
     >
       <Sun className={compact ? 'w-5 h-5' : 'w-4 h-4'} />
@@ -31,7 +31,7 @@ export function HighlightToggle({ settings, onChange, compact = false }: Highlig
 export function DimLevels({ settings, onChange }: HighlightProps) {
   if (!settings.highlightMode) return null
   return (
-    <div role="group" aria-label="Dim level" className="px-4 py-2 border-b border-gray-200 shrink-0 flex items-center gap-1.5">
+    <div role="group" aria-label="Dim level" className="px-3 py-2 border-b border-rule shrink-0 flex items-center gap-1.5">
       <span className="text-xs text-gray-600 mr-auto">Darken the rest</span>
       {LEVELS.map(([level, name]) => {
         const isChosen = settings.dimLevel === level
@@ -39,7 +39,7 @@ export function DimLevels({ settings, onChange }: HighlightProps) {
           <button
             key={level} type="button" aria-pressed={isChosen} aria-label={name} title={`${name} (${Math.round(DIM_LEVEL_MAP[level] * 100)}%)`}
             onClick={() => onChange({ ...settings, dimLevel: level })}
-            className={`w-8 h-6 rounded border border-gray-300 bg-[#ffffff] overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${isChosen ? 'ring-2 ring-brand-600 ring-offset-1 ring-offset-white' : 'hover:border-gray-500'}`}
+            className={`w-8 h-6 rounded-xs border border-(--control-line) bg-[#ffffff] overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${isChosen ? 'ring-2 ring-brand-600 ring-offset-1 ring-offset-white' : 'hover:border-gray-500'}`}
           >
             <span className="block w-full h-full bg-[#000000]" style={{ opacity: DIM_LEVEL_MAP[level] }} />
           </button>

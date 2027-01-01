@@ -7,7 +7,7 @@ import { describeServiceError } from '@/lib/api-error'
 import { plural } from '@/lib/plural'
 import { countByPercent, percentOf } from '@/lib/suggestions'
 
-const button = 'flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 tabular-nums'
+const button = 'flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xs px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 tabular-nums'
 
 /** Accept or reject many suggestions of the image at once: all of them, or those that a search has left in the list. */
 export function SuggestionControls({ suggestions, listed }: { suggestions: Suggestions; listed: ReadonlySet<string> | null }) {
@@ -24,7 +24,7 @@ export function SuggestionControls({ suggestions, listed }: { suggestions: Sugge
         <button type="button" disabled={!all && above.length === 0} onClick={() => acceptThese(all ?? above)} className={`${button} bg-primary text-primary-foreground enabled:hover:bg-primary-hover`}>
           <Check className="h-3.5 w-3.5" strokeWidth={2.2} />Accept {all ? `all ${all.length}` : above.length}
         </button>
-        <button type="button" disabled={!all && below.length === 0} onClick={() => rejectThese(all ?? below)} className={`${button} border border-gray-300 bg-white text-gray-700 enabled:hover:bg-gray-50`}>
+        <button type="button" disabled={!all && below.length === 0} onClick={() => rejectThese(all ?? below)} className={`${button} border border-(--control-line) bg-white text-gray-700 enabled:hover:bg-band`}>
           {all ? `Reject all ${all.length}` : `Reject the other ${below.length}`}
         </button>
       </div>
@@ -47,7 +47,7 @@ export function JobSuggestionsLine({ suggestions, isReadOnly, onDecide }: { sugg
       setIsUndoing(false)
     }
   }
-  const link = 'ml-auto flex items-center gap-0.5 rounded font-medium text-brand-700 hover:text-brand-900 disabled:opacity-50'
+  const link = 'ml-auto flex items-center gap-0.5 rounded-xs font-medium text-brand-700 hover:text-brand-900 disabled:opacity-50'
   return (
     <>
       {lastDecision && (

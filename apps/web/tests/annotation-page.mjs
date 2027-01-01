@@ -407,6 +407,11 @@ test('hide and show one shape and a whole label', async ({ p, image, stored }) =
   assert.ok(await p.selected() < 4, 'a hidden label is not caught')
 })
 
+const chooseLabel = (p, name) => p.page.evaluate(name => [...document.querySelectorAll('[role=option]')].find(o => o.querySelector('span[title]').title === name).click(), name)
+/** With the real pointer, which also moves the focus. */
+const pressButton = async (p, name) => { await p.pointAt(name); await p.page.mouse.down(); await p.page.mouse.up(); await wait(150) }
+const isListOpen = p => p.page.evaluate(() => !!document.querySelector('[role=listbox]'))
+
 test('change the label from the menu and for a selection', async ({ p, image }) => {
   await p.click(880, 400, { button: 'right' })
   await until(() => p.text(), t => /change label/i.test(t), 'menu')
@@ -414,17 +419,167 @@ test('change the label from the menu and for a selection', async ({ p, image }) 
   await until(() => api.stored(image), s => byKey(s, 'fixture-1').labelId === green, 'label stored')
   await p.click(260, 250)
   await p.click(1300, 450, { shift: true })
-  await p.page.evaluate(id => {
-    const select = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => /change label/i.test(o.text)))
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, id)
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-  }, blue)
-  await p.clickButton('Apply')
+  await p.clickButton('Change label')
+  await chooseLabel(p, labelName(blue))
   const now = await until(() => api.stored(image), s => byKey(s, 'fixture-0').labelId === blue && byKey(s, 'fixture-2').labelId === blue, 'group label stored')
   near(rect(byKey(now, 'fixture-0')), rect(A), 0.01, 'geometry untouched')
   near(byKey(now, 'fixture-2').points.flat(), C.points.flat(), 0.01, 'geometry untouched')
   assert.equal(now.length, 4)
 })
+
+test('a drawing tool offers the labels, and draws at once with the one in use', async ({ p, image, stored }) => {
+  const added = async n => (await until(() => api.stored(image), s => s.length === stored.length + n, `${n} new shapes`)).filter(s => !stored.some(o => o.id === s.id))
+  await pressButton(p, 'Rectangle')
+  assert.ok(await isListOpen(p), 'the labels')
+  await chooseLabel(p, labelName(green))
+  await until(() => isListOpen(p), open => !open, 'the list to close')
+  const [first, second, third] = spots, SIZE = 100
+  await p.drag(first, first.map(at => at + SIZE))
+  assert.equal((await added(1))[0].labelId, green)
+  // Whoever wants the same label goes on without an answer: the press that closes the list is already the first corner
+  await pressButton(p, 'Polygon')
+  assert.ok(await isListOpen(p), 'the labels again')
+  await p.click(...second)
+  assert.ok(!await isListOpen(p), 'closed by the press')
+  await p.click(second[0] + SIZE, second[1])
+  await p.click(second[0] + SIZE, second[1] + SIZE)
+  await p.key('Enter')
+  assert.ok(!await isListOpen(p), 'Enter finishes the polygon and does not press the tool again')
+  assert.equal((await added(2)).find(s => s.type === 'polygon').labelId, green)
+  // The number beside a name, and the keys of the tools, which ask nothing
+  await pressButton(p, 'Rectangle')
+  await p.key(`${labels.findIndex(l => l.id === red) + 1}`)
+  assert.ok(!await isListOpen(p), 'chosen by its number')
+  await p.key('p')
+  await p.key('r')
+  assert.ok(!await isListOpen(p), 'no list with the key')
+  await p.drag(third, third.map(at => at + SIZE))
+  assert.equal((await added(3)).filter(s => s.labelId === red && s.type === 'rectangle').length, 1)
+  // A second press on the tool takes the list away
+  await pressButton(p, 'Rectangle')
+  await pressButton(p, 'Rectangle')
+  assert.ok(!await isListOpen(p), 'closed by the tool')
+  await p.key('v')
+})
+
+test('a look is one click away, also beside the closed list, and the one set by hand is kept', async ({ p }) => {
+  const looks = () => p.page.$$eval('[aria-label="Appearance presets"] button', all => all.map(b => [b.innerText.trim(), b.getAttribute('aria-pressed') === 'true']))
+  const chosen = async () => (await looks()).find(([, isChosen]) => isChosen)?.[0]
+  const kept = () => p.page.evaluate(() => JSON.parse(localStorage.getItem('annotationAppearanceSettings') ?? '{}'))
+  assert.equal(await chosen(), 'Outline')
+  assert.ok(!(await looks()).some(([name]) => name === 'Yours'))
+  const click = name => p.page.evaluate(name => [...document.querySelectorAll('[aria-label="Appearance presets"] button')].find(b => b.innerText.trim() === name).click(), name)
+  await click('Filled')
+  await until(kept, s => s.fillOpacity === 45, 'the filled look')
+  await p.clickButton('Appearance')
+  await p.page.focus('section[aria-label="Appearance"] input[type=range]')
+  await p.key('ArrowRight')
+  assert.equal(await chosen(), 'Yours')
+  await click('Named')
+  await until(kept, s => s.showLabels && s.fillOpacity === 10, 'the look with names')
+  await click('Yours')
+  await until(kept, s => !s.showLabels && s.fillOpacity === 46, 'the look set by hand')
+  await p.page.evaluate(() => document.activeElement.blur())
+  await p.key('b', 'Control')
+  await p.clickButton('Appearance presets')
+  await click('Fine')
+  await until(kept, s => s.strokeWidth === 1, 'the fine look, from beside the closed list')
+}, { writes: false })
+
+test('the name of a switch turns it on as well', async ({ p }) => {
+  await p.clickButton('Appearance')
+  const press = () => p.page.evaluate(() => {
+    const name = [...document.querySelectorAll('section[aria-label="Appearance"] label')].find(l => l.innerText.trim() === 'Show Labels')
+    name.click()
+    return name.control.checked
+  })
+  assert.equal(await press(), true)
+  assert.equal(await press(), false)
+}, { writes: false })
+
+/** Answers of the server as they are, but for what `edit` changes in them. */
+async function withAnswers(p, edit) {
+  await p.page.setRequestInterception(true)
+  p.page.on('request', async r => {
+    const path = new URL(r.url()).pathname
+    if (/annotations\/sync/.test(path) && edit.failsToSave) return r.respond({ status: 500, headers: cors, body: '{}' })
+    const kind = r.method() === 'GET' && /\/api\/v1\/(project|task|job)s\/\d+$/.exec(path)?.[1]
+    if (!kind || !edit[kind]) return r.continue()
+    const change = edit[kind]
+    if (change === 'fails') return r.respond({ status: 404, headers: cors, contentType: 'application/json', body: '{"detail":"Not found"}' })
+    const answer = await api.call(path.replace('/api/v1', ''))
+    await r.respond({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ data: { ...answer, ...change(answer) }, message: '', status_code: 200, meta: null }) })
+  })
+}
+const cors = { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }
+
+test('a digit searches the labels when a name has it in it', async ({ p, image }) => {
+  await withAnswers(p, { job: ({ labels }) => ({ labels: labels.map((label, i) => ({ ...label, name: `grade ${i + 1}` })) }) })
+  await p.open(image.job_id, image)
+  await pressButton(p, 'Rectangle')
+  await p.key('2')
+  await wait(200)
+  assert.ok(await isListOpen(p), 'nothing is chosen yet')
+  assert.deepEqual(await p.page.$$eval('[role=option] span[title]', all => all.map(e => e.title)), labels.map((_, i) => `grade ${i + 1}`).filter(name => name.includes('2')).sort())
+}, { writes: false })
+
+test('nothing in the header lies on something else: long names, a narrow window, a failed save', async ({ p, image }) => {
+  await withAnswers(p, {
+    failsToSave: true,
+    project: () => ({ name: 'Warehouse pallets and forklifts, spring 2026', readme: '# How to' }),
+    task: () => ({ name: 'Loading dock camera 3, night shift, batch 12' }),
+    job: () => ({ status: 'in_progress' }),
+  })
+  await p.open(image.job_id, image)
+  await p.click(880, 400)
+  await p.key('ArrowRight')
+  await until(() => p.page.$eval('header [role=status]', e => e.textContent), text => text === 'Save failed', 'the failed save')
+  for (const width of [1440, 1280, 1024, 800, 640, 375]) {
+    await p.page.setViewport({ width, height: 900 })
+    await wait(300)
+    const covered = await p.page.evaluate(() => {
+      const parts = [...document.querySelectorAll('header button, header a, header h1, header h1 + span')].map(e => [e.getAttribute('aria-label') ?? e.innerText.trim(), e.getBoundingClientRect()]).filter(([, r]) => r.width > 0)
+      return parts.flatMap(([name, a], i) => [
+        ...a.left < 0 || a.right > innerWidth ? [`${name} leaves the window`] : [],
+        ...parts.slice(i + 1).filter(([, b]) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(([other]) => `${name} and ${other}`),
+      ])
+    })
+    assert.deepEqual(covered, [], `at ${width} px`)
+  }
+})
+
+test('a job or a project that cannot be loaded leaves no loading bar, and nothing to delete', async ({ p, image }) => {
+  await withAnswers(p, { project: 'fails' })
+  await p.open(image.job_id, image)
+  const { task_id } = await api.call(`/jobs/${image.job_id}`), { name } = await api.call(`/tasks/${task_id}`)
+  await until(() => p.page.$eval('header', e => e.innerText), text => text.includes(name), 'the name of the task', 20000)
+  assert.equal(await p.page.$('header .skeleton'), null)
+  await p.page.goto(`${base}/annotation?jobId=99999999`)
+  await until(() => p.text(), text => text.includes('This job could not be opened'), 'the message', 20000)
+  await until(() => p.page.$('header .skeleton'), bar => bar === null, 'the loading bar to go')
+  await p.clickButton('More actions')
+  assert.ok(!(await p.page.$eval('[role=menu]', e => e.innerText)).includes('Delete'))
+}, { writes: false })
+
+test('the cloud says whether everything is stored, and has the rest behind it', async ({ p }) => {
+  const status = () => p.page.$eval('header [role=status]', e => e.textContent)
+  const width = () => p.page.$eval('header [role=status]', e => e.closest('button').offsetWidth)
+  assert.equal(await status(), 'Up to date')
+  const before = await width()
+  await p.click(880, 400)
+  await p.key('ArrowRight')
+  await until(status, text => text === '1 pending', 'a change that waits')
+  assert.equal(await width(), before, 'the header does not move')
+  await p.clickButton('1 pending')
+  assert.ok((await p.text()).includes('1 change not stored yet'))
+  await p.clickButton('Save now')
+  await until(status, text => text === 'Saved', 'saved')
+  await p.page.select('select[aria-label="Auto-save interval"]', '3000')
+  await until(() => p.page.evaluate(() => JSON.parse(localStorage.getItem('autoSaveConfig')).intervalMs), ms => ms === 3000, 'the interval')
+  await p.key('Escape')
+  assert.equal(await p.page.$('select[aria-label="Auto-save interval"]'), null)
+  assert.equal(await width(), before)
+}, { start: { autosaveMs: 60000 } })
 
 test('a digit changes the label of the selection in one step, and otherwise picks the label for new shapes', async ({ p, image, stored }) => {
   const digit = id => `${labels.findIndex(l => l.id === id) + 1}`
@@ -490,7 +645,7 @@ test('exports number the classes by name, not in the order of the digits', async
     // The page does not know the new label yet; the export has to find out
     const names = (await api.labels(image.job_id)).map(({ name }) => name)
     assert.equal(names[0], 'aardvark')
-    await p.clickButton('Export')
+    await p.fromMenu('Export')
     const preview = () => p.page.evaluate(() => document.querySelector('[role=dialog] pre')?.textContent)
     const coco = JSON.parse(await until(preview, Boolean, 'the preview', 60000))
     assert.deepEqual(coco.categories.map(({ name }) => name), names)
@@ -542,7 +697,7 @@ test('export says why it stops when no label is left', async ({ p, image }) => {
     const answer = await api.call(`/jobs/${image.job_id}`)
     await r.respond({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }, body: JSON.stringify({ data: { ...answer, labels: [] }, message: '', status_code: 200, meta: null }) })
   })
-  await p.clickButton('Export')
+  await p.fromMenu('Export')
   await until(() => p.text(), text => text.includes('some annotations have a label that was deleted'), 'the reason', 60000)
 })
 
@@ -1093,7 +1248,7 @@ test('an outline can be simplified from the menu', async ({ p, image }) => {
 
 test('Shift and F go to the next image without annotations, and the gallery says how many have some', async ({ p, list }) => {
   const annotated = list.filter(image => image.annotation_count > 0).length
-  assert.ok((await p.text()).includes(`${annotated} of ${list.length} annotated`), 'progress')
+  assert.ok((await p.text()).includes(`${annotated} / ${list.length} annotated`), 'progress')
   const at = list.findIndex(({ id }) => id === p.image.id)
   const empty = [...list.slice(at + 1), ...list.slice(0, at)].find(image => image.annotation_count === 0)
   assert.ok(empty, 'there is an image without annotations')
@@ -1204,10 +1359,15 @@ test('an approved job can be looked at but not changed by an annotator', async (
     await other.open(id, image)
     await until(() => other.text(), t => t.includes('Approved: this job is finished'), 'the note')
     const buttons = await headerButtons(other)
-    for (const name of ['Return', 'Accept', 'Mark as done', 'More actions']) assert.ok(!buttons.includes(name), name)
+    for (const name of ['Return', 'Accept', 'Mark as done']) assert.ok(!buttons.includes(name), name)
+    await other.clickButton('More actions')
+    assert.deepEqual(await other.page.$$eval('[role=menuitem]', all => all.map(item => item.innerText.trim())), ['Export'], 'nothing to delete with')
+    await other.key('Escape')
     const blocked = await other.page.evaluate(() => [...document.querySelectorAll('button[aria-disabled="true"]')].map(b => b.getAttribute('aria-label')))
     for (const name of ['Rectangle', 'Polygon', 'Magic Select', 'Text Prompt', 'Bbox Prompt', 'Undo']) assert.ok(blocked.includes(name), name)
-    assert.ok(!blocked.includes('Select') && !blocked.includes('Zoom In'))
+    assert.ok(!blocked.includes('Select'))
+    await other.clickButton('Rectangle')
+    assert.equal(await other.page.$('[role=listbox]'), null, 'no labels to choose')
     await other.click(880, 400)
     assert.equal(await other.selected(), 1, 'selecting still works')
     await other.drag([880, 400], [980, 500])

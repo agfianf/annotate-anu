@@ -31,7 +31,7 @@ const TASKS = [
   { value: 'detect', name: 'Detection', description: 'Bounding boxes only. Polygons are reduced to their bounding box.' },
 ] as const
 
-const fieldClass = 'w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brand-600'
+const fieldClass = 'w-full px-3 py-2 bg-white border border-(--control-line) rounded-xs text-gray-900 text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brand-600'
 
 function Choice<T extends string>({ legend, options, value, onChange }: { legend: string; options: readonly { value: T; name: string; description: string }[]; value: T; onChange: (value: T) => void }) {
   return (
@@ -53,9 +53,9 @@ function Choice<T extends string>({ legend, options, value, onChange }: { legend
 }
 
 const Figure = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="flex flex-col-reverse rounded-lg p-3 text-center bg-white/70 border border-gray-200">
+  <div className="flex flex-col-reverse rounded-xs p-3 text-center border border-rule">
     <dt className="text-sm text-gray-700">{name}</dt>
-    <dd className="text-xl font-bold text-brand-700">{children}</dd>
+    <dd className="type-finding text-gray-900">{children}</dd>
   </div>
 )
 
@@ -150,7 +150,7 @@ export function ExportModal({ isOpen, onClose, images, annotations, labels }: Ex
   const suffix = task === 'segment' ? 'Seg' : 'Detect'
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Export Annotations" maxWidth="2xl">
-      <div className="even-borders space-y-6">
+      <div className="space-y-6">
         <dl className="grid grid-cols-3 gap-4">
           <Figure name="Images">{images.length}</Figure>
           <Figure name="Annotations">{annotations.length}</Figure>
@@ -160,7 +160,7 @@ export function ExportModal({ isOpen, onClose, images, annotations, labels }: Ex
         <Choice legend="Export Format" options={FORMATS} value={format} onChange={setFormat} />
 
         {format === 'dataset' && (
-          <div className="space-y-4 p-4 rounded-lg border border-gray-200">
+          <div className="space-y-4 p-4 rounded-xs border border-rule">
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-sm font-medium text-gray-800">
                 Dataset name
@@ -178,7 +178,7 @@ export function ExportModal({ isOpen, onClose, images, annotations, labels }: Ex
                   <label key={name} className="block text-xs text-gray-700">
                     <span className="flex justify-between mb-1">
                       <span className="capitalize">{name}</span>
-                      <span className="font-mono text-brand-800">{Math.round(ratios[name] * 100)}%</span>
+                      <span className="type-figure text-gray-900">{Math.round(ratios[name] * 100)}%</span>
                     </span>
                     <input type="range" min="0" max="1" step="0.05" value={ratios[name]} onChange={event => setRatios({ ...ratios, [name]: +event.target.value })} className="w-full accent-brand-700" />
                   </label>
@@ -217,13 +217,13 @@ export function ExportModal({ isOpen, onClose, images, annotations, labels }: Ex
 
         <div>
           <h3 className="text-sm font-medium text-gray-800 mb-2">Format Preview</h3>
-          <pre tabIndex={0} aria-label="Format Preview" className="bg-gray-800 rounded-lg p-4 max-h-64 overflow-y-auto text-xs text-gray-100 font-mono whitespace-pre-wrap">{preview}</pre>
+          <pre tabIndex={0} aria-label="Format Preview" className="bg-[#0e0e10] rounded-xs p-4 max-h-64 overflow-y-auto text-xs text-[#e5e7eb] font-mono whitespace-pre-wrap">{preview}</pre>
         </div>
 
-        <div className="flex justify-end items-center gap-3 pt-4 border-t border-gray-200">
+        <div className="flex justify-end items-center gap-3 pt-4 border-t border-rule">
           {annotations.length === 0 && <p className="mr-auto text-sm text-gray-600">There are no annotations to export yet.</p>}
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => void runExport()} disabled={annotations.length === 0 || progress !== null} className="bg-primary hover:bg-primary-hover text-primary-foreground">
+          <Button onClick={() => void runExport()} disabled={annotations.length === 0 || progress !== null}>
             {progress ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
             <span role="status">{progress ?? (format === 'dataset' ? `Export Dataset (${suffix})` : format === 'yolo' ? `Export YOLO ${suffix}` : 'Export COCO')}</span>
           </Button>
