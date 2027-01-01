@@ -1,6 +1,7 @@
-"""A set: a temporary list of job images out of any tasks and jobs of one project, to work on them together. Nothing about it is stored here."""
+"""A set: a temporary list of job images out of any tasks and jobs of one project, to work on them together."""
 
-from typing import Literal, Self
+from datetime import datetime, timedelta
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -13,6 +14,12 @@ from app.schemas.project import LabelResponse
 MAX_SET_IMAGES = 2000
 #: Objects that a set can be made from
 MAX_SET_OBJECTS = 5000
+#: Sets of one project, with those in the archive
+MAX_SETS = 200
+#: After this long without anybody in it, a set counts as archived
+UNUSED_FOR = timedelta(days=14)
+#: Longer names are of filters with very many labels
+MAX_WORDS = 2000
 
 
 class ObjectId(BaseModel):
@@ -91,3 +98,91 @@ class ResolvedSet(BaseModel):
     allowed_model_ids: list[str] | None = None
     total: int = Field(..., description="Job images that were found, also those above `limit`")
     skipped: SetSkipped
+
+
+class SetLeftOut(BaseModel):
+    """Images that somebody wanted in the set and that are not in it."""
+
+    without_job: int = 0
+    over_limit: int = 0
+
+
+class SetInfo(BaseModel):
+    """A stored set without its images."""
+
+    id: UUID
+    project_id: int
+    name: str
+    image_count: int = Field(
+        ..., description="As many as were put in, also those deleted from the project since"
+    )
+    added_count: int = Field(..., description="How many of them came after it was made")
+    opened_count: int = Field(..., description="How many the caller had on the screen")
+    made_by: str | None = Field(None, description="Name of who made it")
+    is_mine: bool
+    can_manage: bool = Field(
+        ...,
+        description="Whether the caller may archive, bring back and delete it: who made it, or a maintainer or more",
+    )
+    created_at: datetime
+    changed_at: datetime = Field(..., description="When its images or matches last became others")
+    kept_until: datetime | None = Field(
+        None, description="When it goes to the archive if nobody opens it. Null in the archive"
+    )
+    archived_at: datetime | None = None
+
+
+class SetList(BaseModel):
+    sets: list[SetInfo] = Field(..., description="The newest first, with those in the archive")
+    limit: int = MAX_SETS
+
+
+class StoredSetImage(SetImage):
+    why: str = Field(default="", description="What the matches have in common, in words")
+
+
+class SetContent(ResolvedSet):
+    """A stored set with its images in their order."""
+
+    images: list[StoredSetImage]
+    set: SetInfo
+    explore: dict[str, Any] = Field(..., description="Address of Explore it was made from")
+    opened: list[UUID] = Field(..., description="Images of it that the caller had on the screen")
+    left_out: SetLeftOut
+
+
+class SetAdd(BaseModel):
+    request: SetRequest
+    why: str = Field(default="", max_length=MAX_WORDS, description="The filters in words")
+
+
+class SetCreate(SetAdd):
+    name: str = Field(..., min_length=1, max_length=MAX_WORDS)
+    explore: dict[str, Any] = Field(default_factory=dict, max_length=50)
+    matches: dict[UUID, list[UUID]] = Field(
+        default_factory=dict,
+        max_length=MAX_SET_IMAGES,
+        description="With `job_image_ids`, the objects to select on each of these images",
+    )
+
+
+class SetAdded(BaseModel):
+    """What an addition did."""
+
+    set: SetInfo
+    addition_id: int | None = Field(None, description="To take it back. Null when nothing is new")
+    images: int = Field(..., description="How many images are new in the set")
+    objects: int = Field(..., description="How many objects are newly marked on images in it")
+    known: int = Field(..., description="How many of the images were in it already")
+    first_image_id: UUID | None = Field(
+        None, description="The first new image, or else the first that was asked for"
+    )
+    left_out: SetLeftOut
+
+
+class SetUpdate(BaseModel):
+    is_archived: bool
+
+
+class SetOpened(BaseModel):
+    image_ids: list[UUID] = Field(..., min_length=1, max_length=MAX_SET_IMAGES)
