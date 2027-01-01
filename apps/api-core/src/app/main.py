@@ -27,6 +27,7 @@ from app.routers import auto_label as auto_label_router
 from app.routers import cvat_imports as cvat_imports_router
 from app.routers import dataset_versions as dataset_versions_router
 from app.routers import exports as exports_router
+from app.routers import image_sets as image_sets_router
 from app.routers import images as images_router
 from app.routers import inference as inference_router
 from app.routers import jobs as jobs_router
@@ -264,6 +265,7 @@ app.include_router(shared_images_router.router)
 app.include_router(tag_categories_router.router)
 app.include_router(tags_router.router)
 app.include_router(project_images_router.router)
+app.include_router(image_sets_router.router)
 app.include_router(attributes_router.router)
 app.include_router(exports_router.router)
 app.include_router(dataset_versions_router.router)

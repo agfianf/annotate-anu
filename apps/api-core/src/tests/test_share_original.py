@@ -168,6 +168,7 @@ def test_batch_info_gives_the_details_of_a_file(client, share):
                 "height": 900,
                 "size": source.stat().st_size,
                 "mime_type": "image/jpg",
+                "channels": 3,
                 "thumbnail_url": "/api/v1/share/thumbnail/folder/photo.jpg",
             },
             {
@@ -176,6 +177,7 @@ def test_batch_info_gives_the_details_of_a_file(client, share):
                 "height": 400,
                 "size": (share / "phone.jpeg").stat().st_size,
                 "mime_type": "image/jpeg",
+                "channels": 3,
                 "thumbnail_url": "/api/v1/share/thumbnail/phone.jpeg",
             },
         ],

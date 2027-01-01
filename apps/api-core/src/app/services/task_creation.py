@@ -136,6 +136,7 @@ class TaskCreationService:
             "height": info["height"],
             "file_size_bytes": info["size"],
             "mime_type": info["mime_type"],
+            "metadata": {"channels": info["channels"]},
             "registered_by": user_id,
         }
 

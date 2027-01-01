@@ -194,6 +194,11 @@ class Annotated:
         found, _, is_listed = self._listed(apart, columns)
         return [column[is_listed] for column in found]
 
+    def listed_kinds(self) -> tuple[int, int]:
+        """How many boxes and how many polygons are listed under all filters."""
+        _, is_box, is_listed = self._listed((), ())
+        return int(np.count_nonzero(is_box & is_listed)), int(np.count_nonzero(~is_box & is_listed))
+
     def listed_by_bar(
         self, apart: Collection[str], number: str, edges: Sequence[float]
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

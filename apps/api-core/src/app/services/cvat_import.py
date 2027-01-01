@@ -448,6 +448,11 @@ class CvatImport:
                 {
                     "file_path": key,
                     **described(key, picture.width, picture.height),
+                    "metadata": (
+                        {"channels": files[key].channels}
+                        if key in files and files[key].channels
+                        else {}
+                    ),
                     "registered_by": self._owner.id,
                 }
                 for key, picture in by_key.items()

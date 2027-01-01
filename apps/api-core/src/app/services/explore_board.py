@@ -9,6 +9,7 @@ The images and objects are read once (`repositories/explore_board.py`) and count
 """
 
 from asyncio import to_thread
+from collections import Counter
 from collections.abc import Sequence
 from uuid import UUID
 
@@ -16,11 +17,19 @@ import numpy as np
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.repositories.analytics import QUALITY_ISSUES
-from app.repositories.explore_board import ExploreBoardRepository, Rows, groups_in_use
+from app.repositories.explore_board import (
+    ExploreBoardRepository,
+    FileKind,
+    Rows,
+    bits_wanted,
+    groups_in_use,
+)
 from app.repositories.project import LabelRepository
+from app.repositories.project_image import CHANNEL_NAMES
 from app.repositories.shape_filters import OBJECT_NUMBERS, TABLES, Kind
 from app.repositories.tag import TagRepository
 from app.schemas.explore_board import (
+    AnnotatedImages,
     AnnotationBoard,
     Bars,
     CheckState,
@@ -48,6 +57,7 @@ from app.services.board_scales import (
     Scale,
     file_size_scale,
     object_size_scale,
+    side_scale,
 )
 
 #: Different image sizes that are drawn, the most frequent ones
@@ -69,7 +79,11 @@ OWN_FILTERS: dict[str, tuple[str, ...]] = {
     "object_colors": ("object_warmth", "object_brightness"),
 }
 #: All filters that belong to a chart of the board
-IMAGE_FILTERS = (*IMAGE_SCALES, "file_size", "width", "height", "warmth", "issues", "tag_ids")
+IMAGE_FILTERS = (
+    *IMAGE_SCALES,
+    *("file_size", "width", "height", "warmth", "issues", "tag_ids"),
+    *("formats", "channels", "is_annotated"),
+)
 OBJECT_FILTERS: dict[Kind, tuple[str, ...]] = {
     "box": ("box_size", "box_ratio", "box_width", "box_height", "box_region"),
     "polygon": ("polygon_size", "polygon_points", "polygon_fill", "polygon_region"),
@@ -86,21 +100,29 @@ async def image_board(
     connection: AsyncConnection, project_id: int, filters: ImageFilterParams, with_pixels: bool
 ) -> ImageBoard:
     repository = ExploreBoardRepository(connection, project_id)
-    largest_file, _ = await repository.extent()
-    scales = IMAGE_SCALES | {"file_size": file_size_scale(largest_file)}
+    extent = await repository.extent()
+    scales = IMAGE_SCALES | {
+        "file_size": file_size_scale(extent.file_size),
+        "width": side_scale(extent.width),
+        "height": side_scale(extent.height),
+    }
     await repository.pick_images(filters, groups_in_use(filters, IMAGE_FILTERS))
     images = await repository.images(with_numbers=True)
+    kinds = await repository.file_kinds()
+    annotated = await repository.annotated(filters)
     tagged = await repository.tags()
     names = await TagRepository.list_for_project(connection, project_id) if tagged[1] else []
     pixels = None
     if with_pixels:
         pixels = _pixels(*await repository.pixels())
-    return await to_thread(_image_board, images, scales, tagged, names, pixels)
+    return await to_thread(_image_board, images, scales, kinds, annotated, tagged, names, pixels)
 
 
 def _image_board(
     images: Rows,
     scales: dict[str, Scale],
+    kinds: list[FileKind],
+    annotated: np.ndarray,
     tagged: tuple[np.ndarray, list[UUID], np.ndarray],
     names: list[dict],
     pixels: Points | None,
@@ -130,6 +152,7 @@ def _image_board(
         for tag in names
         if on_tag.get(tag["id"])
     ]
+    matching = _seen(images, kinds, None)
     return ImageBoard(
         total=len(state),
         check=CheckState(
@@ -140,7 +163,7 @@ def _image_board(
             },
         ),
         bars=bars,
-        landscape=int(np.count_nonzero(width > height)),
+        landscape=int(np.count_nonzero((width > height) & (height > 0))),
         sizes=_sizes(*column("sizes", "width", "height")),
         colors=_colors(*column("colors", "red", "green", "blue")),
         strongest=_strongest(*column(None, "red", "green", "blue")),
@@ -150,7 +173,47 @@ def _image_board(
             for bit, issue in enumerate(QUALITY_ISSUES)
         ],
         tags=sorted(tags, key=lambda tag: (-tag.images, tag.name)),
+        formats=_formats(_seen(images, kinds, "formats")),
+        channels=_channels(_seen(images, kinds, "channels")),
+        channels_waiting=sum(kind.images for kind in matching if kind.is_waiting),
+        total_bytes=sum(kind.bytes for kind in matching),
+        is_annotated=_annotated(images.meeting(own_filters("is_annotated")), annotated),
     )
+
+
+def _seen(images: Rows, kinds: list[FileKind], chart: str | None) -> list[FileKind]:
+    """Of the kinds of files, what this chart sees."""
+    wanted = bits_wanted(images.groups, own_filters(chart) if chart else ())
+    return [kind for kind in kinds if kind.met & wanted == wanted]
+
+
+def _formats(kinds: list[FileKind]) -> list[NamedCount]:
+    found = Counter()
+    for kind in kinds:
+        found[kind.format] += kind.images
+    return [
+        NamedCount(id=name, name=name.capitalize() if name == "unknown" else name, images=images)
+        for name, images in sorted(found.items(), key=lambda each: (-each[1], each[0]))
+    ]
+
+
+def _channels(kinds: list[FileKind]) -> list[NamedCount]:
+    found = Counter()
+    for kind in kinds:
+        found[kind.channels] += kind.images
+    return [
+        NamedCount(id=number, name=name, images=found[number])
+        for number, name in CHANNEL_NAMES.items()
+        if found[number]
+    ]
+
+
+def _annotated(seen: np.ndarray, places: np.ndarray) -> AnnotatedImages:
+    """Of the images that are seen, how many are at one of the places."""
+    is_annotated = np.zeros(len(seen), dtype=bool)
+    is_annotated[places] = True
+    yes = int(np.count_nonzero(seen & is_annotated))
+    return AnnotatedImages(yes=yes, no=int(np.count_nonzero(seen)) - yes)
 
 
 def _pixels(shares: list[float], measured: int) -> Points:
@@ -160,7 +223,8 @@ def _pixels(shares: list[float], measured: int) -> Points:
 
 def _sizes(width: np.ndarray, height: np.ndarray) -> Points:
     """Width, height and number of images, the most frequent first."""
-    pairs = np.stack([width, height], axis=1)[~np.isnan(width)].astype(int)
+    # An image of which one side is unknown has no place here
+    pairs = np.stack([width, height], axis=1)[(width > 0) & (height > 0)].astype(int)
     sizes, images = np.unique(pairs, axis=0, return_counts=True)
     # Of two that are as frequent, the smaller one is first, as `unique` has them
     order = np.argsort(-images, kind="stable")[:MAX_SIZES]
@@ -185,7 +249,7 @@ async def annotation_board(
     connection: AsyncConnection, project_id: int, filters: ImageFilterParams
 ) -> AnnotationBoard:
     repository = ExploreBoardRepository(connection, project_id)
-    _, largest_image = await repository.extent()
+    largest_image = (await repository.extent()).pixels
     labels = await LabelRepository.list_for_project(connection, project_id)
     of_objects = {
         kind: groups_in_use(filters, (*own, *SHARED_FILTERS))
@@ -193,21 +257,28 @@ async def annotation_board(
     }
     await repository.pick_images(
         filters,
-        groups_in_use(filters, ("object_count", "labels_together")),
+        groups_in_use(filters, ("object_count", "labels_together", "is_annotated")),
         [group for groups in of_objects.values() for group in groups],
     )
     images = await repository.images(with_numbers=False)
+    annotated = await repository.annotated(filters)
     label_ids = [label["id"] for label in labels]
     objects = {
         kind: await repository.objects(kind, filters, of_objects[kind], label_ids)
         for kind in TABLES
     }
     return await to_thread(
-        _annotation_board, Annotated(images, objects), labels, object_size_scale(largest_image)
+        _annotation_board,
+        Annotated(images, objects),
+        annotated,
+        labels,
+        object_size_scale(largest_image),
     )
 
 
-def _annotation_board(found: Annotated, labels: list[dict], sizes: Scale) -> AnnotationBoard:
+def _annotation_board(
+    found: Annotated, annotated: np.ndarray, labels: list[dict], sizes: Scale
+) -> AnnotationBoard:
     scales = {
         "box_size": sizes,
         "polygon_size": sizes,
@@ -238,6 +309,7 @@ def _annotation_board(found: Annotated, labels: list[dict], sizes: Scale) -> Ann
         extent=_extent(found),
         labels=_labels(found, labels),
         together=_together(found, labels),
+        is_annotated=_annotated(found.images(own_filters("is_annotated")), annotated),
     )
 
 
@@ -315,7 +387,7 @@ async def object_board(
     connection: AsyncConnection, project_id: int, filters: ImageFilterParams, with_pixels: bool
 ) -> ObjectBoard:
     repository = ExploreBoardRepository(connection, project_id)
-    _, largest_image = await repository.extent()
+    largest_image = (await repository.extent()).pixels
     of_objects = {
         kind: groups_in_use(filters, (*own, *SHARED_FILTERS))
         for kind, own in OBJECT_FILTERS.items()
@@ -356,8 +428,11 @@ def _object_board(found: Annotated, sizes: Scale, pixels: Points | None) -> Obje
     is_looked_at, image, *in_view = found.listed((), "is_looked_at", "image", *channels)
     looked_at = int(np.count_nonzero(is_looked_at))
     measured = len(counts.known(in_view[0]))
+    boxes, polygons = found.listed_kinds()
     return ObjectBoard(
         total=len(np.unique(image)),
+        boxes=boxes,
+        polygons=polygons,
         check=MeasuredObjects(
             objects=len(is_looked_at),
             measured=measured,

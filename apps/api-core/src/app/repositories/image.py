@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.models.image import images
 from app.repositories.annotation import AnnotationSummaryRepository
 from app.repositories.prediction import among
+from app.repositories.project_scope import in_project
 
 
 class ImageRepository:
@@ -29,6 +30,14 @@ class ImageRepository:
     ) -> set[UUID]:
         """Those of these images that are in the job."""
         stmt = select(images.c.id).where(images.c.job_id == job_id, among(images.c.id, image_ids))
+        return set((await connection.execute(stmt)).scalars())
+
+    @staticmethod
+    async def ids_in_project(
+        connection: AsyncConnection, project_id: int, image_ids: list[UUID]
+    ) -> set[UUID]:
+        """Those of these images that are in a job of the project."""
+        stmt = select(images.c.id).where(among(images.c.id, image_ids), in_project(project_id))
         return set((await connection.execute(stmt)).scalars())
 
     @staticmethod

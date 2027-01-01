@@ -54,6 +54,13 @@ class NamedCount(BaseModel):
     images: int
 
 
+class AnnotatedImages(BaseModel):
+    """Images with an annotation of any kind in the job or the tasks of the filters, and those without. It leaves its own filter, `is_annotated`, out."""
+
+    yes: int
+    no: int
+
+
 class ImageBoard(BaseModel):
     """Statistics of images. Every chart follows all filters but its own."""
 
@@ -75,6 +82,18 @@ class ImageBoard(BaseModel):
     )
     issues: list[NamedCount]
     tags: list[NamedCount]
+    formats: list[NamedCount] = Field(
+        ..., description="File formats, the most frequent first. `id` is what the filter takes"
+    )
+    channels: list[NamedCount] = Field(
+        ..., description="Numbers of channels, the fewest first and `unknown` last"
+    )
+    channels_waiting: int = Field(
+        ...,
+        description="Images that match all filters and into which nobody looked for their channels yet. A worker does so after this answer",
+    )
+    total_bytes: int = Field(..., description="Size of all files that match all filters")
+    is_annotated: AnnotatedImages
 
 
 class LabelStatistics(BaseModel):
@@ -126,6 +145,7 @@ class AnnotationBoard(BaseModel):
     )
     labels: list[LabelStatistics]
     together: Together
+    is_annotated: AnnotatedImages
 
 
 class MeasuredObjects(BaseModel):
@@ -141,6 +161,8 @@ class ObjectBoard(BaseModel):
     """Statistics of the pixels inside boxes and polygons. Every chart follows all filters but its own and counts the objects that Explore lists one by one."""
 
     total: int = Field(..., description="Images with an object that meets all filters")
+    boxes: int = Field(..., description="Boxes that meet all filters")
+    polygons: int
     check: MeasuredObjects = Field(..., description="Of the objects that meet all filters")
     bars: dict[str, Bars]
     colors: Points = Field(

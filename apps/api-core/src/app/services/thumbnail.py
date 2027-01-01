@@ -11,7 +11,7 @@ from uuid import uuid4
 from PIL import Image
 
 from app.config import settings
-from app.helpers.images import colours, on_its_side, upright, upright_size
+from app.helpers.images import channels_of, colours, on_its_side, upright, upright_size
 from app.services.image_file import resolve_image_path
 
 logger = logging.getLogger(__name__)
@@ -207,10 +207,10 @@ class ThumbnailService:
                 partial.unlink(missing_ok=True)
 
     @staticmethod
-    def _read_dimensions(source: Path) -> tuple[int, int]:
-        """Blocking PIL header read, giving the size as a browser shows it; run via ``asyncio.to_thread``."""
+    def _read_header(source: Path) -> tuple[int, int, int]:
+        """Blocking PIL header read, giving the size as a browser shows it and the channels; run via ``asyncio.to_thread``."""
         with Image.open(source) as img:
-            return upright_size(img)
+            return *upright_size(img), channels_of(img)
 
     async def get_image_info(self, relative_path: str) -> dict:
         """Get image metadata.
@@ -223,7 +223,7 @@ class ThumbnailService:
         Returns
         -------
         dict
-            Image metadata including path, dimensions, size, mime_type
+            Image metadata including path, dimensions, size, mime_type, channels
 
         Raises
         ------
@@ -235,7 +235,7 @@ class ThumbnailService:
         if not source_path.exists():
             raise FileNotFoundError(f"Image not found: {relative_path}")
 
-        width, height = await asyncio.to_thread(self._read_dimensions, source_path)
+        width, height, channels = await asyncio.to_thread(self._read_header, source_path)
 
         stat = source_path.stat()
         suffix = source_path.suffix[1:].lower()
@@ -247,6 +247,7 @@ class ThumbnailService:
             "height": height,
             "size": stat.st_size,
             "mime_type": mime_type,
+            "channels": channels,
         }
 
     async def cleanup_cache(self, max_age_days: int = 30) -> int:

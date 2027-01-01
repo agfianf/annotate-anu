@@ -53,6 +53,13 @@ def file_size_scale(largest: int) -> Scale:
     return whole(step * n for n in range(ceil(end / step) + 1))
 
 
+def side_scale(largest: int) -> Scale:
+    """About 24 bars of a round number of pixels, up to the widest or the tallest image of the project."""
+    rounds = [unit * n // 10 for unit in (1, 10, 100, 1000, 10_000) for n in (10, 20, 25, 50)]
+    step = next((size for size in rounds if size * 24 >= largest), rounds[-1])
+    return whole(step * n for n in range(largest // step + 2))
+
+
 def object_size_scale(pixels: int) -> Scale:
     """Four bars for every doubling of the size, from 4 pixels up to a square as large as the largest image of the project."""
     steps = ceil(4 * log2(max(pixels, 1) ** 0.5 / 4)) if pixels > 16 else 0

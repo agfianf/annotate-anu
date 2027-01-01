@@ -65,6 +65,17 @@ class AnnotationService:
         return await AnnotationService.list_for_images(connection, image_ids)
 
     @staticmethod
+    async def list_for_project_images(
+        connection, project_id: int, image_ids: list[UUID]
+    ) -> list[dict]:
+        """:meth:`list_for_images` for a caller who may read the whole project. One image of another project refuses them all."""
+        image_ids = list(dict.fromkeys(image_ids))
+        found = await ImageRepository.ids_in_project(connection, project_id, image_ids)
+        if len(found) != len(image_ids):
+            raise HTTPException(404, "Image not found")
+        return await AnnotationService.list_for_images(connection, image_ids)
+
+    @staticmethod
     async def validate_labels(connection, project_id: int, items: list[dict]) -> None:
         label_ids = {UUID(str(item["label_id"])) for item in items if item.get("label_id")}
         found = await AnnotationWriteRepository.labels_in_project(connection, project_id, label_ids)

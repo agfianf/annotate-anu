@@ -5,9 +5,11 @@ from uuid import UUID
 
 from sqlalchemy import (
     ARRAY,
+    Integer,
     String,
     Uuid,
     bindparam,
+    case,
     delete,
     func,
     insert,
@@ -16,6 +18,7 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -56,6 +59,54 @@ class SharedImageRepository:
         """Register files, leaving those alone that are registered already."""
         await connection.execute(
             pg_insert(shared_images).on_conflict_do_nothing(index_elements=["file_path"]), rows
+        )
+
+    @staticmethod
+    async def without_channels(
+        connection: AsyncConnection, project_id: int, after: UUID | None, limit: int
+    ) -> list[tuple[UUID, str]]:
+        """Id and path of the next images of the project into which nobody looked for their channels yet, in the order of their ids."""
+        stmt = (
+            select(shared_images.c.id, shared_images.c.file_path)
+            .join(project_images, project_images.c.shared_image_id == shared_images.c.id)
+            .where(
+                project_images.c.project_id == project_id,
+                shared_images.c.metadata["channels"].astext.is_(None),
+            )
+            .order_by(shared_images.c.id)
+            .limit(limit)
+        )
+        if after:
+            stmt = stmt.where(shared_images.c.id > after)
+        return [tuple(row) for row in await connection.execute(stmt)]
+
+    @staticmethod
+    async def save_channels(connection: AsyncConnection, channels: dict[UUID, int]) -> None:
+        """Keep how many channels each image has, 0 for one that cannot be read, beside what else is known about it."""
+        if not channels:
+            return
+        # Locked in one order, so that two checks of the same images do not wait for each other
+        ids = literal(sorted(channels), ARRAY(Uuid))
+        await connection.execute(
+            select(shared_images.c.id)
+            .where(shared_images.c.id == func.any(ids))
+            .order_by(shared_images.c.id)
+            .with_for_update(key_share=True)
+        )
+        found = func.unnest(
+            ids, literal([channels[id_] for id_ in sorted(channels)], ARRAY(Integer))
+        )
+        found = found.table_valued("id", "channels").render_derived(name="found")
+        before = shared_images.c.metadata
+        await connection.execute(
+            update(shared_images)
+            .where(shared_images.c.id == found.c.id)
+            .values(
+                # An image that was registered with nothing has a JSON null here, to which nothing can be added
+                metadata=case(
+                    (func.jsonb_typeof(before) == "object", before), else_=literal({}, JSONB)
+                ).op("||")(func.jsonb_build_object("channels", found.c.channels))
+            )
         )
 
     @staticmethod

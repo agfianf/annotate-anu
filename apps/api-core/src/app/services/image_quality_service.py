@@ -22,8 +22,9 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config import settings
 from app.helpers.errors import public_message
-from app.helpers.images import colours
+from app.helpers.images import channels_of, colours
 from app.repositories.image_quality import ImageQualityRepository
+from app.repositories.shared_image import SharedImageRepository
 
 logger = logging.getLogger(__name__)
 
@@ -241,6 +242,7 @@ class ImageQualityService:
                 **measures,
                 "sharpness": ImageQualityService.compute_sharpness(measures["laplacian_variance"]),
                 "perceptual_hash": ImageQualityService.compute_perceptual_hash(pil_image),
+                "channels": channels_of(img),
             }
 
     @staticmethod
@@ -426,6 +428,10 @@ class ImageQualityService:
         }
         uniqueness_scores = await ImageQualityService.compute_uniqueness_for_batch(
             connection, project_id, new_hashes
+        )
+
+        await SharedImageRepository.save_channels(
+            connection, {image: metrics["channels"] for image, metrics in computed_metrics.items()}
         )
 
         # Third pass: save all metrics

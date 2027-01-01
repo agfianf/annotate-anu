@@ -193,6 +193,8 @@ A version is a frozen copy of the images and labels of a project, made by the Ce
 - `GET /projects/{project_id}/explore/objects`
 - `GET /projects/{project_id}/explore/crops`
 - `GET /projects/{project_id}/explore/sidebar`
+- `POST /projects/{project_id}/sets/resolve` - Only reads. The job images, from any task and job, for a `scope` of filters, for `object_ids` or for `job_image_ids`, up to 2,000, with their jobs, labels and the objects that met the filters
+- `POST /projects/{project_id}/annotations/batch` - Only reads. The annotations and open suggestions of up to 100 job images of any job of the project. Saving goes through the job of each image
 - `POST /projects/{project_id}/images/bulk-tag`
 - `DELETE /projects/{project_id}/images/bulk-tag`
 
@@ -238,7 +240,7 @@ A version is a frozen copy of the images and labels of a project, made by the Ce
 ### Analytics
 
 #### Boards of Explore
-- `GET /projects/{project_id}/analytics/boards/images` - Statistics of the images that match the filters. `pixels=true` adds the colors of all pixels
+- `GET /projects/{project_id}/analytics/boards/images` - Statistics of the images that match the filters, with width, height, file formats, channels and the size of all files. `pixels=true` adds the colors of all pixels. Images into which nobody looked for their channels are counted in `channels_waiting`, and a worker does so after the answer
 - `GET /projects/{project_id}/analytics/boards/annotations` - Statistics of the boxes and polygons on the images that match
 - `POST /projects/{project_id}/analytics/boards/values` - Where up to 200 images stand in these charts
 

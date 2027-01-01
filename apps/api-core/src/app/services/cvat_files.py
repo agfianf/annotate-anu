@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 import numpy as np
 from PIL import Image
 
-from app.helpers.images import ON_ITS_SIDE, orientation
+from app.helpers.images import ON_ITS_SIDE, channels_of, orientation
 from app.services.image_file import resolve_image_path
 
 #: Files looked at together. They are often on one spinning disk, which gets slower with more
@@ -64,6 +64,8 @@ class File:
     stored: tuple[int, int]
     #: EXIF orientation, 1 when the stored picture is shown as it is
     orientation: int = 1
+    #: As `helpers.images.channels_of` counts them
+    channels: int | None = None
 
     @property
     def shown(self) -> tuple[int, int]:
@@ -85,7 +87,9 @@ def inspect(root: Path, keys: Iterable[str]) -> dict[str, File]:
         try:
             source = resolve_image_path(key, root)
             with Image.open(source) as img:
-                return key, File(source.stat().st_size, img.size, orientation(img))
+                return key, File(
+                    source.stat().st_size, img.size, orientation(img), channels_of(img)
+                )
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
             return key, None
 

@@ -153,6 +153,53 @@ def aspect_ratio_within(low: float | None, high: float | None) -> ColumnElement[
     return and_(*conditions)
 
 
+#: What to call a file format, by what stands in its type after `image/` and at the end of its name
+FORMAT_NAMES = {
+    **dict.fromkeys(("jpg", "jpeg", "jpe", "jfif", "pjpeg", "mpo"), "JPEG"),
+    "svg+xml": "SVG",
+    **dict.fromkeys(("png", "apng", "x-png"), "PNG"),
+    **dict.fromkeys(("tif", "tiff", "x-tiff"), "TIFF"),
+    **dict.fromkeys(("bmp", "dib", "x-bmp", "x-ms-bmp"), "BMP"),
+    **dict.fromkeys(("heic", "heif"), "HEIC"),
+    "webp": "WebP",
+    **dict.fromkeys(("", "unknown"), "unknown"),
+}
+
+
+def file_format() -> ColumnElement[str]:
+    """`JPEG`, `PNG`, `WebP` and so on, from the type of the file or else from the end of its name, and `unknown` when neither says it."""
+    filename = shared_images.c.filename
+    # Not with a regular expression, which takes five times as long
+    ending = func.lower(
+        func.coalesce(
+            func.nullif(
+                func.nullif(func.split_part(shared_images.c.mime_type, "/", 2), ""), "octet-stream"
+            ),
+            func.nullif(func.split_part(filename, ".", -1), filename),
+            "",
+        )
+    )
+    return case(FORMAT_NAMES, value=ending, else_=func.upper(ending))
+
+
+#: What to call a number of channels
+CHANNEL_NAMES = {
+    "1": "Grayscale",
+    "2": "Grayscale with transparency",
+    "3": "RGB",
+    "4": "RGB with transparency",
+    "unknown": "Unknown",
+}
+#: The number of channels as text. Null until somebody looked into the file, and 0 when it could not be read
+STORED_CHANNELS = shared_images.c.metadata["channels"].astext
+
+
+def file_channels() -> ColumnElement[str]:
+    """A key of `CHANNEL_NAMES`."""
+    numbers = [name for name in CHANNEL_NAMES if name != "unknown"]
+    return case((STORED_CHANNELS.in_(numbers), STORED_CHANNELS), else_="unknown")
+
+
 class ProjectImageRepository:
     """Async repository for project image pool operations."""
 
@@ -478,6 +525,12 @@ class ProjectImageRepository:
             base_query = base_query.where(
                 aspect_ratio_within(filters.aspect_ratio_min, filters.aspect_ratio_max)
             )
+
+        if filters.formats:
+            names = [FORMAT_NAMES.get(name.lower(), name.upper()) for name in filters.formats]
+            base_query = base_query.where(file_format().in_(names))
+        if filters.channels:
+            base_query = base_query.where(file_channels().in_(filters.channels))
 
         # Object count filtering (detections + segmentations)
         if filters.object_count_min is not None or filters.object_count_max is not None:

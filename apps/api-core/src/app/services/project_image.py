@@ -17,6 +17,7 @@ from app.repositories.image_scope import (
 )
 from app.repositories.project import LabelRepository
 from app.repositories.project_image import ProjectImageRepository
+from app.repositories.shape_filters import matching_objects
 from app.repositories.shared_image import SharedImageRepository
 from app.repositories.shared_image_tag import SharedImageTagRepository
 from app.repositories.tag import TagRepository
@@ -177,6 +178,13 @@ async def remove_from_pool(
 # ============================================================================
 # Explore
 # ============================================================================
+def _is_cut_off(shapes: list | None, limit: int | None, count: int) -> bool:
+    """Whether shapes may be missing. More than the limit are there only when matches went past it, and then there may be all of them."""
+    if limit is None or shapes is None or len(shapes) < limit:
+        return False
+    return len(shapes) == limit or len(shapes) < count
+
+
 def _annotation_preview(
     annotation_summary: dict | None,
     suggestions: dict | None,
@@ -200,12 +208,15 @@ def _annotation_preview(
             segmentation_count=annotation_summary.get("segmentation_count", 0),
             bboxes=bboxes,
             polygons=polygons,
-            bboxes_truncated=bbox_limit is not None
-            and bboxes is not None
-            and len(bboxes) >= bbox_limit,
-            polygons_truncated=polygon_limit is not None
-            and polygons is not None
-            and len(polygons) >= polygon_limit,
+            match_count=annotation_summary.get("match_count"),
+            bboxes_truncated=_is_cut_off(
+                bboxes,
+                bbox_limit,
+                annotation_summary["detection_count"] + annotation_summary["segmentation_count"],
+            ),
+            polygons_truncated=_is_cut_off(
+                polygons, polygon_limit, annotation_summary["segmentation_count"]
+            ),
             suggestions=suggestions and OpenSuggestions(**suggestions),
         )
     return ann_summary
@@ -236,6 +247,7 @@ async def explore(
         include_polygons=include_polygons,
         max_bboxes_per_image=max_bboxes_per_image,
         max_polygons_per_image=max_polygons_per_image,
+        matching=matching_objects(project_id, filters),
     )
     bbox_limit = max_bboxes_per_image if include_bboxes else None
     polygon_limit = max_polygons_per_image if include_polygons else None
@@ -298,6 +310,10 @@ def _filters_applied(filters: ImageFilterParams) -> dict:
         filters_applied["review"] = filters.review
     if filters.filepath_paths is not None and len(filters.filepath_paths) > 0:
         filters_applied["filepath_paths"] = filters.filepath_paths
+    if filters.formats:
+        filters_applied["formats"] = filters.formats
+    if filters.channels:
+        filters_applied["channels"] = filters.channels
     if filters.image_uids is not None and len(filters.image_uids) > 0:
         filters_applied["image_uids"] = [str(uid) for uid in filters.image_uids]
     return filters_applied

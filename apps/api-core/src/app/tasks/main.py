@@ -19,6 +19,7 @@ celery_app = Celery(
         "app.tasks.cvat_import",
         "app.tasks.object_crop",
         "app.tasks.object_measures",
+        "app.tasks.image_channels",
     ],
 )
 
