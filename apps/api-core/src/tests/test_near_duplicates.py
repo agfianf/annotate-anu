@@ -39,7 +39,9 @@ async def test_a_copy_measured_in_a_later_batch_is_a_duplicate(engine, tmp_path,
             ).join(shared_images, shared_images.c.id == image_quality_metrics.c.shared_image_id)
         )
         found = {row.file_path: row for row in rows}
-    assert found["copy.png"].uniqueness == 0 and "duplicate" in found["copy.png"].issues
+    # The first of the two looked unique when it was measured
+    for name in ("a.png", "copy.png"):
+        assert found[name].uniqueness == 0 and "duplicate" in found[name].issues, name
     assert found["other.png"].uniqueness > 0.1 and "duplicate" not in found["other.png"].issues
 
 

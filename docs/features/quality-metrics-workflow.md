@@ -25,8 +25,8 @@ The Quality Metrics Workflow provides automated computation of image quality met
 
 - **Automatic Processing**: Triggered on image upload
 - **Manual Processing**: User-initiated from the Analytics panel
-- **Real-time Progress**: 2-second polling with accurate counts
-- **Cancellation**: Stop running jobs at any time
+- **Real-time Progress**: polled every second, with accurate counts
+- **Cancellation**: Stop running jobs at any time; what was measured is kept
 - **Scalability**: Handles thousands of images via batch processing
 
 ### Key Features
@@ -34,7 +34,7 @@ The Quality Metrics Workflow provides automated computation of image quality met
 | Feature | Description |
 |---------|-------------|
 | Background Processing | Celery workers handle computation asynchronously |
-| Progress Tracking | Redis-based real-time progress updates |
+| Progress Tracking | Saved about once a second, together with the measured images |
 | Accurate Counts | Server-side totals prevent display bugs |
 | Job Management | Start, monitor, and cancel jobs per project |
 | Auto-trigger | New uploads automatically queue for processing |
@@ -46,7 +46,7 @@ The Quality Metrics Workflow provides automated computation of image quality met
 | Feature | Status | Notes |
 |---------|--------|-------|
 | Background job system | ✅ Complete | Celery task `process_quality_metrics_task` |
-| Redis progress tracking | ✅ Complete | Real-time updates every batch |
+| Progress tracking | ✅ Complete | About once a second |
 | Quality metrics computation | ✅ Complete | Sharpness, brightness, contrast, uniqueness |
 | Perceptual hash duplicate detection | ✅ Complete | imagehash.phash |
 | Start/Cancel job API | ✅ Complete | POST endpoints with job management |
@@ -101,10 +101,10 @@ The previous implementation had a critical display bug where `processed > total`
 │     └─> Returns { job_id, total: 5000 }                        │
 │                                                                 │
 │  2. Celery worker processes batches in background               │
-│     └─> Updates Redis: { processed: 250, total: 5000 }         │
+│     └─> Saves its progress: { processed: 250, total: 5000 }    │
 │     └─> Total NEVER changes mid-job                            │
 │                                                                 │
-│  3. Frontend polls: GET /quality-progress (every 2s)            │
+│  3. Frontend polls: GET /quality-progress (every second)        │
 │     └─> Returns server-provided counts                         │
 │     └─> Display: "250 / 5000" (always accurate)                │
 │                                                                 │
@@ -154,7 +154,8 @@ flowchart TB
     Router -->|Dispatch| Celery
     Celery --> Task
     Task --> Service
-    Task -->|Progress| Redis
+    Task -->|Progress of a job| Postgres
+    Task -->|Progress after an upload| Redis
 
     Hook -->|Poll| Router
     Router -->|Read Progress| Redis
@@ -168,7 +169,6 @@ sequenceDiagram
     participant F as Frontend
     participant A as API (FastAPI)
     participant C as Celery Worker
-    participant R as Redis
     participant DB as PostgreSQL
 
     U->>F: Click "Process Quality"
@@ -178,25 +178,23 @@ sequenceDiagram
     A->>C: Dispatch task (job_id, project_id)
     A-->>F: { job_id, total: 5000 }
 
-    loop Every 2 seconds
+    loop Every second
         F->>A: GET /quality-progress
-        A->>R: GET quality:progress:{project_id}
-        R-->>A: { processed: 250, total: 5000 }
+        A->>DB: SELECT the active quality_job
+        DB-->>A: { processed: 250, total: 5000 }
         A-->>F: { processed: 250, total: 5000, status: processing }
         F->>F: Update progress bar
     end
 
     C->>DB: UPDATE job status = processing
-    loop For each batch
+    loop For each batch, about a second
         C->>DB: SELECT pending images (LIMIT 50)
         C->>C: Compute metrics (sharpness, brightness, etc.)
         C->>DB: UPDATE image_quality_metrics
-        C->>R: SET progress { processed += 50 }
-        C->>DB: UPDATE job processed_count
+        C->>DB: UPDATE job processed_count, WHERE status = processing
     end
 
     C->>DB: UPDATE job status = completed
-    C->>R: SET progress { status: completed }
 
     F->>A: GET /quality-progress
     A-->>F: { status: completed }
@@ -358,24 +356,11 @@ CREATE TYPE quality_status AS ENUM (
 );
 ```
 
-### Redis Data Structure
+### Where the progress is
 
-Progress is stored in Redis for real-time updates:
+A job that somebody started keeps its progress in its row of `quality_jobs`: `processed_count`, `failed_count`, and `updated_at` as its sign of life. The worker writes it after about a second and the image that was begun by then, in the same rhythm in which it commits the measured images.
 
-```
-Key: quality:progress:{project_id}
-TTL: 1 hour (auto-expires after job completion)
-
-Value (JSON):
-{
-    "job_id": "550e8400-e29b-41d4-a716-446655440000",
-    "total": 5000,
-    "processed": 2350,
-    "failed": 12,
-    "status": "processing",
-    "started_at": "2026-01-02T10:00:00Z"
-}
-```
+The check after an upload has no row. It reports to the Redis hash `quality:progress:{project_id}` (`total`, `processed`, `failed`, `status`, `started_at`), which is deleted at the end and expires two minutes after its last update when the worker died.
 
 ---
 
@@ -424,8 +409,9 @@ GET /api/v1/projects/{project_id}/analytics/quality-progress
         "failed": 12,
         "remaining": 2638,
         "status": "processing",
-        "progress_pct": 47.0,
-        "started_at": "2026-01-02T10:00:00Z"
+        "progress_pct": 47.2,
+        "started_at": "2026-01-02T10:00:00Z",
+        "is_stalled": false
     }
 }
 ```
@@ -438,7 +424,9 @@ GET /api/v1/projects/{project_id}/analytics/quality-progress
 | `processing` | Worker is processing batches |
 | `completed` | All images processed |
 | `failed` | Job failed with error |
-| `cancelled` | User cancelled the job |
+| `cancelled` | User cancelled the job, or a new job replaced it after it stalled |
+
+`is_stalled` is true when an active job showed no sign of life for a minute (`STALLED_AFTER` in `services/quality_job.py`): its worker is gone, or it never got one. Starting a job then replaces it.
 
 ### Cancel Quality Job
 
@@ -602,36 +590,21 @@ export const analyticsApi = {
     │   ┌─────────────┐    ┌─────────────┐    ┌─────────────┐    ┌─────────────┐  │
     │   │ 1. COUNT    │───▶│ 2. FETCH    │───▶│ 3. COMPUTE  │───▶│ 4. UPDATE   │  │
     │   │ Total Work  │    │ Batch (50)  │    │ Metrics     │    │ Progress    │  │
-    │   │ (accurate)  │    │ from DB     │    │ cv2/numpy   │    │ in Redis    │  │
+    │   │ (accurate)  │    │ from DB     │    │ for ~1 s    │    │ in the row  │  │
     │   └─────────────┘    └─────────────┘    └─────────────┘    └──────┬──────┘  │
     │                                                                   │         │
     │   ┌─────────────────────────────────────────────────────────────┐ │         │
     │   │                      LOOP UNTIL DONE                        │◀┘         │
-    │   │  • Check cancellation flag in Redis                         │           │
+    │   │  • Look whether the job is still `processing`               │           │
     │   │  • If remaining > 0: process next batch                     │           │
     │   │  • If remaining = 0: mark job complete                      │           │
-    │   │  • If cancelled: mark job cancelled, stop                   │           │
+    │   │  • If somebody stopped it: end, the work is saved           │           │
     │   └─────────────────────────────────────────────────────────────┘           │
     └─────────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
     ┌─────────────────────────────────────────────────────────────────────────────┐
-    │                         REDIS PROGRESS TRACKING                             │
-    │                                                                             │
-    │   Key: quality:progress:{project_id}                                        │
-    │   Value: {                                                                  │
-    │     "job_id": "uuid",                                                       │
-    │     "total": 5000,        ◀── Accurate total (COUNT at job start)           │
-    │     "processed": 2350,    ◀── Running count from worker                     │
-    │     "failed": 12,         ◀── Failed count                                  │
-    │     "status": "processing",                                                 │
-    │     "started_at": "2026-01-02T10:00:00Z"                                    │
-    │   }                                                                         │
-    └─────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-    ┌─────────────────────────────────────────────────────────────────────────────┐
-    │                         FRONTEND POLLING (2s)                               │
+    │                         FRONTEND POLLING (1s)                               │
     │                                                                             │
     │   GET /api/v1/projects/{id}/analytics/quality-progress                      │
     │                                                                             │
@@ -663,9 +636,9 @@ stateDiagram-v2
     cancelled --> idle: New job can start
 
     note right of processing
-        Progress updates every batch:
-        - processed += batch_size
-        - Redis updated
+        About once a second:
+        - measured images committed
+        - quality_jobs row updated
         - Frontend polls
     end note
 ```
@@ -679,7 +652,7 @@ flowchart LR
     end
 
     subgraph Preprocessing
-        LOAD[Load Image<br/>cv2.imread]
+        LOAD[Load Image<br/>Pillow]
         GRAY[Convert to<br/>Grayscale]
         RESIZE[Resize for<br/>Hash]
     end
@@ -763,10 +736,10 @@ apps/
 | Decision | Rationale |
 |----------|-----------|
 | **Celery for background processing** | Matches existing export job pattern; proven scalability |
-| **Redis for progress** | Real-time updates; automatic expiration; low latency |
+| **Progress in the row of the job** | One truth for progress, Stop and the sign of life |
 | **Single job per project** | Prevents resource contention; simpler state management |
-| **Batch size of 50** | Balances throughput vs. progress granularity |
-| **2-second polling** | Responsive UI without overwhelming server |
+| **Batches end after a second** | 50 small images take less than that, one photo of 12 megapixels more |
+| **1-second polling** | Responsive UI without overwhelming server |
 | **Server-side totals** | Single source of truth; prevents display bugs |
 
 ### Error Handling
@@ -784,21 +757,23 @@ def process_quality_metrics_task(self, job_id, project_id, batch_size=50):
         raise self.retry(exc=exc)
 ```
 
+### Several images at once
+
+`ImageQualityService` measures up to 8 images at a time, in threads (`IMAGES_AT_ONCE`, fewer on a machine with fewer cores). Only the measuring runs in them; the database gets the results one after the other. At most 100 megapixels are measured at the same time (`PIXELS_AT_ONCE`): eight photos of 12 megapixels, four of 24, or one larger image. That keeps the memory below 2 GB, unless a single image needs more.
+
+- All measures but the sharpness come from how often each of the 256 values occurs, which OpenCV counts in one pass. The numbers are those of the earlier NumPy code.
+- `keep_freed_memory` in `helpers/memory.py` lets the worker use the memory of one picture again for the next. Without it, half as many photos are measured in the same time.
+- Celery replaces a process that needed more than 500 MB after its task (`worker_max_memory_per_child`), so that the memory is free again.
+- Every upload queues a check of all waiting images of its project. A lock in Postgres lets only one of them work, and the others end at once. Before it ends, the one at work looks for images that came meanwhile. An upload that meets a check that was just stopped waits for its end and goes on itself.
+- A job takes the same lock. The check after an upload hands over to a job that waits, after about a second.
+
+369 photos, three quarters of them with 12 megapixels, take about 20 seconds on a desktop processor with 20 threads that does other work too. Most of what is left is reading the JPEG files.
+
 ### Cancellation Mechanism
 
-```python
-# Check cancellation flag in Redis before each batch
-def should_cancel(project_id: int) -> bool:
-    key = f"quality:cancel:{project_id}"
-    return redis_client.get(key) == "1"
+*Stop* sets the job to `cancelled` and takes its task out of the queue, should it still wait there. The worker is not killed. It commits what it has measured and then updates its row with `WHERE status = 'processing'`. When that finds nothing, somebody stopped the job, and the worker ends. The images it was at are saved too.
 
-# In task loop:
-while remaining > 0:
-    if should_cancel(project_id):
-        update_job_status(job_id, "cancelled")
-        break
-    process_batch(...)
-```
+The check after an upload has no job. *Stop* writes the time into `quality:stop:{project_id}` in Redis, and a check that began before that ends.
 
 ---
 
@@ -818,7 +793,7 @@ while remaining > 0:
 
 3. **Test Manual Trigger**
    - Click "Process" button
-   - Observe progress bar updating every 2 seconds
+   - Observe the progress moving after every image or every second
    - Verify counts are accurate (processed <= total)
 
 4. **Test Cancellation**
@@ -883,8 +858,6 @@ docker logs -f anu-api-core-worker-dev
 ## Best Practices
 
 ### Performance Optimization
-- Use batch size of 50 for optimal throughput vs. progress granularity
-- Redis TTL of 1 hour prevents stale progress data
 - Single job per project prevents resource contention
 
 ### Error Handling
@@ -893,7 +866,7 @@ docker logs -f anu-api-core-worker-dev
 - Error messages stored per-image for debugging
 
 ### Frontend Integration
-- Poll every 2 seconds during active job
+- Poll every second during an active job
 - Stop polling when status is `completed`, `failed`, or `cancelled`
 - Invalidate React Query cache on job completion to refresh stats
 

@@ -98,6 +98,8 @@ export interface QualityProgressResponse {
   status: 'idle' | 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
   progress_pct: number;
   started_at: string | null;
+  /** The job showed no sign of life for a minute: its worker is gone, or it never got one. */
+  is_stalled?: boolean;
 }
 
 export interface CancelQualityJobResponse {

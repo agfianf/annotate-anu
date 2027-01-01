@@ -640,6 +640,10 @@ class QualityProgressResponse(BaseModel):
     )
     progress_pct: float = Field(default=0.0, description="Progress percentage (0-100)")
     started_at: Optional[str] = Field(None, description="ISO timestamp when processing started")
+    is_stalled: bool = Field(
+        default=False,
+        description="The active job showed no sign of life for a minute. Starting a new one replaces it",
+    )
 
 
 class CancelQualityJobResponse(BaseModel):

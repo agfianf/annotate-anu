@@ -77,8 +77,9 @@ class QualityJobRepository:
         job_id: UUID,
         status: QualityJobStatus,
         error_message: str | None = None,
+        only_from: tuple[QualityJobStatus, ...] | None = None,
     ) -> dict | None:
-        """Update the status of a quality job."""
+        """Update the status of a quality job. With `only_from`, None when the job has another status by now: it was stopped, for example."""
         data: dict = {
             "status": status,
             "updated_at": datetime.now(timezone.utc),
@@ -96,6 +97,8 @@ class QualityJobRepository:
             .values(**data)
             .returning(quality_jobs)
         )
+        if only_from:
+            stmt = stmt.where(quality_jobs.c.status.in_(only_from))
         result = await connection.execute(stmt)
         row = result.fetchone()
         return dict(row._mapping) if row else None
@@ -106,12 +109,16 @@ class QualityJobRepository:
         job_id: UUID,
         processed_count: int,
         failed_count: int,
+        total_images: int | None = None,
     ) -> dict | None:
-        """Update the progress counters of a quality job."""
+        """Save how far a running job is, which also shows that it is alive. None when it does not run any more, because somebody stopped it."""
+        total = {} if total_images is None else {"total_images": total_images}
         stmt = (
             update(quality_jobs)
             .where(quality_jobs.c.id == job_id)
+            .where(quality_jobs.c.status == "processing")
             .values(
+                **total,
                 processed_count=processed_count,
                 failed_count=failed_count,
                 updated_at=datetime.now(timezone.utc),
