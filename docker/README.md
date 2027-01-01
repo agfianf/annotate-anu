@@ -79,6 +79,28 @@ Container-to-container URLs are not among them. `SAM3_API_URL=http://backend:800
 
 `MAX_REQUEST_SIZE_MB` in `apps/api-core/.env` is optional and 512 by default: the most a signed-in user can send in one request. Without sign-in it is always 1 MB.
 
+## Your own keys
+
+`apps/api-core/.env` is committed, so its keys are public placeholders. With them, anybody who reaches the server can make a token and be signed in as any user. Your own keys go in `apps/api-core/.env.local`, which Git ignores. Make it once:
+
+```bash
+test -e apps/api-core/.env.local || for key in JWT_SECRET_KEY SECRET_KEY ENCRYPTION_KEY; do echo "$key=$(openssl rand -hex 32)"; done > apps/api-core/.env.local
+```
+
+Compose reads that file only when `docker/docker-compose.override.yml` names it. If you have no override yet, this is enough:
+
+```yaml
+services:
+  api-core:
+    env_file:
+      - ../apps/api-core/.env.local
+  api-core-worker:
+    env_file:
+      - ../apps/api-core/.env.local
+```
+
+Then run `make docker-up`. Everybody has to sign in again. Keep `SECRET_KEY` afterwards: it encrypts the stored S3 credentials, and with another one they have to be entered again.
+
 ## GPU
 
 SAM3 and the model server reserve an NVIDIA GPU. The host needs a recent NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). The images bring their own CUDA libraries, so no CUDA installation is needed.

@@ -12,8 +12,6 @@ This guide shows how to run AnnotateANU with Docker or locally.
 
 ```bash
 cp apps/api-inference/.env.example apps/api-inference/.env
-cp apps/api-core/.env.example apps/api-core/.env
-cp apps/web/.env.example apps/web/.env
 ```
 
 Add your HuggingFace token in `apps/api-inference/.env`:
@@ -21,6 +19,8 @@ Add your HuggingFace token in `apps/api-inference/.env`:
 ```bash
 HF_TOKEN=hf_your_token_here
 ```
+
+The other two apps have a committed `.env` that works as it is. Before other people can reach the server, [set your own keys](../../docker/README.md#your-own-keys).
 
 Start the stack:
 
