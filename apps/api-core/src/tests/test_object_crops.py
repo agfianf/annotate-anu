@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import struct
 import time
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -92,6 +93,20 @@ def test_an_outline_that_changes_inside_its_box_keeps_its_picture():
     assert names[0] == names[1] != names[2]
 
 
+@pytest.mark.parametrize(
+    "polygon", [[[]], [[0.5]], [0.5, 0.5], [[None, 0.1]], [["a", "b"]], {}, [[[]]]]
+)
+def test_an_outline_without_points_falls_back_to_its_box(polygon):
+    assert cutout_of(row((0.2, 0.2, 0.4, 0.4), polygon)).bounds == (0.2, 0.2, 0.4, 0.4)
+
+
+def test_what_is_no_point_of_an_outline_is_passed_over():
+    points = [[0.1, 0.1], [0.3], [0.2, 0.1, 9], None, [0.2, 0.3]]
+    wanted = [(0.1, 0.1), (0.2, 0.1), (0.2, 0.3)]
+    assert cutout_of(row(polygon=points)).corners == wanted
+    assert cutout_of(row(polygon=[points])).corners == wanted
+
+
 # --------------------------------------------------------------- the pictures
 
 
@@ -151,6 +166,16 @@ def test_what_cannot_be_read_is_empty(share):
     crop = cutout_of(row((0, 0, 1, 1))).crop
     for name in ("broken.jpg", "missing.jpg", "../cache/a.jpg"):
         assert cut(name, [crop, crop]) == [b"", b""]
+
+
+def test_a_damaged_photo_is_empty_whatever_pillow_raises(share, monkeypatch):
+    paint(share / "a.jpg")
+
+    def broken(_):
+        raise struct.error("required argument is not an integer")
+
+    monkeypatch.setattr(object_crop, "upright", broken)
+    assert cut("a.jpg", [cutout_of(row((0, 0, 1, 1))).crop]) == [b""]
 
 
 def test_a_full_disk_costs_time_and_no_picture(share, monkeypatch):
@@ -295,6 +320,44 @@ async def test_the_picture_follows_the_box(engine, share):
         moved = (await listed(client, world))["objects"][0]
         assert (moved["id"], moved["crop"] != box["crop"]) == (box["id"], True)
         assert dominant((await crops(client, world, [key(moved)]))[0][0]) == "blue"
+
+
+async def test_odd_outlines_neither_break_the_list_nor_stand_for_an_object(engine, share):
+    world = await make_world(engine)
+    name = f"{uuid4().hex}.jpg"
+    paint(share / name)
+    job, [ids] = await add_job(engine, world, [name])
+    async with engine.begin() as conn:
+        image = await conn.scalar(select(images.c.id).where(images.c.job_id == job))
+        stored = {}
+        for what, values in {
+            "mask": {"format": "rle", "rle": {"counts": "x"}, "polygon": None},
+            "empty": {"polygon": []},
+            "no points": {"polygon": [[]]},
+            "short": {"polygon": [[0.5]]},
+            "one short point": {"polygon": [[0.1, 0.1], [0.3], [0.2, 0.2], [0.1, 0.2]]},
+            "wrapped": {"polygon": [[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]]]},
+        }.items():
+            stored[what] = await conn.scalar(
+                insert(segmentations)
+                .values(image_id=image, label_id=world.label_id, **values)
+                .returning(segmentations.c.id)
+            )
+    shown = {str(stored[what]) for what in ("one short point", "wrapped")}
+    async with asgi_client(engine, world) as client:
+        page = await listed(client, world)
+        assert {item["id"] for item in page["objects"]} == shown | {
+            str(ids["box"]),
+            str(ids["polygon"]),
+        }
+        assert page["total"] == 4
+        found, _ = await crops(client, world, [key(item) for item in page["objects"]])
+        assert all(found.values())
+    for path in kept(share):
+        path.unlink()
+    assert await prepare_job(engine, job, None) is None
+    # The box, and one picture for each place of an outline
+    assert len(kept(share)) == len({item["crop"] for item in page["objects"]})
 
 
 async def test_objects_of_another_project_look_like_missing_ones(engine, share):

@@ -3,7 +3,8 @@
 from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, func, literal, select, union_all
+from sqlalchemy import ColumnElement, Select, cast, func, literal, or_, select, true, union_all
+from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.annotation import detections, segmentations
@@ -27,6 +28,18 @@ _SHAPE = {
         literal(None).label("rotation"),
         _polygon.polygon,
     ],
+}
+
+#: A mask can be stored without an outline, and then nothing says where it is. The outline is looked into only when there is no box.
+_HAS_PLACE = {
+    "box": true(),
+    "polygon": or_(
+        _polygon.bbox_x_min.isnot(None),
+        # The second number of a point, also when the outline is wrapped in a list of its own
+        func.jsonb_path_exists(
+            _polygon.polygon, cast('$[*][1] ? (@.type() == "number")', JSONPATH)
+        ),
+    ),
 }
 
 
@@ -54,7 +67,7 @@ def _with_shape(kind: Kind, condition: ColumnElement[bool]) -> Select:
             .join(shared_images, shared_images.c.id == images.c.shared_image_id)
             .outerjoin(labels, labels.c.id == table.c.label_id)
         )
-        .where(condition)
+        .where(condition, _HAS_PLACE[kind])
     )
 
 
@@ -78,7 +91,7 @@ def _matching(project_id: int, filters: ImageFilterParams):
                 shared_images.c.filename,
                 literal(kind).label("kind"),
                 TABLES[kind].c.id,
-            ).where(images.c.shared_image_id.in_(select(found.c.id)))
+            ).where(images.c.shared_image_id.in_(select(found.c.id)), _HAS_PLACE[kind])
             for kind in kinds_needed(filters) or TABLES
         )
     ).subquery("objects")

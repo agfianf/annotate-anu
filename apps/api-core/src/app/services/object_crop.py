@@ -79,12 +79,26 @@ def _clamped(value: float) -> float:
     return min(max(value, 0.0), 1.0)
 
 
+def _points(polygon: object) -> Corners:
+    """The corners of an outline. Nothing checks how one is stored, so what is no pair of numbers is passed over, as where its box is worked out."""
+    if not isinstance(polygon, list) or not polygon:
+        return []
+    # Some imports wrap the outline in a list of its own
+    first = polygon[0]
+    ring = first if isinstance(first, list) and first and isinstance(first[0], list) else polygon
+    return [
+        (_clamped(point[0]), _clamped(point[1]))
+        for point in ring
+        if isinstance(point, list)
+        and len(point) >= 2
+        and all(isinstance(value, int | float) for value in point[:2])
+    ]
+
+
 def _corners(row: dict, width: int, height: int) -> Corners:
     """The corners of an object as shares of its photo."""
-    if polygon := row["polygon"]:
-        # Some imports wrap the outline in a list of its own
-        ring = polygon[0] if isinstance(polygon[0][0], list) else polygon
-        return [(_clamped(x), _clamped(y)) for x, y, *_ in ring]
+    if points := _points(row["polygon"]):
+        return points
     left, top, right, bottom = (row[name] or 0.0 for name in ("x_min", "y_min", "x_max", "y_max"))
     box = [(left, top), (right, top), (right, bottom), (left, bottom)]
     if row["rotation"]:
@@ -267,7 +281,8 @@ def cut(file_path: str, crops: Sequence[Crop]) -> list[bytes]:
                 picture = _cut_out(photo, crops[place], full_size)
                 _keep(crops[place].name, picture)
                 pictures[place] = picture
-        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+        except Exception as error:
+            # Pillow raises nearly anything for a damaged file, and the other photos of a pack or a job must not fail with it
             logger.warning("No objects cut out of %s: %s", file_path, error)
     return [picture or b"" for picture in pictures]
 
