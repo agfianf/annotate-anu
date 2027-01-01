@@ -5,6 +5,7 @@ import { lastGridLayout } from '@/components/explore/toolbar/gridSize';
 import { prefetchImage } from '@/hooks/useAuthenticatedImage';
 import { loadVisibility } from '@/hooks/useExploreVisibility';
 import { projectImagesApi, tagCategoriesApi, tagsApi, type ExploreFilters, type SharedImage } from './data-management-client';
+import { OBJECTS_QUERY_KEY } from './explore-cache';
 import { buildImageFilterContract, DEFAULT_FILTERS, filterContractKey, toFilterContract, type ImageFilterContract } from './explore-filter-contract';
 import { layoutGallery } from './justified-layout';
 import { rowThumbnailUrls } from './thumbnail-tier';
@@ -40,6 +41,21 @@ export const exploreImagesQuery = (projectId: string, filters: ExploreFilters, {
     staleTime: HALF_A_MINUTE,
     gcTime: 5 * 60_000,
   });
+
+const OBJECTS_PAGE = 200;
+
+export const exploreObjectsQuery = (projectId: string, filters: ImageFilterContract) => {
+  const contract = toFilterContract(filters);
+  return infiniteQueryOptions({
+    queryKey: [OBJECTS_QUERY_KEY, projectId, filterContractKey(contract)],
+    queryFn: ({ pageParam, signal }) => projectImagesApi.objects(projectId, contract, pageParam, OBJECTS_PAGE, signal),
+    getNextPageParam: ({ page, page_size, total }) => (page * page_size < total ? page + 1 : undefined),
+    initialPageParam: 1,
+    // Somebody who comes back from correcting an annotation wants to see the correction, at the place they left
+    staleTime: 0,
+    gcTime: 30 * 60_000,
+  });
+};
 
 /** The key is the whole contract and not the ids of the tags: with those alone, a tag that turns from included to excluded would keep its old counts. */
 export const sidebarCountsQuery = (projectId: string, contract: ImageFilterContract) =>

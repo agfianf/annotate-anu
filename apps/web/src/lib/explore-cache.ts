@@ -1,9 +1,10 @@
 /** Keeps the loaded pages of Explore up to date after a change of tags, without reading them all again. */
 
-import type { InfiniteData } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import type { ExploreResponse, SharedImage } from './data-management-client';
 
 export const EXPLORE_QUERY_KEY = 'project-explore-infinite';
+export const OBJECTS_QUERY_KEY = 'project-explore-objects';
 
 /** For more changed images than fit into one request, the loaded pages themselves are read again. */
 export const MOST_IMAGES_TO_REFRESH = 100;
@@ -49,4 +50,23 @@ export function canTakeTags(query: { isActive: () => boolean; state: { isInvalid
 /** Whether the next page is on its way. It will be added to the pages as they are now, without what is written into them until it arrives. */
 export function isLoadingMore({ state }: { state: { fetchStatus: string; fetchMeta?: { fetchMore?: unknown } | null } }): boolean {
   return state.fetchStatus !== 'idle' && !!state.fetchMeta?.fetchMore;
+}
+
+const asksFor = (queryKey: readonly unknown[], field: 'review' | 'tag_ids') => String(queryKey[2]).includes(field);
+/** Whether a verdict or a tag can take something out of a list. */
+export const canBeOutdated = (queryKey: readonly unknown[]) => asksFor(queryKey, 'review') || asksFor(queryKey, 'tag_ids');
+
+/**
+ * After new verdicts or tags: the lists of objects that were filtered by them may hold objects that do not match any more. The server counts the places of the next page without these, so the pages are read again before the next one. Until then the list stays, so that nothing moves below the pointer.
+ *
+ * A list that is being read right now starts again at once, because its answer would count as up to date.
+ */
+export function outdateObjects(queryClient: QueryClient, projectId: string, field: 'review' | 'tag_ids'): void {
+  for (const isReading of [false, true]) {
+    void queryClient.invalidateQueries({
+      queryKey: [OBJECTS_QUERY_KEY, projectId],
+      predicate: ({ queryKey, state }) => asksFor(queryKey, field) && (state.fetchStatus !== 'idle') === isReading,
+      refetchType: isReading ? 'active' : 'none',
+    });
+  }
 }

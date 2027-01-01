@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 
 from app.dependencies.auth import get_admin_user, get_current_active_user
 from app.dependencies.database import TransactionConn
@@ -27,6 +27,7 @@ from app.schemas.preview import PreviewPicture
 from app.services.annotation import AnnotationService
 from app.services.my_work import list_my_work
 from app.services.preview import list_previews
+from app.tasks.object_crop import prepare_when_done
 
 router = APIRouter(prefix="/api/v1", tags=["Jobs"])
 
@@ -168,6 +169,7 @@ async def update_job(
     payload: JobUpdate,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
     connection: TransactionConn,
+    background: BackgroundTasks,
 ):
     """Update a job. Requires maintainer role."""
     update_data = payload.model_dump(exclude_unset=True)
@@ -179,6 +181,8 @@ async def update_job(
         )
 
     updated = await JobRepository.update(connection, job["id"], update_data)
+    if updated["status"] != job["status"]:
+        prepare_when_done(background, updated)
     return JsonResponse(
         data=JobResponse(**updated),
         message="Job updated successfully",
@@ -275,6 +279,7 @@ async def start_job(
 async def complete_job(
     job: Annotated[dict, Depends(JobPermission("annotator"))],
     connection: TransactionConn,
+    background: BackgroundTasks,
 ):
     """Mark job as completed. Requires annotator role."""
     if job["status"] != "in_progress":
@@ -284,6 +289,7 @@ async def complete_job(
         )
 
     updated = await JobRepository.complete_work(connection, job["id"])
+    prepare_when_done(background, updated)
     return JsonResponse(
         data=JobResponse(**updated),
         message="Job completed",

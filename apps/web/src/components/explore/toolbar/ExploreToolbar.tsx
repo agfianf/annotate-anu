@@ -69,7 +69,7 @@ export function ExploreToolbar({
             <GridSlider value={gridSize} onChange={onGridSizeChange} />
             <PanelLibrary />
           </div>
-          <HighlightButton {...highlight} levelsClassName="left-0 sm:left-auto sm:right-0" />
+          {!bar.objects && <HighlightButton {...highlight} levelsClassName="left-0 sm:left-auto sm:right-0" />}
           <Button variant="outline" size="sm" onClick={onExport} aria-label="Export" title="Export" className="w-9 px-0">
             <Download />
           </Button>

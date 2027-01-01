@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { refreshBoards } from '@/lib/board-queries';
 import { projectImagesApi, type ExploreResponse, type ImageSelectionScope, type ReviewVerdict, type SharedImage, type SidebarAggregationResponse } from '@/lib/data-management-client';
-import { canTakeTags, EXPLORE_QUERY_KEY } from '@/lib/explore-cache';
+import { canTakeTags, EXPLORE_QUERY_KEY, outdateObjects } from '@/lib/explore-cache';
 import { plural } from '@/lib/format';
 import { createSelectionStore, NOTHING_SELECTED } from '@/lib/image-selection';
 import { REVIEW_WORDS, sweptVerdicts, withCounts, withVerdicts, type Verdicts } from '@/lib/review';
@@ -102,6 +102,7 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
       predicate: (query) => String(query.queryKey[2]).includes('review') && !query.isActive(),
       refetchType: 'none',
     });
+    outdateObjects(queryClient, projectId, 'review');
     refreshBoards(queryClient, projectId, 'review');
   }, [queryClient, projectId]);
 

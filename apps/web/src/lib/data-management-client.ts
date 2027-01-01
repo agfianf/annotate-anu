@@ -9,6 +9,7 @@ import { getAccessToken, getRefreshToken, setTokens, clearTokens, getStoredUser 
 import type { ApiResponse as AuthApiResponse, TokenOnlyResponse } from './api-client';
 import { filterContractToSearchParams, toFilterContract } from './explore-filter-contract';
 import type { ImageFilterContract, RangeFields } from './explore-filter-contract';
+import type { ExploreObject, ExploreObjects } from './object-crops';
 
 // ============================================================================
 // Types
@@ -785,6 +786,19 @@ export const projectImagesApi = {
     );
     return response.data.data;
   },
+
+  /** One page of the single objects on the images that `explore` finds. */
+  async objects(projectId: string, filters: ImageFilterContract, page: number, pageSize: number, signal?: AbortSignal): Promise<ExploreObjects> {
+    const params = filterContractToSearchParams(filters);
+    params.append('page', String(page));
+    params.append('page_size', String(pageSize));
+    const response: AxiosResponse<ApiResponse<ExploreObjects>> = await dataClient.get(`/api/v1/projects/${projectId}/explore/objects?${params}`, { signal });
+    return response.data.data;
+  },
+
+  /** The address of an object's picture. What follows the # stays in the browser: the image, so that the objects of one are asked for together, and the attempt. */
+  cropUrl: (projectId: string, { kind, id, crop, image_id }: ExploreObject, attempt = 0) =>
+    `${API_BASE_URL}/api/v1/projects/${projectId}/explore/crops?object=${kind}:${id}:${crop}#${image_id}${attempt ? `-${attempt}` : ''}`,
 
   /**
    * Add tags to an image in the project.

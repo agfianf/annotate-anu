@@ -355,6 +355,12 @@ const assertSameUser = ({ _userId }: OwnedRequest): void => {
   if (_userId && current && current !== _userId) throw new Error('Somebody else is signed in now.');
 };
 
+/** The access token for a request. An expired one is renewed first, so that a page opened later does not start with a row of 401s. */
+export const freshAccessToken = async (): Promise<string | null> => {
+  if (getAccessToken() && getTokenExpiry() && isTokenExpired()) await refreshAccessToken().catch(() => undefined);
+  return getAccessToken();
+};
+
 /** Calls that carry their own credentials: a 401 from them is an answer, not an expired session. */
 const isPublicAuthCall = (url = '') => /\/auth\/(login|register|refresh|logout|first-user-check)$/.test(url);
 
@@ -363,8 +369,7 @@ apiClient.interceptors.request.use(
   async (config: OwnedRequest) => {
     if (!isPublicAuthCall(config.url)) {
       config._userId ??= getStoredUser()?.id;
-      // An expired token is renewed first, so a page opened later does not start with a row of 401s.
-      if (getAccessToken() && getTokenExpiry() && isTokenExpired()) await refreshAccessToken().catch(() => undefined);
+      await freshAccessToken();
       assertSameUser(config);
     }
     const token = getAccessToken();

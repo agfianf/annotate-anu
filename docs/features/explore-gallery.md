@@ -23,6 +23,7 @@ The Explore view is a virtualized image gallery with filtering, selection, a rev
 | Selection and drag | `apps/web/src/components/explore/gallery/useImageSelection.ts`, `apps/web/src/hooks/useTileDrag.ts` |
 | Review | `apps/web/src/components/explore/gallery/useReview.ts`, `apps/web/src/lib/verdict-queue.ts` |
 | Thumbnails in packs | `apps/web/src/lib/thumbnail-pack.ts` |
+| Single objects | `apps/web/src/components/explore/objects/`, `apps/web/src/lib/object-crops.ts`, `apps/api-core/src/app/services/object_crop.py` |
 | Toolbar, chips, counts, density | `apps/web/src/components/explore/toolbar/` |
 | Sidebar | `apps/web/src/components/explore/sidebar/unified/UnifiedExploreSidebar.tsx` |
 | Canonical filter contract (client) | `apps/web/src/lib/explore-filter-contract.ts` |
@@ -205,6 +206,17 @@ A review gives every image of the project a verdict: *Good* or *Needs a fix*. Th
 Verdicts are sent one request at a time and the last word about an image wins (`lib/verdict-queue.ts`). One that cannot be saved is taken back on the screen, with a message.
 
 The filter `review` (`good`, `needs_fix`, `unreviewed`) belongs to the filter contract, so saved links, exports and charts know it. `mode=review` in the address opens the page in a review. `PUT /api/v1/projects/{id}/images/review` takes the same two scopes as bulk tags: a list of images or a filter with exclusions.
+
+## Objects
+
+*Objects* (`show=objects` in the address, key `O`) shows every box and polygon as a tile of its own instead of the images. It is not there during a review and while images are chosen for a version, which are about whole images.
+
+- **What is listed.** The objects on the images that the gallery finds with the same filters. Filters about objects narrow the list too: with labels, only objects of these labels; with a filter about boxes, no polygons, and the other way round. A mask that was saved without an outline is left out, because nothing says where it is. The order is that of the gallery, and then the id of the object, which no edit changes.
+- **Black or original** (key `H`). A picture is a JPEG with 8 % around the object. The browser cuts away what is outside of the outline with `clip-path`, so the switch needs no request. On black the longer side of the object reaches from edge to edge of its square (`placeInTile` in `lib/object-crops.ts`), so it is a little larger there than with what is around it. Inside a box, the background stays.
+- **When pictures are made.** When somebody looks at them, or ahead of time by the worker once a job is completed. An edit makes none. The name of the file follows from the photo and the place of the box: after a move, a new picture is cut at the next look, and a change of the label or of the outline inside the same box needs none.
+- **What it costs.** A photo is opened once for all its objects on the way, at most 6 at the same time in api-core and 2 in the worker. The files are in `SHARE_THUMBNAIL_CACHE_DIR/objects`, 320 px at most. Those that nobody looked at for 30 days are deleted, once a day at most. Without a worker everything still works, only the first look takes longer.
+- **Who may see them.** The pictures come from a route with a sign-in, which looks up each object in the project and takes the box and the file from the database. An object of another project, a deleted one and one that was moved since all get the same empty answer.
+- **Large view.** A click opens the image with the object marked. The arrows step through the objects. Coming back from *Annotate*, the grid stands where it was.
 
 ## The image dialog
 

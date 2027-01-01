@@ -1,24 +1,33 @@
-/** Asks for the thumbnails of a screen together. One by one, each of them costs a round trip and a browser sends only six at a time, so far away from the server a gallery fills in slow waves. */
+/** Asks for the thumbnails of a screen together, and for the cut out objects. One by one, each of them costs a round trip and a browser sends only six at a time, so far away from the server a gallery fills in slow waves. */
 
-import { getAccessToken } from './api-client'
+import { freshAccessToken } from './api-client'
 import { fetchImageAsBlob, type FetchPriority } from './image-fetch'
 
 const ONE = '/api/v1/share/thumbnail/'
 const MANY = '/api/v1/share/thumbnails'
+/** Objects have no address for a single one: a pack of one is the same. */
+const CROPS = /^\/api\/v1\/projects\/\d+\/explore\/crops$/
 /** Few enough for the address to stay short, and for the first picture not to wait behind too many others. */
 const MOST = 24
+/** The objects of one image stay together up to this many, because the server opens the image once for each pack. */
+const MOST_OF_ONE_IMAGE = 60
 const MOST_PACKS = 4
 /** What may come on screen later leaves room for what is on it. */
 const MOST_PACKS_AHEAD = 2
 
 interface Wish {
   url: string
-  path: string
+  /** What stands for it in the request of a pack. */
+  name: string
+  /** The image of an object. */
+  image?: string
   /** Pictures of one address and size can come together. */
   kind: string
   isAhead: boolean
   signal: AbortSignal
   give: (picture: Blob | Promise<Blob>) => void
+  /** Only for what cannot be asked for alone. */
+  refuse?: () => void
   /** Set once the picture is there or nobody wants it any more. */
   isOver: boolean
   pack?: Pack
@@ -69,7 +78,10 @@ function send() {
   while (waiting.length > 0) {
     const first = waiting.find(({ isAhead }) => !isAhead) ?? waiting[0]
     if (underway.size >= (first.isAhead ? MOST_PACKS_AHEAD : MOST_PACKS)) return
-    const wishes = waiting.filter(({ kind, isAhead }) => kind === first.kind && isAhead === first.isAhead).slice(0, MOST)
+    const alike = waiting.filter(({ kind, isAhead }) => kind === first.kind && isAhead === first.isAhead)
+    let count = Math.min(MOST, alike.length)
+    while (count < Math.min(MOST_OF_ONE_IMAGE, alike.length) && alike[count].image && alike[count].image === alike[count - 1].image) count++
+    const wishes = alike.slice(0, count)
     for (const wish of wishes) waiting.splice(waiting.indexOf(wish), 1)
     void fetchPack(wishes)
   }
@@ -85,19 +97,22 @@ function plan() {
 const alone = (wish: Wish) => {
   if (wish.isOver) return
   wish.isOver = true
+  if (wish.refuse) return wish.refuse()
   wish.give(fetchImageAsBlob(wish.url, wish.signal, wish.isAhead ? 'low' : undefined))
 }
 
 async function fetchPack(wishes: Wish[]) {
-  if (wishes.length === 1) return alone(wishes[0])
+  if (wishes.length === 1 && !wishes[0].refuse) return alone(wishes[0])
   const pack: Pack = { wishes, controller: new AbortController() }
   underway.add(pack)
   for (const wish of wishes) wish.pack = pack
   try {
     const url = new URL(wishes[0].url)
-    url.pathname = MANY
-    for (const { path } of wishes) url.searchParams.append('path', path)
-    const token = getAccessToken()
+    if (wishes[0].refuse) url.search = ''
+    else url.pathname = MANY
+    for (const { name } of wishes) url.searchParams.append(wishes[0].refuse ? 'object' : 'path', name)
+    url.hash = ''
+    const token = await freshAccessToken()
     const init: RequestInit & { priority: FetchPriority } = { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: pack.controller.signal, priority: wishes[0].isAhead ? 'low' : 'auto' }
     const response = await fetch(url, init)
     if (response.ok && response.body) {
@@ -111,7 +126,7 @@ async function fetchPack(wishes: Wish[]) {
       for (let part = await reader.read(); !part.done; part = await reader.read()) unpack(part.value)
     }
   } catch {
-    // Asked for one by one below, which also says what is wrong
+    // Thumbnails are asked for one by one below, which also says what is wrong
   } finally {
     underway.delete(pack)
     plan()
@@ -119,19 +134,22 @@ async function fetchPack(wishes: Wish[]) {
   wishes.forEach(alone)
 }
 
-/** A picture by its address. Thumbnails come together with the others that are asked for in the same moment. */
+/** A picture by its address. Thumbnails and cut out objects come together with the others that are asked for in the same moment. */
 export function fetchPicture(address: string, signal: AbortSignal, priority?: FetchPriority): Promise<Blob> {
   const url = new URL(address, globalThis.location?.origin)
   const isThumbnail = url.pathname.startsWith(ONE) && [...url.searchParams.keys()].join() === 'size'
-  if (!isThumbnail) return fetchImageAsBlob(address, signal, priority)
+  const isCrop = CROPS.test(url.pathname)
+  if (!isThumbnail && !isCrop) return fetchImageAsBlob(address, signal, priority)
   return new Promise((resolve, reject) => {
     const wish: Wish = {
       url: url.href,
-      path: decodeURIComponent(url.pathname.slice(ONE.length)),
-      kind: `${url.origin} ${url.searchParams.get('size')}`,
+      name: isCrop ? url.searchParams.get('object')! : decodeURIComponent(url.pathname.slice(ONE.length)),
+      image: isCrop ? url.hash : undefined,
+      kind: isCrop ? url.origin + url.pathname : `${url.origin} ${url.searchParams.get('size')}`,
       isAhead: priority === 'low',
       signal,
       give: resolve,
+      refuse: isCrop ? () => reject(new Error('This object could not be shown')) : undefined,
       isOver: false,
     }
     waiting.push(wish)

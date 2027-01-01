@@ -14,7 +14,7 @@ import type { AnnotationVisibilityPredicate } from '@/hooks/useDrawnAnnotations'
 import type { AnnotationDisplayState, DimLevel } from '@/hooks/useExploreVisibility';
 import { DEFAULT_TAG_COLOR, softColors } from '@/lib/colors';
 import { sharedImagesApi, type ReviewVerdict, type SharedImage, type Tag, type TagCategory } from '@/lib/data-management-client';
-import { labelsOf, shapesOf } from '@/lib/drawn-shapes';
+import { labelsOf, shapesOf, type DrawnShape } from '@/lib/drawn-shapes';
 import { formatRelativeTime } from '@/lib/format';
 import { REVIEW_WORDS } from '@/lib/review';
 import { isTyping } from '@/lib/shortcuts';
@@ -205,13 +205,15 @@ export interface ImageDetailDialogProps {
   /** Only for those who may review. */
   onVerdict?: (image: SharedImage, verdict: ReviewVerdict | null) => void;
   onUndoVerdict?: () => void;
+  /** Opened for one object of the image: it is marked, and `index`, `matchingTotal` and the steps are about the objects. */
+  object?: DrawnShape;
   /** What opened it. The focus goes back there. */
   restoreFocusTo?: HTMLElement | null;
 }
 
 export function ImageDetailDialog({
   image, images, index, matchingTotal, onClose, onShow, onPrevious, onNext, hasPrevious, hasNext, isAdvancing = false, allTags, tagCategories, onAddTags, onRemoveTag,
-  isAddTagPending = false, isRemoveTagPending = false, display, onToggleOverlays, onToggleHighlight, onDimLevel, shouldShowAnnotation, onAnnotate, onVerdict, onUndoVerdict, restoreFocusTo,
+  isAddTagPending = false, isRemoveTagPending = false, display, onToggleOverlays, onToggleHighlight, onDimLevel, shouldShowAnnotation, onAnnotate, onVerdict, onUndoVerdict, object, restoreFocusTo,
 }: ImageDetailDialogProps) {
   const element = useRef<HTMLDivElement>(null);
   const handleDialogKey = useViewerDialog(element, { imageId: image.id, restoreFocusTo, onClose });
@@ -229,9 +231,11 @@ export function ImageDetailDialog({
   const verdict = image.review_state ?? null;
   const give = (given: ReviewVerdict | null) => {
     onVerdict?.(image, given);
-    if (given && hasNext) onNext();
+    // The next object is mostly on the same image, which has its verdict now
+    if (given && hasNext && !object) onNext();
   };
 
+  const step = object ? 'object' : 'image';
   const previous = () => hasPrevious && onPrevious();
   const next = () => hasNext && !isAdvancing && onNext();
   const keys: Record<string, (() => unknown) | undefined> = {
@@ -253,12 +257,12 @@ export function ImageDetailDialog({
     act();
   };
 
-  const ahead = index < 0 ? [] : [images[index + 1], images[index - 1], images[index + 2]].filter(Boolean);
+  const ahead = index < 0 || object ? [] : [images[index + 1], images[index - 1], images[index + 2]].filter(Boolean);
   return createPortal(
     <div ref={element} role="dialog" aria-modal="true" aria-labelledby="image-detail-title" tabIndex={-1} onKeyDown={onKeyDown} className="fixed inset-0 z-50 flex flex-col bg-white outline-none">
       <header className="flex min-h-[69px] shrink-0 items-center gap-1 border-b border-rule py-2 pl-4 pr-2 sm:pl-6 lg:pr-4">
         <div id="image-detail-title" aria-live="polite" className="mr-auto min-w-0 pr-2">
-          <p className="type-figure text-gray-600">{index >= 0 ? `${(index + 1).toLocaleString()} of ${matchingTotal.toLocaleString()}` : 'Does not match the filters any more'}</p>
+          <p className="type-figure text-gray-600">{index >= 0 ? `${object ? 'Object ' : ''}${(index + 1).toLocaleString()} of ${matchingTotal.toLocaleString()}` : 'Does not match the filters any more'}</p>
           <h2 title={image.filename} className="type-finding truncate text-gray-900">{image.filename}</h2>
         </div>
         {onVerdict && (
@@ -269,14 +273,14 @@ export function ImageDetailDialog({
         )}
         <HighlightButton display={display} onToggle={onToggleHighlight} onDimLevel={onDimLevel} className="mr-2" />
         {/* Not disabled at the ends: a disabled button would lose the focus, and the keys with it. */}
-        <Button variant="ghost" size="icon" aria-label="Previous image" title="Previous (left arrow)" aria-disabled={!hasPrevious} onClick={previous} className="aria-disabled:opacity-40"><ChevronLeft /></Button>
-        <Button variant="ghost" size="icon" aria-label="Next image" title="Next (right arrow)" aria-disabled={!hasNext || isAdvancing} onClick={next} className="aria-disabled:opacity-40">{isAdvancing ? <Loader2 className="animate-spin" /> : <ChevronRight />}</Button>
+        <Button variant="ghost" size="icon" aria-label={`Previous ${step}`} title="Previous (left arrow)" aria-disabled={!hasPrevious} onClick={previous} className="aria-disabled:opacity-40"><ChevronLeft /></Button>
+        <Button variant="ghost" size="icon" aria-label={`Next ${step}`} title="Next (right arrow)" aria-disabled={!hasNext || isAdvancing} onClick={next} className="aria-disabled:opacity-40">{isAdvancing ? <Loader2 className="animate-spin" /> : <ChevronRight />}</Button>
         <Button variant="ghost" size="icon" aria-label="Close" title="Close (Esc)" onClick={onClose}><X /></Button>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="min-h-0 min-w-0 flex-1 bg-chip">
-          <Stage key={image.id} image={image} shapes={shapes} display={display} onlyLabel={onlyLabel} />
+          <Stage key={image.id} image={image} shapes={shapes} display={display} onlyLabel={onlyLabel} marked={object} />
         </div>
         <aside aria-label="About this image" className="max-h-[40%] shrink-0 overflow-y-auto border-rule max-lg:border-t lg:max-h-none lg:w-[340px] lg:border-l">
           <Section

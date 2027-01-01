@@ -34,10 +34,12 @@ interface StageProps {
   shapes: readonly DrawnShape[];
   display: AnnotationDisplayState;
   onlyLabel: string | null;
+  /** The object one came for. */
+  marked?: DrawnShape | null;
 }
 
 /** Give it the id of the image as its `key`: every image starts fitted. */
-export function Stage({ image, shapes, display, onlyLabel }: StageProps) {
+export function Stage({ image, shapes, display, onlyLabel, marked }: StageProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<ZoomView>(FITTED);
@@ -162,7 +164,7 @@ export function Stage({ image, shapes, display, onlyLabel }: StageProps) {
               onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => setNatural({ width: naturalWidth, height: naturalHeight })}
             />
           )}
-          <AnnotationOverlay shapes={shapes} width={width} height={height} display={display} onlyLabel={onlyLabel} pointed={pointed && shapes.includes(pointed) ? pointed : null} />
+          <AnnotationOverlay shapes={shapes} width={width} height={height} display={display} onlyLabel={onlyLabel} pointed={pointed && shapes.includes(pointed) ? pointed : null} marked={marked} />
         </div>
       )}
       {!url && <span role="status" aria-label="Loading the image" className="absolute inset-0 m-auto size-8 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />}

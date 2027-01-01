@@ -17,6 +17,7 @@ celery_app = Celery(
         "app.tasks.auto_label",
         "app.tasks.dataset_version",
         "app.tasks.cvat_import",
+        "app.tasks.object_crop",
     ],
 )
 
