@@ -4,6 +4,7 @@ import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { refreshBoards } from '@/lib/board-queries';
 import { projectImagesApi, type ExploreResponse, type ImageSelectionScope, type ReviewVerdict, type SharedImage, type SidebarAggregationResponse } from '@/lib/data-management-client';
 import { canTakeTags, EXPLORE_QUERY_KEY } from '@/lib/explore-cache';
 import { plural } from '@/lib/format';
@@ -101,6 +102,7 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
       predicate: (query) => String(query.queryKey[2]).includes('review') && !query.isActive(),
       refetchType: 'none',
     });
+    refreshBoards(queryClient, projectId, 'review');
   }, [queryClient, projectId]);
 
   const queue = useMemo(

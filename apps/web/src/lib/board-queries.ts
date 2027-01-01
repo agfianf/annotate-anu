@@ -1,13 +1,17 @@
 /** What the charts of Explore read. */
 
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { analyticsApi } from './analytics-client';
 import { filterContractKey, type ImageFilterContract } from './explore-filter-contract';
 
 const HALF_A_MINUTE = 30_000;
 
-/** Everything the charts read, after something changed that they show. */
-export const BOARD_KEYS = ['image-board', 'annotation-board', 'image-values'];
+const BOARD_KEYS = ['image-board', 'annotation-board', 'image-values'];
+
+/** After something changed that the charts show or that their filters look at. With `filter`, only the charts that have this one set. */
+export function refreshBoards(client: QueryClient, projectId: string, filter?: keyof ImageFilterContract): void {
+  void client.invalidateQueries({ predicate: ({ queryKey: [board, project, filters] }) => BOARD_KEYS.includes(String(board)) && project === projectId && (!filter || String(filters).includes(`"${filter}"`)) });
+}
 
 export const imageBoardQuery = (projectId: string, filters: ImageFilterContract, withPixels: boolean) =>
   queryOptions({

@@ -8,6 +8,7 @@ import { Image, Palette, Plus, Search, Trash2 } from '@/components/ui/icons'
 import { EmptyState } from '@/components/ui/PageState'
 import { useAuth } from '@/contexts/AuthContext'
 import { encodeExploreView } from '@/hooks/useExploreUrlSync'
+import { refreshBoards } from '@/lib/board-queries'
 import { labelsApi, type Label } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { plural } from '@/lib/format'
@@ -120,7 +121,8 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
     // A job that was loaded ahead has them too.
     void queryClient.invalidateQueries({ queryKey: ['job'] })
     // Explore and its charts
-    for (const key of ['project-explore-infinite', 'sidebar-aggregations', 'annotation-board']) void queryClient.invalidateQueries({ queryKey: [key, String(project.id)] })
+    for (const key of ['project-explore-infinite', 'sidebar-aggregations']) void queryClient.invalidateQueries({ queryKey: [key, String(project.id)] })
+    refreshBoards(queryClient, String(project.id))
   }
 
   return (

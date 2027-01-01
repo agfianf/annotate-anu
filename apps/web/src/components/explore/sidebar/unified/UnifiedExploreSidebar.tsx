@@ -1,3 +1,4 @@
+import { refreshBoards } from '@/lib/board-queries';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -278,7 +279,7 @@ export function UnifiedExploreSidebar({
     onError: error => toast.error(getApiErrorMessage(error, 'Unable to save changes. Please retry.')),
     onSuccess: (_, tagId) => {
       queryClient.invalidateQueries({ queryKey: ['sidebar-aggregations', projectId] });
-      queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
+      refreshBoards(queryClient, projectId);
       onSetTagModes([tagId], 'idle');
       setTagToDelete(null);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] });
@@ -296,7 +297,7 @@ export function UnifiedExploreSidebar({
     onError: error => toast.error(getApiErrorMessage(error, 'Unable to save changes. Please retry.')),
     onSuccess: (_, data) => {
       queryClient.invalidateQueries({ queryKey: ['sidebar-aggregations', projectId] });
-      queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
+      refreshBoards(queryClient, projectId);
       onSetTagModes(data.tagIds, 'idle');
       queryClient.invalidateQueries({ queryKey: ['tag-categories', projectId] });
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] });

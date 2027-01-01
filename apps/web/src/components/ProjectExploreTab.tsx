@@ -15,7 +15,7 @@ import { useInfiniteExploreImages } from '@/hooks/useInfiniteExploreImages';
 import { useModelRegistry } from '@/hooks/useModelRegistry';
 import type { NewRunStart } from '@/lib/auto-label';
 import type { ReviewVerdict, SharedImage } from '@/lib/data-management-client';
-import { BOARD_KEYS } from '@/lib/board-queries';
+import { refreshBoards } from '@/lib/board-queries';
 import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { plural } from '@/lib/format';
 import { projectQuery, tasksQuery } from '@/lib/queries';
@@ -168,7 +168,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    for (const key of BOARD_KEYS) void queryClient.invalidateQueries({ queryKey: [key, projectId] });
+    refreshBoards(queryClient, projectId);
     const result = await refetch();
     setIsRefreshing(false);
     if (result.isError) toast.error('The images could not be refreshed');

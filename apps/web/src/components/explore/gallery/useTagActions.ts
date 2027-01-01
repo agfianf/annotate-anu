@@ -4,6 +4,7 @@ import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-
 import { useCallback, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { refreshBoards } from '@/lib/board-queries';
 import { canTakeTags, EXPLORE_QUERY_KEY, isLoadingMore, MOST_IMAGES_TO_REFRESH, needsPagesAgain, withTags } from '@/lib/explore-cache';
 import { plural } from '@/lib/format';
 import {
@@ -96,7 +97,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     onSuccess: (result, { imageIds }) => {
       void refreshTags(imageIds);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
-      void queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
+      refreshBoards(queryClient, projectId);
       clearSelection();
       onTagged();
 
@@ -124,7 +125,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
       writeTags(new Map([[variables.imageId, updatedTags]]));
       void refreshTags([variables.imageId]);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
-      void queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
+      refreshBoards(queryClient, projectId);
       toast.success('Tag removed');
     },
     onError: (error: unknown) => {
@@ -150,7 +151,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     onSuccess: (_, { imageIds }) => {
       void refreshTags(imageIds);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
-      void queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
+      refreshBoards(queryClient, projectId);
       clearSelection();
       onTagged();
       toast.success('Tags removed');

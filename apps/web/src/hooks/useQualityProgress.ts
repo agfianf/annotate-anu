@@ -5,6 +5,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { analyticsApi } from '@/lib/analytics-client';
+import { refreshBoards } from '@/lib/board-queries';
 
 interface UseQualityProgressOptions {
   projectId: string;
@@ -47,7 +48,7 @@ export function useQualityProgress({
     onSuccess: () => {
       // Invalidate both progress and stats queries
       queryClient.invalidateQueries({ queryKey: ['quality-progress', projectId] });
-      queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
+      refreshBoards(queryClient, projectId);
     },
   });
 

@@ -40,7 +40,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Upgrading
 
-- There is a database migration, which adds three columns to `project_images` for the verdicts. A second migration adds measures of the images and of the polygons, and fills those of the polygons that exist already. It takes about a minute for 100,000 polygons, and nobody can save annotations meanwhile. Run both before the new version starts: `docker compose -f docker/docker-compose.yml run --rm api-core sh -c 'cd src && uv run alembic upgrade head'`, with a second `-f docker/docker-compose.override.yml` if you have one. Then rebuild the images of `api-core`, `frontend-prod` and, if you use it, `mcp-server`.
+- There is a database migration, which adds three columns to `project_images` for the verdicts. A second migration adds measures of the images and of the polygons, and fills those of the polygons that exist already. It takes about half a minute for 100,000 polygons, and nobody can save annotations meanwhile. Run both before the new version starts: `docker compose -f docker/docker-compose.yml run --rm api-core sh -c 'cd src && uv run alembic upgrade head'`, with a second `-f docker/docker-compose.override.yml` if you have one. Then rebuild the images of `api-core`, `frontend-prod` and, if you use it, `mcp-server`.
 - Images that were checked before are checked once more, for the uncut sharpness and the colors of all pixels. It starts with *Check* above the charts in Explore, and with the next upload to the project. Until then *All pixels* leaves those images out, and *Sharpness* the sharpest of them. All other charts work at once. Restart `api-core-worker` with the new version.
 
 ## [0.7.0] - 2027-01-01

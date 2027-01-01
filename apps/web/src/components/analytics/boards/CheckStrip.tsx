@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Remark } from '@/components/versions/Remark';
 import { useQualityProgress } from '@/hooks/useQualityProgress';
+import { refreshBoards } from '@/lib/board-queries';
 import { plural } from '@/lib/format';
 import { projectQuery } from '@/lib/queries';
 import type { CheckState } from '@/types/explore-boards';
@@ -19,9 +20,7 @@ export function CheckStrip({ projectId, check, isActive }: { projectId: string; 
 
   const wasProcessing = useRef(false);
   useEffect(() => {
-    if (wasProcessing.current && !isProcessing) {
-      for (const key of ['image-board', 'image-values']) void queryClient.invalidateQueries({ queryKey: [key, projectId] });
-    }
+    if (wasProcessing.current && !isProcessing) refreshBoards(queryClient, projectId);
     wasProcessing.current = isProcessing;
   }, [isProcessing, projectId, queryClient]);
 

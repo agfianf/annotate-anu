@@ -39,6 +39,8 @@ export interface ImageBoardData {
   total: number;
   check: CheckState;
   bars: Record<ImageBars, Bars>;
+  /** Images wider than tall, of those in the bars of `aspect_ratio`. */
+  landscape: number;
   /** Width, height and number of images. */
   sizes: Points;
   /** Average red, green and blue from 0 to 1. */

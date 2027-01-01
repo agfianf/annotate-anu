@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { barsFilter, chosenBars, countBelow, countChosen, countFrom, edgesOf, heatFinding, noRange, percentOf, pick, pixelAxis, pixelRange, placeOf, regionArea, regionFilter } from './board-logic'
+import { barsFilter, chosenBars, countBelow, countChosen, countFrom, edgesOf, heatFinding, noRange, percentOf, pick, pixelAxis, pixelRange, placeOf, regionArea, regionFilter, strengthOf } from './board-logic'
 
 const scale = { edges: [0, 10, 20, 30, 40], highs: [9, 19, 29, 39] }
 
@@ -68,7 +68,17 @@ test('a heatmap says where the objects are', () => {
   assert.equal(heatFinding(heat((x, y) => (isMiddle(x, y) ? 3 : 1))), 'The middle is covered 3.0 times as often as the edge')
   assert.equal(heatFinding(heat((x, y) => (isMiddle(x, y) ? 1 : 2))), 'The edge is covered 2.0 times as often as the middle')
   assert.equal(heatFinding(heat(() => 1)), 'They are spread over the whole image')
+  // A few objects can leave the middle empty, and the edge too
+  assert.equal(heatFinding(heat((x) => (x < 2 ? 1 : 0))), 'None reaches the middle')
+  assert.equal(heatFinding(heat((x, y) => (x === 4 && y === 4 ? 1 : 0))), 'None in the middle or at the edge')
   assert.equal(heatFinding({ ...heat(() => 0), objects: 0 }), 'None in these images')
+})
+
+test('a single object in a cell can be seen, and only an empty one has no color', () => {
+  for (const isLogarithmic of [false, true]) {
+    assert.deepEqual([strengthOf(0, 10_000, isLogarithmic), strengthOf(10_000, 10_000, isLogarithmic)], [0, 100])
+    assert.ok(strengthOf(1, 10_000, isLogarithmic) >= 8)
+  }
 })
 
 test('a click chooses one, a held key several', () => {

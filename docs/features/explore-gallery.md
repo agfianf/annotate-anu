@@ -257,7 +257,13 @@ The export execution resolves images through the same canonical query as the pre
 
 **Scales come from the whole project.** Bars do not move when a filter changes, and the grey bars of all images stay comparable. Edges fall on the limits of the quality check, so a striped area always covers whole bars.
 
-One request answers a board. It looks the matching images and objects up once and keeps them in temporary tables until the transaction ends. On 10,000 images with 72,000 objects that takes between 0.2 and 1.6 seconds, depending on the filters.
+One request answers a board, in three steps with a file each:
+
+1. `repositories/explore_board.py` reads every image and every object once, in a packed form that goes straight into numpy. A filter that belongs to a chart is not applied yet: each row gets a bit that says whether it meets it.
+2. `services/board_counts.py` puts the bits together for each chart, without its own filter, and counts. It knows no database.
+3. `services/explore_board.py` says which chart counts what, and `services/board_scales.py` where its bars begin and end.
+
+So one more filter costs next to nothing. On 10,000 images with 74,000 objects a board takes between 0.1 and 0.25 seconds, most of it for reading the rows.
 
 The older endpoints (`dataset-stats`, `enhanced-dataset-stats`, `annotation-analysis` and the others) are still there for other programs, such as the MCP server. The web app no longer asks them.
 
@@ -266,8 +272,8 @@ The sidebar aggregation endpoint (`/explore/sidebar`) is a separate path, but it
 ### Adding a chart
 
 1. A filter for it, if there is none: `RANGE_NAMES` in `lib/explore-filter-contract.ts` and `ImageFilterParams` in api-core. The compiler then asks for its name in `filterChips.tsx` and `exportScopes.ts`.
-2. Its bars: the number in `repositories/project_image.py` or `repositories/shape_filters.py`, and its scale in `services/explore_board.py`.
-3. A `Tile` with a `Histogram`, `Heatmap`, `Scatter` or `Rows` from `components/analytics/boards/`. They bring the keyboard, the tooltip and the choice along.
+2. Its bars: the number in `repositories/project_image.py` or `repositories/shape_filters.py`, its scale in `services/board_scales.py`, and both in the board of `services/explore_board.py`. A filter that is not called like its chart goes into `OWN_FILTERS`, and every filter of a chart into `IMAGE_FILTERS` or `OBJECT_FILTERS`.
+3. A file in `components/analytics/boards/image/` or `annotation/`, or a line in `quality-charts.ts` or `ObjectTile.tsx` if it only shows one more number. It is a `Tile` with a `Histogram`, `Heatmap`, `Scatter` or `Rows` from `components/analytics/boards/`, which bring the keyboard, the tooltip and the choice along.
 4. A title that says what is counted, a finding in one sentence, and the median or the scale.
 5. `test_explore_boards.py` checks every bar against the gallery. Add the chart to the list in `page-journeys.mjs`, which does the same in a browser for some of them.
 

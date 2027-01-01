@@ -84,10 +84,19 @@ export function heatFinding({ cells, columns, rows, objects }: Heat): string {
   const middle = mean((x, y) => x >= 0.3 && x < 0.7 && y >= 0.3 && y < 0.7);
   const edge = mean((x, y) => x < 0.12 || x >= 0.88 || y < 0.12 || y >= 0.88);
   if (middle > 0 && edge === 0) return 'None reaches the edge';
+  if (middle === 0) return edge === 0 ? 'None in the middle or at the edge' : 'None reaches the middle';
   const times = middle / edge;
   if (times >= 1.5) return `The middle is covered ${times.toFixed(1)} times as often as the edge`;
   return times <= 0.67 ? `The edge is covered ${(1 / times).toFixed(1)} times as often as the middle` : 'They are spread over the whole image';
 }
+
+/** How strong the color of a cell is, in percent. One in a place that is otherwise empty still has to be seen. */
+export function strengthOf(count: number, most: number, isLogarithmic = false): number {
+  if (count === 0) return 0;
+  return Math.round(8 + 92 * (isLogarithmic ? Math.log1p(count) / Math.log1p(most) : (count / most) ** 0.8));
+}
+
+export const shade = (color: string, strength: number) => `color-mix(in srgb, ${color} ${strength}%, var(--band))`;
 
 /** An even grid over the numbers of a chart of dots: `count` cells from `from` to `to`. */
 export interface Axis {

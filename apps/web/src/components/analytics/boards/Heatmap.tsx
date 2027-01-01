@@ -1,6 +1,6 @@
 import { memo, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
-import type { Area } from './board-logic';
+import { shade, strengthOf, type Area } from './board-logic';
 import { Plot } from './Plot';
 
 interface HeatmapProps {
@@ -30,12 +30,10 @@ export function Heatmap({ label, columns, rows, cells, chosen, describe, onChoos
 
 const Cells = memo(function Cells({ columns, cells, hasGaps, isLogarithmic }: Pick<HeatmapProps, 'columns' | 'cells' | 'hasGaps' | 'isLogarithmic'>) {
   const most = Math.max(...cells, 1);
-  const strength = (count: number) => (isLogarithmic ? Math.log1p(count) / Math.log1p(most) : (count / most) ** 0.8);
   return (
     <div aria-hidden="true" className={cn('absolute inset-0 grid', hasGaps && 'gap-px')} style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
       {cells.map((count, cell) => (
-        // One in a place that is otherwise empty still has to be seen
-        <span key={cell} style={{ background: count === 0 ? 'var(--band)' : `color-mix(in srgb, var(--ink) ${Math.round(8 + 92 * strength(count))}%, var(--band))` }} />
+        <span key={cell} style={{ background: shade('var(--ink)', strengthOf(count, most, isLogarithmic)) }} />
       ))}
     </div>
   );
