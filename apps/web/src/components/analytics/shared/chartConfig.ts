@@ -1,10 +1,12 @@
 /** What the charts of the analytics panels have in common. */
 
 export const CHART_CONFIG = {
-  axisStyle: { fill: 'var(--text-3, #6B7280)', fontSize: 10 },
   animationDuration: 500,
-  margin: { top: 16, right: 0, left: 0, bottom: 0 },
-  tooltipCursorFill: 'color-mix(in srgb, var(--color-brand-500) 8%, transparent)',
+  margin: { top: 18, right: 0, left: 0, bottom: 0 },
+  tooltipCursorFill: 'color-mix(in srgb, var(--color-brand-500) 10%, transparent)',
+  bar: 'var(--brand-edge, var(--color-brand-500))',
+  /** While bars are chosen, those that are not. */
+  otherBar: 'var(--others)',
+  /** The room between two bars, as a share of the room for one. */
+  barGap: 0.12,
 } as const;
-
-export const CHART_TOOLTIP_CLASSNAME = 'rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-xs shadow-lg';

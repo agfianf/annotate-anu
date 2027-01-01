@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { X } from '@/components/ui/icons';
 import { AnalyticsPanelProvider } from '@/contexts/AnalyticsPanelProvider';
@@ -14,11 +14,13 @@ import { useExploreVisibility } from '@/hooks/useExploreVisibility';
 import { useInfiniteExploreImages } from '@/hooks/useInfiniteExploreImages';
 import { useModelRegistry } from '@/hooks/useModelRegistry';
 import type { NewRunStart } from '@/lib/auto-label';
+import type { ReviewVerdict, SharedImage } from '@/lib/data-management-client';
 import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { plural } from '@/lib/format';
 import { projectQuery, tasksQuery } from '@/lib/queries';
 import { isTyping } from '@/lib/shortcuts';
-import { ImageDetailDialog } from './explore';
+import { cn } from '@/lib/utils';
+import { ImageDetailDialog } from './explore/ImageDetailDialog';
 import { AiTagDialog } from './explore/ai/AiTagDialog';
 import { ClassifyDialog } from './explore/ai/ClassifyDialog';
 import { AnalyticsArea } from './explore/gallery/AnalyticsArea';
@@ -26,11 +28,13 @@ import { CreateTagDialog } from './explore/gallery/CreateTagDialog';
 import { exportScopes } from './explore/gallery/exportScopes';
 import { GalleryBody } from './explore/gallery/GalleryBody';
 import { ReplaceTagsDialog } from './explore/gallery/ReplaceTagsDialog';
+import { ReviewBar } from './explore/gallery/ReviewBar';
 import { SelectionBar } from './explore/gallery/SelectionBar';
 import { TagPickerDialog } from './explore/gallery/TagPickerDialog';
 import { useExploreFilterState } from './explore/gallery/useExploreFilterState';
 import { useImageSelection } from './explore/gallery/useImageSelection';
 import { useImageViewer } from './explore/gallery/useImageViewer';
+import { useReview } from './explore/gallery/useReview';
 import { useSavedView } from './explore/gallery/useSavedView';
 import { useTagActions } from './explore/gallery/useTagActions';
 import { UnifiedExploreSidebar } from './explore/sidebar/unified';
@@ -64,7 +68,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const drawnAnnotations = useDrawnAnnotations(projectId);
 
   // Facet counts describe the same images as the gallery (G11), so the toolbar's filters count too.
-  const { labelCounts, hasSuggestions, suggestionCount, widthAggregation, heightAggregation, sizeAggregation } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
+  const { labelCounts, reviewCounts, hasSuggestions, suggestionCount, widthAggregation, heightAggregation, sizeAggregation } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
 
   // Shapes are asked for only when they are drawn (G10). Counts come back either way.
   const visibilityState = useExploreVisibility(projectId);
@@ -101,7 +105,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const { data: tagCategories = [] } = useQuery(tagCategoriesQuery(projectId));
 
   const selection = useImageSelection({ images, total, filters, committedFilterKey, announce: setStatusMessage });
-  const { selectionMode, selectedImages, excludedImageIds, gridSelectedImages, selectedCount, hasSelection } = selection;
+  const { selectionMode, selectedImages, excludedImageIds, selectedCount, hasSelection, clearSelection } = selection;
   const selectedImageIds = useMemo(() => Array.from(selectedImages), [selectedImages]);
   // The AI dialogs work on selected images, so a visit without a selection asks for no models. They open once the models are known, or they would say that there are none.
   const { allModels, loading: areModelsLoading } = useModelRegistry(undefined, hasSelection);
@@ -110,7 +114,16 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const canManage = project?.user_role === 'owner' || project?.user_role === 'maintainer';
   // A picture can be in several tasks, and only those on screen are meant
   const chosenScope = selectionMode === 'loaded' && selectedCount > 0 ? { filters: { image_uids: selectedImageIds, task_ids: filters.task_ids, job_id: filters.job_id } } : { filters, excluded_image_ids: [...excludedImageIds] };
-  const { pick } = useSearch({ strict: false }) as { pick?: 'version' };
+  const { pick, mode } = useSearch({ strict: false }) as { pick?: 'version'; mode?: 'review' };
+
+  const canReview = !!project && project.user_role !== 'viewer';
+  const isReviewing = mode === 'review' && canReview;
+  const toggleReview = useCallback(() => {
+    clearSelection();
+    void navigate({ to: '.', search: ((before: Record<string, unknown>) => ({ ...before, mode: before.mode ? undefined : 'review' })) as never, replace: true });
+  }, [clearSelection, navigate]);
+  const review = useReview({ projectId, images, isReviewing, committedFilterKey, isFilteredByVerdict: !!sidebarFilters.review?.length, refetch, fetchNextPage });
+  const { give, giveOne, undo, seen, fetchMore } = review;
   const autoLabel = () => {
     const newRun: NewRunStart = { images: { which: 'chosen', scope: chosenScope } };
     // Too much for the address, and nobody shares it
@@ -124,8 +137,25 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     [hasSelection, getTagsFromSelectedImages]
   );
 
-  const viewer = useImageViewer({ projectId, images, hasNextPage: !!hasNextPage, isFetching, nextPageError, fetchNextPage });
+  const viewer = useImageViewer({ projectId, images, hasNextPage: !!hasNextPage, isFetching, nextPageError, fetchNextPage: fetchMore });
   const { viewerImage, currentImageIndex, openImageViewer, resumeImage, dismissResume, setViewerImageSnapshot } = viewer;
+
+  const giveToSelection = (verdict: ReviewVerdict) => {
+    if (selection.selectionScope) void review.giveAll(selection.selectionScope, verdict).then(clearSelection);
+    else {
+      give(new Map(selectedImageIds.map((id) => [id, verdict])));
+      clearSelection();
+    }
+  };
+  const giveToOpen = (image: SharedImage, verdict: ReviewVerdict | null) => {
+    giveOne(image, verdict);
+    // For when it does not match the filters any more and leaves the loaded pages
+    setViewerImageSnapshot({ ...image, review_state: verdict });
+  };
+  // What is shown large is looked at as well
+  useEffect(() => {
+    if (isReviewing && viewerImage) seen.add([viewerImage]);
+  }, [isReviewing, viewerImage, seen]);
 
   const { viewError, handleDismissViewError, handleCopyViewLink } = useSavedView({
     filterState, gridSize, setGridSize, includeBboxes, includePolygons,
@@ -138,38 +168,56 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     if (result.isError) toast.error('The images could not be refreshed');
   };
 
-  // Keyboard shortcuts for fast Explore navigation: Escape closes panels, `/` searches, `f` toggles filters, `a` toggles overlays, `[`/`]` steps zoom.
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || isDialogOpen() || viewerImage) return;
-      if (event.key === 'Escape') {
-        if (isPanelOpen) setIsPanelOpen(false);
-        else if (isFullView) exitFullView();
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
-
-      if (event.key === '/') {
-        event.preventDefault();
-        document.querySelector<HTMLInputElement>('main input[type="search"]')?.focus();
-      } else if (event.key === 'f' || event.key === 'F') {
-        event.preventDefault();
-        setIsPanelOpen((open) => !open);
-      } else if (event.key === 'a' || event.key === 'A') {
-        event.preventDefault();
-        visibilityState.toggleOverlays();
-      } else if (event.key === '[' || event.key === ']') {
-        const index = GRID_SIZES.indexOf(gridSize);
-        const nextIndex = event.key === '[' ? Math.max(0, index - 1) : Math.min(GRID_SIZES.length - 1, index + 1);
-        if (nextIndex !== index) {
-          event.preventDefault();
-          setGridSize(GRID_SIZES[nextIndex]);
-        }
-      }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || isDialogOpen() || dialog || viewerImage) return;
+    if (event.key === 'Escape') {
+      if (hasSelection) clearSelection();
+      else if (isPanelOpen) setIsPanelOpen(false);
+      else if (isReviewing) toggleReview();
+      else if (isFullView) exitFullView();
+      return;
+    }
+    if (event.altKey || isTyping(event.target)) return;
+    const key = event.key.toLowerCase();
+    if (event.ctrlKey || event.metaKey) {
+      if (key !== 'a' || isReviewing || isPending) return;
+      event.preventDefault();
+      selection.handleSelectLoaded();
+      return;
+    }
+    const resize = (by: number) => setGridSize(GRID_SIZES[Math.min(Math.max(GRID_SIZES.indexOf(gridSize) + by, 0), GRID_SIZES.length - 1)]);
+    const mark = (verdict: ReviewVerdict) => {
+      if (hasSelection) return giveToSelection(verdict);
+      // The tile below the pointer, or else the one with the focus
+      const tile = document.querySelector('[data-image-id]:hover') ?? document.activeElement?.closest('[data-image-id]');
+      const image = images.find(({ id }) => id === tile?.getAttribute('data-image-id'));
+      if (image) giveOne(image, verdict);
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPanelOpen, isFullView, exitFullView, viewerImage, visibilityState, gridSize, setGridSize]);
+    const keys: Record<string, (() => void) | undefined> = {
+      '/': () => document.querySelector<HTMLInputElement>('main input[type="search"]')?.focus(),
+      f: () => setIsPanelOpen(!isPanelOpen),
+      a: visibilityState.toggleOverlays,
+      '[': () => resize(-1),
+      ']': () => resize(1),
+      r: canReview ? toggleReview : undefined,
+      z: canReview ? undo : undefined,
+      1: canReview && !isPending ? () => mark('good') : undefined,
+      2: canReview && !isPending ? () => mark('needs_fix') : undefined,
+    };
+    const act = keys[key];
+    if (!act || event.repeat) return;
+    event.preventDefault();
+    act();
+  };
+  const onKeyDownRef = useRef(onKeyDown);
+  useEffect(() => {
+    onKeyDownRef.current = onKeyDown;
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => onKeyDownRef.current(event);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
 
   const scope = selectionMode === 'matching'
     ? `About ${plural(selectedCount, 'image')}. Which images match is looked up again when the tags change.`
@@ -177,7 +225,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
 
   return (
     <AnalyticsPanelProvider projectId={projectId} onFilterUpdate={handlePanelFilterUpdate}>
-      <div className="even-borders kept-look flex h-full min-h-0 max-w-full flex-col gap-1.5 overflow-hidden">
+      <div className="flex h-full min-h-0 max-w-full flex-col overflow-hidden bg-white">
         {pick === 'version' && canManage && <PickImagesBar projectId={projectId} count={hasSelection ? selectedCount : total} scope={chosenScope} isPending={isLoading || isPending} />}
         <ExploreToolbar
           filterState={filterState}
@@ -192,6 +240,9 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           showOverlays={includeBboxes || includePolygons}
           onToggleOverlays={visibilityState.toggleOverlays}
           onExport={() => setDialog('export')}
+          isReviewing={isReviewing}
+          onToggleReview={canReview ? toggleReview : undefined}
+          reviewCounts={reviewCounts}
           allTags={allTags}
           labels={projectLabels}
           selectedCount={selectedCount}
@@ -215,9 +266,9 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           }
         />
 
-        <div className="relative flex min-h-0 flex-1 gap-1.5 overflow-hidden">
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
           {/* Closed, the panel stays as a strip that opens it. On a phone it lies over the images instead of squeezing them, so there only the button above opens it. */}
-          <div className={`h-full max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 ${isPanelOpen ? '' : 'max-md:hidden'}`}>
+          <div className={cn('h-full max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-40', !isPanelOpen && 'max-md:hidden')}>
             <UnifiedExploreSidebar
               projectId={projectId}
               filters={sidebarFilters}
@@ -250,17 +301,19 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
               hasSuggestions={hasSuggestions}
               suggestionCount={suggestionCount}
               onToggleSuggestions={filterState.toggleSuggestions}
+              reviewCounts={reviewCounts}
+              onToggleReview={filterState.toggleReview}
               onLabelRangeChange={filterState.setLabelRange}
               drawnAnnotations={drawnAnnotations}
             />
           </div>
 
-          <section aria-label="Images" className="glass-strong relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl shadow-lg">
+          <section aria-label="Images" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {viewError && (
-              <div role="status" className="flex items-start justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+              <div role="status" className="flex items-start justify-between gap-3 border-b border-rule bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6">
                 <span>{viewError}</span>
                 <button type="button" onClick={handleDismissViewError} aria-label="Dismiss this message" className="shrink-0 hover:text-amber-950">
-                  <X className="h-4 w-4" />
+                  <X className="size-4" />
                 </button>
               </div>
             )}
@@ -276,40 +329,41 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
               isPending={isPending}
               isFiltered={isFiltered}
               onClearFilters={handleClearAllFilters}
+              topKey={review.topKey}
               images={images}
-              selectedImages={gridSelectedImages}
-              onToggleImage={selection.handleToggleImage}
-              onImageDoubleClick={openImageViewer}
-              onOpenImage={openImageViewer}
+              choosing={isReviewing ? review.sweeping : selection.choosing}
+              isReviewing={isReviewing}
+              onSeen={isReviewing && !viewerImage && !isPending ? seen.add : undefined}
+              openImageId={viewer.viewerImageId}
+              onOpen={openImageViewer}
               targetRowHeight={gridConfig.targetRowHeight}
-              thumbnailSize={gridConfig.thumbnailSize}
-              spacing={2}
-              hasNextPage={hasNextPage}
+              hasNextPage={!!hasNextPage}
               isFetchingNextPage={isFetchingNextPage}
               isFetching={isFetching}
-              fetchNextPage={fetchNextPage}
+              fetchNextPage={fetchMore}
               nextPageError={nextPageError}
-              onRetryNextPage={fetchNextPage}
               onRemoveTag={tagActions.handleRemoveTag}
               visibility={visibilityState.visibility}
               shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
             />
+            {isReviewing ? (
+              images.length > 0 && <ReviewBar review={review} isPending={isPending || (isFetching && !isFetchingNextPage)} onClose={toggleReview} />
+            ) : (
+              <SelectionBar
+                selection={selection}
+                isFilterChangePending={isPending}
+                hasTags={selectedTags.length > 0}
+                onAddTags={() => setDialog('addTags')}
+                onAutoTag={() => setDialog('autoTag')}
+                onClassify={() => setDialog('classify')}
+                onRemoveTags={() => setDialog('removeTags')}
+                onVerdict={canReview ? giveToSelection : undefined}
+              />
+            )}
           </section>
 
           <AnalyticsArea projectId={projectId} filters={filters} onFilterUpdate={handlePanelFilterUpdate} />
         </div>
-
-        {hasSelection && (
-          <SelectionBar
-            selection={selection}
-            isFilterChangePending={isPending}
-            hasTags={selectedTags.length > 0}
-            onAddTags={() => setDialog('addTags')}
-            onAutoTag={() => setDialog('autoTag')}
-            onClassify={() => setDialog('classify')}
-            onRemoveTags={() => setDialog('removeTags')}
-          />
-        )}
 
         {dialog === 'addTags' && (
           <TagPickerDialog
@@ -362,25 +416,28 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
         {viewerImage && (
           <ImageDetailDialog
             image={viewerImage}
-            position={currentImageIndex >= 0 ? currentImageIndex + 1 : 1}
+            images={images}
+            index={currentImageIndex}
             matchingTotal={total}
-            loadedCount={images.length}
             onClose={viewer.closeImageViewer}
+            onShow={viewer.showImage}
             onPrevious={viewer.handlePreviousImage}
             onNext={viewer.handleNextImage}
             hasPrevious={currentImageIndex > 0}
-            hasNext={currentImageIndex >= 0 && (currentImageIndex < images.length - 1 || hasNextPage)}
+            hasNext={currentImageIndex >= 0 && (currentImageIndex < images.length - 1 || !!hasNextPage)}
             isAdvancing={viewer.isAdvancingViewer}
-            prefetchUrls={viewer.viewerPrefetchUrls}
             allTags={allTags}
             tagCategories={tagCategories}
             onAddTags={tagActions.handleAddTagsToImage}
             onRemoveTag={tagActions.handleRemoveTag}
             isAddTagPending={tagActions.bulkTagMutation.isPending}
             isRemoveTagPending={tagActions.removeTagMutation.isPending}
-            displayOptions={annotationDisplay}
+            display={annotationDisplay}
+            onToggleOverlays={visibilityState.toggleOverlays}
             shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
             onAnnotate={viewer.handleAnnotate}
+            onVerdict={canReview ? giveToOpen : undefined}
+            onUndoVerdict={canReview ? undo : undefined}
             restoreFocusTo={viewer.viewerOpener}
           />
         )}

@@ -25,12 +25,12 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
   const control = (name: string) => {
     if (target === 'create') {
       return (
-        <input aria-label={`Tag for ${name}`} value={newTags[name] ?? name} onChange={(event) => mapping.setNewTags((previous) => ({ ...previous, [name]: event.target.value }))} className="field py-1.5 text-sm" />
+        <input aria-label={`Tag for ${name}`} value={newTags[name] ?? name} onChange={(event) => mapping.setNewTags((previous) => ({ ...previous, [name]: event.target.value }))} className="field" />
       );
     }
     if (target === 'existing') {
       return (
-        <select aria-label={`Tag for ${name}`} value={categoryTags[name] ?? ''} onChange={(event) => mapping.setCategoryTags((previous) => ({ ...previous, [name]: event.target.value }))} className="field py-1.5 text-sm">
+        <select aria-label={`Tag for ${name}`} value={categoryTags[name] ?? ''} onChange={(event) => mapping.setCategoryTags((previous) => ({ ...previous, [name]: event.target.value }))} className="field">
           <option value="">No tag</option>
           {labelTags.map((tag) => (
             <option key={tag.id} value={tag.id}>{tag.name}</option>
@@ -46,15 +46,15 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
           aria-label={`New or existing tag for ${name}`}
           value={choice.action}
           onChange={(event) => set(event.target.value === 'create' ? { action: 'create', tagName: name } : { action: 'existing' })}
-          className="field w-auto py-1.5 text-sm"
+          className="field w-auto"
         >
           <option value="create">New tag</option>
           {looseTags.length > 0 && <option value="existing">Existing tag</option>}
         </select>
         {choice.action === 'create' ? (
-          <input aria-label={`Name of the tag for ${name}`} value={choice.tagName ?? ''} placeholder={name} onChange={(event) => set({ action: 'create', tagName: event.target.value })} className="field py-1.5 text-sm" />
+          <input aria-label={`Name of the tag for ${name}`} value={choice.tagName ?? ''} placeholder={name} onChange={(event) => set({ action: 'create', tagName: event.target.value })} className="field" />
         ) : (
-          <select aria-label={`Tag for ${name}`} value={choice.existingTagId ?? ''} onChange={(event) => set({ action: 'existing', existingTagId: event.target.value })} className="field py-1.5 text-sm">
+          <select aria-label={`Tag for ${name}`} value={choice.existingTagId ?? ''} onChange={(event) => set({ action: 'existing', existingTagId: event.target.value })} className="field">
             <option value="">Choose a tag</option>
             {looseTags.map((tag) => (
               <option key={tag.id} value={tag.id}>{tag.name}</option>
@@ -68,10 +68,10 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
   return (
     <div className="space-y-4">
       <fieldset className="flex flex-wrap gap-x-5 gap-y-2">
-        <legend className="mb-2 text-sm font-medium text-gray-800">The classes become</legend>
+        <legend className="mb-2 text-sm font-medium text-gray-900">The classes become</legend>
         {TARGETS.map(({ id, name }) => (
-          <label key={id} className="flex cursor-pointer items-center gap-2 text-sm text-gray-800">
-            <input type="radio" name="tag-target" checked={target === id} onChange={() => mapping.setTarget(id)} className="h-4 w-4 accent-brand-600" />
+          <label key={id} className="flex cursor-pointer items-center gap-2 text-sm text-gray-900">
+            <input type="radio" name="tag-target" checked={target === id} onChange={() => mapping.setTarget(id)} className="size-4 accent-brand-600" />
             {name}
           </label>
         ))}
@@ -85,7 +85,7 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
             mapping.setCategoryId(event.target.value);
             mapping.setCategoryTags({});
           }}
-          className="field text-sm"
+          className="field"
         >
           <option value="">Choose a tag group</option>
           {labels.map((label) => (
@@ -95,7 +95,7 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
       )}
       {target === 'create' && (
         <div className="flex gap-2">
-          <input aria-label="Name of the new tag group" value={category.name} onChange={(event) => mapping.setCategory({ ...category, name: event.target.value })} className="field text-sm" />
+          <input aria-label="Name of the new tag group" value={category.name} onChange={(event) => mapping.setCategory({ ...category, name: event.target.value })} className="field" />
           <ColorField value={category.color} onChange={(color) => mapping.setCategory({ ...category, color })} label="Colour of the new tag group" />
         </div>
       )}
@@ -104,7 +104,7 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
         <ul className="max-h-60 space-y-2 overflow-y-auto pr-1">
           {classes.map((name) => (
             <li key={name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-3">
-              <span className="truncate text-sm text-gray-800" title={name}>{name}</span>
+              <span className="truncate text-sm text-gray-900" title={name}>{name}</span>
               {control(name)}
             </li>
           ))}

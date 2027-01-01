@@ -1,6 +1,7 @@
 import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, type TooltipContentType } from 'recharts';
 import type { MouseEvent, RefObject } from 'react';
 import { CHART_CONFIG } from './chartConfig';
+import { shortCount } from './finding';
 import type { UseChartMultiSelectResult } from './useChartMultiSelect';
 
 export interface HistogramChartClickHandlers {
@@ -15,20 +16,25 @@ export interface HistogramChartProps<T> {
   tooltip: TooltipContentType;
   multiSelect: UseChartMultiSelectResult<T>;
   chartClick: HistogramChartClickHandlers;
-  /** Another colour only where it means something, as for the red of a picture. */
-  color?: string;
   prefersReducedMotion?: boolean;
 }
 
+/** A letter of `type-figure`, in pixels. */
+const LETTER = 7.1;
+
 /** The number of a bar, above it. With these a chart needs no scale at its side. */
 function BarValue({ x = 0, y = 0, width = 0, value }: { x?: number; y?: number; width?: number; value?: number | string }) {
-  if (!value) return null;
+  const text = value && shortCount(Number(value), width / (1 - CHART_CONFIG.barGap) / LETTER);
+  if (!text) return null;
   return (
-    <text x={x + width / 2} y={y - 5} textAnchor="middle" className="pointer-events-none" style={{ ...CHART_CONFIG.axisStyle, fontWeight: 500 }}>
-      {value.toLocaleString()}
+    <text x={x + width / 2} y={y - 5} textAnchor="middle" fill="currentColor" className="type-figure pointer-events-none text-gray-900">
+      {text}
     </text>
   );
 }
+
+/** Without the numbers of "Poor (0-0.3)", which the words under the pointer have. */
+const shortName = (name: string) => name.replace(/ \(.*\)$/, '');
 
 export function HistogramChart<T>({
   data,
@@ -37,14 +43,13 @@ export function HistogramChart<T>({
   tooltip,
   multiSelect,
   chartClick: { containerRef, handleContainerClick },
-  color = 'var(--color-brand-500)',
   prefersReducedMotion = false,
 }: HistogramChartProps<T>) {
   return (
-    <div ref={containerRef} onClick={handleContainerClick} className="chart-clickable h-full cursor-pointer">
+    <div ref={containerRef} onClick={handleContainerClick} className="chart-clickable h-full cursor-pointer text-gray-600">
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-        <BarChart data={data} margin={CHART_CONFIG.margin} barCategoryGap="12%">
-          <XAxis dataKey={String(xKey)} tick={CHART_CONFIG.axisStyle} axisLine={{ stroke: 'var(--edge, #e5e7eb)' }} tickLine={false} interval="preserveStartEnd" />
+        <BarChart data={data} margin={CHART_CONFIG.margin} barCategoryGap={`${CHART_CONFIG.barGap * 100}%`}>
+          <XAxis dataKey={String(xKey)} tick={{ className: 'type-figure', fill: 'currentColor' }} tickFormatter={shortName} minTickGap={8} axisLine={{ stroke: 'var(--rule)' }} tickLine={false} interval="preserveStartEnd" />
           <Tooltip content={tooltip} cursor={{ fill: CHART_CONFIG.tooltipCursorFill, stroke: 'none' }} />
           <Bar
             dataKey={String(yKey)}
@@ -57,7 +62,7 @@ export function HistogramChart<T>({
             style={{ outline: 'none' }}
           >
             {data.map((_, index) => (
-              <Cell key={index} fill={color} opacity={!multiSelect.hasSelection || multiSelect.selectedIndices.has(index) ? 1 : 0.3} />
+              <Cell key={index} fill={!multiSelect.hasSelection || multiSelect.selectedIndices.has(index) ? CHART_CONFIG.bar : CHART_CONFIG.otherBar} />
             ))}
             <LabelList dataKey={String(yKey)} content={<BarValue />} />
           </Bar>

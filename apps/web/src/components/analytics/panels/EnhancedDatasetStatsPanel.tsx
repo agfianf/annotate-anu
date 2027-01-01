@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import { ErrorState } from '@/components/ui/PageState';
+import { tabClass } from '@/components/ui/tab-class';
 import type { PanelProps } from '@/types/analytics';
 import { useEnhancedDatasetStats } from '@/hooks/useEnhancedDatasetStats';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { cn } from '@/lib/utils';
 import { PanelSkeleton } from '../PanelSkeleton';
 import { OverviewTab } from './dataset-stats/OverviewTab';
 import { DimensionsTab } from './dataset-stats/DimensionsTab';
@@ -30,19 +30,9 @@ export default function EnhancedDatasetStatsPanel({ projectId, onFilterUpdate }:
 
   return (
     <div className="flex h-full flex-col">
-      <div role="group" aria-label="Statistics" className="flex shrink-0 gap-4 overflow-x-auto border-b border-gray-200 px-4 scrollbar-none">
+      <div role="group" aria-label="Statistics" className="flex h-10 shrink-0 gap-5 overflow-x-auto border-b border-rule px-4 [scrollbar-width:none] sm:px-6">
         {TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={activeTab === id}
-            onClick={() => setActiveTab(id)}
-            className={cn(
-              'py-2.5 text-[13px] font-medium transition-colors focus-visible:-outline-offset-2',
-              // A shadow, since Explore gives every border one grey
-              activeTab === id ? 'text-brand-700 shadow-[inset_0_-2px_0_var(--color-brand-600)]' : 'text-gray-600 hover:text-gray-900'
-            )}
-          >
+          <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)} className={tabClass(activeTab === id)}>
             {label}
           </button>
         ))}

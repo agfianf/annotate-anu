@@ -164,7 +164,7 @@ function ModelSettings({ model, models, onModelChange, onClose, projectId, selec
         </>
       }
     >
-      <div className="even-borders space-y-5">
+      <div className="space-y-5">
         <div>
           <ModelSelect models={models} value={model.id} onChange={onModelChange} disabled={isStarting} />
           {classes.length > 0 && (
@@ -174,17 +174,17 @@ function ModelSettings({ model, models, onModelChange, onClose, projectId, selec
             </p>
           )}
         </div>
-        <label className="flex items-center gap-2.5 text-sm text-gray-800">
-          <input type="checkbox" checked={createTags} onChange={(event) => setCreateTags(event.target.checked)} className="h-4 w-4 accent-brand-600" />
+        <label className="flex items-center gap-2.5 text-sm text-gray-900">
+          <input type="checkbox" checked={createTags} onChange={(event) => setCreateTags(event.target.checked)} className="size-4 accent-brand-600" />
           Add the class to each image as a tag
         </label>
         {createTags && classes.length > 0 && (
-          <details className="rounded-lg border border-gray-300">
-            <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium text-gray-900 hover:bg-gray-50">
+          <details className="rounded-xs border border-rule">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-gray-900 hover:bg-band">
               Tag names
               <span className="ml-2 font-normal text-gray-600">{mapping.problem ?? 'Same as the classes, unless you change them'}</span>
             </summary>
-            <div className="border-t border-gray-200 p-4">
+            <div className="border-t border-rule p-4">
               <LabelMapping mapping={mapping} categories={categories} />
             </div>
           </details>

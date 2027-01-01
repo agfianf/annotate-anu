@@ -1,12 +1,10 @@
-/**
- * CategoryGroup Component
- * Collapsible category with nested tags for tag selection modals
- */
+/** A group of tags that opens and closes, to choose tags from. */
 
-import { Check, ChevronDown, ChevronRight } from '@/components/ui/icons';
+import { ChevronRight } from '@/components/ui/icons';
 import { useEffect, useRef, useState } from 'react';
 import type { TagCategory } from '../lib/data-management-client';
 import { getCategorySelectionState } from '../lib/tag-utils';
+import { cn } from '../lib/utils';
 
 interface CategoryGroupProps {
   category: TagCategory;
@@ -32,90 +30,51 @@ export default function CategoryGroup({
   const isExpanded = isForcedOpen || isToggledOpen;
   const checkboxRef = useRef<HTMLInputElement>(null);
 
-  const categoryTags = category.tags || [];
-  const selectionState = getCategorySelectionState(category, selectedTagIds);
+  const name = category.display_name || category.name;
+  const tags = category.tags || [];
+  const { all, some } = getCategorySelectionState(category, selectedTagIds);
 
-  // Update checkbox indeterminate state
   useEffect(() => {
-    if (checkboxRef.current) {
-      checkboxRef.current.indeterminate = selectionState.some;
-    }
-  }, [selectionState.some]);
-
-  const handleHeaderClick = () => {
-    setIsToggledOpen(!isToggledOpen);
-  };
-
-  const handleToggleTag = (tagId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    onToggleTag(tagId);
-  };
+    if (checkboxRef.current) checkboxRef.current.indeterminate = some;
+  }, [some]);
 
   return (
-    <div className="border border-gray-200 rounded-lg overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 transition-colors hover:bg-brand-50/50">
+    <div>
+      <div className="flex h-9 items-center gap-2.5 bg-band px-3">
         <input
           ref={checkboxRef}
           type="checkbox"
-          checked={selectionState.all}
+          checked={all}
           onChange={() => category.id && onSelectAll(category.id)}
-          disabled={categoryTags.length === 0}
-          aria-label={`All tags of ${category.display_name || category.name}`}
-          className="h-4 w-4 cursor-pointer accent-brand-600"
+          disabled={tags.length === 0}
+          aria-label={`All tags of ${name}`}
+          className="size-4 shrink-0 cursor-pointer accent-brand-600"
         />
-        <button type="button" onClick={handleHeaderClick} aria-expanded={isExpanded} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          <span className="h-3 w-3 flex-shrink-0 rounded-full border border-black/10" style={{ backgroundColor: category.color }} />
-          <span className="flex-1 truncate text-sm font-semibold text-gray-900">{category.display_name || category.name}</span>
-          <span className="text-xs tabular-nums text-gray-600">{categoryTags.length}</span>
-          {isExpanded ? <ChevronDown className="h-4 w-4 text-gray-500" /> : <ChevronRight className="h-4 w-4 text-gray-500" />}
+        <button type="button" onClick={() => setIsToggledOpen(!isToggledOpen)} aria-expanded={isExpanded} className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left">
+          <span aria-hidden="true" className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: category.color }} />
+          <span className="type-name min-w-0 flex-1 truncate text-gray-900" title={name}>
+            {name}
+          </span>
+          <span className="type-figure text-gray-600">{tags.length.toLocaleString()}</span>
+          <ChevronRight className={cn('size-3.5 shrink-0 text-gray-600 transition-transform duration-150 motion-reduce:transition-none', isExpanded && 'rotate-90')} />
         </button>
       </div>
 
-      {/* Nested Tags List */}
-      {isExpanded && (
-        <div className="bg-gray-50/50">
-          {categoryTags.length === 0 ? (
-            <div className="px-6 py-3 text-sm text-gray-600 text-center">
-              No tags in this category
-            </div>
-          ) : (
-            <div className="space-y-0.5 p-1">
-              {categoryTags.map((tag) => {
-                const isSelected = selectedTagIds.includes(tag.id);
-                return (
-                  <label
-                    key={tag.id}
-                    className="flex items-center gap-3 px-6 py-2 hover:bg-white rounded cursor-pointer transition-colors group"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={(e) => handleToggleTag(tag.id, e as unknown as React.MouseEvent)}
-                      className="w-4 h-4 accent-brand-600"
-                    />
-                    <span
-                      className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: tag.color || category.color }}
-                    />
-                    <span className="text-sm text-gray-700 flex-1 font-medium">
-                      {tag.name}
-                    </span>
-                    {showUsageCount && tag.usage_count != null && (
-                      <span className="text-xs tabular-nums text-gray-600">
-                        {tag.usage_count.toLocaleString()}
-                      </span>
-                    )}
-                    {isSelected && (
-                      <Check className="w-4 h-4 text-brand-600 flex-shrink-0" />
-                    )}
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      {isExpanded && tags.length === 0 && <p className="px-3 py-2 text-xs text-gray-600">No tags in this category</p>}
+      {isExpanded &&
+        tags.map((tag) => {
+          const isSelected = selectedTagIds.includes(tag.id);
+          return (
+            <label key={tag.id} className={cn('flex h-8 cursor-pointer items-center gap-2.5 pl-7 pr-3 transition-colors', isSelected ? 'bg-brand-50' : 'hover:bg-band')}>
+              <input type="checkbox" checked={isSelected} onChange={() => onToggleTag(tag.id)} className="size-4 shrink-0 accent-brand-600" />
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: tag.color || category.color }} />
+              <span className="min-w-0 flex-1 truncate text-sm text-gray-900" title={tag.name}>
+                {tag.name}
+              </span>
+              {showUsageCount && tag.usage_count != null && <span className="type-figure text-gray-600">{tag.usage_count.toLocaleString()}</span>}
+            </label>
+          );
+        })}
     </div>
   );
 }
