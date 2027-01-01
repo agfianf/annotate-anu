@@ -4,9 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import CategoryGroup from '@/components/CategoryGroup';
 import { Button } from '@/components/ui/button';
-import { Plus, Search, Tag as TagIcon } from '@/components/ui/icons';
+import { Plus, Tag as TagIcon } from '@/components/ui/icons';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import { SearchField } from '@/components/ui/SearchField';
 import type { Tag } from '@/lib/data-management-client';
 import { tagCategoriesQuery } from '@/lib/explore-queries';
 import { filterCategoriesBySearch } from '@/lib/tag-utils';
@@ -19,15 +20,18 @@ interface TagPickerDialogProps {
   scope: string;
   /** With "remove": the tags found on the selected images. */
   presentTags?: Tag[];
+  /** Chosen from the start. */
+  initialTagIds?: string[];
   isPending: boolean;
   onSubmit: (tagIds: string[]) => void;
-  onCreateTag?: () => void;
+  /** Gets what is chosen so far, which goes on the images together with the new tag. */
+  onCreateTag?: (tagIds: string[]) => void;
   onClose: () => void;
 }
 
-export function TagPickerDialog({ projectId, mode, scope, presentTags, isPending, onSubmit, onCreateTag, onClose }: TagPickerDialogProps) {
+export function TagPickerDialog({ projectId, mode, scope, presentTags, initialTagIds = [], isPending, onSubmit, onCreateTag, onClose }: TagPickerDialogProps) {
   const [search, setSearch] = useState('');
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>(initialTagIds);
   const { data: allCategories, isPending: isLoading, error, refetch, isFetching } = useQuery(tagCategoriesQuery(projectId));
 
   const categories = useMemo(() => {
@@ -62,7 +66,7 @@ export function TagPickerDialog({ projectId, mode, scope, presentTags, isPending
       footer={
         <>
           {mode === 'add' && onCreateTag && (
-            <Button variant="ghost" onClick={onCreateTag} className="mr-auto">
+            <Button variant="ghost" onClick={() => onCreateTag(selectedTagIds)} disabled={isPending} className="mr-auto">
               <Plus />
               New tag
             </Button>
@@ -94,27 +98,17 @@ export function TagPickerDialog({ projectId, mode, scope, presentTags, isPending
           icon={TagIcon}
           title={mode === 'add' ? 'This project has no tags yet' : 'These images carry no tags'}
           className="py-6"
-          action={mode === 'add' && onCreateTag ? <Button onClick={onCreateTag}><Plus />Create the first tag</Button> : undefined}
+          action={mode === 'add' && onCreateTag ? <Button onClick={() => onCreateTag([])}><Plus />Create the first tag</Button> : undefined}
         >
           {mode === 'add' ? 'Tags group images, for example by quality or by scene.' : undefined}
         </EmptyState>
       ) : (
-        <div className="even-borders space-y-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-            <input
-              type="text"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              aria-label="Search tags"
-              placeholder="Search tags"
-              className="field pl-9"
-            />
-          </div>
+        <div className="space-y-3">
+          <SearchField label="Search tags" value={search} onChange={setSearch} className="block" />
           {shown.length === 0 ? (
             <p className="py-6 text-center text-sm text-gray-600">No tag is called &quot;{search}&quot;.</p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-rule border border-rule">
               {shown.map((category) => (
                 <CategoryGroup
                   key={category.id}

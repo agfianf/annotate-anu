@@ -8,7 +8,8 @@ This module also holds the request and response models built directly on top of 
 """
 
 import re
-from typing import Annotated, Literal, NamedTuple
+from datetime import datetime
+from typing import Annotated, Literal, NamedTuple, Self
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
@@ -22,6 +23,11 @@ from app.schemas.data_management import (
 )
 
 MatchMode = Literal["AND", "OR"]
+
+#: What a review said about an image of a project
+ReviewVerdict = Literal["good", "needs_fix"]
+#: The verdicts as a filter knows them, with a word for images nobody looked at yet
+ReviewState = Literal["good", "needs_fix", "unreviewed"]
 
 #: Upper bound on how many images a filter-scoped bulk action may resolve in one request.
 MAX_FILTER_RESOLVED_IMAGES = 50_000
@@ -54,6 +60,43 @@ def _label_condition_text(text: str) -> str:
     return text
 
 
+#: The grid an area of the image is named by. The heatmaps of Explore have the same one
+REGION_COLUMNS, REGION_ROWS = 32, 24
+
+_REGION = re.compile(r"\d{1,2}(?:,\d{1,2}){3}", re.ASCII)
+
+
+class Region(NamedTuple):
+    """An area of the image in cells of a grid of 32 columns and 24 rows, counted from 0 at the upper left. All four belong to it."""
+
+    left: int
+    top: int
+    right: int
+    bottom: int
+
+
+def parse_region(text: str) -> Region:
+    if not _REGION.fullmatch(text):
+        raise ValueError("must be <left>,<top>,<right>,<bottom> in cells")
+    region = Region(*map(int, text.split(",")))
+    if not (
+        region.left <= region.right < REGION_COLUMNS and region.top <= region.bottom < REGION_ROWS
+    ):
+        raise ValueError(f"must be inside {REGION_COLUMNS} columns and {REGION_ROWS} rows")
+    return region
+
+
+def _region_text(text: str) -> str:
+    parse_region(text)
+    return text
+
+
+#: The largest whole number of a Postgres column of 4 bytes
+MAX_INT = 2_147_483_647
+
+RegionText = Annotated[str, AfterValidator(_region_text)]
+
+
 class ImageFilterParams(BaseModel):
     """Canonical set of image-membership filters, shared by gallery, export, and analytics.
 
@@ -64,6 +107,14 @@ class ImageFilterParams(BaseModel):
     - `is_annotated` means **an annotation of any kind**: a tag (`image_tags`), a box (`detections`), a mask (`segmentations`), or a pose (`keypoints`). Those are exactly the four tables that maintain the `images.is_annotated` column, and the predicate is built from the same mapping the write path uses, so the filter and the column can never disagree. It is not a per-kind filter: an image carrying only a classification tag matches `is_annotated=True` even though it has no geometry, and `is_annotated=False` means no annotation of any kind.
     - `labels` keeps images with a box (`detections`) or an outline (`segmentations`) of **any** of the labels, looked for in the same job or tasks as `is_annotated`. A label may carry a confidence range; a shape without a confidence was drawn by a person and counts as 1. Each entry is one string because a query string cannot carry nested objects.
     - `has_suggestions` keeps images on which a model's suggestion still waits for a decision (`predictions` with the state `open`), looked for in the same job or tasks as `is_annotated`. A suggestion is no annotation: it changes neither `is_annotated` nor any of the counts.
+    - `review` keeps images with any of the given verdicts. A verdict belongs to the image in this project, not to a job, and is no annotation.
+    - `longer_side_min` / `longer_side_max` look at the larger of width and height, both ends included. An image whose width or height is unknown never matches them. They are what a bar of the size chart selects; `width_*` and `height_*` constrain each side on its own.
+    - `aspect_ratio_min` / `aspect_ratio_max` look at width divided by height, rounded to three decimals, both ends included. An image whose width or height is unknown never matches them.
+    - `box_*` and `polygon_*` describe **one object**: an image matches when one and the same box meets every `box_*` constraint, and one and the same polygon every `polygon_*` constraint. With both kinds the image needs such a box and such a polygon. `labels` then has to hold for that object as well. They are looked for in the same job or tasks as `is_annotated`. (`bbox_count_*` and `polygon_count_*` count objects and are not about one of them.)
+    - `box_size_*` and `polygon_size_*` are the side of a square as large as the object, in pixels of the image. An image of unknown size never matches them.
+    - `box_region` / `polygon_region` name an area as `<left>,<top>,<right>,<bottom>` in cells of a grid of 32 columns and 24 rows, counted from 0, all four included. An object matches when it covers any part of the area.
+    - `object_*` describe **one object** of either kind: an image matches when one and the same box or polygon meets every `object_*` constraint, and the `labels` too. Next to `box_*` or `polygon_*` they hold for that very object. `object_size_*` is its size as in `box_size_*`. The others are about the pixels inside the object and mean the same as the fields without `object_` do for a whole image; an object that was not measured yet never matches them. (`object_count_*` counts objects and is not about one of them.)
+    - `labels_together` keeps images that have **each** of these labels, while `labels` needs one of them. Any box or outline of the label will do: what `box_*`, `polygon_*`, `object_*` and `labels` ask of an object is not asked of these.
     - `filepath_pattern` is a glob (`*`, `?`) matched case-insensitively against the whole path; `filepath_paths` are directory prefixes combined with OR.
     - Quality, RGB, and `issues` constraints only ever match images whose quality metrics finished computing; an image without completed metrics is excluded as soon as any of them is set.
     """
@@ -88,11 +139,106 @@ class ImageFilterParams(BaseModel):
         description="True matches images with at least one open suggestion of a model, False images without one. Accepted and rejected suggestions do not count",
     )
 
+    # What a review said
+    review: list[ReviewState] | None = Field(
+        default=None,
+        description="Images with any of these verdicts of a review in this project. `unreviewed` stands for images without one",
+    )
+
     # Labels of boxes and outlines
     labels: list[Annotated[str, AfterValidator(_label_condition_text)]] | None = Field(
         default=None,
         description="Images with a box or an outline of any of these labels. Each entry is a label id, or `<label id>:<lowest>:<highest>` to look only at shapes in that confidence range (0-1)",
     )
+
+    labels_together: list[UUID] | None = Field(
+        default=None, description="Images that have each of these labels on a box or an outline"
+    )
+
+    # One box that meets all of these
+    box_size_min: float | None = Field(
+        default=None, ge=0, description="Side of a square as large as the box, in pixels"
+    )
+    box_size_max: float | None = Field(default=None, ge=0)
+    box_ratio_min: float | None = Field(
+        default=None, ge=0, description="Width of the box divided by its height, in pixels"
+    )
+    box_ratio_max: float | None = Field(default=None, ge=0)
+    box_width_min: float | None = Field(
+        default=None, ge=0, description="Width of the box as a part of the image (0-1)"
+    )
+    box_width_max: float | None = Field(default=None, ge=0)
+    box_height_min: float | None = Field(
+        default=None, ge=0, description="Height of the box as a part of the image (0-1)"
+    )
+    box_height_max: float | None = Field(default=None, ge=0)
+    box_region: RegionText | None = Field(
+        default=None,
+        description="Area a box covers a part of: `<left>,<top>,<right>,<bottom>` in cells of 32 columns and 24 rows",
+    )
+
+    # One polygon that meets all of these
+    polygon_size_min: float | None = Field(
+        default=None, ge=0, description="Side of a square as large as the polygon, in pixels"
+    )
+    polygon_size_max: float | None = Field(default=None, ge=0)
+    polygon_points_min: int | None = Field(
+        default=None, ge=0, le=MAX_INT, description="Points of the polygon"
+    )
+    polygon_points_max: int | None = Field(default=None, ge=0, le=MAX_INT)
+    polygon_fill_min: float | None = Field(
+        default=None, ge=0, description="Part of the box around the polygon that is inside it (0-1)"
+    )
+    polygon_fill_max: float | None = Field(default=None, ge=0)
+    polygon_region: RegionText | None = Field(
+        default=None, description="Area a polygon covers a part of, written as `box_region`"
+    )
+
+    # One box or polygon that meets all of these
+    object_size_min: float | None = Field(
+        default=None, ge=0, description="Side of a square as large as the object, in pixels"
+    )
+    object_size_max: float | None = Field(default=None, ge=0)
+    object_red_min: float | None = Field(
+        default=None, ge=0, le=1, description="Average red inside the object (0-1)"
+    )
+    object_red_max: float | None = Field(default=None, ge=0, le=1)
+    object_green_min: float | None = Field(
+        default=None, ge=0, le=1, description="Average green inside the object (0-1)"
+    )
+    object_green_max: float | None = Field(default=None, ge=0, le=1)
+    object_blue_min: float | None = Field(
+        default=None, ge=0, le=1, description="Average blue inside the object (0-1)"
+    )
+    object_blue_max: float | None = Field(default=None, ge=0, le=1)
+    object_brightness_min: float | None = Field(
+        default=None, ge=0, le=1, description="Average light inside the object (0-1)"
+    )
+    object_brightness_max: float | None = Field(default=None, ge=0, le=1)
+    object_contrast_min: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="How much the pixels of the object differ in light (0-1)",
+    )
+    object_contrast_max: float | None = Field(default=None, ge=0, le=1)
+    object_laplacian_min: float | None = Field(
+        default=None,
+        ge=0,
+        description="Sharpness of the object: the variance of the Laplacian, without an upper end",
+    )
+    object_laplacian_max: float | None = Field(default=None, ge=0)
+    object_colorfulness_min: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="Difference between the strongest and the weakest channel average of the object (0 is grey)",
+    )
+    object_colorfulness_max: float | None = Field(default=None, ge=0, le=1)
+    object_warmth_min: float | None = Field(
+        default=None, ge=-1, le=1, description="Average red of the object minus blue (-1 to 1)"
+    )
+    object_warmth_max: float | None = Field(default=None, ge=-1, le=1)
 
     # Identity and path
     search: str | None = Field(default=None, max_length=255)
@@ -105,6 +251,12 @@ class ImageFilterParams(BaseModel):
     width_max: int | None = Field(default=None, ge=0)
     height_min: int | None = Field(default=None, ge=0)
     height_max: int | None = Field(default=None, ge=0)
+    longer_side_min: int | None = Field(
+        default=None, ge=0, description="Minimum of the larger of width and height, in pixels"
+    )
+    longer_side_max: int | None = Field(
+        default=None, ge=0, description="Maximum of the larger of width and height, in pixels"
+    )
     file_size_min: int | None = Field(default=None, ge=0)
     file_size_max: int | None = Field(default=None, ge=0)
     aspect_ratio_min: float | None = Field(
@@ -151,6 +303,12 @@ class ImageFilterParams(BaseModel):
     sharpness_max: float | None = Field(
         default=None, ge=0, le=1, description="Maximum sharpness score (0-1)"
     )
+    laplacian_min: float | None = Field(
+        default=None,
+        ge=0,
+        description="Minimum sharpness as it was measured: the variance of the Laplacian, without an upper end",
+    )
+    laplacian_max: float | None = Field(default=None, ge=0)
     brightness_min: float | None = Field(
         default=None, ge=0, le=1, description="Minimum brightness score (0-1)"
     )
@@ -189,6 +347,17 @@ class ImageFilterParams(BaseModel):
     blue_max: float | None = Field(
         default=None, ge=0, le=1, description="Maximum blue channel average (0-1)"
     )
+    colorfulness_min: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="Minimum difference between the strongest and the weakest channel average (0 is grey)",
+    )
+    colorfulness_max: float | None = Field(default=None, ge=0, le=1)
+    warmth_min: float | None = Field(
+        default=None, ge=-1, le=1, description="Minimum red channel average minus blue (-1 to 1)"
+    )
+    warmth_max: float | None = Field(default=None, ge=-1, le=1)
 
     # Quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate
     issues: list[str] | None = Field(
@@ -211,10 +380,10 @@ class FilterScope(BaseModel):
     excluded_image_ids: list[UUID] = Field(default_factory=list)
 
 
-class BulkTagScopedRequest(BaseModel):
-    """Bulk tag request that names its targets either explicitly or by filter.
+class BulkImageTargets(BaseModel):
+    """The images a bulk request acts on, named either explicitly or by filter.
 
-    Send `shared_image_ids` for an explicit list (the original request shape, unchanged), or `scope` to act on every image matching a filter set. Exactly one of the two must be present.
+    Send `shared_image_ids` for an explicit list, or `scope` to act on every image matching a filter set. Exactly one of the two must be present.
     """
 
     shared_image_ids: list[UUID] | None = Field(
@@ -222,19 +391,13 @@ class BulkTagScopedRequest(BaseModel):
         max_length=500,
         description="Explicit image IDs to act on. Omit when using `scope`.",
     )
-    tag_ids: list[UUID] = Field(
-        ...,
-        min_length=1,
-        max_length=50,
-        description="Tag IDs to add",
-    )
     scope: FilterScope | None = Field(
         default=None,
         description="Act on every image matching these filters, minus `excluded_image_ids`. Resolved at action time.",
     )
 
     @model_validator(mode="after")
-    def _exactly_one_target(self) -> "BulkTagScopedRequest":
+    def _exactly_one_target(self) -> Self:
         has_ids = bool(self.shared_image_ids)
         has_scope = self.scope is not None
         if has_ids == has_scope:
@@ -246,6 +409,32 @@ class BulkTagScopedRequest(BaseModel):
         if self.scope is None:
             raise ValueError("Request names its images explicitly; there is no scope to resolve")
         return self.scope
+
+
+class BulkTagScopedRequest(BulkImageTargets):
+    """Tags for many images at once."""
+
+    tag_ids: list[UUID] = Field(
+        ...,
+        min_length=1,
+        max_length=50,
+        description="Tag IDs to add",
+    )
+
+
+class BulkReviewRequest(BulkImageTargets):
+    """One verdict for many images at once."""
+
+    state: ReviewVerdict | None = Field(
+        ..., description="The verdict. Null takes the verdict away, so that the image is unreviewed"
+    )
+
+
+class BulkReviewResponse(BaseModel):
+    """What a bulk review did."""
+
+    images_affected: int = Field(..., description="Images that have the verdict now")
+    images_changed: int = Field(..., description="Those that did not have it before")
 
 
 class BulkTagPreviewScopedRequest(BulkTagScopedRequest):
@@ -296,6 +485,11 @@ class SharedImageWithAnnotationPreview(SharedImageWithAnnotations):
     """
 
     annotation_summary: ExploreAnnotationSummary | None = None
+    review_state: ReviewVerdict | None = Field(
+        default=None, description="Verdict of a review. Null while nobody looked"
+    )
+    reviewed_at: datetime | None = None
+    reviewed_by_name: str | None = None
 
 
 class ExplorePageResponse(ExploreResponse):

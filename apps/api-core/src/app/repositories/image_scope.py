@@ -31,11 +31,8 @@ from app.models.annotation import detections, segmentations
 from app.models.data_management import project_images, shared_image_tags, shared_images
 from app.models.image import images
 from app.models.project import labels
-from app.repositories.project_image import (
-    ProjectImageRepository,
-    in_job_or_tasks,
-    with_open_suggestions,
-)
+from app.repositories.project_image import ProjectImageRepository, with_open_suggestions
+from app.repositories.project_scope import in_job_or_tasks
 from app.schemas.image_filters import ImageFilterParams
 
 #: The table `keep_scope` fills. It has metadata of its own, so that migrations do not see it.
@@ -186,6 +183,20 @@ class ImageScopeRepository:
             images.c.shared_image_id.in_(in_scope)
         )
         return await ImageScopeRepository.count_scope(connection, found.distinct())
+
+    @staticmethod
+    async def review_counts(
+        connection: AsyncConnection, project_id: int, ids_query: Select | None = None
+    ) -> dict[str, int]:
+        """How many images of the scope have each verdict, and how many have none yet."""
+        stmt = (
+            select(func.coalesce(project_images.c.review_state, "unreviewed"), func.count())
+            .where(project_images.c.project_id == project_id)
+            .group_by(project_images.c.review_state)
+        )
+        if ids_query is not None:
+            stmt = stmt.where(project_images.c.shared_image_id.in_(scope_ids(ids_query)))
+        return {state: count for state, count in (await connection.execute(stmt)).all()}
 
     @staticmethod
     async def any_suggestion(connection: AsyncConnection, project_id: int) -> bool:

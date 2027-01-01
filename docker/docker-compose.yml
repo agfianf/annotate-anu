@@ -104,11 +104,14 @@ services:
     volumes:
       - api-core-data:/app/data
       - share-data:/data/share
+      # It cuts out the objects of finished jobs, and api-core shows them
+      - thumbnail-cache:/data/cache/thumbnails
       - export-data:/data/exports
     env_file:
       - ../apps/api-core/.env
     environment:
       - SHARE_ROOT=/data/share
+      - SHARE_THUMBNAIL_CACHE_DIR=/data/cache/thumbnails
       - EXPORT_ROOT=/data/exports
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/1

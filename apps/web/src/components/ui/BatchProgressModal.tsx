@@ -65,7 +65,7 @@ export function BatchProgressModal({
         </div>
 
         {/* Progress details list */}
-        <div className="border border-gray-200/50 rounded-(--kept-sm,2px) max-h-64 overflow-y-auto bg-white/40">
+        <div className="border border-gray-200/50 rounded-xs max-h-64 overflow-y-auto bg-white/40">
           <div className="divide-y divide-gray-200/50">
             {progress.map((item, index) => (
               <div
@@ -116,7 +116,7 @@ export function BatchProgressModal({
         <div className="flex justify-end">
           <button
             onClick={onCancel}
-            className="px-4 py-2 glass hover:glass-strong text-gray-900 rounded-(--kept-sm,2px) transition-colors border border-gray-300"
+            className="px-4 py-2 glass hover:glass-strong text-gray-900 rounded-xs transition-colors border border-gray-300"
           >
             {completed === total ? 'Close' : 'Cancel'}
           </button>

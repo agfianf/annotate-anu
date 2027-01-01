@@ -1,9 +1,7 @@
-/**
- * Multi-select dropdown for filtering by multiple tasks
- */
-
-import { useState, useRef, useEffect } from 'react';
-import { Check, ChevronDown, X } from '@/components/ui/icons';
+import { useRef, useState } from 'react';
+import { Check, ChevronDown } from '@/components/ui/icons';
+import { usePopover } from '@/hooks/usePopover';
+import { cn } from '@/lib/utils';
 
 interface Task {
   id: number;
@@ -14,147 +12,58 @@ interface MultiTaskSelectProps {
   tasks: Task[];
   selectedTaskIds: number[];
   onChange: (taskIds: number[]) => void;
-  placeholder?: string;
 }
 
-export function MultiTaskSelect({
-  tasks,
-  selectedTaskIds,
-  onChange,
-  placeholder = 'All tasks',
-}: MultiTaskSelectProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Close on a click outside and on Escape.
-  useEffect(() => {
-    if (!isOpen) return;
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      setIsOpen(false);
-      containerRef.current?.querySelector('button')?.focus();
-    }
-
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
-
-  const handleToggleTask = (taskId: number) => {
-    if (selectedTaskIds.includes(taskId)) {
-      onChange(selectedTaskIds.filter((id) => id !== taskId));
-    } else {
-      onChange([...selectedTaskIds, taskId]);
-    }
-  };
-
-  const handleClearAll = () => {
-    onChange([]);
-    setIsOpen(false);
-  };
-
-  const getDisplayText = () => {
-    if (selectedTaskIds.length === 0) return placeholder;
-    if (selectedTaskIds.length === 1) {
-      const task = tasks.find((t) => t.id === selectedTaskIds[0]);
-      return task?.name || '1 task';
-    }
-    return `${selectedTaskIds.length} tasks`;
-  };
-
+/** Limits the gallery to some tasks. */
+export function MultiTaskSelect({ tasks, selectedTaskIds, onChange }: MultiTaskSelectProps) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const count = selectedTaskIds.length;
+  const words = count === 0 ? 'All tasks' : count === 1 ? (tasks.find(({ id }) => id === selectedTaskIds[0])?.name ?? '1 task') : `${count} tasks`;
   return (
-    <div ref={containerRef} className="relative">
+    <span className="relative">
       <button
+        ref={button}
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        aria-expanded={isOpen}
-        aria-label={`Tasks: ${getDisplayText()}`}
-        className="field relative text-sm flex w-auto max-w-48 items-center pr-8 text-left"
+        onClick={() => setAnchor(anchor ? null : button.current)}
+        aria-haspopup="dialog"
+        aria-expanded={anchor !== null}
+        aria-label={`Tasks: ${words}`}
+        className={cn('relative flex h-9 max-w-48 items-center rounded-xs border bg-white pl-3 pr-8 text-sm transition-colors hover:border-brand-300', count > 0 ? 'border-brand-600 text-brand-700' : 'border-(--control-line) text-gray-900')}
       >
-        <span className="truncate">{getDisplayText()}</span>
-        <ChevronDown
-          className={`absolute right-2 w-4 h-4 text-gray-400 transition-transform ${
-            isOpen ? 'rotate-180' : ''
-          }`}
-        />
+        <span className="truncate">{words}</span>
+        <ChevronDown className="absolute right-2.5 size-3.5 text-gray-600" />
       </button>
+      {anchor && <TaskList anchor={anchor} onClose={() => setAnchor(null)} tasks={tasks} selectedTaskIds={selectedTaskIds} onChange={onChange} />}
+    </span>
+  );
+}
 
-      {isOpen && (
-        <div className="absolute top-full mt-1 left-0 bg-white rounded-lg shadow-lg border border-gray-200 z-50 min-w-[220px] py-1 max-h-64 overflow-y-auto">
-          {/* All Tasks option */}
+function TaskList({ anchor, onClose, tasks, selectedTaskIds, onChange }: MultiTaskSelectProps & { anchor: HTMLElement; onClose: () => void }) {
+  const element = usePopover(onClose, anchor);
+  return (
+    <div ref={element} role="dialog" aria-label="Tasks" className="absolute left-0 top-full z-50 mt-1.5 max-h-72 w-64 overflow-y-auto rounded-xs border border-rule bg-white py-1 shadow-xl">
+      {tasks.length === 0 && <p className="px-3 py-2 text-sm text-gray-600">This project has no tasks</p>}
+      {tasks.map(({ id, name }) => {
+        const isChosen = selectedTaskIds.includes(id);
+        return (
           <button
+            key={id}
             type="button"
-            onClick={handleClearAll}
-            className={`w-full px-3 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 ${
-              selectedTaskIds.length === 0 ? 'text-brand-600 font-medium' : 'text-gray-700'
-            }`}
+            role="checkbox"
+            aria-checked={isChosen}
+            onClick={() => onChange(isChosen ? selectedTaskIds.filter((other) => other !== id) : [...selectedTaskIds, id])}
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-gray-900 hover:bg-band focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
           >
-            <div
-              className={`w-4 h-4 rounded border flex items-center justify-center ${
-                selectedTaskIds.length === 0
-                  ? 'bg-brand-500 border-brand-500'
-                  : 'border-gray-300 dark:border-control!'
-              }`}
-            >
-              {selectedTaskIds.length === 0 && <Check className="w-3 h-3 text-white" />}
-            </div>
-            {placeholder}
+            <span className={cn('grid size-4 shrink-0 place-items-center rounded-xs border', isChosen ? 'border-brand-500 bg-brand-500 text-white' : 'border-(--control-line)')}>{isChosen && <Check className="size-3" />}</span>
+            <span className="truncate">{name}</span>
           </button>
-
-          {tasks.length > 0 && <hr className="my-1 border-gray-100" />}
-
-          {/* Task list */}
-          {tasks.map((task) => (
-            <button
-              key={task.id}
-              type="button"
-              role="checkbox"
-              aria-checked={selectedTaskIds.includes(task.id)}
-              onClick={() => handleToggleTask(task.id)}
-              className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 text-gray-700"
-            >
-              <div
-                className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
-                  selectedTaskIds.includes(task.id)
-                    ? 'bg-brand-500 border-brand-500'
-                    : 'border-gray-300 dark:border-control!'
-                }`}
-              >
-                {selectedTaskIds.includes(task.id) && <Check className="w-3 h-3 text-white" />}
-              </div>
-              <span className="truncate">{task.name}</span>
-            </button>
-          ))}
-
-          {tasks.length === 0 && (
-            <div className="px-3 py-2 text-sm text-gray-600">This project has no tasks</div>
-          )}
-
-          {/* Clear selection footer */}
-          {selectedTaskIds.length > 0 && (
-            <>
-              <hr className="my-1 border-gray-100" />
-              <button
-                type="button"
-                onClick={handleClearAll}
-                className="w-full px-3 py-2 text-left text-sm text-gray-500 hover:text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-              >
-                <X className="w-4 h-4" />
-                Clear selection
-              </button>
-            </>
-          )}
-        </div>
+        );
+      })}
+      {selectedTaskIds.length > 0 && (
+        <button type="button" onClick={() => onChange([])} className="mt-1 w-full border-t border-rule px-3 py-2 text-left text-sm font-medium text-brand-700 hover:bg-band">
+          Show all tasks
+        </button>
       )}
     </div>
   );

@@ -8,7 +8,8 @@ import axios from 'axios';
 import { getAccessToken, getRefreshToken, setTokens, clearTokens, getStoredUser } from './api-client';
 import type { ApiResponse as AuthApiResponse, TokenOnlyResponse } from './api-client';
 import { filterContractToSearchParams, toFilterContract } from './explore-filter-contract';
-import type { ImageFilterContract } from './explore-filter-contract';
+import type { ImageFilterContract, RangeFields } from './explore-filter-contract';
+import type { ExploreObject, ExploreObjects } from './object-crops';
 
 // ============================================================================
 // Types
@@ -56,7 +57,15 @@ export interface SharedImage {
   thumbnail_url: string | null;
   tags: Tag[];
   annotation_summary?: AnnotationSummary;
+  /** What a review said about the image in this project. Null while nobody looked. */
+  review_state?: ReviewVerdict | null;
+  reviewed_at?: string | null;
+  reviewed_by_name?: string | null;
 }
+
+export type ReviewVerdict = 'good' | 'needs_fix';
+/** A verdict as the filters know it, with a word for images nobody looked at yet. */
+export type ReviewState = ReviewVerdict | 'unreviewed';
 
 /**
  * Helper to build absolute thumbnail URL from relative path
@@ -72,21 +81,6 @@ export function getAbsoluteThumbnailUrl(thumbnailUrl: string | null): string | n
   // Build absolute URL using API base
   const apiBase = API_BASE_URL;
   return `${apiBase}${thumbnailUrl}`;
-}
-
-/**
- * Helper to build full-size thumbnail URL (4x = 1024px) from relative path
- */
-export function getFullSizeThumbnailUrl(thumbnailUrl: string | null): string | null {
-  if (!thumbnailUrl) return null;
-
-  const baseUrl = getAbsoluteThumbnailUrl(thumbnailUrl);
-  if (!baseUrl) return null;
-
-  // Add size=4x query parameter for full-size thumbnail (1024px)
-  const url = new URL(baseUrl, window.location.origin);
-  url.searchParams.set('size', '4x');
-  return url.toString();
 }
 
 export interface BulkRegisterResponse {
@@ -225,7 +219,7 @@ export interface JobAssociation {
   assignee_email: string | null;
 }
 
-export interface ExploreFilters {
+export interface ExploreFilters extends RangeFields {
   page?: number;
   page_size?: number;
   search?: string;
@@ -238,45 +232,26 @@ export interface ExploreFilters {
   is_annotated?: boolean;
   /** Images with a suggestion of a model that nobody has decided on yet, or without one. */
   has_suggestions?: boolean;
+  /** Images with any of these verdicts of a review. */
+  review?: ReviewState[];
   /** Images with a box or an outline of any of these labels: `<label id>`, or `<label id>:<lowest>:<highest>` with confidences from 0 to 1. */
   labels?: string[];
+  /** Images with an object of each of these labels. */
+  labels_together?: string[];
+  /** Images with a box that reaches into this area: its left, top, right and bottom cell on a grid of 32 by 24, such as `4,4,20,15`. */
+  box_region?: string;
+  /** The same for an outline. */
+  polygon_region?: string;
   width_min?: number;
   width_max?: number;
   height_min?: number;
   height_max?: number;
-  aspect_ratio_min?: number;
-  aspect_ratio_max?: number;
   file_size_min?: number;
   file_size_max?: number;
-  object_count_min?: number; // Filter by minimum annotation count per image
-  object_count_max?: number; // Filter by maximum annotation count per image
-  bbox_count_min?: number; // Filter by minimum bbox (detection) count per image
-  bbox_count_max?: number; // Filter by maximum bbox (detection) count per image
-  polygon_count_min?: number; // Filter by minimum polygon (segmentation) count per image
-  polygon_count_max?: number; // Filter by maximum polygon (segmentation) count per image
   filepath_pattern?: string;
   filepath_paths?: string[]; // Filter by specific directory paths (checkbox-based)
   include_annotations?: boolean;
   image_uids?: string[]; // Filter by specific image UIDs
-  // Quality metric filters
-  quality_min?: number;
-  quality_max?: number;
-  sharpness_min?: number;
-  sharpness_max?: number;
-  brightness_min?: number;
-  brightness_max?: number;
-  contrast_min?: number;
-  contrast_max?: number;
-  uniqueness_min?: number;
-  uniqueness_max?: number;
-  // RGB channel filters
-  red_min?: number;
-  red_max?: number;
-  green_min?: number;
-  green_max?: number;
-  blue_min?: number;
-  blue_max?: number;
-  // Quality issues filter
   issues?: string[]; // Filter by quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate
 }
 
@@ -812,6 +787,19 @@ export const projectImagesApi = {
     return response.data.data;
   },
 
+  /** One page of the single objects on the images that `explore` finds. */
+  async objects(projectId: string, filters: ImageFilterContract, page: number, pageSize: number, signal?: AbortSignal): Promise<ExploreObjects> {
+    const params = filterContractToSearchParams(filters);
+    params.append('page', String(page));
+    params.append('page_size', String(pageSize));
+    const response: AxiosResponse<ApiResponse<ExploreObjects>> = await dataClient.get(`/api/v1/projects/${projectId}/explore/objects?${params}`, { signal });
+    return response.data.data;
+  },
+
+  /** The address of an object's picture. What follows the # stays in the browser: the image, so that the objects of one are asked for together, and the attempt. */
+  cropUrl: (projectId: string, { kind, id, crop, image_id }: ExploreObject, attempt = 0) =>
+    `${API_BASE_URL}/api/v1/projects/${projectId}/explore/crops?object=${kind}:${id}:${crop}#${image_id}${attempt ? `-${attempt}` : ''}`,
+
   /**
    * Add tags to an image in the project.
    *
@@ -936,6 +924,15 @@ export const projectImagesApi = {
     return response.data.data;
   },
 
+  /** Gives images a verdict, or takes it away with `null`. At most 500 ids, or a scope that the server resolves when the request arrives. */
+  async review(projectId: string, state: ReviewVerdict | null, targets: string[] | ImageSelectionScope): Promise<{ images_affected: number; images_changed: number }> {
+    const response = await dataClient.put(`/api/v1/projects/${projectId}/images/review`, {
+      state,
+      ...(Array.isArray(targets) ? { shared_image_ids: targets } : { scope: serialiseSelectionScope(targets) }),
+    });
+    return response.data.data;
+  },
+
   /**
    * Get sidebar aggregations for FiftyOne-style filtering.
    *
@@ -1019,6 +1016,8 @@ export interface SidebarAggregationResponse {
   images_with_suggestions: number;
   /** Whether any image of the project has one, whatever the filters. */
   has_suggestions: boolean;
+  /** How many of the images found have each verdict of a review. */
+  review: Record<ReviewState, number>;
   categorical_attributes: CategoricalAggregation[];
   numeric_attributes: NumericAggregation[];
   computed: ComputedFieldsAggregation;

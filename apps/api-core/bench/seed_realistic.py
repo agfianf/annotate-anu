@@ -458,6 +458,40 @@ def main() -> None:
         ],
         segmentations,
     )
+    # The pixels of most objects are measured. Numbers of their own, so that the rest of the data stays the same
+    pixel_rng = random.Random(8)
+    histogram = "{" + ",".join(["312"] * 96) + "}"
+    for kind, objects in (("detection", detections), ("segmentation", segmentations)):
+        measures = []
+        for row in objects:
+            if pixel_rng.random() < 0.05:
+                continue
+            light = pixel_rng.betavariate(4, 4)
+            channels = [min(1, max(0, light + pixel_rng.gauss(0, 0.12))) for _ in range(3)]
+            measures.append(
+                (
+                    row[0],
+                    *(round(channel, 4) for channel in channels),
+                    round(sum(channels) / 3, 4),
+                    round(pixel_rng.betavariate(3, 6), 4),
+                    round(pixel_rng.lognormvariate(6, 1.5), 1),
+                    histogram,
+                )
+            )
+        copy.write(
+            f"{kind}_measures",
+            [
+                "object_id",
+                "red",
+                "green",
+                "blue",
+                "brightness",
+                "contrast",
+                "laplacian",
+                "pixel_histogram",
+            ],
+            measures,
+        )
     copy.write(
         "project_activity",
         [

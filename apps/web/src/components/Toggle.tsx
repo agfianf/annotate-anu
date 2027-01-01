@@ -35,14 +35,14 @@ export default function Toggle({ id, checked, onChange, label, 'aria-label': ari
                 />
                 <span
                     className={cn(
-                        'rounded-(--kept-full,2px) bg-gray-400 transition-colors duration-150 peer-checked:bg-brand-600',
+                        'rounded-xs bg-gray-400 transition-colors duration-150 peer-checked:bg-brand-600',
                         'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600',
                         sizes.track
                     )}
                 />
                 <span
                     className={cn(
-                        'absolute left-1 rounded-(--kept-full,2px) bg-knob shadow-sm quiet:shadow-none transition-transform duration-150 ease-out motion-reduce:transition-none',
+                        'absolute left-1 rounded-xs bg-knob transition-transform duration-150 ease-out motion-reduce:transition-none',
                         sizes.knob
                     )}
                 />

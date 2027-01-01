@@ -1,10 +1,10 @@
 # Explore Gallery and Filters
 
-The Explore view is a virtualized image gallery with filtering, selection, bulk tagging, analytics panels, and an image viewer. Use it to review a project's image pool, tag images, and start exports.
+The Explore view is a virtualized image gallery with filtering, selection, a review mode, bulk tagging, charts, and a large view. Use it to review a project's image pool, tag images, and start exports.
 
-**How to read this document.** "Current behaviour" describes what the code in this repository does today. "Planned" describes work that is proposed but not implemented, and is written in the future tense. Nothing outside the Planned section describes a capability that does not exist. Statements here were checked against the source on 2026-09-12, after an independent review of the gallery work found 18 defects and a fix round closed them; the research log they came from is [`.claude/plans/image-gallery-improvements.md`](../../.claude/plans/image-gallery-improvements.md).
+**How to read this document.** "Current behaviour" describes what the code in this repository does today. "Planned" describes work that is proposed but not implemented, and is written in the future tense. Nothing outside the Planned section describes a capability that does not exist. The sections on the grid, selecting, the review and the large view were rewritten on 2027-01-01. The other statements were checked against the source on 2026-09-12, after an independent review of the gallery work found 18 defects and a fix round closed them; the research log they came from is [`.claude/plans/image-gallery-improvements.md`](../../.claude/plans/image-gallery-improvements.md).
 
-**No gallery performance figures appear in this document, because none have been measured.** No browser or API baseline exists for the Explore view. One server-side write was measured, and it is named where it belongs — the bulk-tag throughput under Selection and bulk actions — but it sizes a request ceiling and is not a gallery benchmark. Do not derive one from it.
+**Performance figures** are under [Measurements](#measurements). The bulk-tag throughput under Selection and bulk actions sizes a request ceiling and is not a gallery benchmark.
 
 > **Changed on 2026-09-12: the Annotated filter now counts more images.** "Annotated" used to mean *has a detection or a segmentation*. It now means *has an annotation of any kind* — a classification tag, a detection, a segmentation, or a keypoint. If you run a classification or pose project, its images will move from Unannotated to Annotated, and the analytics coverage tiles will move with them. Nothing was re-annotated; the filter was asking the wrong question and now asks the right one. See [Annotated and unannotated](#annotated-and-unannotated).
 
@@ -17,8 +17,13 @@ The Explore view is a virtualized image gallery with filtering, selection, bulk 
 | Container, selection, export wiring, viewer state | `apps/web/src/components/ProjectExploreTab.tsx` |
 | Image dialog | `apps/web/src/components/explore/ImageDetailDialog.tsx` |
 | Grid and row virtualization | `apps/web/src/components/explore/VirtualizedImageGrid.tsx` |
-| Tile | `apps/web/src/components/explore/ImageThumbnail.tsx` |
-| Viewer image and overlay bounds | `apps/web/src/components/explore/FullscreenImage.tsx` |
+| Tile | `apps/web/src/components/explore/ImageTile.tsx` |
+| Shapes on a picture | `apps/web/src/components/explore/AnnotationOverlay.tsx`, `apps/web/src/lib/drawn-shapes.ts` |
+| Large view: picture, zoom, strip of images | `apps/web/src/components/explore/large/` |
+| Selection and drag | `apps/web/src/components/explore/gallery/useImageSelection.ts`, `apps/web/src/hooks/useTileDrag.ts` |
+| Review | `apps/web/src/components/explore/gallery/useReview.ts`, `apps/web/src/lib/verdict-queue.ts` |
+| Thumbnails in packs | `apps/web/src/lib/thumbnail-pack.ts` |
+| Single objects | `apps/web/src/components/explore/objects/`, `apps/web/src/lib/object-crops.ts`, `apps/api-core/src/app/services/object_crop.py` |
 | Toolbar, chips, counts, density | `apps/web/src/components/explore/toolbar/` |
 | Sidebar | `apps/web/src/components/explore/sidebar/unified/UnifiedExploreSidebar.tsx` |
 | Canonical filter contract (client) | `apps/web/src/lib/explore-filter-contract.ts` |
@@ -46,7 +51,7 @@ Images are laid out in justified rows and the rows are virtualized, so only rows
 
 The density control has five stops — XS, S, M, L, XL — with target row heights of 80, 120, 200, 300, and 400 CSS px (`toolbar/GridSlider.tsx`). The slider is operable with the keyboard and exposes ARIA value attributes; dragging uses Pointer Events, so it works with touch and pen as well as a mouse.
 
-Each tile picks its thumbnail tier from the size it is actually rendered at. The server offers 256, 512, and 1,024 px tiers; the tile chooses the smallest tier that covers its rendered CSS bounds at the device pixel ratio, capped at 2× (`MAX_EFFECTIVE_DPR` in `ImageThumbnail.tsx`). Thumbnails are fetched as authenticated blobs, not through `srcset` — the request carries a bearer token, which a native responsive-image attribute cannot do.
+Each tile picks its thumbnail tier from the size it is actually rendered at. The server offers 256, 512, and 1,024 px tiers; the tile chooses the smallest tier that covers its rendered CSS bounds at the device pixel ratio, capped at 2× (`lib/thumbnail-tier.ts`). Thumbnails are fetched as authenticated blobs, not through `srcset` — the request carries a bearer token, which a native responsive-image attribute cannot do. Those asked for in one moment come together, up to 24 in one answer of `GET /api/v1/share/thumbnails`; one that is missing there is asked for alone, which also says what is wrong with it.
 
 Pagination feedback is local to the bottom of the grid: the sentinel row reserves the height of one incoming row and shows skeleton placeholders while the next page is in flight, honouring the reduced-motion helpers. Loading another page does not blur or cover the images already on screen.
 
@@ -60,10 +65,11 @@ Three failure states are distinct:
 
 ## Keyboard and pointer access
 
-When the gallery is in explicit-actions mode — which is how `ProjectExploreTab` mounts it — every tile carries two real controls instead of hover-only halves of the tile:
+**A click has two halves.** The upper half of a tile selects the image, the lower half opens it. A press on the upper half begins a drag: every image from the first to the last one touched is selected, or deselected when the first one was selected, and the grid scrolls while the pointer is near its edge. Escape during a drag goes back to the selection before it. On touch a drag scrolls as usual, so there only taps count. The Files page uses the same code (`hooks/useTileDrag.ts`).
 
-- A labelled checkbox (`Select {filename}`) toggles selection.
-- A labelled button (`Open {filename}`) opens the image dialog.
+For the keyboard and for screen readers each tile has two controls, which fill the two halves: a checkbox (`Select {filename}`) and a button (`Open {filename}`).
+
+The buttons that take a tag off appear when the pointer is over the tile, so they can appear where a click is about to land. They take no click in the first half second (`.arms-late` in `index.css`).
 
 The grid keeps one roving tab stop. Arrow keys move between images across rows, `Home` and `End` jump to the first and last loaded image, and the tab stop stays on the same image when virtualized rows mount and unmount. Tag controls inside a tile stop propagation, so removing a tag neither selects nor opens the image.
 
@@ -91,15 +97,15 @@ While a filter change is committed but unresolved, the toolbar shows a "Results 
 
 ### One contract, four consumers
 
-There is a single definition of which images a filter set selects, and the gallery, the export snapshot, the saved-view URL, and the analytics panels all use it.
+There is a single definition of which images a filter set selects, and the gallery, the export snapshot, the saved-view URL, and the charts all use it.
 
 On the client that is `ImageFilterContract` in `apps/web/src/lib/explore-filter-contract.ts`: membership fields only, with paging (`page`, `page_size`) and display-only fields (`include_annotations`, `include_bboxes`, `include_polygons`) deliberately outside it, because changing them must never change which images match. The field list is typed as an exhaustive map, so a field added to the gallery query fails to compile until it is added to the contract.
 
-On the server that is `ImageFilterParams` in `apps/api-core/src/app/schemas/image_filters.py`, resolved by `ProjectImageRepository.build_filtered_query` and `filtered_image_ids_subquery`. Export and the filtered analytics panels resolve their images through the same builder, which is what makes the gallery, the export preview, and the exported artifact agree.
+On the server that is `ImageFilterParams` in `apps/api-core/src/app/schemas/image_filters.py`, resolved by `ProjectImageRepository.build_filtered_query` and `filtered_image_ids_subquery`. Export and the charts resolve their images through the same builder, which is what makes the gallery, the export preview, and the exported artifact agree.
 
 ### Membership filters
 
-These change which images match, and therefore the counts, the analytics panels, and the export scope.
+These change which images match, and therefore the counts, the charts, and the export scope.
 
 - **Tags and categories** — tri-state per tag (include, exclude, idle), with an AND/OR match mode for the include set and for the exclude set. Exclusion is applied before inclusion. Category-level toggles apply to every tag in the category.
 - **Task and job** — task IDs, job ID, and annotated/unannotated. A job ID overrides task IDs. See [Annotated and unannotated](#annotated-and-unannotated) below; this filter changed meaning on 2026-09-12.
@@ -107,9 +113,10 @@ These change which images match, and therefore the counts, the analytics panels,
 - **Search** — matches on filename.
 - **File path** — a path pattern and a directory selection from the file tree.
 - **Image UIDs** — a list of shared-image IDs, for targeted review. This is also how "export only my selection" is expressed.
-- **Dimensions** — width, height, aspect ratio, and file size ranges.
+- **Dimensions** — width, height, longer side, aspect ratio, and file size ranges. The longer side (`longer_side_min` / `longer_side_max`) is the larger of width and height; the size chart counts by it and its bars set it. Like the chart, it leaves out images whose width or height is unknown. The aspect ratio is width divided by height, rounded to three decimals. Filter and chart compare it with one expression (`aspect_ratio_within()` in `repositories/project_image.py`), because the column `shared_images.aspect_ratio` was filled by a migration only and is empty for images registered since.
 - **Annotation counts** — object count, bbox count, and polygon count ranges, each with its own minimum and maximum.
-- **Quality metrics** — quality, sharpness, brightness, contrast, uniqueness ranges, RGB channel ranges, and quality issues. Any quality or RGB or issues constraint implicitly requires the image's quality metrics to have status `completed`.
+- **Boxes and polygons** — `box_size`, `box_ratio`, `box_width`, `box_height`, `polygon_size`, `polygon_points`, `polygon_fill` as ranges, and `box_region` and `polygon_region` as `<left>,<top>,<right>,<bottom>`, cells of a grid of 32 × 24 over the image with both ends included. One and the same box has to meet all filters for boxes, its label and confidence included, and one and the same polygon all filters for polygons. With both kinds, an image needs such a box and such a polygon. `labels_together` asks for an object of each of the given labels, whichever objects these are. The rules are in `repositories/shape_filters.py`.
+- **Quality metrics** — quality, sharpness, laplacian (the uncut sharpness), colorfulness, warmth (red minus blue), brightness, contrast, uniqueness ranges, RGB channel ranges, and quality issues. Any quality or RGB or issues constraint implicitly requires the image's quality metrics to have status `completed`.
 
 ### Annotated and unannotated
 
@@ -123,7 +130,7 @@ One related question is deliberately answered separately. The export preview's "
 
 ### Chips, removal, and Clear All
 
-Every active constraint renders its own chip, and removing a chip clears only that constraint — removing a Brightness chip leaves Sharpness in place. The job filter has its own chip, including when it was applied from an analytics panel, and RGB constraints applied from a panel are visible as chips rather than staying invisible.
+Every active constraint renders its own chip, and removing a chip clears only that constraint — removing a Brightness chip leaves Sharpness in place. The job filter has its own chip, including when it was applied from a chart, and RGB constraints applied from a chart are visible as chips rather than staying invisible.
 
 Clear All resets every chip key, the job filter included.
 
@@ -151,7 +158,8 @@ These are **display filters**. They decide which shapes are painted on an image 
 
 - **Labels drawn and lowest confidence drawn** — hide the shapes of a label, or all shapes below a confidence. Both sit under the panel's Display heading, apart from the label filter above. The same predicate is passed to the gallery thumbnails and to the image viewer, so an image looks the same in both.
 - **Annotations with no confidence are always shown.** Manual annotations carry no confidence and must not disappear behind a minimum confidence.
-- **Overlay toggles** — bounding boxes, polygons, labels, and highlight mode.
+- **Overlay toggles** — bounding boxes, polygons and labels, in the panel.
+- **Highlight** — darkens everything outside the shapes. Its button is in the toolbar and in the large view (`H`), and the arrow beside it has the same five levels as the annotation page. Choosing one switches it on. Switching it on shows hidden shapes again, since without any the whole image would be dark.
 - Overlay visibility is part of the gallery request. When overlays are off the client asks the server not to send geometry; counts are returned either way, so the count badges keep working. Toggling an overlay never discards loaded pages — see Requests and caching.
 
 ### Preview truncation
@@ -186,14 +194,39 @@ The write itself is set-based: the scope is frozen once as a statement, then one
 
 Bulk tag and untag accept either an explicit list of image IDs or a filter scope with exclusions.
 
+## Review
+
+A review gives every image of the project a verdict: *Good* or *Needs a fix*. The verdict belongs to the image in this project, not to a job, and it is not an annotation. It is stored on `project_images` with who gave it and when, and everybody in the project sees it.
+
+- **In the grid**, *Review* changes what the upper half does: it marks the image as *Needs a fix* instead of selecting it, and a drag marks many. *Approve the other N* then gives *Good* to those that were seen and not marked. Seen means that the middle of the row stayed on the screen for a moment; images that were only loaded, or scrolled past quickly, do not count.
+- **In the large view**, `1` is *Good* and `2` is *Needs a fix*, and the next image follows. The same key again takes the verdict back.
+- `Z` takes back the last step, in both.
+- A selection can get a verdict outside of a review too, also when it is *all matching* images.
+
+Verdicts are sent one request at a time and the last word about an image wins (`lib/verdict-queue.ts`). One that cannot be saved is taken back on the screen, with a message.
+
+The filter `review` (`good`, `needs_fix`, `unreviewed`) belongs to the filter contract, so saved links, exports and charts know it. `mode=review` in the address opens the page in a review. `PUT /api/v1/projects/{id}/images/review` takes the same two scopes as bulk tags: a list of images or a filter with exclusions.
+
+## Objects
+
+*Objects* (`show=objects` in the address, key `O`) shows every box and polygon as a tile of its own instead of the images. It is not there during a review and while images are chosen for a version, which are about whole images.
+
+- **What is listed.** The objects on the images that the gallery finds with the same filters. Filters about objects narrow the list too: with labels, only objects of these labels; with a filter about boxes, no polygons, and the other way round. A mask that was saved without an outline is left out, because nothing says where it is. The order is that of the gallery, and then the id of the object, which no edit changes.
+- **Black or original** (key `H`). A picture is a JPEG with 8 % around the object. The browser cuts away what is outside of the outline with `clip-path`, so the switch needs no request. A tile has the shape of what is seen in it (`tileRatioOf` in `lib/object-crops.ts`): of the object on black, and of the whole picture otherwise. The rows are those of the image gallery (`lib/justified-layout.ts`). Inside a box, the background stays.
+- **When pictures are made.** When somebody looks at them, or ahead of time by the worker once a job is completed. An edit makes none. The name of the file follows from the photo and the place of the box: after a move, a new picture is cut at the next look, and a change of the label or of the outline inside the same box needs none.
+- **What it costs.** A photo is opened once for all its objects on the way, at most 6 at the same time in api-core and 2 in the worker. The files are in `SHARE_THUMBNAIL_CACHE_DIR/objects`, 320 px at most. Those that nobody looked at for 30 days are deleted, once a day at most. Without a worker everything still works, only the first look takes longer.
+- **Who may see them.** The pictures come from a route with a sign-in, which looks up each object in the project and takes the box and the file from the database. An object of another project, a deleted one and one that was moved since all get the same empty answer.
+- **Charts.** With charts open, *Objects* brings the board *Objects* to the front, and *Images* the board of before (`followGallery` in `components/analytics/panel-tabs.ts`). A board that somebody chose in the meantime stays, and where no chart is open, none opens.
+- **Large view.** A click opens the image with the object marked. The arrows step through the objects. Coming back from *Annotate*, the grid stands where it was.
+
 ## The image dialog
 
-The viewer is a real modal dialog (`explore/ImageDetailDialog.tsx`) implementing the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) directly:
+The large view fills the window. It is a real modal dialog (`explore/ImageDetailDialog.tsx`) implementing the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) directly:
 
 - `role="dialog"`, `aria-modal`, and a named title.
 - It renders through a portal, and the application root is marked `inert` and `aria-hidden` while it is open — which is what actually keeps pointer input and a screen reader's virtual cursor out of the gallery behind it. Portals opened after the dialog, such as the tag picker's dropdown, stay interactive.
 - **The focus trap spans the portals the dialog opens.** The tag picker's dropdown renders as a *sibling* of the dialog, not a descendant, so a trap written as `dialog.contains(target)` would let Tab walk straight out of the modal. Tab off the last control of such a panel returns into the dialog, and Shift+Tab off the first control wraps to the last control of the panel rather than of the dialog. Any new portal opened from inside the viewer has to join the same trap.
-- **Escape is scoped.** Escape inside the tag picker closes the picker, not the viewer. Escape closes the viewer even after a backdrop click has moved focus to the body, because the handler is not bound to the dialog element. A press-and-release on the backdrop closes the viewer; a drag that starts inside the dialog and ends on the backdrop does not.
+- **Escape is scoped.** Escape inside the tag picker closes the picker, not the viewer. Escape closes the viewer even after focus has moved to the body, because the handler is not bound to the dialog element.
 - Tab wraps inside the dialog, focus starts on the dialog, and on close focus returns to the control that opened the viewer, falling back to the tile when the original element was unmounted by row virtualization. A caller can override the destination with `restoreFocusTo`.
 - Arrow keys are handled on the dialog, not on `window`, and are ignored while focus is in a text field, a select, or any editable control.
 
@@ -203,12 +236,15 @@ Inside it:
 
 - Metadata, tags, and job associations for the image. The jobs request is a TanStack query keyed on the image ID, so a slow response for a previously viewed image cannot land on the current one.
 - Previous/Next navigation that continues past the last loaded image: the viewer prefetches near the review boundary and Next stays enabled while another page exists.
-- An "Annotate" action when a job is selected.
+- An "Annotate" button for each job of the image.
+- A strip with the images before and after it.
+- Zoom with the wheel, `+`, `-`, a double click, and `0` to fit. A drag moves the picture.
+- The labels of the image with their counts. Pointing at one leaves only its shapes, and a click keeps it that way.
 - A Retry control when the image itself fails to load, inside the focus trap.
 - The same per-label visibility and confidence rules the thumbnails use.
 - A badge when the loaded geometry is a capped subset, and a badge naming the preview resolution when the source image is larger than the preview.
 
-**Preview resolution.** The viewer loads a thumbnail tier capped at 1,024 px, not original pixels. It labels this rather than pretending otherwise. Enlarging a thumbnail cannot reveal original detail; a true 100 % inspection mode needs a separate authorized original-pixels endpoint.
+**Resolution.** The picture is a thumbnail of up to 1,024 px until it is zoomed. Then the original file is loaded from `GET /api/v1/share/original`, and a note says so until it is there.
 
 Returning from the annotation editor does not restore the grid's scroll position. Instead the gallery header offers an explicit "Resume at {filename}" action, driven by a `sessionStorage` entry written when you leave for the annotation editor.
 
@@ -222,38 +258,47 @@ The export preview reports the scope it resolved — the image count, which cont
 
 The export execution resolves images through the same canonical query as the preview, ordered deterministically, so a manifest of an unchanged project does not reshuffle between exports. Membership is resolved when each request arrives, so a preview and a later run can differ if the project changes in between; the UI says so.
 
-## Analytics panels
+## Charts
 
-Panels are driven by API Core endpoints and are filtered by the same contract as the gallery.
+*Add chart* opens three boards beside the gallery: *Images* for whole images, *Objects* for the pixels inside each box and polygon, and *Annotations* for where the objects are and which shape and label they have. Each is open once or not at all, which is why `panel-tabs.ts` knows a board by its type and nothing else.
 
-### Enhanced dataset statistics
+**A bar is a filter.** What a bar, a cell or an area counts is what the gallery finds when it is chosen. That is why the API sends with every bar its edges and its largest number (`edges`, `highs`), and the page turns them into a filter without any arithmetic of its own (`barsFilter` in `board-logic.ts`). The first bar has everything below it and the last one everything above, so their filters are open on that side.
 
-- **Dimensions** — width/height distribution, aspect ratio histogram, resize recommendations.
-- **Tags** — tag distribution with category grouping.
-- **Quality** — quality score histogram, status counts (pending / completed / failed), issue breakdown.
-- Multi-select filtering: click bars to filter, Cmd/Ctrl+click to add to the selection, then apply.
+**A chart leaves out its own filter and follows all others.** So a chosen range stays one among others and can be moved or widened. `OWN_FILTERS` in `services/explore_board.py` says which filters belong to which chart.
 
-### Annotation analysis
+**Images are counted on one board, objects on the two others.** An image can have objects in several bars, so a bar of objects also says on how many images they are, which is the number the gallery then shows.
 
-- **Coverage** — object count histogram and annotation density.
-- **BBox / Polygon counts** — separate histograms per image.
-- **Spatial** — a 2D heatmap of annotation centre distribution.
-- **Classes** — label distribution with balance metrics.
+**Scales come from the whole project.** Bars do not move when a filter changes, and the grey bars of all images stay comparable. Edges fall on the limits of the quality check, so a striped area always covers whole bars.
 
-### Individual panels (legacy)
+One request answers a board, in three steps with a file each:
 
-`dataset-stats`, `annotation-coverage`, `class-balance`, `spatial-heatmap`, `image-quality`.
+1. `repositories/explore_board.py` reads every image and every object once, in a packed form that goes straight into numpy. A filter that belongs to a chart is not applied yet: each row gets a bit that says whether it meets it.
+2. `services/board_counts.py` puts the bits together for each chart, without its own filter, and counts. It knows no database.
+3. `services/explore_board.py` says which chart counts what, and `services/board_scales.py` where its bars begin and end.
 
-### Panel behaviour
+So one more filter costs next to nothing. On 10,000 images with 74,000 objects a board takes between 0.1 and 0.3 seconds, most of it for reading the rows.
 
-- Histogram bins use Sturges' rule.
-- Aggregations are computed in SQL over the filtered set rather than by materialising image IDs in Python, so they stay exact above the sizes at which the old handlers truncated.
-- A zero-match filter reports zero. It is distinguishable from "no filter applied", which was previously not the case — an empty result used to fall back to the project total.
-- Where a panel samples rather than counting, it reports its sample size instead of presenting the result as exact.
-- Quality processing runs as a background job with progress tracking.
-- Quality averages reach the response model under the field names it declares. They were briefly dropped in transit by a label/field mismatch, which rendered every average empty for every project without erroring anywhere; `test_analytics_panels.py` now asserts values rather than status, and `test_no_panel_silently_drops_a_repository_key` generalises that check over every dict-to-model hand-off in the router.
+The older endpoints (`dataset-stats`, `enhanced-dataset-stats`, `annotation-analysis` and the others) are still there for other programs, such as the MCP server. The web app no longer asks them.
 
-The sidebar aggregation endpoint (`/explore/sidebar`) is a separate path from the analytics panels, but it is on the same canonical contract as of 2026-09-12: it binds the whole `ImageFilterParams` contract, counts in SQL, and carries the filtered set as a subquery rather than as a materialised ID list. Its facet semantics are described under [Sidebar facets](#sidebar-facets-what-the-numbers-describe).
+The sidebar aggregation endpoint (`/explore/sidebar`) is a separate path, but it takes the same filters. Its facet semantics are described under [Sidebar facets](#sidebar-facets-what-the-numbers-describe).
+
+### What is measured of an object
+
+The board *Objects* has the numbers of the image check, but of the pixels inside one box or outline (`services/object_measures.py`).
+
+- **When.** When somebody presses *Measure*. A task of the worker then measures every object of the project that has no numbers, and what people draw meanwhile. One photo is opened once for all its objects, at most 8 at the same time. With photos of 12 megapixels that are about 16 photos per second with 10 objects on each.
+- **What counts.** The pixels in their original size, since a smaller copy of an object looks sharper. The sharpness at the edge looks one pixel beyond it. An object smaller than a pixel has one.
+- **Where it is kept.** In `detection_measures` and `segmentation_measures`, one row for each object. A row without numbers belongs to a photo that could not be read, so that it is not tried again and again. When an object gets another place or shape, a trigger of the database deletes its row, whoever made the change. The label and the confidence may change.
+- **How far it is** stands in Redis and not in a table. A task goes on only while the record there names it, so *Stop* deletes the record. What was measured is kept.
+- **Filters.** `object_*` are about one object, box or polygon. Together with `labels`, `box_*` or `polygon_*` they ask for the same object: with `object_brightness_max` and a label, an image matches when an object of this label is that dark. The list of single objects shows exactly those.
+
+### Adding a chart
+
+1. A filter for it, if there is none: `RANGE_NAMES` in `lib/explore-filter-contract.ts` and `ImageFilterParams` in api-core. The compiler then asks for its name in `filterChips.tsx` and `exportScopes.ts`.
+2. Its bars: the number in `repositories/project_image.py` or `repositories/shape_filters.py`, its scale in `services/board_scales.py`, and both in the board of `services/explore_board.py`. A filter that is not called like its chart goes into `OWN_FILTERS`, and every filter of a chart into `IMAGE_FILTERS` or `OBJECT_FILTERS`.
+3. A file in `components/analytics/boards/image/` or `annotation/`, or a line in `quality-charts.ts`, which *Images* and *Objects* share, or `ObjectTile.tsx` if it only shows one more number. It is a `Tile` with a `Histogram`, `Heatmap`, `Scatter` or `Rows` from `components/analytics/boards/`, which bring the keyboard, the tooltip and the choice along.
+4. A title that says what is counted, a finding in one sentence, and the median or the scale.
+5. `test_explore_boards.py` checks every bar against the gallery. Add the chart to the list in `page-journeys.mjs`, which does the same in a browser for some of them.
 
 ## Saved views and URL state
 
@@ -270,7 +315,7 @@ The Explore view serialises to the URL as a versioned `view` parameter: base64ur
 
 - The gallery and analytics requests carry TanStack Query's abort signal through to Axios, so a superseded filter's request is cancelled rather than racing the current one.
 - Shared thumbnail fetching is **reference counted**: several mounted tiles can share one request, and a tile unmounting does not abort a request another mounted tile still needs.
-- Blob results are held in an LRU cache (300 entries / 256 MiB) that is cleared when the authentication token changes, so one session cannot serve another session's images.
+- Blob results are held in an LRU cache (1,200 entries / 256 MiB) that is cleared when the authentication token changes, so one session cannot serve another session's images.
 - Overlay geometry flags are deliberately **not** part of the gallery query key. They are a display preference, and putting them in the key meant that toggling the overlay changed the key and discarded every loaded page — twenty pages of scrolling lost to a display toggle. The flags are read at fetch time instead: turning geometry on triggers an explicit refetch so the loaded pages gain the geometry they lack, and turning it off keeps what is already downloaded while later pages are fetched without it. The only thing given up is shedding geometry that has already been transferred, which was never the saving worth having.
 - The sidebar aggregation query key is the serialised filter contract, so flipping a tag from include to exclude no longer reuses the previous cache entry.
 
@@ -279,6 +324,8 @@ The Explore view serialises to the URL as a versioned `view` parameter: base64ur
 | What | Where |
 | --- | --- |
 | Sidebar width | `localStorage` — `explorePanelWidth` |
+| Width of the charts, once it was changed | `localStorage` — `exploreChartsWidth` |
+| Charts that are open | `localStorage` — `explore-analytics-panels-{projectId}` |
 | Visibility settings | `localStorage` — `explore-visibility-{projectId}` |
 | Labels drawn and lowest confidence drawn | `localStorage` — `annotation-filters-{projectId}` |
 | "Resume at" image | `sessionStorage` — `explore-resume-{projectId}` |
@@ -301,7 +348,24 @@ This section exists so that "the document says so" is never mistaken for "someon
 
 **Executed and passing.** `pytest src/tests` in `apps/api-core` — **188 passed**, up from 27 at the branch point — covering the canonical filter contract, gallery/export/analytics/sidebar parity, deterministic ordering, the annotated predicate across all four annotation kinds, the export preview's counts and warning, zero-match handling, facet scoping, and the set-based bulk-tag write and its ceilings. The suite also passes with SQLAlchemy warnings promoted to errors (`-W "error::sqlalchemy.exc.SAWarning"`), which is how a self cross-join in the export preview was found. `node tests/browser-regressions.mjs` in `apps/web` — **12/12**, up from 5/5 — covering, for this feature, the image dialog's modal semantics and inertness, arrow keys versus editable controls, Escape after a backdrop click and backdrop click versus drag, focus across a portal the dialog opens and that portal's own Escape, focus restoration to the opening control and its `restoreFocusTo` override, the viewer's job-response race, and authenticated-image cache isolation across sessions. `tsc -b --force` — **0 errors**. `npm run build` — passes. `npm run lint` — 485 problems, against 503 at the branch point; this is a pre-existing backlog, not a clean gate.
 
-**Not executed.** No performance baseline of any kind for this gallery. No screen reader. No real touch input, 200 % zoom, or narrow-viewport layout check. No live resize while the viewer is open. No controlled-failure run of the three error states. No browser check of grid keyboard navigation, chip removal, the count readout, the sidebar sliders, the saved-view error banner, Back/Forward, scroll behaviour, or thumbnail tier selection. The reference-counted image-fetch check exists but cannot currently be run. Everything in this document outside the paragraph above was verified by reading the source.
+**Added on 2027-01-01.** `tests/page-journeys.mjs` drives the drag, the two halves, Escape, the review in the grid and in the large view, its undo, and a verdict that cannot be saved. `tests/browser-regressions.mjs` stops at a check of the Quality page, "crops that are not shown", which fails on the code before this change as well; the checks of Explore come before it and pass.
+
+**Not executed.** No screen reader, no real touch input and no 200 % zoom. No live resize while the large view is open. No controlled-failure run of the three error states.
+
+# Measurements
+
+Made with `node tests/explore-bench.mjs` on 2027-01-01: a project of 10,000 images, headless Chrome at 1440 × 900, the stack of `tests/stack.sh` on a busy machine. The build before and the one after the redesign took turns, three times each; the numbers are the middle ones. Compare them with each other, not with a screen.
+
+| | Before | After |
+| --- | --- | --- |
+| First picture, 270 ms away from the server | 1,760 ms | 1,767 ms |
+| Fifteen pictures, 270 ms away | 2,250 ms | 1,788 ms |
+| Requests until the page is there | 145 | 78 |
+| Scrolling at size XS, 2,000 px a second | 13 frames a second | 32 frames a second |
+| Tiles without a picture during that | 57% | 22% |
+| Scrolling at size M | 57 frames a second | 59 frames a second |
+
+The first picture waits for the sign-in, the project and the list of images, one after the other, so packs do not help it.
 
 ---
 
@@ -314,10 +378,9 @@ Real constraints a maintainer will otherwise be bitten by:
 - Annotation preview truncation flags mean the per-image cap was reached. They are not an overflow count.
 - The project total is not displayed, because no unfiltered project image count is available to the gallery container.
 - Removing a numeric range clears it rather than widening it to sentinel bounds. Any new range filter must follow that rule; a widened range still narrows the gallery, the export and the saved-view link.
-- The viewer shows a preview capped at 1,024 px. There is no original-pixels inspection mode.
 - Grid scroll position is not restored when returning from the annotation editor; the "Resume at" action stands in for it.
 - `sort` round-trips through a saved view but is not sent, because the explore endpoint has no sort parameter and the toolbar has no sort selector.
-- No performance baseline exists. Overscan, cache budgets, page retention, and the rendering stack have not been profiled, and no benchmark numbers exist for this gallery.
+- Performance was measured on one machine and with sample data only, see [Measurements](#measurements).
 - Pagination is offset-based. Ordering is now deterministic, but insert/delete/rename during browsing, and first-page versus deep-page query plans, have not been tested or measured.
 - Browser coverage is narrow. Twelve regressions run in a real browser (see [Verification status](#verification-status)) and they cover the image dialog and the authenticated-image cache only. The grid's keyboard navigation, the filter chips and count readout, the sidebar facets and their sliders, the saved-view error banner, Back/Forward, the pagination footer, the thumbnail tier selection, and the viewer's overlay-bounds observer are verified by reading the source, not by driving a browser.
 - No screen reader, real touch input, 200 % zoom, narrow-viewport layout, or live resize while the viewer is open has been exercised. Every accessibility statement in this document that is not listed under Verification status was verified by reading the source.
@@ -330,10 +393,8 @@ Real constraints a maintainer will otherwise be bitten by:
 Nothing in this section exists yet.
 
 - **Cursor pagination, count caching, and bounded query pages.** All three are deferred pending measurement. Bounded pages in particular would require backward loading and scroll/focus anchoring before they could replace the current flattened list.
-- **Performance baselines.** Browser and API baselines for first usable gallery, filter response, frame times, transfer sizes, memory, and repeated-scroll cache behaviour, recorded with hardware, browser, network, dataset size, and cache state, before any further tuning.
-- **A 100 % inspection mode**, backed by a separate authorized original-pixels endpoint.
 - **A sort selector**, which would make the `sort` field already carried in saved views meaningful.
-- **Discovery workflows** — named review presets, duplicate comparison built on the existing perceptual hashes, and similarity search. These are unvalidated product opportunities, not committed work.
+- **Discovery workflows** — duplicate comparison built on the existing perceptual hashes, and similarity search. These are unvalidated product opportunities, not committed work.
 
 ---
 

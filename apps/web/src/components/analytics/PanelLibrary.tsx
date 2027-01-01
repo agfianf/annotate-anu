@@ -1,194 +1,74 @@
-/**
- * Panel Library Dropdown
- * Displays the panel types that can be added
- */
+/** The charts that can stand beside the gallery, behind one button. */
 
-import { memo, useRef, useState, useEffect } from 'react';
-import { Plus } from '@/components/ui/icons';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PANEL_REGISTRY } from './panelRegistry';
-import { useAnalyticsPanels } from '@/hooks/useAnalyticsPanels';
+import { Button } from '@/components/ui/button';
+import { Check, Plus } from '@/components/ui/icons';
+import { useAnalyticsPanels } from '@/contexts/AnalyticsPanelContext';
+import { onMenuKeyDown, usePopover } from '@/hooks/usePopover';
 import type { PanelType } from '@/types/analytics';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { PANEL_REGISTRY } from './panelRegistry';
 
-interface PanelLibraryProps {
-  onSelectPanel?: (type: PanelType) => void;
-}
-
-export const PanelLibrary = memo(function PanelLibrary({
-  onSelectPanel,
-}: PanelLibraryProps) {
-  const { addPanel } = useAnalyticsPanels();
-  const [isOpen, setIsOpen] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const prefersReducedMotion = useReducedMotion();
-
-  const handleOpen = () => {
-    if (!isOpen && triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      const dropdownWidth = 320;
-      const dropdownHeight = 400; // max-height of dropdown
-      const padding = 8; // padding from viewport edges
-
-      // Calculate initial position
-      let top = rect.bottom + 4;
-      let left = rect.left;
-
-      // Check right overflow - align to right edge of button if needed
-      if (left + dropdownWidth > window.innerWidth - padding) {
-        left = rect.right - dropdownWidth;
-      }
-
-      // Check left overflow
-      if (left < padding) {
-        left = padding;
-      }
-
-      // Check bottom overflow - position above button if needed
-      if (top + dropdownHeight > window.innerHeight - padding) {
-        top = rect.top - dropdownHeight - 4;
-        // If still overflows top, just position at top of viewport
-        if (top < padding) {
-          top = padding;
-        }
-      }
-
-      setPosition({ top, left });
-      setIsOpen(true);
-    } else {
-      setIsOpen(false);
-    }
-  };
-
-  const handleClose = () => {
-    setIsOpen(false);
-  };
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        triggerRef.current &&
-        !triggerRef.current.contains(e.target as Node) &&
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
-        handleClose();
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleClose();
-        // Return focus to trigger button
-        triggerRef.current?.focus();
-      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        // Allow arrow key navigation within dropdown
-        e.preventDefault();
-        const buttons = dropdownRef.current?.querySelectorAll('button');
-        if (buttons && buttons.length > 0) {
-          const currentIndex = Array.from(buttons).indexOf(document.activeElement as HTMLButtonElement);
-          if (e.key === 'ArrowDown') {
-            const nextIndex = currentIndex < buttons.length - 1 ? currentIndex + 1 : 0;
-            (buttons[nextIndex] as HTMLButtonElement).focus();
-          } else {
-            const prevIndex = currentIndex > 0 ? currentIndex - 1 : buttons.length - 1;
-            (buttons[prevIndex] as HTMLButtonElement).focus();
-          }
-        }
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-
-    // Focus first panel option when dropdown opens
-    setTimeout(() => {
-      const firstButton = dropdownRef.current?.querySelector('button');
-      firstButton?.focus();
-    }, 100);
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
-
-  const handleSelectPanel = (type: PanelType) => {
-    addPanel(type);
-    handleClose();
-    onSelectPanel?.(type);
-  };
+export function PanelLibrary() {
+  const { open, show } = useAnalyticsPanels();
+  const button = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        onClick={handleOpen}
-        type="button"
-        className="flex h-10 items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 transition-colors hover:border-brand-300 hover:bg-accent hover:text-accent-foreground"
-        aria-expanded={isOpen}
-        aria-haspopup="menu"
-      >
-        <Plus className="w-4 h-4" aria-hidden="true" />
+      <Button ref={button} type="button" variant="outline" size="sm" aria-haspopup="menu" aria-expanded={anchor !== null} onClick={() => setAnchor(anchor ? null : button.current)}>
+        <Plus />
         Add chart
-      </button>
-
-      {createPortal(
-        <AnimatePresence>
-          {isOpen && (
-            <motion.div
-              ref={dropdownRef}
-              className="even-borders fixed z-[9999]"
-              style={{
-                top: position.top,
-                left: position.left,
-                width: 320,
-              }}
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: -8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: -4 }}
-              transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
-            >
-              <div
-                className="rounded-xl bg-white border border-gray-200 shadow-xl max-h-[400px] overflow-y-auto"
-                role="menu"
-                aria-label="Available analytics panels"
-              >
-                <div className="p-2">
-                  <div className="space-y-0.5">
-                    {Object.values(PANEL_REGISTRY).map((panel) => {
-                      const Icon = panel.icon;
-                      return (
-                        <button
-                          key={panel.type}
-                          onClick={() => handleSelectPanel(panel.type)}
-                          className="w-full flex items-start gap-3 p-3 rounded-lg hover:bg-gray-100 focus:bg-gray-100 focus:outline-none transition-colors text-left"
-                          role="menuitem"
-                          aria-label={`Add ${panel.name} panel`}
-                        >
-                          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-gray-600" aria-hidden="true" />
-                          <div className="flex-1 min-w-0">
-                            <div className="font-medium text-sm text-gray-900">{panel.name}</div>
-                            <div className="text-xs text-gray-600 mt-0.5">
-                              {panel.description}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>,
-        document.body
+      </Button>
+      {anchor && (
+        <Menu
+          anchor={anchor}
+          onClose={() => setAnchor(null)}
+          open={open}
+          onSelect={show}
+        />
       )}
     </>
   );
-});
+}
+
+const WIDTH = 320;
+
+function Menu({ anchor, open, onClose, onSelect }: { anchor: HTMLElement; open: PanelType[]; onClose: () => void; onSelect: (type: PanelType) => void }) {
+  const element = usePopover(onClose, anchor);
+  const [position] = useState(() => {
+    const { bottom, left } = anchor.getBoundingClientRect();
+    return { top: bottom + 4, left: Math.max(8, Math.min(left, innerWidth - WIDTH - 8)), width: WIDTH };
+  });
+
+  return createPortal(
+    <div ref={element} role="menu" aria-label="Charts" onKeyDown={onMenuKeyDown} style={position} className="fixed z-50 rounded-xs border border-rule bg-white py-1 shadow-xl">
+      {Object.values(PANEL_REGISTRY).map(({ type, name, description, icon: Icon }) => (
+        <button
+          key={type}
+          type="button"
+          role="menuitem"
+          aria-label={`${open.includes(type) ? 'Go to' : 'Add'} ${name}`}
+          onClick={() => {
+            onClose();
+            onSelect(type);
+          }}
+          className="flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-band focus-visible:-outline-offset-2"
+        >
+          <Icon className="mt-0.5 size-4 shrink-0 text-gray-600" />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-gray-900">{name}</span>
+            <span className="block text-xs text-gray-600">{description}</span>
+          </span>
+          {open.includes(type) && (
+            <span className="ml-auto flex shrink-0 items-center gap-1 pt-0.5 text-xs text-gray-600">
+              <Check className="size-3.5" />
+              open
+            </span>
+          )}
+        </button>
+      ))}
+    </div>,
+    document.body
+  );
+}

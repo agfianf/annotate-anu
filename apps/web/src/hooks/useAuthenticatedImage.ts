@@ -10,7 +10,8 @@
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
-import { fetchImageAsBlob, type FetchPriority } from '../lib/image-fetch';
+import type { FetchPriority } from '../lib/image-fetch';
+import { fetchPicture } from '../lib/thumbnail-pack';
 import { getAccessToken } from '../lib/api-client';
 
 export interface AuthenticatedImageState {
@@ -63,7 +64,7 @@ async function fetchBlobUrl(
   signal: AbortSignal,
   priority?: FetchPriority
 ): Promise<{ blobUrl: string; size: number }> {
-  const blob = await fetchImageAsBlob(url, signal, priority);
+  const blob = await fetchPicture(url, signal, priority);
   return { blobUrl: URL.createObjectURL(blob), size: blob.size };
 }
 

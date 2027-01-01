@@ -2,9 +2,7 @@
 
 The pictures are loud. The app is quiet. People come here to look at images for hours, so everything around the images stays calm.
 
-These rules hold for every page except Explore, which keeps the look it has. The comment below a rule has the date and the words of the owner; when two rules seem to conflict, the newer one wins.
-
-Explore has the class `kept-look` at its root. While it is on the page, `src/index.css` gives the colours, corners and buttons of before to everything, also to the parts they share with other pages. In such a part, write a corner as `rounded-(--kept-lg,2px)` and put `quiet:` before what must change only on the other pages.
+These rules hold for every page. The comment below a rule has the date and the words of the owner; when two rules seem to conflict, the newer one wins.
 
 ## Surfaces
 
@@ -35,6 +33,8 @@ Explore has the class `kept-look` at its root. While it is on the page, `src/ind
 7. **Progress is a row of ticks, never a plain bar. In a chart of jobs, one square is one job.**
    Why: you can count it and check it.
    <!-- 2026-12-31: "inspired from vals.ai design taste (not structure)", then "vals.ai ya" -->
+
+The charts of Explore have colors of their own (`--chart-*` in `index.css`), and use them for nothing else: red, green and blue for the three channels, blue for images, objects and boxes, amber for polygons, `--others` for all images behind the chosen ones, stripes (`chart-zone`) for what counts as a problem. Boxes and polygons stay apart for people who see no red or no green. Each chart has one sentence on top that says what it shows, and a click in it always filters.
 
 ## Pages
 
@@ -72,6 +72,21 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 - **As long as nothing is wrong, saving is a cloud without words.**
   <!-- 2027-01-01: "annotations/objects table details i think no need to change", "appearence need add some preset to select [...] easy to grab", "label can select when selct rect/polygon like CVAT method/way", "models can move to left sidebar", "upda to date can be more compact" -->
 
+## Explore
+
+- **The upper half of an image selects it and starts a drag, the lower half opens it.** The same as in Files.
+- **A review happens in the grid or in the large view, with the same two verdicts and the same keys.** In the grid only the bad images are marked; the rest is approved at once, and only what was on the screen counts as seen.
+- **A verdict is a small square with a tick or an exclamation mark,** so that it is not told by its colour alone. During a review it stands where the checkbox is.
+- **Shapes have a thin dark edge around their colour,** so that they stay visible on any picture. Names never cover each other; the larger shape keeps its name.
+- **The bar over the images stands out from them:** a light ground, a strong edge, and a head in the colour of the chosen images. Verdicts are green and red, tags blue, models violet.
+  <!-- 2027-01-01: "we need to improve this a bit color full and highlighted becauase hard too see" -->
+- **Highlight is a button above the images,** not a switch in a panel. It and *Export* are icons without a word, because the bar is short of room. How dark it gets is behind the arrow beside it, in the same five levels as on the annotation page.
+  <!-- 2027-01-01: "where is highlight button that highlight (dimmed outside polygon/bbox)?", then "no need text i think, it just eating space", then "bisa pilih level dimnya seperti annotation page?", and "make export button just only icon" -->
+- **Objects lie on black, each in a tile of its own shape,** in rows of the same height that fill the width, so that hundreds can be compared at a glance and no black is wasted beside them. Only a shape like a line has some left. Below each one: the dot of its label, the name, and the longer side in pixels. Small objects fill their tile too, and the number of pixels says why one looks blurred. *Images | Objects* and *Black | Original* are switches of two words in the second row.
+  <!-- 2027-01-01: "do we have cropped/clipped bbox/segmentation feature to show? the background should be black", concept A of three: "oke bangun dulu aja!" -->
+  <!-- 2027-01-01: "background hitamnya fit dengan object ngg?", then "rapatkan serapat - rapatnya", and about the squares "kok ngg fit to cropped object?" -->
+  <!-- 2027-01-01: "improve and implement our design systeom on explore page", "bring multiselect dragging, implement half select half fullscreen", "improve drawed annotations too" -->
+
 ## Checks
 
-`apps/web/src/lib/design.test.ts` counts corners other than 2 px (rule 2) and status pills (rule 5) outside Explore, and fails when there is one.
+`apps/web/src/lib/design.test.ts` counts corners other than 2 px (rule 2) and status pills (rule 5), and fails when there is one.

@@ -103,7 +103,7 @@ export function VisibilityToggleButton({
       disabled={disabled}
       aria-label={title}
       className={cn(
-        'rounded-(--kept-sm,2px) flex-shrink-0 transition-colors',
+        'rounded-xs flex-shrink-0 transition-colors',
         sizeClasses[size],
         isVisibleBool
           ? `${colors.visible} ${colors.hover}`

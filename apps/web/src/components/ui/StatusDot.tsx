@@ -1,7 +1,7 @@
 import { statusDot, statusLabel } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
-/** A status in a list: quieter than StatusBadge, so that many of them do not compete with the way in. */
+/** The status of a task or a job: a dot and a word, quiet enough for a long list. */
 export function StatusDot({ status, className }: { status: string; className?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-2 whitespace-nowrap text-sm text-gray-900', className)}>

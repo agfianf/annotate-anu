@@ -4,8 +4,10 @@
  */
 
 import { lazy } from 'react';
-import { BarChart3, Target } from '@/components/ui/icons';
+import { BarChart3, Shapes, Target } from '@/components/ui/icons';
 import type { PanelDefinition, PanelType } from '@/types/analytics';
+
+export type { BoardProps } from '@/types/analytics';
 
 /**
  * Panel registry - add new panel types here
@@ -13,17 +15,24 @@ import type { PanelDefinition, PanelType } from '@/types/analytics';
 export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
   'dataset-stats': {
     type: 'dataset-stats',
-    name: 'Dataset statistics',
-    description: 'Dimensions, file sizes, tags and image quality',
+    name: 'Images',
+    description: 'Red, green and blue, brightness, sharpness, sizes, problems and tags',
     icon: BarChart3,
-    component: lazy(() => import('./panels/EnhancedDatasetStatsPanel')),
+    component: lazy(() => import('./boards/ImageBoard')),
+  },
+  'object-stats': {
+    type: 'object-stats',
+    name: 'Objects',
+    description: 'The pixels inside each box and polygon: red, green and blue, brightness, sharpness and size',
+    icon: Shapes,
+    component: lazy(() => import('./boards/ObjectBoard')),
   },
   'annotation-analysis': {
     type: 'annotation-analysis',
-    name: 'Annotation analysis',
-    description: 'How many images are annotated, and where the objects are',
+    name: 'Annotations',
+    description: 'Heatmaps of boxes and polygons, their sizes and shapes, and the labels',
     icon: Target,
-    component: lazy(() => import('./panels/AnnotationAnalysisPanel')),
+    component: lazy(() => import('./boards/AnnotationBoard')),
   },
 };
 

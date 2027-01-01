@@ -13,7 +13,22 @@ export function SidebarConfirmDialog({ title, onClose, pending, children }: { ti
     document.body.style.overflow = 'hidden';
     return () => { dialog.close(); document.body.style.overflow = overflow; if (opener?.isConnected) opener.focus(); };
   }, []);
-  return createPortal(<dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onCancel={event => { event.preventDefault(); if (!pending) onClose(); }} className="even-borders m-auto w-[min(28rem,calc(100vw-2rem))] max-h-[90dvh] overflow-auto rounded-lg bg-white p-0 shadow-xl backdrop:bg-black/50">
-    <h2 id={titleId} className="px-6 py-4 text-lg font-semibold">{title}</h2>{children}
-  </dialog>, document.body);
+  return createPortal(
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      aria-modal="true"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!pending) onClose();
+      }}
+      className="m-auto max-h-[90dvh] w-[min(28rem,calc(100vw-2rem))] overflow-auto rounded-xs bg-white p-0 text-gray-900 shadow-2xl backdrop:bg-gray-900/50 dark:ring-1 dark:ring-gray-200 dark:backdrop:bg-black/60"
+    >
+      <h2 id={titleId} className="type-finding border-b border-rule px-6 py-4">
+        {title}
+      </h2>
+      {children}
+    </dialog>,
+    document.body
+  );
 }

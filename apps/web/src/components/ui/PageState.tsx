@@ -19,7 +19,7 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, children, action, className }: EmptyStateProps) {
   return (
-    <PageState icon={icon} iconClassName="bg-gray-100 text-gray-600" title={title} text={children} actions={action} className={className} />
+    <PageState icon={icon} iconClassName="text-gray-600" title={title} text={children} actions={action} className={className} />
   );
 }
 
@@ -38,7 +38,7 @@ export function ErrorState({ title, error, onRetry, isRetrying, action, classNam
     <PageState
       role="alert"
       icon={AlertTriangle}
-      iconClassName="bg-red-50 text-red-600"
+      iconClassName="text-red-600"
       title={title}
       text={error !== undefined && error !== null && describeError(error)}
       actions={
@@ -72,12 +72,12 @@ function PageState({ role, icon: Icon, iconClassName, title, text, actions, clas
   return (
     <div role={role} className={cn('flex flex-col items-center px-6 py-12 text-center', className)}>
       {Icon && (
-        <span className={cn('mb-3 flex size-10 items-center justify-center rounded-(--kept-lg,2px)', iconClassName, 'quiet:mb-2 quiet:bg-transparent')}>
+        <span className={cn('mb-2 flex size-10 items-center justify-center', iconClassName)}>
           <Icon className="size-5" />
         </span>
       )}
-      <h3 className="text-sm font-semibold text-gray-900 quiet:type-title">{title}</h3>
-      {text && <p className="mt-1 max-w-md text-sm text-gray-600 quiet:mt-2">{text}</p>}
+      <h3 className="type-title text-gray-900">{title}</h3>
+      {text && <p className="mt-2 max-w-md text-sm text-gray-600">{text}</p>}
       {actions && <div className="mt-5 flex flex-wrap justify-center gap-3">{actions}</div>}
     </div>
   );

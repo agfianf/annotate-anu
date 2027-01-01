@@ -3,15 +3,16 @@
 import type { ComponentType } from 'react';
 import { AlertTriangle, Briefcase, FolderOpen, Image as ImageIcon, Lightbulb, Palette, Ratio, Ruler, Search } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
+import { RANGE_NAMES, type RangeName } from '@/lib/explore-filter-contract';
 import { plural } from '@/lib/format';
+import { REVIEW_WORDS } from '@/lib/review';
+import { ReviewIcon } from '../explore-icons';
 
 /** Identifies one removable filter. Removing a chip clears only this one. */
 export type ExploreFilterChipKey =
-  | 'search' | 'tags' | 'excludedTags' | 'tasks' | 'job' | 'annotated' | 'suggestions'
-  | 'width' | 'height' | 'fileSize' | 'aspectRatio'
-  | 'objectCount' | 'bboxCount' | 'polygonCount'
-  | 'quality' | 'sharpness' | 'brightness' | 'contrast' | 'uniqueness'
-  | 'issues' | 'red' | 'green' | 'blue' | 'filepath' | 'imageUids';
+  | 'search' | 'tags' | 'excludedTags' | 'tasks' | 'job' | 'annotated' | 'suggestions' | 'review'
+  | 'width' | 'height' | 'fileSize' | 'issues' | 'filepath' | 'imageUids' | 'labels_together' | 'box_region' | 'polygon_region'
+  | RangeName;
 
 export interface FilterChip {
   key: ExploreFilterChipKey;
@@ -31,31 +32,68 @@ export interface ToolbarFilterValues {
 
 const MEGABYTE = 1024 * 1024;
 
-/** The filters that are a plain pair of numbers in the state, `<field>_min` and `<field>_max`. */
-const SCORES = [
-  ['quality', 'quality', 'Quality', undefined],
-  ['sharpness', 'sharpness', 'Sharpness', undefined],
-  ['brightness', 'brightness', 'Brightness', undefined],
-  ['contrast', 'contrast', 'Contrast', undefined],
-  ['uniqueness', 'uniqueness', 'Uniqueness', undefined],
-  ['red', 'red', 'Red', Palette],
-  ['green', 'green', 'Green', Palette],
-  ['blue', 'blue', 'Blue', Palette],
-] as const;
+/** An end that lies outside of what there is comes from a bar at the edge of the chart, which is open on that side. */
+function fileSizes({ min, max }: { min: number; max: number }): string {
+  const isOpen = max === Number.MAX_SAFE_INTEGER;
+  const [unit, by] = (isOpen ? min : max) < MEGABYTE ? ['KB', 1024] : ['MB', MEGABYTE];
+  return `${range(min || undefined, isOpen ? undefined : max, (value) => (value / by).toFixed(unit === 'KB' ? 0 : 1))} ${unit}`;
+}
 
-const COUNTS = [
-  ['objectCount', 'object_count', 'Objects'],
-  ['bboxCount', 'bbox_count', 'Boxes'],
-  ['polygonCount', 'polygon_count', 'Polygons'],
-] as const;
+interface RangeWords {
+  name: string;
+  format?: (value: number) => string;
+  /** Said once, after the last number. */
+  unit?: string;
+  icon?: FilterChip['icon'];
+}
+
+const score = (value: number) => value.toFixed(2);
+const pixels = (value: number) => Math.round(value).toLocaleString();
+const share = (value: number) => String(Math.round(value * 100));
+
+/** What each pair of numbers is called. */
+export const RANGES: Record<RangeName, RangeWords> = {
+  longer_side: { name: 'Longer side', unit: ' px', icon: Ruler },
+  aspect_ratio: { name: 'Aspect ratio', format: score, icon: Ratio },
+  quality: { name: 'Quality', format: score },
+  sharpness: { name: 'Sharpness score', format: score },
+  laplacian: { name: 'Sharpness', format: pixels },
+  brightness: { name: 'Brightness', format: score },
+  contrast: { name: 'Contrast', format: score },
+  colorfulness: { name: 'Colorfulness', format: score },
+  warmth: { name: 'Red minus blue', format: score, icon: Palette },
+  uniqueness: { name: 'Uniqueness', format: score },
+  red: { name: 'Red', format: score, icon: Palette },
+  green: { name: 'Green', format: score, icon: Palette },
+  blue: { name: 'Blue', format: score, icon: Palette },
+  object_count: { name: 'Objects' },
+  bbox_count: { name: 'Boxes' },
+  polygon_count: { name: 'Polygons' },
+  box_size: { name: 'Box size', format: pixels, unit: ' px' },
+  box_ratio: { name: 'Box shape', format: score },
+  box_width: { name: 'Box width', format: share, unit: '%' },
+  box_height: { name: 'Box height', format: share, unit: '%' },
+  polygon_size: { name: 'Polygon size', format: pixels, unit: ' px' },
+  polygon_points: { name: 'Polygon points' },
+  polygon_fill: { name: 'Polygon fill', format: share, unit: '%' },
+  object_size: { name: 'Object size', format: pixels, unit: ' px' },
+  object_red: { name: 'Object red', format: score, icon: Palette },
+  object_green: { name: 'Object green', format: score, icon: Palette },
+  object_blue: { name: 'Object blue', format: score, icon: Palette },
+  object_brightness: { name: 'Object brightness', format: score },
+  object_contrast: { name: 'Object contrast', format: score },
+  object_laplacian: { name: 'Object sharpness', format: pixels },
+  object_colorfulness: { name: 'Object colorfulness', format: score },
+  object_warmth: { name: 'Object red minus blue', format: score, icon: Palette },
+};
 
 const range = (min?: number, max?: number, format = (value: number) => String(value)) => {
   if (min === undefined) return `up to ${format(max!)}`;
   if (max === undefined) return `${format(min)} or more`;
-  return min === max ? format(min) : `${format(min)} to ${format(max)}`;
+  return format(min) === format(max) ? format(min) : `${format(min)} to ${format(max)}`;
 };
 
-export function filterChips(filters: ExploreFiltersState, toolbar: ToolbarFilterValues): FilterChip[] {
+export function filterChips(filters: ExploreFiltersState, toolbar: ToolbarFilterValues, labels: { id: string; name: string }[] = []): FilterChip[] {
   const chips: FilterChip[] = [];
   const { search, selectedTaskIds, selectedJobId, isAnnotated } = toolbar;
 
@@ -64,15 +102,13 @@ export function filterChips(filters: ExploreFiltersState, toolbar: ToolbarFilter
   if (selectedJobId !== undefined) chips.push({ key: 'job', label: 'Job', value: `#${selectedJobId}`, icon: Briefcase });
   if (isAnnotated !== undefined) chips.push({ key: 'annotated', label: isAnnotated ? 'Annotated' : 'Not annotated' });
 
-  const { widthRange, heightRange, aspectRatioRange, sizeRange, filepathPattern, filepathPaths, imageId, issues, hasSuggestions } = filters;
+  const { widthRange, heightRange, sizeRange, filepathPattern, filepathPaths, imageId, issues, hasSuggestions, review, labels_together, box_region, polygon_region } = filters;
   if (hasSuggestions !== undefined) chips.push({ key: 'suggestions', label: hasSuggestions ? 'Open suggestions' : 'No open suggestions', icon: Lightbulb });
+  if (review?.length) chips.push({ key: 'review', label: review.map((state) => REVIEW_WORDS[state]).join(' or '), icon: ReviewIcon });
   if (widthRange) chips.push({ key: 'width', label: 'Width', value: `${range(widthRange.min, widthRange.max)} px`, icon: Ruler });
   if (heightRange) chips.push({ key: 'height', label: 'Height', value: `${range(heightRange.min, heightRange.max)} px`, icon: Ruler });
-  if (aspectRatioRange) {
-    chips.push({ key: 'aspectRatio', label: 'Aspect ratio', value: range(aspectRatioRange.min, aspectRatioRange.max, (value) => value.toFixed(1)), icon: Ratio });
-  }
   if (sizeRange) {
-    chips.push({ key: 'fileSize', label: 'File size', value: `${range(sizeRange.min, sizeRange.max, (value) => (value / MEGABYTE).toFixed(1))} MB` });
+    chips.push({ key: 'fileSize', label: 'File size', value: fileSizes(sizeRange) });
   }
   if (filepathPattern) chips.push({ key: 'filepath', label: 'Path', value: filepathPattern, title: `Path contains ${filepathPattern}`, icon: FolderOpen });
   if (filepathPaths?.length) {
@@ -80,19 +116,21 @@ export function filterChips(filters: ExploreFiltersState, toolbar: ToolbarFilter
   }
   if (imageId?.length) chips.push({ key: 'imageUids', label: plural(imageId.length, 'chosen image'), icon: ImageIcon });
 
-  for (const [key, field, label, icon] of SCORES) {
-    const min = filters[`${field}_min`];
-    const max = filters[`${field}_max`];
-    if (min !== undefined || max !== undefined) chips.push({ key, label, value: range(min, max, (value) => value.toFixed(2)), icon });
+  for (const name of RANGE_NAMES) {
+    const [min, max] = [filters[`${name}_min`], filters[`${name}_max`]];
+    if (min === undefined && max === undefined) continue;
+    const { name: label, format, unit = '', icon } = RANGES[name];
+    chips.push({ key: name, label, value: range(min, max, format) + unit, icon });
+  }
+  if (box_region) chips.push({ key: 'box_region', label: 'A box in the chosen area' });
+  if (polygon_region) chips.push({ key: 'polygon_region', label: 'A polygon in the chosen area' });
+  if (labels_together?.length) {
+    const names = labels_together.map((id) => labels.find((label) => label.id === id)?.name ?? 'a deleted label');
+    chips.push({ key: 'labels_together', label: names.join(' with '), title: `Images with ${names.join(' and ')}` });
   }
   if (issues?.length) {
     const names = issues.map((issue) => issue.replace(/_/g, ' ')).join(', ');
     chips.push({ key: 'issues', label: 'Quality issues', value: names, title: `Quality issues: ${names}`, icon: AlertTriangle });
-  }
-  for (const [key, field, label] of COUNTS) {
-    const min = filters[`${field}_min`];
-    const max = filters[`${field}_max`];
-    if (min !== undefined || max !== undefined) chips.push({ key, label, value: range(min, max) });
   }
   return chips;
 }

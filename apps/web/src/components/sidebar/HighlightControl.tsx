@@ -1,12 +1,11 @@
 import { Sun } from '@/components/ui/icons'
-import { DIM_LEVEL_MAP, type AppearanceSettings, type DimLevel } from '@/lib/appearance'
+import { DimSwatches } from '@/components/ui/DimSwatches'
+import type { AppearanceSettings } from '@/lib/appearance'
 
 interface HighlightProps {
   settings: AppearanceSettings
   onChange: (settings: AppearanceSettings) => void
 }
-
-const LEVELS: Array<[Exclude<DimLevel, 'none'>, string]> = [['light', 'Light'], ['subtle', 'Subtle'], ['medium', 'Medium'], ['strong', 'Strong'], ['very-strong', 'Very strong']]
 
 const HINT = 'Highlight mode: darken everything outside the annotations (H)'
 
@@ -33,18 +32,7 @@ export function DimLevels({ settings, onChange }: HighlightProps) {
   return (
     <div role="group" aria-label="Dim level" className="px-3 py-2 border-b border-rule shrink-0 flex items-center gap-1.5">
       <span className="text-xs text-gray-600 mr-auto">Darken the rest</span>
-      {LEVELS.map(([level, name]) => {
-        const isChosen = settings.dimLevel === level
-        return (
-          <button
-            key={level} type="button" aria-pressed={isChosen} aria-label={name} title={`${name} (${Math.round(DIM_LEVEL_MAP[level] * 100)}%)`}
-            onClick={() => onChange({ ...settings, dimLevel: level })}
-            className={`w-8 h-6 rounded-xs border border-(--control-line) bg-[#ffffff] overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${isChosen ? 'ring-2 ring-brand-600 ring-offset-1 ring-offset-white' : 'hover:border-gray-500'}`}
-          >
-            <span className="block w-full h-full bg-[#000000]" style={{ opacity: DIM_LEVEL_MAP[level] }} />
-          </button>
-        )
-      })}
+      <DimSwatches value={settings.dimLevel} onChange={(dimLevel) => onChange({ ...settings, dimLevel })} />
     </div>
   )
 }

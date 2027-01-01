@@ -262,3 +262,44 @@ def test_a_link_to_a_thumbnail_survives_signs_that_mean_something_in_an_address(
         thumbnail_url("odd names/no. #1 100%?.jpg")
         == "/api/v1/share/thumbnail/odd%20names/no.%20%231%20100%25%3F.jpg"
     )
+
+
+# ============================================================================
+# Several at once
+# ============================================================================
+def _unpack(content: bytes) -> dict[int, bytes]:
+    """The pictures of a pack by their place, as the web app reads them."""
+    found, at = {}, 0
+    while at < len(content):
+        place, size = (int.from_bytes(content[start : start + 4]) for start in (at, at + 4))
+        found[place] = content[at + 8 : at + 8 + size]
+        at += 8 + size
+    return found
+
+
+def test_a_pack_holds_the_same_pictures_as_asking_one_by_one(client, tmp_path):
+    _write_image(tmp_path / "share" / "a b#1.jpg", SMALL_SOURCE)
+    names = ["photo.jpg", "a b#1.jpg"]
+    pack = client.get("/api/v1/share/thumbnails", params={"path": names, "size": "1x"})
+    assert pack.status_code == 200
+    alone = [client.get(thumbnail_url(name), params={"size": "1x"}).content for name in names]
+    assert _unpack(pack.content) == dict(enumerate(alone))
+
+
+def test_a_pack_is_kept_by_the_browser_only_when_nothing_can_be_missing(client):
+    ask = {"path": ["photo.jpg", "nope.jpg", "../outside.jpg"], "size": "1x"}
+    missing = client.get("/api/v1/share/thumbnails", params=ask)
+    pictures = _unpack(missing.content)
+    assert pictures[0] and (pictures[1], pictures[2]) == (b"", b"")
+    assert missing.headers["cache-control"] == "no-store"
+
+    ready = client.get("/api/v1/share/thumbnails", params={"path": "photo.jpg", "size": "1x"})
+    assert ready.headers["cache-control"] == "private, max-age=86400"
+
+
+def test_a_pack_has_a_largest_size_and_needs_a_sign_in(client):
+    many = {"path": ["photo.jpg"] * 61}
+    assert client.get("/api/v1/share/thumbnails", params=many).status_code == 422
+    del client.app.dependency_overrides[get_current_active_user]
+    answer = client.get("/api/v1/share/thumbnails", params={"path": "photo.jpg"})
+    assert answer.status_code in (401, 403)

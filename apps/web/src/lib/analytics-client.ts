@@ -3,202 +3,58 @@
  * API calls for analytics endpoints
  */
 
-import type {
-  DatasetStatsResponse,
-  AnnotationCoverageResponse,
-  ClassBalanceResponse,
-  SpatialHeatmapResponse,
-  ImageQualityResponse,
-  DimensionInsightsResponse,
-  EnhancedDatasetStatsResponse,
-  AnnotationAnalysisResponse,
-  ProcessQualityResponse,
-} from '@/types/analytics';
-import type { ExploreFilters } from './data-management-client';
+import type { AnnotationBoardData, ImageBoardData, ImageValues, ObjectBoardData, ObjectMeasuring } from '@/types/explore-boards';
 import dataClient from './data-management-client';
-import { filterContractToSearchParams, toFilterContract } from './explore-filter-contract';
+import { filterContractToSearchParams, type ImageFilterContract } from './explore-filter-contract';
 
-/**
- * Build query params from explore filters.
- *
- * Serialises the full canonical contract, so a panel that is given the gallery's filters describes exactly the gallery's image set — no subset of the contract is dropped on the way, which is what used to make a filtered panel disagree with the grid beside it. Not every panel is scoped that way: `useDatasetStats`, `useAnnotationCoverage`, `useEnhancedDatasetStats` and `useAnnotationAnalysis` deliberately pass `{}` because they describe the whole dataset regardless of the gallery's filters. The contract is honest about whichever set it is handed; it does not make the two agree.
- *
- * It also emits list values as repeated keys (`tag_ids=a&tag_ids=b`), which is what FastAPI binds; axios' default array encoding (`tag_ids[]=a`) does not bind at all.
- */
-function buildFilterParams(filters: ExploreFilters): URLSearchParams {
-  return filterContractToSearchParams(toFilterContract(filters));
-}
+const measures = (projectId: string) => `/api/v1/projects/${projectId}/analytics/object-measures`;
+const boards = (projectId: string) => `/api/v1/projects/${projectId}/analytics/boards`;
 
 /**
  * Analytics API client
  */
 export const analyticsApi = {
-  /**
-   * Get dataset statistics for analytics panel
-   */
-  async getDatasetStats(
-    projectId: string,
-    filters: ExploreFilters = {},
-    signal?: AbortSignal
-  ): Promise<DatasetStatsResponse> {
-    const params = buildFilterParams(filters);
-    const response = await dataClient.get<{
-      data: DatasetStatsResponse;
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/dataset-stats`, { params, signal });
+  /** Statistics of the images that match. Each chart leaves out its own filter. The pixels are a few hundred KB more to read for the server, so only on demand. */
+  async getImageBoard(projectId: string, filters: ImageFilterContract, withPixels: boolean, signal?: AbortSignal): Promise<ImageBoardData> {
+    const params = filterContractToSearchParams(filters);
+    if (withPixels) params.append('pixels', 'true');
+    const response = await dataClient.get<{ data: ImageBoardData }>(`${boards(projectId)}/images`, { params, signal });
     return response.data.data;
   },
 
-  /**
-   * Get annotation coverage analytics
-   */
-  async getAnnotationCoverage(
-    projectId: string,
-    filters: ExploreFilters = {},
-    signal?: AbortSignal
-  ): Promise<AnnotationCoverageResponse> {
-    const params = buildFilterParams(filters);
-    const response = await dataClient.get<{
-      data: AnnotationCoverageResponse;
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/annotation-coverage`, { params, signal });
+  /** Statistics of the boxes and polygons on the images that match. */
+  async getAnnotationBoard(projectId: string, filters: ImageFilterContract, signal?: AbortSignal): Promise<AnnotationBoardData> {
+    const response = await dataClient.get<{ data: AnnotationBoardData }>(`${boards(projectId)}/annotations`, { params: filterContractToSearchParams(filters), signal });
     return response.data.data;
   },
 
-  /**
-   * Get class balance analytics
-   * @param category_id Optional category ID to filter by specific category
-   */
-  async getClassBalance(
-    projectId: string,
-    filters: ExploreFilters = {},
-    category_id?: string | null,
-    signal?: AbortSignal
-  ): Promise<ClassBalanceResponse> {
-    const params = buildFilterParams(filters);
-    if (category_id) {
-      params.append('category_id', category_id);
-    }
-    const response = await dataClient.get<{
-      data: ClassBalanceResponse;
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/class-balance`, { params, signal });
+  /** Statistics of the pixels inside the boxes and polygons. */
+  async getObjectBoard(projectId: string, filters: ImageFilterContract, withPixels: boolean, signal?: AbortSignal): Promise<ObjectBoardData> {
+    const params = filterContractToSearchParams(filters);
+    if (withPixels) params.append('pixels', 'true');
+    const response = await dataClient.get<{ data: ObjectBoardData }>(`${boards(projectId)}/objects`, { params, signal });
     return response.data.data;
   },
 
-  /**
-   * Get spatial heatmap analytics
-   */
-  async getSpatialHeatmap(
-    projectId: string,
-    filters: ExploreFilters = {},
-    signal?: AbortSignal
-  ): Promise<SpatialHeatmapResponse> {
-    const params = buildFilterParams(filters);
-    const response = await dataClient.get<{
-      data: SpatialHeatmapResponse;
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/spatial-heatmap`, { params, signal });
+  /** Measures every object that was not measured since it got its shape, in the background. */
+  async startMeasuringObjects(projectId: string): Promise<ObjectMeasuring> {
+    const response = await dataClient.post<{ data: ObjectMeasuring }>(measures(projectId));
     return response.data.data;
   },
 
-  /**
-   * Get image quality analytics
-   */
-  async getImageQuality(
-    projectId: string,
-    filters: ExploreFilters = {},
-    signal?: AbortSignal
-  ): Promise<ImageQualityResponse> {
-    const params = buildFilterParams(filters);
-    const response = await dataClient.get<{
-      data: ImageQualityResponse;
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/image-quality`, { params, signal });
+  async getMeasuringOfObjects(projectId: string, signal?: AbortSignal): Promise<ObjectMeasuring> {
+    const response = await dataClient.get<{ data: ObjectMeasuring }>(measures(projectId), { signal });
     return response.data.data;
   },
 
-  /**
-   * Get dimension insights analytics (Roboflow-style)
-   */
-  async getDimensionInsights(
-    projectId: string,
-    filters: ExploreFilters = {},
-    signal?: AbortSignal
-  ): Promise<DimensionInsightsResponse> {
-    const params = buildFilterParams(filters);
-    const response = await dataClient.get<{
-      data: DimensionInsightsResponse;
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/dimension-insights`, { params, signal });
-    return response.data.data;
+  /** What was measured is kept. */
+  async stopMeasuringObjects(projectId: string): Promise<void> {
+    await dataClient.delete(measures(projectId));
   },
 
-  // ============================================================================
-  // CONSOLIDATED ENDPOINTS
-  // ============================================================================
-
-  /**
-   * Get enhanced dataset statistics (consolidated)
-   * Combines: Dataset Stats + Dimension Insights + Class Balance + Image Quality
-   */
-  async getEnhancedDatasetStats(
-    projectId: string,
-    filters: ExploreFilters = {},
-    category_id?: string | null,
-    signal?: AbortSignal
-  ): Promise<EnhancedDatasetStatsResponse> {
-    const params = buildFilterParams(filters);
-    if (category_id) {
-      params.append('category_id', category_id);
-    }
-    const response = await dataClient.get<{
-      data: EnhancedDatasetStatsResponse;
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/enhanced-dataset-stats`, { params, signal });
-    return response.data.data;
-  },
-
-  /**
-   * Get annotation analysis (consolidated)
-   * Combines: Annotation Coverage + Spatial Heatmap
-   */
-  async getAnnotationAnalysis(
-    projectId: string,
-    filters: ExploreFilters = {},
-    gridSize: number = 10,
-    signal?: AbortSignal
-  ): Promise<AnnotationAnalysisResponse> {
-    const params = buildFilterParams(filters);
-    params.append('grid_size', gridSize.toString());
-    const response = await dataClient.get<{
-      data: AnnotationAnalysisResponse;
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/annotation-analysis`, { params, signal });
-    return response.data.data;
-  },
-
-  /**
-   * Trigger quality metrics computation for pending images (DEPRECATED)
-   * Use startQualityJob for background processing with progress tracking.
-   */
-  async processQualityMetrics(
-    projectId: string,
-    batchSize: number = 50
-  ): Promise<ProcessQualityResponse> {
-    const response = await dataClient.post<{
-      data: ProcessQualityResponse;
-      message: string;
-      success: boolean;
-    }>(`/api/v1/projects/${projectId}/analytics/compute-quality?batch_size=${batchSize}`);
+  /** Where single images stand in the charts, by their id. */
+  async getImageValues(projectId: string, imageIds: string[], signal?: AbortSignal): Promise<Record<string, ImageValues>> {
+    const response = await dataClient.post<{ data: Record<string, ImageValues> }>(`${boards(projectId)}/values`, { image_ids: imageIds }, { signal });
     return response.data.data;
   },
 
@@ -267,6 +123,8 @@ export interface QualityProgressResponse {
   status: 'idle' | 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
   progress_pct: number;
   started_at: string | null;
+  /** The job showed no sign of life for a minute: its worker is gone, or it never got one. */
+  is_stalled?: boolean;
 }
 
 export interface CancelQualityJobResponse {

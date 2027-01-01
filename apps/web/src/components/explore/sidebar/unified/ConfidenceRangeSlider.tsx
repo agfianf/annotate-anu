@@ -1,23 +1,19 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { cn } from '@/lib/utils';
 
 interface ConfidenceRangeSliderProps {
   min: number;  // 0-100
   max: number;  // 0-100
   onChange: (min: number, max: number) => void;
   disabled?: boolean;
-  accentColor?: string;
 }
 
-/**
- * Compact dual-thumb slider for confidence range filtering (0-100%)
- * Designed for inline use in sidebar rows
- */
+/** One slider with two knobs, in percent. */
 export function ConfidenceRangeSlider({
   min,
   max,
   onChange,
   disabled = false,
-  accentColor = '#06B6D4', // cyan-500 default
 }: ConfidenceRangeSliderProps) {
   const [localMin, setLocalMin] = useState(min);
   const [localMax, setLocalMax] = useState(max);
@@ -113,61 +109,31 @@ export function ConfidenceRangeSlider({
     return 10;
   };
 
-  const isFiltered = min !== 0 || max !== 100;
+  const knob = (thumb: 'min' | 'max', value: number) => (
+    <div
+      className={cn('absolute top-1/2 size-3 -translate-y-1/2 rounded-full border-2 border-brand-500 bg-knob transition-transform', !disabled && 'hover:scale-110', activeThumb === thumb && 'scale-110')}
+      style={{ left: `calc(${value}% - 6px)`, zIndex: getThumbZIndex(thumb) }}
+      onMouseDown={handleMouseDown(thumb)}
+    />
+  );
 
   return (
-    <div className="flex flex-col gap-1 w-full">
-      {/* Range display */}
-      <div className="flex justify-between text-[11px] text-gray-500">
+    <div className="flex w-full flex-col gap-1">
+      <div className="type-figure flex justify-between text-gray-600">
         <span>{Math.round(localMin)}%</span>
         <span>{Math.round(localMax)}%</span>
       </div>
 
-      {/* Slider track */}
       <div
         ref={sliderRef}
-        className={`relative h-3 rounded-sm outline-offset-4 outline-brand-600 has-[:focus-visible]:outline-2 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+        className={cn('relative h-3 rounded-xs outline-offset-4 outline-brand-600 has-[:focus-visible]:outline-2', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')}
         onMouseMove={handleSliderMouseMove}
         onMouseLeave={handleSliderMouseLeave}
       >
-        {/* Background track */}
-        <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 h-[3px] bg-gray-200 rounded-full" />
-
-        {/* Active segment */}
-        <div
-          className="absolute top-1/2 -translate-y-1/2 h-[3px] rounded-full transition-colors"
-          style={{
-            left: `${localMin}%`,
-            right: `${100 - localMax}%`,
-            backgroundColor: isFiltered ? accentColor : 'var(--track, #D1D5DB)',
-          }}
-        />
-
-        {/* Min thumb */}
-        <div
-          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-knob border-2 rounded-sm shadow-sm transition-colors ${
-            disabled ? '' : 'hover:scale-110'
-          } ${activeThumb === 'min' ? 'scale-110 shadow-md' : ''}`}
-          style={{
-            left: `calc(${localMin}% - 5px)`,
-            borderColor: isFiltered ? accentColor : '#9CA3AF',
-            zIndex: getThumbZIndex('min'),
-          }}
-          onMouseDown={handleMouseDown('min')}
-        />
-
-        {/* Max thumb */}
-        <div
-          className={`absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-knob border-2 rounded-sm shadow-sm transition-colors ${
-            disabled ? '' : 'hover:scale-110'
-          } ${activeThumb === 'max' ? 'scale-110 shadow-md' : ''}`}
-          style={{
-            left: `calc(${localMax}% - 5px)`,
-            borderColor: isFiltered ? accentColor : '#9CA3AF',
-            zIndex: getThumbZIndex('max'),
-          }}
-          onMouseDown={handleMouseDown('max')}
-        />
+        <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-track" />
+        <div className="absolute top-1/2 h-[3px] -translate-y-1/2 bg-brand-500" style={{ left: `${localMin}%`, right: `${100 - localMax}%` }} />
+        {knob('min', localMin)}
+        {knob('max', localMax)}
 
         {/* Invisible range inputs for accessibility */}
         <input

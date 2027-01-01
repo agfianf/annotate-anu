@@ -8,11 +8,12 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Table,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 
 from app.helpers.database import metadata
 
@@ -67,6 +68,12 @@ image_quality_metrics = Table(
         comment="Sharpness score (Laplacian variance, 0-1). Higher = sharper",
     ),
     Column(
+        "laplacian_variance",
+        Float,
+        nullable=True,
+        comment="Sharpness without an upper end: the variance of the Laplacian. `sharpness` is this divided by 500, at most 1",
+    ),
+    Column(
         "brightness",
         Float,
         nullable=True,
@@ -102,6 +109,12 @@ image_quality_metrics = Table(
         Float,
         nullable=True,
         comment="Average blue channel intensity (0-1)",
+    ),
+    Column(
+        "pixel_histogram",
+        ARRAY(SmallInteger),
+        nullable=True,
+        comment="Of 10,000 pixels, how many are in each of 32 steps of red, then of green, then of blue. Null: not measured yet. Empty: could not be measured",
     ),
     # Composite quality score
     Column(

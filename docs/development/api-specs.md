@@ -190,6 +190,8 @@ A version is a frozen copy of the images and labels of a project, made by the Ce
 - `DELETE /projects/{project_id}/images`
 - `GET /projects/{project_id}/images/available`
 - `GET /projects/{project_id}/explore`
+- `GET /projects/{project_id}/explore/objects`
+- `GET /projects/{project_id}/explore/crops`
 - `GET /projects/{project_id}/explore/sidebar`
 - `POST /projects/{project_id}/images/bulk-tag`
 - `DELETE /projects/{project_id}/images/bulk-tag`
@@ -235,9 +237,16 @@ A version is a frozen copy of the images and labels of a project, made by the Ce
 
 ### Analytics
 
+#### Boards of Explore
+- `GET /projects/{project_id}/analytics/boards/images` - Statistics of the images that match the filters. `pixels=true` adds the colors of all pixels
+- `GET /projects/{project_id}/analytics/boards/annotations` - Statistics of the boxes and polygons on the images that match
+- `POST /projects/{project_id}/analytics/boards/values` - Where up to 200 images stand in these charts
+
+They take every filter of the gallery. Each chart leaves out its own filter and follows all others, and a bar counts what its range finds. See [Explore gallery](../features/explore-gallery.md#charts).
+
 #### Dataset Statistics
 - `GET /projects/{project_id}/analytics/dataset-stats` - Tag distribution, dimension/aspect ratio histograms, file size stats
-- `GET /projects/{project_id}/analytics/enhanced-dataset-stats` - Consolidated stats with quality metrics (preferred)
+- `GET /projects/{project_id}/analytics/enhanced-dataset-stats` - Consolidated stats with quality metrics (older; the web app uses the boards)
 - `GET /projects/{project_id}/analytics/dimension-insights` - Dimension analysis and resize recommendations
 
 #### Annotation Analysis

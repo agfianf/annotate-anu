@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { InfiniteQueryObserver, QueryClient, type InfiniteData } from '@tanstack/react-query'
 import type { ExploreResponse, SharedImage } from './data-management-client.ts'
-import { canTakeTags, isLoadingMore, needsPagesAgain, withTags } from './explore-cache.ts'
+import { canBeOutdated, canTakeTags, isLoadingMore, needsPagesAgain, OBJECTS_QUERY_KEY, outdateObjects, withTags } from './explore-cache.ts'
 import { filterContractKey } from './explore-filter-contract.ts'
 
 const tag = (name: string) => ({ id: name, name }) as unknown as SharedImage['tags'][number]
@@ -69,4 +69,18 @@ test('a filter that was left and waits to be read again keeps waiting', async ()
   stop()
   assert.equal(client.getQueryData<InfiniteData<ExploreResponse>>(key('left'))?.pages[0].images[0].tags[0].name, 'new')
   client.clear()
+})
+
+test('only the lists of objects that a verdict or a tag can change are outdated by it', async () => {
+  const client = new QueryClient()
+  const key = (filters: Parameters<typeof filterContractKey>[0], project = '1') => [OBJECTS_QUERY_KEY, project, filterContractKey(filters)]
+  const [all, unseen, tagged, elsewhere] = [key({}), key({ review: ['unreviewed'] }), key({ excluded_tag_ids: ['t'] }), key({ review: ['good'] }, '2')]
+  for (const queryKey of [all, unseen, tagged, elsewhere]) client.setQueryData(queryKey, { pages: [], pageParams: [] })
+  const outdated = () => [all, unseen, tagged, elsewhere].map((queryKey) => client.getQueryState(queryKey)!.isInvalidated)
+
+  outdateObjects(client, '1', 'review')
+  assert.deepEqual(outdated(), [false, true, false, false])
+  outdateObjects(client, '1', 'tag_ids')
+  assert.deepEqual(outdated(), [false, true, true, false])
+  assert.deepEqual([all, unseen, tagged].map(canBeOutdated), [false, true, true])
 })

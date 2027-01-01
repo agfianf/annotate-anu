@@ -4,7 +4,8 @@ import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-
 import { useCallback, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { canTakeTags, EXPLORE_QUERY_KEY, isLoadingMore, MOST_IMAGES_TO_REFRESH, needsPagesAgain, withTags } from '@/lib/explore-cache';
+import { refreshBoards } from '@/lib/board-queries';
+import { canTakeTags, EXPLORE_QUERY_KEY, isLoadingMore, MOST_IMAGES_TO_REFRESH, needsPagesAgain, outdateObjects, withTags } from '@/lib/explore-cache';
 import { plural } from '@/lib/format';
 import {
     projectImagesApi,
@@ -56,6 +57,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
 
   /** Gets the server's tags of the changed images. Reading every loaded page again instead takes seconds for somebody far down the gallery. */
   const refreshTags = async (imageIds: string[] | undefined) => {
+    outdateObjects(queryClient, projectId, 'tag_ids');
     if (!imageIds || imageIds.length > MOST_IMAGES_TO_REFRESH) {
       void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY] });
       return;
@@ -96,6 +98,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     onSuccess: (result, { imageIds }) => {
       void refreshTags(imageIds);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
+      refreshBoards(queryClient, projectId);
       clearSelection();
       onTagged();
 
@@ -123,6 +126,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
       writeTags(new Map([[variables.imageId, updatedTags]]));
       void refreshTags([variables.imageId]);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
+      refreshBoards(queryClient, projectId);
       toast.success('Tag removed');
     },
     onError: (error: unknown) => {
@@ -148,6 +152,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     onSuccess: (_, { imageIds }) => {
       void refreshTags(imageIds);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
+      refreshBoards(queryClient, projectId);
       clearSelection();
       onTagged();
       toast.success('Tags removed');

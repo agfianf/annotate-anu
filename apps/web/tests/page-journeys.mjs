@@ -1,6 +1,7 @@
 // Checks the pages around the canvas in a real browser, against a stack seeded by apps/api-core/bench/seed_realistic.py, such as the one of tests/stack.sh. It writes nothing, so the checks run several at a time: states that need a fresh install or a failing server are made by answering the browser's own requests.
 //
 //   node tests/page-journeys.mjs --base http://localhost:28743 --api http://localhost:28753 [--only "part of a name"] [--workers 8]
+import { readFileSync } from 'node:fs'
 import { arg, launch, wait } from './annotation-driver.mjs'
 import { PASSWORD, newSession, remember, runAll } from './parallel.mjs'
 
@@ -201,15 +202,338 @@ check('file names on the tiles stay clear of the checkbox', ADMIN, async page =>
   await page.waitForSelector('[data-image-id] [title*="."]')
   const covered = await page.$$eval('[data-image-id]', tiles => tiles.filter(tile => {
     const name = tile.querySelector('[title*="."]')?.getBoundingClientRect()
-    const box = tile.querySelector('[aria-label^="Select "]')?.getBoundingClientRect()
+    const box = tile.querySelector('[data-tile-control=select] ~ span[aria-hidden]')?.getBoundingClientRect()
     return name && box && name.left < box.right && name.right > box.left && name.top < box.bottom && name.bottom > box.top
   }).length)
   assert(covered === 0, `${covered} names are covered`)
 })
 
+/** The middle of the upper or the lower half of a tile. */
+const half = (page, index, which) => page.$eval(`[data-index="${index}"]`, (tile, share) => {
+  const box = tile.getBoundingClientRect()
+  return [box.left + box.width / 2, box.top + box.height * share]
+}, which === 'upper' ? 0.25 : 0.75)
+const drag = async (page, from, to) => {
+  await page.mouse.move(...await half(page, from, 'upper'))
+  await page.mouse.down()
+  await page.mouse.move(...await half(page, to, 'upper'), { steps: 6 })
+  await page.mouse.up()
+}
+
+check('in Explore a drag selects images, the upper half of a tile selects and the lower half opens', ADMIN, async page => {
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await drag(page, 1, 6)
+  await text(page, '6 images selected')
+  await page.mouse.click(...await half(page, 2, 'upper'))
+  await text(page, '5 images selected')
+  await drag(page, 3, 4)
+  await text(page, '3 images selected')
+  await page.keyboard.press('Escape')
+  await until(page, () => !document.querySelector('[aria-label="Selected images"]'), 'Escape did not clear the selection')
+  // In the first two images the button that takes a tag off appears in the middle of the lower half
+  for (const index of [0, 2]) {
+    await page.mouse.move(5, 5)
+    await page.mouse.click(...await half(page, index, 'lower'), { delay: 60 })
+    await until(page, place => document.querySelector('[role=dialog]')?.innerText.startsWith(`${place} of`), 'The lower half did not open the image', index + 1)
+    if (index === 0) await page.keyboard.press('Escape')
+  }
+  await page.keyboard.press('Escape')
+  await until(page, () => !document.querySelector('[role=dialog]') && document.activeElement.closest('[data-index="2"]'), 'The focus did not go back to the image')
+})
+
+check('a review in Explore marks images by a drag, approves the others that were seen and can be undone', ADMIN, async page => {
+  await answer(page, { 'images/review': { status: 200, body: { data: { images_affected: 1, images_changed: 1 } } } })
+  const sent = []
+  page.on('request', request => { if (request.url().includes('images/review') && request.method() === 'PUT') sent.push(JSON.parse(request.postData())) })
+  const arrived = async (count, message) => { for (let tries = 0; sent.length < count; tries++) { assert(tries < 50, message); await wait(100) } }
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await click(page, 'Review')
+  await text(page, 'Drag over the images that need a fix')
+  await drag(page, 1, 3)
+  await arrived(1, 'The marks were not sent')
+  assert(sent[0].state === 'needs_fix' && sent[0].shared_image_ids.length === 3, `The marks were sent as ${JSON.stringify(sent[0])}`)
+  await text(page, '3 marked to fix')
+  await until(page, () => /Approve the other [1-9]/.test(document.body.innerText), 'Nothing counts as seen')
+  await wait(600)
+  const rest = Number(await page.evaluate(() => document.body.innerText.match(/Approve the other (\d+)/)[1]))
+  await click(page, 'Approve the other')
+  await arrived(2, 'The approval was not sent')
+  assert(sent[1].state === 'good' && sent[1].shared_image_ids.length === rest, `${sent[1].shared_image_ids.length} images were approved, not ${rest}`)
+  assert(!sent[1].shared_image_ids.some(id => sent[0].shared_image_ids.includes(id)), 'A marked image was approved')
+  await page.keyboard.press('z')
+  await arrived(3, 'The undo was not sent')
+  assert(sent[2].state === null && sent[2].shared_image_ids.length === rest, 'The undo did not take the approval back')
+  await page.mouse.click(...await half(page, 5, 'lower'))
+  await until(page, () => document.querySelector('[role=dialog]')?.innerText.startsWith('6 of'), 'The image did not open')
+  await page.keyboard.press('2')
+  await until(page, () => document.querySelector('[role=dialog]').innerText.startsWith('7 of'), 'The verdict did not lead to the next image')
+  await arrived(4, 'The verdict of the large view was not sent')
+})
+
+check('a new tag goes on the selected images at once and shows on them', ADMIN, async page => {
+  const name = `fresh-${Date.now() % 1e6}`, { access_token } = await newSession(api, ADMIN.as), headers = { Authorization: `Bearer ${access_token}` }
+  const withTag = () => page.evaluate(tag => [...document.querySelectorAll('[data-image-id]')].filter(tile => tile.innerText.includes(tag) || tile.querySelector(`[title="${tag}"]`)).map(tile => tile.dataset.index).join(), name)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await drag(page, 1, 3)
+  await text(page, '3 images selected')
+  await click(page, 'Add tags')
+  await click(page, 'New tag')
+  await page.waitForSelector('#new-tag-name')
+  await page.type('#new-tag-name', name)
+  await click(page, 'Create and add')
+  await until(page, () => !document.querySelector('[role="dialog"]'), 'The dialog stayed open')
+  await until(page, tag => [...document.querySelectorAll('[data-image-id]')].filter(tile => tile.innerText.includes(tag) || tile.querySelector(`[title="${tag}"]`)).length === 3, 'The tag is not on the three images', name)
+  assert(await withTag() === '1,2,3', `The tag is on the images ${await withTag()}`)
+  await page.reload()
+  await page.waitForSelector('[data-index="6"]')
+  await until(page, tag => [...document.querySelectorAll('[data-image-id]')].filter(tile => tile.innerText.includes(tag) || tile.querySelector(`[title="${tag}"]`)).length === 3, 'The tag was not saved', name)
+  // The other checks look at these images too
+  const { data: tags } = await (await fetch(`${api}/api/v1/projects/1/tags`, { headers })).json()
+  const removed = await fetch(`${api}/api/v1/projects/1/tags/${tags.find(tag => tag.name === name).id}`, { method: 'DELETE', headers })
+  assert(removed.ok, `The tag could not be taken away again: ${removed.status}`)
+})
+
+check('the highlight is one click or key away, in the gallery and in the large view', ADMIN, async page => {
+  const isDark = (root, wanted) => until(page, (selector, want) => !!document.querySelector(`${selector} svg mask`) === want, `The surroundings are ${wanted ? 'not ' : ''}dark in ${root}`, root, wanted)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await isDark('[data-index="1"]', false)
+  await click(page, 'Highlight')
+  await isDark('[data-index="1"]', true)
+  await page.mouse.click(...await half(page, 1, 'lower'))
+  await page.waitForSelector('[role="dialog"]')
+  await isDark('[role="dialog"]', true)
+  await page.keyboard.press('h')
+  await isDark('[role="dialog"]', false)
+  await page.keyboard.press('Escape')
+  await until(page, () => !document.querySelector('[role="dialog"]'), 'The large view stayed open')
+  await page.keyboard.press('h')
+  await isDark('[data-index="1"]', true)
+})
+
+check('how dark the rest gets is chosen at the highlight button, and turns it on', ADMIN, async page => {
+  const darkness = (root, wanted) => until(page, (selector, value) => Number(document.querySelector(`${selector} path[mask]`)?.getAttribute('fill-opacity') ?? 0) === value, `The surroundings are not ${wanted} dark in ${root}`, root, wanted)
+  const areLevelsOpen = wanted => until(page, want => !!document.querySelector('[aria-label="Very strong"]') === want, `The levels are ${wanted ? 'closed' : 'open'}`, wanted)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await darkness('[data-index="1"]', 0)
+  await click(page, 'How dark the rest is')
+  await click(page, 'Very strong')
+  await darkness('[data-index="1"]', 0.85)
+  await click(page, 'Light')
+  await darkness('[data-index="1"]', 0.2)
+  await page.keyboard.press('Escape')
+  await areLevelsOpen(false)
+  await page.mouse.click(...await half(page, 1, 'lower'))
+  await page.waitForSelector('[role="dialog"]')
+  await darkness('[role="dialog"]', 0.2)
+  await page.evaluate(() => document.querySelector('[role="dialog"] [aria-label="How dark the rest is"]').click())
+  await page.evaluate(() => document.querySelector('[role="dialog"] [aria-label="Strong"]').click())
+  await darkness('[role="dialog"]', 0.7)
+  // Escape closes the levels first, and not the large view with them
+  await page.keyboard.press('Escape')
+  await areLevelsOpen(false)
+  assert(await page.$('[role="dialog"]'), 'Escape closed the large view too')
+})
+
+/** A gallery that keeps verdicts like the server does. `beforeReview` can hold an answer back or make it fail. */
+async function keepVerdicts(page, count, verdictOf = () => null) {
+  const gallery = {
+    sent: [], reads: 0, beforeReview: async () => 200,
+    images: Array.from({ length: count }, (_, index) => ({
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, filename: `frame_${index}.jpg`, file_path: `frame_${index}.jpg`, width: 400, height: 300, file_size_bytes: 1, mime_type: 'image/jpeg', thumbnail_url: null, tags: [], review_state: verdictOf(index),
+    })),
+  }
+  await page.setRequestInterception(true)
+  page.on('request', async request => {
+    const url = new URL(request.url())
+    const respond = (status, data) => request.respond({ status, headers: { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }, contentType: 'application/json', body: JSON.stringify(status < 400 ? { data } : { message: 'Simulated failure' }) }).catch(() => {})
+    if (request.method() === 'GET' && url.pathname.endsWith('/projects/1/explore')) {
+      const wanted = url.searchParams.getAll('review')
+      const [number, size] = ['page', 'page_size'].map(name => Number(url.searchParams.get(name)))
+      const found = gallery.images.filter(({ review_state }) => wanted.length === 0 || wanted.includes(review_state ?? 'unreviewed'))
+      gallery.reads++
+      return respond(200, { images: found.slice((number - 1) * size, number * size), total: found.length, page: number, page_size: size, filters_applied: {} })
+    }
+    if (request.method() === 'PUT' && url.pathname.endsWith('/images/review')) {
+      const wish = JSON.parse(request.postData())
+      gallery.sent.push(wish)
+      const status = await gallery.beforeReview(wish)
+      const meant = gallery.images.filter(({ id }) => wish.scope ? !wish.scope.excluded_image_ids?.includes(id) : wish.shared_image_ids.includes(id))
+      if (status < 400) for (const image of meant) image.review_state = wish.state
+      return respond(status, { images_affected: meant.length, images_changed: meant.length })
+    }
+    return request.continue()
+  })
+  return gallery
+}
+const holds = async (condition, message) => { for (let tries = 0; !condition(); tries++) { assert(tries < 100, message); await wait(100) } }
+const NOT_REVIEWED = `${EXPLORE}&mode=review&view=${Buffer.from(JSON.stringify({ v: 1, filters: { review: ['unreviewed'] } })).toString('base64url')}`
+/** The keys work once the page knows that the person may review, and so does this button. */
+const mayReview = page => until(page, () => [...document.querySelectorAll('button')].some(button => button.innerText.trim().startsWith('Review')), 'There is no button for the review')
+const shown = page => page.evaluate(() => [...document.querySelectorAll('[data-image-id]')].map(({ dataset }) => dataset.imageId))
+
+check('a sweep that loads the next page keeps the verdicts on it', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 250, index => (index >= 100 && index % 10 === 0 ? 'needs_fix' : null))
+  await page.goto(`${EXPLORE}&mode=review`)
+  await page.waitForSelector('[data-index="6"]')
+  await text(page, 'Drag over the images that need a fix')
+  const readsBefore = gallery.reads
+  const [x, y] = await half(page, 0, 'upper')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, 895, { steps: 4 })
+  await holds(() => gallery.reads > readsBefore, 'The drag did not reach the next page')
+  await wait(300)
+  await page.mouse.move(x + 40, 450, { steps: 4 })
+  await wait(200)
+  await page.mouse.up()
+  await holds(() => gallery.sent.length > 0, 'The sweep was not sent')
+  await wait(500)
+  assert(!gallery.sent.some(({ state }) => state === null), `The sweep took ${gallery.sent.find(({ state }) => state === null)?.shared_image_ids.length} verdicts away`)
+  assert(gallery.images.every(({ review_state }, index) => index < 100 || index % 10 !== 0 || review_state === 'needs_fix'), 'A verdict of the next page is gone')
+})
+
+check('a sweep keeps its first image when reviewed ones leave the list meanwhile', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 250)
+  await page.goto(NOT_REVIEWED)
+  await page.waitForSelector('[data-index="6"]')
+  await drag(page, 0, 5)
+  await holds(() => gallery.sent.length === 1, 'The first sweep was not sent')
+  await wait(300)
+  const first = await page.$eval('[data-index="8"]', ({ dataset }) => dataset.imageId)
+  const [x] = await half(page, 8, 'upper')
+  await page.mouse.move(...await half(page, 8, 'upper'))
+  await page.mouse.down()
+  const readsBefore = gallery.reads
+  await page.mouse.move(x + 40, 895, { steps: 4 })
+  await holds(() => gallery.reads > readsBefore, 'The list was not read again')
+  await wait(500)
+  await page.mouse.move(x + 40, 450, { steps: 4 })
+  await wait(200)
+  await page.mouse.up()
+  await holds(() => gallery.sent.length === 2, 'The second sweep was not sent')
+  const ids = new Set(gallery.sent[1].shared_image_ids)
+  const places = gallery.images.flatMap(({ id }, index) => (ids.has(id) ? [index] : []))
+  assert(gallery.images[places[0]].id === first, `The sweep began at image ${places[0]}, not at ${gallery.images.findIndex(({ id }) => id === first)}`)
+  assert(places.every((place, index) => place === places[0] + index), 'The sweep left images out')
+})
+
+check('images whose approval is undone come back to the list of those not reviewed', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 8)
+  await page.goto(NOT_REVIEWED)
+  await text(page, 'Approve 8 seen')
+  await click(page, 'Approve 8 seen')
+  await until(page, () => !document.querySelector('[data-image-id]'), 'The approved images did not leave the list')
+  await click(page, 'Undo')
+  await until(page, () => document.querySelectorAll('[data-image-id]').length === 8, 'The images did not come back')
+  assert(gallery.images.every(({ review_state }) => review_state === null), 'The undo did not arrive')
+})
+
+check('no image is left out when the next page is due while a verdict is on its way', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 130)
+  await page.goto(NOT_REVIEWED)
+  await page.waitForSelector('[data-index="6"]')
+  await text(page, 'Drag over the images that need a fix')
+  const answers = []
+  gallery.beforeReview = () => new Promise(resolve => answers.push(() => resolve(200)))
+  await page.mouse.click(...await half(page, 0, 'upper'))
+  await holds(() => answers.length === 1, 'The verdict was not sent')
+  const readsBefore = gallery.reads
+  await page.$eval('[aria-label="Image gallery"]', view => view.scrollTo(0, view.scrollHeight))
+  await wait(700)
+  assert(gallery.reads === readsBefore, 'The list was read before the verdict had arrived')
+  answers[0]()
+  const seen = new Set()
+  for (let tries = 0; !seen.has(gallery.images.at(-1).id); tries++) {
+    assert(tries < 60, 'The end of the list was not reached')
+    await page.$eval('[aria-label="Image gallery"]', view => view.scrollBy(0, 400))
+    await wait(100)
+    for (const id of await shown(page)) seen.add(id)
+  }
+  const around = gallery.images.slice(92, 110).filter(({ id }) => !seen.has(id)).map(({ filename }) => filename)
+  assert(around.length === 0, `${around.join(', ')} never appeared`)
+})
+
+check('a verdict on all matching images stands, and a failed one keeps the selection', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 130)
+  const isMarked = verdict => until(page, word => document.querySelector('[data-index="1"]').getAttribute('aria-label').includes(word), `The image is not shown as "${verdict}"`, verdict)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await mayReview(page)
+  await page.mouse.move(...await half(page, 1, 'upper'))
+  await page.keyboard.press('2')
+  await isMarked('needs a fix')
+  await holds(() => gallery.sent.length === 1, 'The single verdict was not sent')
+  await page.keyboard.press('1')
+  await holds(() => gallery.sent.length === 2, 'The second verdict was not sent')
+  await page.keyboard.press('2')
+  await holds(() => gallery.sent.length === 3, 'The third verdict was not sent')
+  await click(page, 'Select all 130')
+  await text(page, 'All 130 matching images')
+  gallery.beforeReview = async () => 500
+  await click(page, 'Good')
+  await text(page, 'Simulated failure')
+  await wait(300)
+  await text(page, 'All 130 matching images')
+  gallery.beforeReview = async () => 200
+  await click(page, 'Good')
+  await until(page, () => !document.body.innerText.includes('All 130 matching images'), 'The selection stayed')
+  await wait(700)
+  await isMarked('reviewed as good')
+})
+
+check('two quick verdicts that both fail leave the image as the server has it', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 12)
+  gallery.beforeReview = async () => { await wait(300); return 500 }
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="3"]')
+  await mayReview(page)
+  await page.mouse.move(...await half(page, 1, 'upper'))
+  await page.keyboard.press('1')
+  await page.keyboard.press('2')
+  await holds(() => gallery.sent.length === 2, 'The verdicts were not sent')
+  await text(page, 'Simulated failure')
+  await wait(300)
+  const name = await page.$eval('[data-index="1"]', tile => tile.getAttribute('aria-label'))
+  assert(name === 'frame_1.jpg', `The image is shown as "${name}"`)
+})
+
+check('the keyboard selects at once after a drag that ended outside of the gallery', ADMIN, async page => {
+  await keepVerdicts(page, 30)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await page.mouse.move(...await half(page, 1, 'upper'))
+  await page.mouse.down()
+  await page.mouse.move(...await half(page, 3, 'upper'), { steps: 5 })
+  await page.mouse.move(700, 30, { steps: 5 })
+  await page.mouse.up()
+  const count = () => page.evaluate(() => Number(document.body.innerText.match(/(\d+) images? selected/)?.[1] ?? 0))
+  const before = await count()
+  assert(before > 0, 'The drag selected nothing')
+  await page.focus('[data-index="5"] [data-tile-control="select"]')
+  await page.keyboard.press('Space')
+  await wait(300)
+  assert(await count() === before + 1, `Space led to ${await count()} selected images, not ${before + 1}`)
+})
+
+check('a verdict that cannot be saved is taken back and explained', ADMIN, async page => {
+  await answer(page, { 'images/review': 500 })
+  await page.goto(`${EXPLORE}&mode=review`)
+  await page.waitForSelector('[data-index="2"]')
+  await text(page, 'Drag over the images that need a fix')
+  await page.mouse.click(...await half(page, 1, 'upper'))
+  await text(page, 'Simulated failure')
+  await text(page, 'Drag over the images that need a fix')
+})
+
 check('the folder filter asks for the folders only when opened, explains a failure and retries', ADMIN, async page => {
   let reads = 0
-  page.on('response', response => { if (/images\/(directories|names)|page_size=200/.test(response.url())) reads++ })
+  // Of this project only: Home, where a check starts, loads the images of the next job ahead
+  page.on('response', response => { if (/projects\/1\/images(\/(directories|names)|.*page_size=200)/.test(response.url())) reads++ })
   await page.goto(EXPLORE)
   await page.waitForSelector('[data-image-id]')
   await click(page, 'Filters')
@@ -734,6 +1058,355 @@ check('a job that is known already says so when it cannot be opened', ADMIN, asy
   await page.waitForSelector('[role=application]')
 })
 
+/** Opens boards of charts beside the gallery, the first of them in front. */
+async function openCharts(page, types, address = EXPLORE) {
+  const [, project] = /projects\/(\d+)/.exec(address)
+  await page.evaluate((key, panels) => localStorage.setItem(key, panels), `explore-analytics-panels-${project}`, JSON.stringify(types.map((type, place) => ({ id: `panel-${place}`, type }))))
+  await page.goto(address)
+  await page.waitForSelector('[aria-label="Charts"]')
+}
+const CHART_TABS = () => [...document.querySelectorAll('[aria-label="Charts"] button[aria-pressed]')].filter(tab => tab.nextElementSibling?.ariaLabel?.startsWith('Close')).map(tab => tab.innerText)
+const finds = (page, count, what) => until(page, count => new RegExp(`(^|\\D)${count} images? match`).test(document.body.innerText), `The gallery does not find the ${count} images of ${what}`, count)
+const findsAll = page => until(page, () => !/ images? match/.test(document.body.innerText), 'The filter was not taken away')
+/** The chart itself, at rest in the middle of the panel. */
+async function chartOf(page, name) {
+  const chart = await page.waitForSelector(`[role=slider][aria-label="${name}"]`)
+  await chart.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  return { chart, ...await chart.boundingBox() }
+}
+const tooltip = page => page.evaluate(() => document.querySelector('.fixed.bg-chip')?.innerText ?? '')
+/** The number of images in "… 12 images" or "… 30 boxes in 12 images". */
+const imagesIn = said => /([\d,]+) images?$/.exec(said)?.[1]
+
+for (const [board, charts] of [
+  ['dataset-stats', ['Red', 'Brightness', 'Colorfulness', 'Overall quality', 'Aspect ratio', 'File size']],
+  ['object-stats', ['Red', 'Brightness', 'Sharpness', 'Contrast', 'Colorfulness', 'Object size']],
+  ['annotation-analysis', ['Box size', 'Polygon size', 'Box shape', 'Polygon points', 'Polygon fill', 'Objects in an image']],
+]) check(`every bar of ${board} finds the images it counts`, ADMIN, async page => {
+  await openCharts(page, [board])
+  const opened = new Set()
+  for (const name of charts) {
+    const { x, y, width, height } = await chartOf(page, name)
+    // The first and the last bar also have what is outside of the scale
+    for (const place of [0.001, 0.45, 0.999]) {
+      await page.mouse.move(x + width * place, y + height / 2)
+      await until(page, name => document.querySelector('.fixed.bg-chip')?.innerText.startsWith(name), `${name} says nothing about its bar`, name)
+      const said = await tooltip(page), count = imagesIn(said)
+      assert(count, `${name} says "${said}"`)
+      if (count === '0') continue
+      opened.add(`${name} ${place}`)
+      await page.mouse.click(x + width * place, y + height / 2)
+      await finds(page, count, `"${said}"`)
+      await page.mouse.click(x + width * place, y + height / 2)
+      await findsAll(page)
+    }
+  }
+  // A bar without images has nothing to find, but those at the open ends must not all be such
+  for (const place of ['0.001', '0.999']) assert([...opened].some(bar => bar.endsWith(` ${place}`)), `No bar at ${place} was tried`)
+})
+
+check('an area of a chart finds the images in it, and a second chart narrows them down', ADMIN, async page => {
+  await openCharts(page, ['dataset-stats', 'annotation-analysis'])
+  const drag = async (name, from, to) => {
+    const { x, y, width, height } = await chartOf(page, name)
+    await page.mouse.move(x + width * from[0], y + height * from[1])
+    await page.mouse.down()
+    await page.mouse.move(x + width * to[0], y + height * to[1], { steps: 4 })
+    const said = await tooltip(page)
+    await page.mouse.up()
+    return said
+  }
+  const size = await drag('Image size', [0.001, 0.999], [0.5, 0.01])
+  await finds(page, imagesIn(size), `"${size}"`)
+  await drag('Color of each image', [0.6, 0.1], [0.9, 0.9])
+  await text(page, 'Red minus blue')
+  await click(page, 'Annotations')
+  await drag('Where the boxes are', [0.1, 0.1], [0.3, 0.3])
+  await text(page, 'A box in the chosen area')
+  await until(page, () => /^[\d,]+ of 10,000 images, [\d,]+ boxes/m.test(document.querySelector('[aria-label="Charts"]').innerText), 'The board does not follow the filters')
+  const [, inBoard] = await page.evaluate(() => /([\d,]+) of 10,000 images, /.exec(document.querySelector('[aria-label="Charts"]').innerText))
+  await finds(page, inBoard, 'the board')
+  await click(page, 'Clear filters')
+  await findsAll(page)
+  const boxes = await drag('Box width and height', [0.2, 0.7], [0.4, 0.9])
+  assert(/Width 20 to \d+%, height \d+ to \d+% of the image: [\d,]+ boxes/.test(boxes), `It says "${boxes}"`)
+  await text(page, 'Box width')
+  await text(page, 'Box height')
+})
+
+check('labels, and two labels together, find the images the charts count', ADMIN, async page => {
+  await openCharts(page, ['annotation-analysis'])
+  for (const name of [/^\S.*: [\d,]+ boxes and [\d,]+ polygons in ([\d,]+) images$/, /^\S+.* with .*: ([\d,]+) images$/]) {
+    const button = await page.waitForFunction(source => [...document.querySelectorAll('[aria-label="Charts"] button[title]')].find(one => new RegExp(source).test(one.title)), { timeout: 15000 }, name.source)
+    const title = await button.evaluate(one => one.title)
+    await button.click()
+    await finds(page, name.exec(title)[1], `"${title}"`)
+    await click(page, 'Clear filters')
+    await findsAll(page)
+  }
+})
+
+check('a chart can be used with the keys', ADMIN, async page => {
+  await openCharts(page, ['dataset-stats'])
+  const { chart } = await chartOf(page, 'Aspect ratio')
+  await chart.focus()
+  for (const key of ['ArrowRight', 'ArrowRight']) await page.keyboard.press(key)
+  await page.keyboard.down('Shift')
+  for (let step = 0; step < 17; step++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.up('Shift')
+  const said = await chart.evaluate(element => element.ariaValueText)
+  await page.keyboard.press('Enter')
+  await finds(page, imagesIn(said), `"${said}"`)
+  await page.keyboard.press('Escape')
+  await findsAll(page)
+  const divider = await page.waitForSelector('[role=separator][aria-label="Width of the charts"]')
+  const width = () => divider.evaluate(element => +element.ariaValueNow)
+  const before = await width()
+  await divider.focus()
+  await page.keyboard.press('ArrowRight')
+  await until(page, before => +document.querySelector('[aria-label="Width of the charts"]').ariaValueNow < before, 'The keys do not change the width', before)
+})
+
+check('a link and the export keep the choice of a chart', ADMIN, async page => {
+  await openCharts(page, ['dataset-stats'])
+  const { x, y, width, height } = await chartOf(page, 'Aspect ratio')
+  await page.mouse.move(x + width * 0.01, y + height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x + width * 0.6, y + height / 2, { steps: 3 })
+  const count = imagesIn(await tooltip(page))
+  await page.mouse.up()
+  await finds(page, count, 'the bars')
+  await until(page, () => location.search.includes('view='), 'The link does not have the filter')
+  await click(page, 'Export')
+  await page.waitForSelector('[role=dialog]')
+  await until(page, () => [...document.querySelectorAll('[role=dialog] option')].some(option => option.textContent.includes('match the filters (aspect ratio)')), 'The export does not offer the images of the bar')
+  await until(page, count => document.querySelector('[role=dialog]').innerText.includes(count), `The export does not have the ${count} images of the bar`, count)
+  await page.goto(page.url())
+  await finds(page, count, 'the link')
+  await (await page.waitForSelector('[aria-label="Remove the filter Aspect ratio"]')).click()
+  await findsAll(page)
+})
+
+check('a chart opens once, and a layout that has it several times is cleaned up', ADMIN, async page => {
+  await openCharts(page, ['annotation-analysis', 'annotation-analysis', 'dataset-stats', 'annotation-analysis'])
+  const tabs = () => page.evaluate(CHART_TABS)
+  assert((await tabs()).join() === 'Annotations,Images', `It opened ${await tabs()}`)
+  const inFront = name => until(page, name => document.querySelector('[aria-label="Charts"] button[aria-pressed=true]')?.innerText === name, `${name} is not in front`, name)
+  await inFront('Annotations')
+  for (const name of ['Images', 'Annotations', 'Annotations']) {
+    await click(page, 'Add chart')
+    await (await page.waitForSelector(`[aria-label="Go to ${name}"]`)).click()
+    await inFront(name)
+  }
+  await click(page, 'Close Images')
+  await click(page, 'Add chart')
+  await (await page.waitForSelector('[aria-label="Add Images"]')).click()
+  await inFront('Images')
+  assert((await tabs()).join() === 'Annotations,Images', `It now has ${await tabs()}`)
+  await page.reload()
+  await page.waitForSelector('[aria-label="Charts"]')
+  assert((await tabs()).join() === 'Annotations,Images', `After a reload it has ${await tabs()}`)
+})
+
+check('the charts follow the switch between images and objects', ADMIN, async page => {
+  const front = () => page.evaluate(() => document.querySelector('[aria-label="Charts"] button[aria-pressed=true]')?.innerText)
+  const inFront = name => until(page, name => document.querySelector('[aria-label="Charts"] button[aria-pressed=true]')?.innerText === name, `${name} is not in front`, name)
+  await openCharts(page, ['dataset-stats'])
+  await inFront('Images')
+  await page.keyboard.press('o')
+  await inFront('Objects')
+  await page.reload()
+  await page.waitForSelector('[aria-label="Charts"]')
+  await inFront('Objects')
+  await page.keyboard.press('o')
+  await inFront('Images')
+  await page.keyboard.press('o')
+  await inFront('Objects')
+  await (await page.waitForSelector('[aria-label="Charts"] ::-p-text(Images)')).click()
+  await inFront('Images')
+  await page.keyboard.press('o')
+  await until(page, () => !location.search.includes('show=objects'), 'The images are not back')
+  assert(await front() === 'Images', `The chosen chart gave way to ${await front()}`)
+  for (const name of ['Images', 'Objects']) await click(page, `Close ${name}`)
+  await page.keyboard.press('o')
+  await until(page, () => location.search.includes('show=objects'), 'The objects are not shown')
+  assert(!await front(), 'A chart opened where there was none')
+})
+
+check('the charts of the objects count what the list of single objects shows', ADMIN, async page => {
+  await openCharts(page, ['object-stats'], `${EXPLORE}&show=objects`)
+  const listed = count => until(page, count => document.querySelector('[aria-label="Charts"]').innerText.includes(`${count} of `) && document.body.innerText.includes(`${count} object`), `The list does not have the ${count} objects of the chart`, count)
+  for (const name of ['Brightness', 'Blue']) {
+    const { x, y, width, height } = await chartOf(page, name)
+    await page.mouse.move(x + width * 0.3, y + height / 2)
+    await until(page, name => document.querySelector('.fixed.bg-chip')?.innerText.startsWith(name), `${name} says nothing about its bar`, name)
+    const [, count] = /([\d,]+) objects? in/.exec(await tooltip(page))
+    await page.mouse.click(x + width * 0.3, y + height / 2)
+    // The tooltip has the number too
+    await page.mouse.move(700, 5)
+    await listed(count)
+    await click(page, 'Clear filters')
+    await until(page, () => !/ of [\d,]+ objects on/.test(document.querySelector('[aria-label="Charts"]').innerText), 'The filter was not taken away')
+  }
+  // Every chart marks the one object under the pointer, and not the others on its image
+  const marks = () => page.evaluate(() => document.querySelectorAll('[role=slider][aria-label="Object size"] .bg-\\(--chart-mark\\)').length)
+  await chartOf(page, 'Object size')
+  await page.hover('[data-object="2"]')
+  for (let tries = 0; await marks() !== 1; tries++) {
+    assert(tries < 100, `There are ${await marks()} marks for one object`)
+    await wait(100)
+  }
+})
+
+check('the objects can be measured above their charts, and that can be stopped', ADMIN, async page => {
+  const progress = (status, done) => ({ status: 200, body: { success: true, message: 'ok', data: { status, done, total: 3000 } } })
+  const replies = { '/object-measures': progress('idle', 0) }
+  await answer(page, replies)
+  await openCharts(page, ['object-stats'])
+  await text(page, ' objects measured')
+  let boards = 0
+  page.on('request', request => { if (request.url().includes('/boards/objects')) boards++ })
+  const begin = async () => {
+    replies['/object-measures'] = progress('waiting', 0)
+    await (await page.waitForSelector('[aria-label="Measuring the objects"] button:not([disabled])')).click()
+    await text(page, 'Waiting for the background worker')
+    replies['/object-measures'] = progress('running', 1200)
+    await text(page, 'Measured 1,200 of 3,000 objects')
+  }
+  const readsAgain = async before => {
+    for (let tries = 0; boards === before; tries++) {
+      assert(tries < 100, 'The charts did not read the new numbers')
+      await wait(100)
+    }
+  }
+  await begin()
+  let before = boards
+  replies['/object-measures'] = progress('idle', 0)
+  await click(page, 'Stop')
+  await readsAgain(before)
+  await begin()
+  before = boards
+  replies['/object-measures'] = progress('failed', 1200)
+  await text(page, 'The measuring stopped with an error')
+  await readsAgain(before)
+})
+
+check('each object of Explore has a tile of its own shape, and the keys go from row to row', ADMIN, async page => {
+  // The objects of the seed all have one shape, so here each gets one of four
+  await page.setRequestInterception(true)
+  page.on('request', async request => {
+    if (request.method() !== 'GET' || !request.url().includes('/explore/objects?')) return void request.continue()
+    const { authorization } = request.headers()
+    const body = await (await fetch(request.url(), { headers: { authorization } })).json()
+    body.data.objects.forEach((object, place) => {
+      const [x, y] = [[45, 5], [30, 10], [20, 20], [5, 20]][place % 4]
+      object.outline = [[50, y], [100 - x, 40], [90 - x, 100 - y], [x + 5, 90 - y], [x, 45]]
+    })
+    await request.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': base, 'access-control-allow-credentials': 'true' }, body: JSON.stringify(body) })
+  })
+  await page.goto(`${EXPLORE}&show=objects`)
+  await page.waitForSelector('[aria-label="Objects"] img')
+  const tiles = () => page.evaluate(() => [...document.querySelectorAll('[data-object]')].map(button => {
+    const { left, right, top, height } = button.parentElement.getBoundingClientRect()
+    return { index: Number(button.dataset.object), left, right, top, height, width: right - left }
+  }))
+  for (const ground of ['Black', 'Original']) {
+    await click(page, ground)
+    const all = await tiles()
+    const rows = Object.values(Object.groupBy(all, ({ top }) => Math.round(top)))
+    const ends = rows.slice(0, 3).map(row => Math.round(Math.max(...row.map(({ right }) => right))))
+    assert(Math.max(...ends) - Math.min(...ends) <= 1, `${ground}: the rows end at ${ends}`)
+    assert(ground === 'Original' || new Set(all.map(({ width }) => Math.round(width / 10))).size > 3, `${ground}: the tiles all have the same width`)
+    assert(rows.every(row => row.every(({ height }) => height === row[0].height)), `${ground}: the tiles of a row differ in height`)
+    // What is seen of each picture reaches all four edges, apart from shapes like a line
+    const gaps = await page.evaluate(() => [...document.querySelectorAll('[data-object]')].map(button => {
+      const ground = button.parentElement.firstElementChild, picture = ground.firstElementChild
+      if (!picture) return 0
+      const tile = ground.getBoundingClientRect(), { left, top, width, height } = picture.getBoundingClientRect()
+      const ratio = tile.width / tile.height
+      if (ratio < 0.45 || ratio > 2.4) return 0
+      const clip = getComputedStyle(picture.querySelector('img')).clipPath
+      const corners = clip === 'none' ? [[0, 0], [100, 100]] : [...clip.matchAll(/([\d.-]+)% ([\d.-]+)%/g)].map(([, x, y]) => [Number(x), Number(y)])
+      const [across, down] = [corners.map(([x]) => left + width * x / 100), corners.map(([, y]) => top + height * y / 100)]
+      return Math.max(Math.min(...across) - tile.left, tile.right - Math.max(...across), Math.min(...down) - tile.top, tile.bottom - Math.max(...down))
+    }))
+    assert(Math.max(...gaps) <= 2, `${ground}: up to ${Math.max(...gaps)} px are left beside an object`)
+  }
+  const focused = () => page.evaluate(() => Number(document.activeElement.dataset.object))
+  await page.focus('[data-object="1"]')
+  await page.keyboard.press('ArrowDown')
+  const one = (await tiles()).find(({ index }) => index === 1)
+  const at = await focused(), reached = (await tiles()).find(({ index }) => index === at)
+  assert(reached.top > one.top && reached.left < one.right && reached.right > one.left - 10, `Down went from 1 to ${at}`)
+  await page.keyboard.press('ArrowUp')
+  assert((await tiles()).find(({ index }) => index === 1).top === (await page.evaluate(() => document.activeElement.parentElement.getBoundingClientRect().top)), 'Up did not come back to the first row')
+})
+
+check('the menu shows the version under the name, and folds with it', { ...ADMIN, width: 1600 }, async page => {
+  await page.goto(`${base}/dashboard`)
+  const badge = await page.waitForSelector('aside a[href$="CHANGELOG.md"]')
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const text = await badge.evaluate(element => element.innerText)
+  assert(text === `v${version}`, `It says ${text}`)
+  const isOnTop = await badge.evaluate(element => { const { left, top, width, height } = element.getBoundingClientRect(); return element.contains(document.elementFromPoint(left + width / 2, top + height / 2)) })
+  assert(isOnTop, 'Something covers it')
+  await click(page, 'Collapse the menu')
+  await until(page, () => !document.querySelector('aside a[href$="CHANGELOG.md"]'), 'It is still there in the narrow menu')
+})
+
+check('the check of the images can be started above the charts, which then read the new numbers', ADMIN, async page => {
+  const progress = (status, processed) => ({ status: 200, body: { success: true, message: 'ok', data: { job_id: 'made-up', total: 10000, processed, failed: 0, remaining: 10000 - processed, status, progress_pct: processed / 100, started_at: null } } })
+  const replies = { '/quality-progress': progress('idle', 0), '/start-quality-job': progress('processing', 0) }
+  await answer(page, replies)
+  await openCharts(page, ['dataset-stats'])
+  await text(page, '10,000 images to check again')
+  let boards = 0
+  page.on('request', request => { if (request.url().includes('/boards/images')) boards++ })
+  replies['/quality-progress'] = progress('processing', 2500)
+  await click(page, 'Check 10,000 images')
+  await text(page, 'Checked 2,500 of 10,000 images')
+  const before = boards
+  replies['/quality-progress'] = progress('completed', 10000)
+  for (let tries = 0; boards === before; tries++) {
+    assert(tries < 100, 'The charts did not read the new numbers')
+    await wait(100)
+  }
+})
+
+check('a check that does not move says so, and can be stopped', ADMIN, async page => {
+  const progress = values => ({ status: 200, body: { success: true, message: 'ok', data: { job_id: 'made-up', total: 369, processed: 0, failed: 0, remaining: 369, status: 'processing', progress_pct: 0, started_at: null, is_stalled: false, ...values } } })
+  const replies = { '/quality-progress': progress({}), '/cancel-quality-job': { status: 200, body: { success: true, message: 'ok', data: { cancelled: true, message: '' } } } }
+  await answer(page, replies)
+  await openCharts(page, ['dataset-stats'])
+  await text(page, 'Checked 0 of 369 images')
+  assert(!await page.evaluate(() => document.body.innerText.includes('has not moved')), 'It warns about a check that has just begun')
+  // Images that cannot be read are behind it as well
+  replies['/quality-progress'] = progress({ processed: 3, failed: 2, is_stalled: true })
+  await text(page, 'Checked 5 of 369 images')
+  await text(page, 'The check has not moved for more than a minute')
+  replies['/quality-progress'] = progress({ status: 'pending', is_stalled: true })
+  await text(page, 'The background worker is busy or not running')
+  replies['/quality-progress'] = progress({ status: 'cancelled' })
+  await click(page, 'Stop')
+  await text(page, '10,000 images to check again')
+})
+
+check('charts say when they cannot be read, and when there is nothing to show', ADMIN, async page => {
+  await answer(page, { '/boards/images': 500 })
+  await openCharts(page, ['dataset-stats'])
+  await text(page, 'Could not load the charts')
+  await answer(page, {})
+  await click(page, 'Try again')
+  await chartOf(page, 'Brightness')
+  const empty = `${base}/dashboard/projects/4?tab=explore`
+  await openCharts(page, ['dataset-stats', 'annotation-analysis'], empty)
+  await text(page, 'No images yet')
+  await click(page, 'Annotations')
+  await text(page, 'Nothing is annotated yet')
+  await openCharts(page, ['object-stats'], empty)
+  await text(page, 'Nothing is annotated yet')
+})
+
 check('tags without a group are listed in Explore', ADMIN, async page => {
   const tag = (id, name, category_id) => ({ id, name, category_id, project_id: 1, color: '#ff0000', usage_count: 3 })
   const [alone, grouped] = [tag('a', 'lonely tag', 'none'), tag('b', 'grouped tag', 'group')]
@@ -851,7 +1524,7 @@ check('the keys of Explore work after an image was ticked, and a model that is l
   await page.goto(EXPLORE)
   await page.waitForSelector('[data-image-id]')
   const before = await overlays()
-  await page.click('[data-image-id] label')
+  await page.$eval('[data-image-id] [data-tile-control=select]', box => box.click())
   await text(page, '1 image selected')
   await page.keyboard.press('a')
   await until(page, value => [...document.querySelectorAll('button')].find(button => button.innerText.trim() === 'Overlays').getAttribute('aria-pressed') !== value, 'The key A did nothing', before)
@@ -973,6 +1646,7 @@ check('the menu slides for the mouse, turns around half way, and changes at once
 check('the path of a task leads to its project and to the tasks', ADMIN, async page => {
   await page.goto(`${base}/dashboard/projects/1?tab=tasks`)
   await page.waitForSelector('h1 .project-box.is-found')
+  await page.waitForSelector('main a[href$="/tasks/1"]')
   await page.evaluate(() => document.querySelector('main a[href$="/tasks/1"]').click())
   await text(page, 'Job #1')
   assert(!(await page.$('.project-box.is-found')), 'The project is found again on its own page')

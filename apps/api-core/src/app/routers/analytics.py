@@ -4,6 +4,8 @@ Every panel here describes the same image set the gallery is showing. The filter
 
 Three reading rules the panels commit to, so a number can be trusted:
 
+The three boards of Explore (`/analytics/boards/…`) have rules of their own, see `repositories/explore_board.py`.
+
 - **Counts are exact.** No handler caps how many images it aggregates over.
 - **Facet counts mean "current results".** A tag count, a histogram bucket, a quality bucket counts matching images after every active filter, including one on the facet's own field. Every panel total therefore equals the gallery's matching count.
 - **Only plotted points are sampled**, never a count. The scatter plot and the heatmap's dots are systematic samples whose size and total the response states; the statistics beside them are exact.
@@ -30,8 +32,17 @@ from app.schemas.analytics import (
     SpatialHeatmapResponse,
 )
 from app.schemas.data_management import DatasetStatsResponse
-from app.services import analytics_service
+from app.schemas.explore_board import (
+    AnnotationBoard,
+    BoardValuesRequest,
+    ImageBoard,
+    ImageValues,
+    ObjectBoard,
+    ObjectMeasuring,
+)
+from app.services import analytics_service, explore_board
 from app.services.image_quality_service import ImageQualityService
+from app.services.object_measures import ObjectMeasuringService
 from app.services.quality_job import QualityJobService
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Analytics"])
@@ -243,6 +254,122 @@ async def get_annotation_analysis(
 
 
 # ============================================================================
+# The boards of Explore
+# ============================================================================
+@router.get("/{project_id}/analytics/boards/images", response_model=JsonResponse[ImageBoard, None])
+async def get_image_board(
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+    connection: TransactionConn,
+    filters: ImageFilters,
+    pixels: Annotated[
+        bool, Query(description="Also the red, green and blue of all pixels, which takes longer")
+    ] = False,
+):
+    """Statistics of the images: color, light, sharpness, size, problems and tags.
+
+    Every chart follows all filters but its own, and each of its bars counts the images that the gallery finds with the filter it stands for.
+    """
+    board = await explore_board.image_board(connection, project["id"], filters, pixels)
+    return JsonResponse(
+        data=board,
+        message=f"Statistics of {board.total} images",
+        status_code=status.HTTP_200_OK,
+    )
+
+
+@router.get(
+    "/{project_id}/analytics/boards/annotations",
+    response_model=JsonResponse[AnnotationBoard, None],
+)
+async def get_annotation_board(
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+    connection: TransactionConn,
+    filters: ImageFilters,
+):
+    """Statistics of boxes and polygons: where they are, how large, which shape and which labels.
+
+    Every chart follows all filters but its own. Its bars count boxes or polygons, and beside that the images the gallery finds with the filter they stand for.
+    """
+    board = await explore_board.annotation_board(connection, project["id"], filters)
+    return JsonResponse(
+        data=board,
+        message=f"Statistics of {board.boxes} boxes and {board.polygons} polygons",
+        status_code=status.HTTP_200_OK,
+    )
+
+
+@router.get(
+    "/{project_id}/analytics/boards/objects", response_model=JsonResponse[ObjectBoard, None]
+)
+async def get_object_board(
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+    connection: TransactionConn,
+    filters: ImageFilters,
+    pixels: Annotated[
+        bool, Query(description="Also the red, green and blue of all pixels, which takes longer")
+    ] = False,
+):
+    """Statistics of the pixels inside boxes and polygons: color, light, contrast and sharpness of each object by itself.
+
+    Every chart follows all filters but its own. Its bars count objects, and beside that the images the gallery finds with the filter they stand for. Objects that were not measured yet are only in `check` and in the chart of sizes; `POST …/analytics/object-measures` measures them.
+    """
+    board = await explore_board.object_board(connection, project["id"], filters, pixels)
+    return JsonResponse(
+        data=board,
+        message=f"Statistics of {board.check.objects} objects",
+        status_code=status.HTTP_200_OK,
+    )
+
+
+@router.post(
+    "/{project_id}/analytics/object-measures", response_model=JsonResponse[ObjectMeasuring, None]
+)
+async def start_measuring_objects(
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
+    connection: TransactionConn,
+):
+    """Measure the pixels of all boxes and polygons that were not measured since they got their shape. It happens in the background; starting it twice does no harm."""
+    data = await ObjectMeasuringService.start(connection, project["id"])
+    return JsonResponse(
+        data=data, message=f"{data.total} objects to measure", status_code=status.HTTP_200_OK
+    )
+
+
+@router.get(
+    "/{project_id}/analytics/object-measures", response_model=JsonResponse[ObjectMeasuring, None]
+)
+async def get_measuring_of_objects(
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+):
+    """How far the measuring of the objects is. The numbers change about once a second."""
+    data = await ObjectMeasuringService.progress(project["id"])
+    return JsonResponse(data=data, message=data.status, status_code=status.HTTP_200_OK)
+
+
+@router.delete("/{project_id}/analytics/object-measures", response_model=JsonResponse[None, None])
+async def stop_measuring_objects(
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
+):
+    """Stop it. What was measured is kept."""
+    await ObjectMeasuringService.stop(project["id"])
+    return JsonResponse(data=None, message="Stopped", status_code=status.HTTP_200_OK)
+
+
+@router.post(
+    "/{project_id}/analytics/boards/values",
+    response_model=JsonResponse[dict[UUID, ImageValues], None],
+)
+async def get_board_values(
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+    connection: TransactionConn,
+    payload: BoardValuesRequest,
+):
+    """Where single images stand in the charts. Images of other projects are left out."""
+    found = await explore_board.image_values(connection, project["id"], payload.image_ids)
+    return JsonResponse(data=found, message=f"{len(found)} images", status_code=status.HTTP_200_OK)
+
+
+# ============================================================================
 # QUALITY COMPUTATION ENDPOINTS
 # ============================================================================
 
@@ -332,10 +459,9 @@ async def get_quality_progress(
     """
     Get real-time quality processing progress.
 
-    Checks Redis first for real-time progress updates,
-    falls back to database if Redis is unavailable.
+    A job that somebody started has its progress in the database, the check after an upload in Redis. `is_stalled` says that an active job has shown no sign of life for a minute; starting a job then replaces it.
 
-    Poll this endpoint every 2 seconds while processing is active.
+    Poll this endpoint every second while processing is active.
     """
     data, message = await QualityJobService.progress(connection, project["id"])
     return JsonResponse(data=data, message=message, status_code=status.HTTP_200_OK)
@@ -353,7 +479,7 @@ async def cancel_quality_job(
     1. Finds the active job for this project
     2. Revokes the Celery task
     3. Updates job status to 'cancelled'
-    4. Clears Redis progress key
+    4. Lets a worker that is at it save what it measured and end by itself
     """
     data = await QualityJobService.cancel(connection, project["id"])
     return JsonResponse(

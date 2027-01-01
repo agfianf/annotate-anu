@@ -1,8 +1,8 @@
 /** The image gallery of a project: find, inspect, tag and export images. Scrolls through 10,000 and more. */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { X } from '@/components/ui/icons';
 import { AnalyticsPanelProvider } from '@/contexts/AnalyticsPanelProvider';
@@ -14,11 +14,15 @@ import { useExploreVisibility } from '@/hooks/useExploreVisibility';
 import { useInfiniteExploreImages } from '@/hooks/useInfiniteExploreImages';
 import { useModelRegistry } from '@/hooks/useModelRegistry';
 import type { NewRunStart } from '@/lib/auto-label';
+import type { ReviewVerdict, SharedImage } from '@/lib/data-management-client';
+import { refreshBoards } from '@/lib/board-queries';
 import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { plural } from '@/lib/format';
+import { shapeOfObject } from '@/lib/object-crops';
 import { projectQuery, tasksQuery } from '@/lib/queries';
 import { isTyping } from '@/lib/shortcuts';
-import { ImageDetailDialog } from './explore';
+import { cn } from '@/lib/utils';
+import { ImageDetailDialog } from './explore/ImageDetailDialog';
 import { AiTagDialog } from './explore/ai/AiTagDialog';
 import { ClassifyDialog } from './explore/ai/ClassifyDialog';
 import { AnalyticsArea } from './explore/gallery/AnalyticsArea';
@@ -26,13 +30,18 @@ import { CreateTagDialog } from './explore/gallery/CreateTagDialog';
 import { exportScopes } from './explore/gallery/exportScopes';
 import { GalleryBody } from './explore/gallery/GalleryBody';
 import { ReplaceTagsDialog } from './explore/gallery/ReplaceTagsDialog';
+import { ReviewBar } from './explore/gallery/ReviewBar';
 import { SelectionBar } from './explore/gallery/SelectionBar';
 import { TagPickerDialog } from './explore/gallery/TagPickerDialog';
 import { useExploreFilterState } from './explore/gallery/useExploreFilterState';
 import { useImageSelection } from './explore/gallery/useImageSelection';
 import { useImageViewer } from './explore/gallery/useImageViewer';
+import { useReview } from './explore/gallery/useReview';
 import { useSavedView } from './explore/gallery/useSavedView';
 import { useTagActions } from './explore/gallery/useTagActions';
+import { ObjectsBody } from './explore/objects/ObjectsBody';
+import { OpeningObject } from './explore/objects/OpeningObject';
+import { useObjects, useOpenObject } from './explore/objects/useObjects';
 import { UnifiedExploreSidebar } from './explore/sidebar/unified';
 import { ExploreToolbar, GRID_SIZES, useGridSize } from './explore/toolbar';
 import { ExportDialog } from './export';
@@ -50,10 +59,13 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const [isPanelOpen, setIsPanelOpen] = useState(isFullView);
   const { size: gridSize, setSize: setGridSize, config: gridConfig } = useGridSize();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  /** Chosen in the list of tags, and kept while a new one is made. */
+  const [chosenTagIds, setChosenTagIds] = useState<string[]>([]);
   const closeDialog = useCallback(() => setDialog(null), []);
   /** Politely announced status text for assistive technology (G02, G05). */
   const [statusMessage, setStatusMessage] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const queryClient = useQueryClient();
 
   const filterState = useExploreFilterState();
   const { sidebarFilters, toolbarFilters, filters, committedFilterKey, isFiltered, handlePanelFilterUpdate, handleClearAllFilters } = filterState;
@@ -64,28 +76,43 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const drawnAnnotations = useDrawnAnnotations(projectId);
 
   // Facet counts describe the same images as the gallery (G11), so the toolbar's filters count too.
-  const { labelCounts, hasSuggestions, suggestionCount, widthAggregation, heightAggregation, sizeAggregation } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
+  const { labelCounts, reviewCounts, hasSuggestions, suggestionCount, widthAggregation, heightAggregation, sizeAggregation } = useSidebarAggregations(projectId, sidebarFilters, toolbarFilters);
 
   // Shapes are asked for only when they are drawn (G10). Counts come back either way.
   const visibilityState = useExploreVisibility(projectId);
   const { annotationDisplay } = visibilityState.visibility;
   const { showBboxes: includeBboxes, showPolygons: includePolygons } = annotationDisplay;
 
+  const navigate = useNavigate();
+  const { pick, mode, show } = useSearch({ strict: false }) as { pick?: 'version'; mode?: 'review'; show?: 'objects' };
+  const canReview = !!project && project.user_role !== 'viewer';
+  const isReviewing = mode === 'review' && canReview;
+  // Choosing images and judging them is about whole images
+  const isObjects = show === 'objects' && !pick && mode !== 'review';
+  const objects = useObjects({ projectId, filters, isOn: isObjects });
+  const openObject = isObjects ? objects.open : null;
+  // While the objects are shown, the gallery is the one image that is open. Its tags and its verdict then work as they always do.
+  const openImage = useMemo(() => ({ image_uids: openObject ? [openObject.image_id] : [] }), [openObject]);
+
   const {
-    images, total, isLoading, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch, error, nextPageError,
-  } = useInfiniteExploreImages({ projectId, filters, enabled: !!projectId, includeBboxes, includePolygons });
+    images, total, isLoading, isPlaceholderData, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch, error, nextPageError,
+  } = useInfiniteExploreImages({ projectId, filters: isObjects ? openImage : filters, enabled: !!projectId && (!isObjects || !!openObject), includeBboxes, includePolygons });
+  const { shown: openObjectShown, isWaiting: isObjectWaiting } = useOpenObject(objects, images);
+  const marked = useMemo(() => openObjectShown && shapeOfObject(openObjectShown.object), [openObjectShown]);
 
   /**
-   * A filter change is committed but its images have not arrived yet (G17). A next-page fetch sets
-   * `isFetching` too, so the test is whether the committed filters are those of the images on
-   * screen; until then, actions that describe a set of images stay disabled.
+   * A filter change is committed but its images have not arrived yet (G17), or the objects were shown until now, for which the gallery held nothing but the open image. Until they are there, actions that describe a set of images stay disabled.
    */
-  const [resolvedFilterKey, setResolvedFilterKey] = useState<string | null>(null);
-  if (!isFetching && resolvedFilterKey !== committedFilterKey) setResolvedFilterKey(committedFilterKey);
-  const isPending = !isLoading && resolvedFilterKey !== committedFilterKey;
+  const isPending = !isObjects && isPlaceholderData;
 
   /** Announced rather than only drawn (G02). */
-  const resultsAnnouncement = isLoading
+  const resultsAnnouncement = isObjects
+    ? objects.isLoading
+      ? 'Loading objects.'
+      : objects.error && objects.objects.length === 0
+        ? 'The objects could not be loaded.'
+        : `${plural(objects.total, 'object')} found in ${plural(objects.imageTotal, 'image')}.`
+    : isLoading
     ? 'Loading images.'
     : error && images.length === 0
       ? 'The images could not be loaded.'
@@ -101,16 +128,28 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const { data: tagCategories = [] } = useQuery(tagCategoriesQuery(projectId));
 
   const selection = useImageSelection({ images, total, filters, committedFilterKey, announce: setStatusMessage });
-  const { selectionMode, selectedImages, excludedImageIds, gridSelectedImages, selectedCount, hasSelection } = selection;
+  const imageIds = useMemo(() => images.map(({ id }) => id), [images]);
+  const chartedIds = useMemo(() => (isObjects ? [...new Set(objects.objects.map(({ image_id }) => image_id))] : imageIds), [isObjects, objects.objects, imageIds]);
+  const { selectionMode, selectedImages, excludedImageIds, selectedCount, hasSelection, clearSelection } = selection;
   const selectedImageIds = useMemo(() => Array.from(selectedImages), [selectedImages]);
   // The AI dialogs work on selected images, so a visit without a selection asks for no models. They open once the models are known, or they would say that there are none.
   const { allModels, loading: areModelsLoading } = useModelRegistry(undefined, hasSelection);
 
-  const navigate = useNavigate();
   const canManage = project?.user_role === 'owner' || project?.user_role === 'maintainer';
   // A picture can be in several tasks, and only those on screen are meant
   const chosenScope = selectionMode === 'loaded' && selectedCount > 0 ? { filters: { image_uids: selectedImageIds, task_ids: filters.task_ids, job_id: filters.job_id } } : { filters, excluded_image_ids: [...excludedImageIds] };
-  const { pick } = useSearch({ strict: false }) as { pick?: 'version' };
+
+  const toggleReview = useCallback(() => {
+    clearSelection();
+    void navigate({ to: '.', search: ((before: Record<string, unknown>) => ({ ...before, mode: before.mode ? undefined : 'review', show: undefined })) as never, replace: true });
+  }, [clearSelection, navigate]);
+  const showObjects = (isOn: boolean) => {
+    clearSelection();
+    objects.close();
+    void navigate({ to: '.', search: ((before: Record<string, unknown>) => ({ ...before, show: isOn ? 'objects' : undefined, mode: undefined })) as never, replace: true });
+  };
+  const review = useReview({ projectId, images, isReviewing, committedFilterKey, isFilteredByVerdict: !!sidebarFilters.review?.length, refetch, fetchNextPage });
+  const { give, giveOne, undo, seen, fetchMore } = review;
   const autoLabel = () => {
     const newRun: NewRunStart = { images: { which: 'chosen', scope: chosenScope } };
     // Too much for the address, and nobody shares it
@@ -124,8 +163,25 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     [hasSelection, getTagsFromSelectedImages]
   );
 
-  const viewer = useImageViewer({ projectId, images, hasNextPage: !!hasNextPage, isFetching, nextPageError, fetchNextPage });
+  const viewer = useImageViewer({ projectId, images, hasNextPage: !!hasNextPage, isFetching, nextPageError, fetchNextPage: fetchMore });
   const { viewerImage, currentImageIndex, openImageViewer, resumeImage, dismissResume, setViewerImageSnapshot } = viewer;
+
+  const giveToSelection = (verdict: ReviewVerdict) => {
+    if (selection.selectionScope) void review.giveAll(selection.selectionScope, verdict).then((isSaved) => isSaved && clearSelection());
+    else {
+      give(new Map(selectedImageIds.map((id) => [id, verdict])));
+      clearSelection();
+    }
+  };
+  const giveToOpen = (image: SharedImage, verdict: ReviewVerdict | null) => {
+    giveOne(image, verdict);
+    // For when it does not match the filters any more and leaves the loaded pages
+    setViewerImageSnapshot({ ...image, review_state: verdict });
+  };
+  // What is shown large is looked at as well
+  useEffect(() => {
+    if (isReviewing && viewerImage) seen.add([viewerImage]);
+  }, [isReviewing, viewerImage, seen]);
 
   const { viewError, handleDismissViewError, handleCopyViewLink } = useSavedView({
     filterState, gridSize, setGridSize, includeBboxes, includePolygons,
@@ -133,55 +189,79 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    const result = await refetch();
+    refreshBoards(queryClient, projectId);
+    const result = await (isObjects ? objects.refetch() : refetch());
     setIsRefreshing(false);
-    if (result.isError) toast.error('The images could not be refreshed');
+    if (result.isError) toast.error(`The ${isObjects ? 'objects' : 'images'} could not be refreshed`);
   };
 
-  // Keyboard shortcuts for fast Explore navigation: Escape closes panels, `/` searches, `f` toggles filters, `a` toggles overlays, `[`/`]` steps zoom.
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || isDialogOpen() || viewerImage) return;
-      if (event.key === 'Escape') {
-        if (isPanelOpen) setIsPanelOpen(false);
-        else if (isFullView) exitFullView();
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
-
-      if (event.key === '/') {
-        event.preventDefault();
-        document.querySelector<HTMLInputElement>('main input[type="search"]')?.focus();
-      } else if (event.key === 'f' || event.key === 'F') {
-        event.preventDefault();
-        setIsPanelOpen((open) => !open);
-      } else if (event.key === 'a' || event.key === 'A') {
-        event.preventDefault();
-        visibilityState.toggleOverlays();
-      } else if (event.key === '[' || event.key === ']') {
-        const index = GRID_SIZES.indexOf(gridSize);
-        const nextIndex = event.key === '[' ? Math.max(0, index - 1) : Math.min(GRID_SIZES.length - 1, index + 1);
-        if (nextIndex !== index) {
-          event.preventDefault();
-          setGridSize(GRID_SIZES[nextIndex]);
-        }
-      }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || isDialogOpen() || dialog || viewerImage || openObject) return;
+    if (event.key === 'Escape') {
+      if (hasSelection) clearSelection();
+      else if (isPanelOpen) setIsPanelOpen(false);
+      else if (isReviewing) toggleReview();
+      else if (isFullView) exitFullView();
+      return;
+    }
+    if (event.altKey || isTyping(event.target)) return;
+    const key = event.key.toLowerCase();
+    if (event.ctrlKey || event.metaKey) {
+      if (key !== 'a' || isReviewing || isPending || isObjects) return;
+      event.preventDefault();
+      selection.handleSelectLoaded();
+      return;
+    }
+    const resize = (by: number) => setGridSize(GRID_SIZES[Math.min(Math.max(GRID_SIZES.indexOf(gridSize) + by, 0), GRID_SIZES.length - 1)]);
+    const mark = (verdict: ReviewVerdict) => {
+      if (hasSelection) return giveToSelection(verdict);
+      // The tile below the pointer, or else the one with the focus
+      const tile = document.querySelector('[data-image-id]:hover') ?? document.activeElement?.closest('[data-image-id]');
+      const image = images.find(({ id }) => id === tile?.getAttribute('data-image-id'));
+      if (image) giveOne(image, verdict);
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPanelOpen, isFullView, exitFullView, viewerImage, visibilityState, gridSize, setGridSize]);
+    const keys: Record<string, (() => void) | undefined> = {
+      '/': () => document.querySelector<HTMLInputElement>('main input[type="search"]')?.focus(),
+      f: () => setIsPanelOpen(!isPanelOpen),
+      a: visibilityState.toggleOverlays,
+      h: visibilityState.toggleHighlightMode,
+      '[': () => resize(-1),
+      ']': () => resize(1),
+      r: canReview ? toggleReview : undefined,
+      z: canReview ? undo : undefined,
+      1: canReview && !isPending ? () => mark('good') : undefined,
+      2: canReview && !isPending ? () => mark('needs_fix') : undefined,
+    };
+    if (!pick && !isReviewing) keys.o = () => showObjects(!isObjects);
+    if (isObjects) Object.assign(keys, { h: () => objects.showBlack(!objects.isBlack), a: undefined, z: undefined, 1: undefined, 2: undefined });
+    const act = keys[key];
+    if (!act || event.repeat) return;
+    event.preventDefault();
+    act();
+  };
+  const onKeyDownRef = useRef(onKeyDown);
+  useEffect(() => {
+    onKeyDownRef.current = onKeyDown;
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => onKeyDownRef.current(event);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
 
   const scope = selectionMode === 'matching'
     ? `About ${plural(selectedCount, 'image')}. Which images match is looked up again when the tags change.`
     : `${plural(selectedImages.size, 'image')} selected`;
 
   return (
-    <AnalyticsPanelProvider projectId={projectId} onFilterUpdate={handlePanelFilterUpdate}>
-      <div className="even-borders kept-look flex h-full min-h-0 max-w-full flex-col gap-1.5 overflow-hidden">
+    <AnalyticsPanelProvider projectId={projectId} isObjects={isObjects}>
+      <div className="flex h-full min-h-0 max-w-full flex-col overflow-hidden bg-white">
         {pick === 'version' && canManage && <PickImagesBar projectId={projectId} count={hasSelection ? selectedCount : total} scope={chosenScope} isPending={isLoading || isPending} />}
         <ExploreToolbar
           filterState={filterState}
-          results={{ matching: total, loaded: images.length, isLoading, isPending, isRefreshing }}
+          results={isObjects ? { matching: objects.imageTotal, loaded: 0, isLoading: objects.isLoading, isPending: objects.isPending, isRefreshing } : { matching: total, loaded: images.length, isLoading, isPending, isRefreshing }}
+          view={pick || isReviewing ? undefined : { isObjects, onChange: showObjects }}
+          objects={isObjects ? { total: objects.total, imageTotal: objects.imageTotal, isBlack: objects.isBlack, onBlackChange: objects.showBlack } : undefined}
           tasks={tasks}
           gridSize={gridSize}
           onGridSizeChange={setGridSize}
@@ -191,7 +271,11 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onToggleFullView={toggleFullView}
           showOverlays={includeBboxes || includePolygons}
           onToggleOverlays={visibilityState.toggleOverlays}
+          highlight={{ display: annotationDisplay, onToggle: visibilityState.toggleHighlightMode, onDimLevel: visibilityState.setDimLevel }}
           onExport={() => setDialog('export')}
+          isReviewing={isReviewing}
+          onToggleReview={canReview ? toggleReview : undefined}
+          reviewCounts={reviewCounts}
           allTags={allTags}
           labels={projectLabels}
           selectedCount={selectedCount}
@@ -203,7 +287,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onCopyViewLink={handleCopyViewLink}
           onRefresh={handleRefresh}
           resume={
-            resumeImage && !viewerImage
+            resumeImage && !viewerImage && !isObjects
               ? {
                   filename: resumeImage.filename,
                   onResume: () => {
@@ -215,9 +299,9 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           }
         />
 
-        <div className="relative flex min-h-0 flex-1 gap-1.5 overflow-hidden">
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
           {/* Closed, the panel stays as a strip that opens it. On a phone it lies over the images instead of squeezing them, so there only the button above opens it. */}
-          <div className={`h-full max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 ${isPanelOpen ? '' : 'max-md:hidden'}`}>
+          <div className={cn('h-full max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-40', !isPanelOpen && 'max-md:hidden')}>
             <UnifiedExploreSidebar
               projectId={projectId}
               filters={sidebarFilters}
@@ -250,75 +334,89 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
               hasSuggestions={hasSuggestions}
               suggestionCount={suggestionCount}
               onToggleSuggestions={filterState.toggleSuggestions}
+              reviewCounts={reviewCounts}
+              onToggleReview={filterState.toggleReview}
               onLabelRangeChange={filterState.setLabelRange}
               drawnAnnotations={drawnAnnotations}
             />
           </div>
 
-          <section aria-label="Images" className="glass-strong relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl shadow-lg">
+          <section aria-label={isObjects ? 'Objects' : 'Images'} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {viewError && (
-              <div role="status" className="flex items-start justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+              <div role="status" className="flex items-start justify-between gap-3 border-b border-rule bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6">
                 <span>{viewError}</span>
                 <button type="button" onClick={handleDismissViewError} aria-label="Dismiss this message" className="shrink-0 hover:text-amber-950">
-                  <X className="h-4 w-4" />
+                  <X className="size-4" />
                 </button>
               </div>
             )}
             <div className="sr-only" role="status" aria-live="polite">{resultsAnnouncement}</div>
             <div className="sr-only" role="status" aria-live="polite">{statusMessage}</div>
 
-            <GalleryBody
-              projectId={projectId}
-              isLoading={isLoading}
-              error={error}
-              onRetry={() => refetch()}
-              isRetrying={isFetching}
-              isPending={isPending}
-              isFiltered={isFiltered}
-              onClearFilters={handleClearAllFilters}
-              images={images}
-              selectedImages={gridSelectedImages}
-              onToggleImage={selection.handleToggleImage}
-              onImageDoubleClick={openImageViewer}
-              onOpenImage={openImageViewer}
-              targetRowHeight={gridConfig.targetRowHeight}
-              thumbnailSize={gridConfig.thumbnailSize}
-              spacing={2}
-              hasNextPage={hasNextPage}
-              isFetchingNextPage={isFetchingNextPage}
-              isFetching={isFetching}
-              fetchNextPage={fetchNextPage}
-              nextPageError={nextPageError}
-              onRetryNextPage={fetchNextPage}
-              onRemoveTag={tagActions.handleRemoveTag}
-              visibility={visibilityState.visibility}
-              shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
-            />
+            {isObjects ? (
+              <ObjectsBody projectId={projectId} objects={objects} gridSize={gridSize} isFiltered={isFiltered} onClearFilters={handleClearAllFilters} onShowImages={() => showObjects(false)} />
+            ) : (
+              <GalleryBody
+                projectId={projectId}
+                isLoading={isLoading}
+                error={error}
+                onRetry={() => refetch()}
+                isRetrying={isFetching}
+                isPending={isPending}
+                isFiltered={isFiltered}
+                onClearFilters={handleClearAllFilters}
+                topKey={review.topKey}
+                images={images}
+                choosing={isReviewing ? review.sweeping : selection.choosing}
+                isReviewing={isReviewing}
+                onSeen={isReviewing && !viewerImage && !isPending ? seen.add : undefined}
+                openImageId={viewer.viewerImageId}
+                onOpen={openImageViewer}
+                targetRowHeight={gridConfig.targetRowHeight}
+                hasNextPage={!!hasNextPage}
+                isFetchingNextPage={isFetchingNextPage}
+                isFetching={isFetching}
+                fetchNextPage={fetchMore}
+                nextPageError={nextPageError}
+                onRemoveTag={tagActions.handleRemoveTag}
+                visibility={visibilityState.visibility}
+                shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
+              />
+            )}
+            {isObjects ? null : isReviewing ? (
+              (images.length > 0 || review.canUndo) && <ReviewBar review={review} isPending={isPending || (isFetching && !isFetchingNextPage)} onClose={toggleReview} />
+            ) : (
+              <SelectionBar
+                selection={selection}
+                isFilterChangePending={isPending}
+                hasTags={selectedTags.length > 0}
+                onAddTags={() => {
+                  setChosenTagIds([]);
+                  setDialog('addTags');
+                }}
+                onAutoTag={() => setDialog('autoTag')}
+                onClassify={() => setDialog('classify')}
+                onRemoveTags={() => setDialog('removeTags')}
+                onVerdict={canReview ? giveToSelection : undefined}
+              />
+            )}
           </section>
 
-          <AnalyticsArea projectId={projectId} filters={filters} onFilterUpdate={handlePanelFilterUpdate} />
+          <AnalyticsArea projectId={projectId} filters={filters} imageIds={chartedIds} onFilterUpdate={handlePanelFilterUpdate} />
         </div>
-
-        {hasSelection && (
-          <SelectionBar
-            selection={selection}
-            isFilterChangePending={isPending}
-            hasTags={selectedTags.length > 0}
-            onAddTags={() => setDialog('addTags')}
-            onAutoTag={() => setDialog('autoTag')}
-            onClassify={() => setDialog('classify')}
-            onRemoveTags={() => setDialog('removeTags')}
-          />
-        )}
 
         {dialog === 'addTags' && (
           <TagPickerDialog
             projectId={projectId}
             mode="add"
             scope={scope}
+            initialTagIds={chosenTagIds}
             isPending={tagActions.isAdding}
             onSubmit={tagActions.handleBulkAddTags}
-            onCreateTag={() => setDialog('newTag')}
+            onCreateTag={(tagIds) => {
+              setChosenTagIds(tagIds);
+              setDialog('newTag');
+            }}
             onClose={closeDialog}
           />
         )}
@@ -334,7 +432,18 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           />
         )}
         {dialog === 'newTag' && (
-          <CreateTagDialog projectId={projectId} onClose={() => setDialog('addTags')} onCreated={() => setDialog('addTags')} />
+          <CreateTagDialog
+            projectId={projectId}
+            scope={scope}
+            onClose={() => setDialog('addTags')}
+            onCreated={({ id }) => {
+              // The list stays behind it until the tags are on the images, and is there to try again if that fails
+              const tagIds = [...chosenTagIds, id];
+              setChosenTagIds(tagIds);
+              setDialog('addTags');
+              void tagActions.handleBulkAddTags(tagIds);
+            }}
+          />
         )}
         {dialog === 'export' && (
           <ExportDialog projectId={projectId} scopes={exportScopes(filters, selectionMode === 'loaded' ? selectedImages : new Set())} onClose={closeDialog} />
@@ -359,29 +468,53 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           availableModels={allModels}
         />
 
-        {viewerImage && (
+        {isObjectWaiting && (!openObjectShown || !isFetching) && <OpeningObject error={error} isMissing={!isFetching && !error} onClose={objects.close} />}
+        {(openObjectShown || (viewerImage && !isObjects)) && (
           <ImageDetailDialog
-            image={viewerImage}
-            position={currentImageIndex >= 0 ? currentImageIndex + 1 : 1}
-            matchingTotal={total}
-            loadedCount={images.length}
-            onClose={viewer.closeImageViewer}
-            onPrevious={viewer.handlePreviousImage}
-            onNext={viewer.handleNextImage}
-            hasPrevious={currentImageIndex > 0}
-            hasNext={currentImageIndex >= 0 && (currentImageIndex < images.length - 1 || hasNextPage)}
-            isAdvancing={viewer.isAdvancingViewer}
-            prefetchUrls={viewer.viewerPrefetchUrls}
+            {...(openObjectShown
+              ? {
+                  image: openObjectShown.image,
+                  object: marked!,
+                  images: [],
+                  index: objects.openIndex,
+                  matchingTotal: objects.total,
+                  onClose: objects.close,
+                  onShow: () => {},
+                  onPrevious: () => objects.step(-1),
+                  onNext: () => objects.step(1),
+                  hasPrevious: objects.hasPrevious,
+                  hasNext: objects.hasNext,
+                  isAdvancing: isObjectWaiting || objects.isAdvancing,
+                  restoreFocusTo: objects.opener,
+                }
+              : {
+                  image: viewerImage!,
+                  images,
+                  index: currentImageIndex,
+                  matchingTotal: total,
+                  onClose: viewer.closeImageViewer,
+                  onShow: viewer.showImage,
+                  onPrevious: viewer.handlePreviousImage,
+                  onNext: viewer.handleNextImage,
+                  hasPrevious: currentImageIndex > 0,
+                  hasNext: currentImageIndex >= 0 && (currentImageIndex < images.length - 1 || !!hasNextPage),
+                  isAdvancing: viewer.isAdvancingViewer,
+                  restoreFocusTo: viewer.viewerOpener,
+                })}
             allTags={allTags}
             tagCategories={tagCategories}
             onAddTags={tagActions.handleAddTagsToImage}
             onRemoveTag={tagActions.handleRemoveTag}
             isAddTagPending={tagActions.bulkTagMutation.isPending}
             isRemoveTagPending={tagActions.removeTagMutation.isPending}
-            displayOptions={annotationDisplay}
+            display={annotationDisplay}
+            onToggleOverlays={visibilityState.toggleOverlays}
+            onToggleHighlight={visibilityState.toggleHighlightMode}
+            onDimLevel={visibilityState.setDimLevel}
             shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
             onAnnotate={viewer.handleAnnotate}
-            restoreFocusTo={viewer.viewerOpener}
+            onVerdict={canReview ? giveToOpen : undefined}
+            onUndoVerdict={canReview ? undo : undefined}
           />
         )}
       </div>

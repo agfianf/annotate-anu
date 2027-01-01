@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import ARRAY, Uuid, delete, func, insert, literal, select, update
+from sqlalchemy import ARRAY, Uuid, and_, delete, func, insert, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -13,9 +13,32 @@ from app.models.image_quality import image_quality_metrics
 
 QualityStatus = Literal["pending", "processing", "completed", "failed"]
 
+#: Records that a run has to look at: the new ones, and those from before there were pixel histograms. The latter stay completed, so their numbers can be used all the while.
+NOT_MEASURED = or_(
+    image_quality_metrics.c.status == "pending",
+    and_(
+        image_quality_metrics.c.status == "completed",
+        image_quality_metrics.c.pixel_histogram.is_(None),
+    ),
+)
+
+
+#: First half of the lock that the check of a project holds; the second one is the project
+WORK_LOCK = 7_301_230
+
 
 class ImageQualityRepository:
     """Async repository for image quality metrics operations."""
+
+    @staticmethod
+    async def try_lock(connection: AsyncConnection, project_id: int) -> bool:
+        """Whether this connection may check the project now. It keeps the lock across commits, until `unlock` or its end."""
+        lock = func.pg_try_advisory_lock(WORK_LOCK, project_id)
+        return (await connection.execute(select(lock))).scalar_one()
+
+    @staticmethod
+    async def unlock(connection: AsyncConnection, project_id: int) -> None:
+        await connection.execute(select(func.pg_advisory_unlock(WORK_LOCK, project_id)))
 
     @staticmethod
     async def get_by_id(connection: AsyncConnection, metric_id: UUID) -> dict | None:
@@ -134,13 +157,14 @@ class ImageQualityRepository:
         project_id: int,
         limit: int = 100,
     ) -> list[dict]:
-        """Get pending quality metrics for a project (for background processing)."""
+        """Records of the project that a run has to look at, new images first (for background processing)."""
         stmt = (
             select(image_quality_metrics, shared_images.c.file_path)
             .join(shared_images, image_quality_metrics.c.shared_image_id == shared_images.c.id)
             .join(project_images, shared_images.c.id == project_images.c.shared_image_id)
             .where(project_images.c.project_id == project_id)
-            .where(image_quality_metrics.c.status == "pending")
+            .where(NOT_MEASURED)
+            .order_by(image_quality_metrics.c.status, image_quality_metrics.c.id)
             .limit(limit)
         )
         result = await connection.execute(stmt)
@@ -374,10 +398,7 @@ class ImageQualityRepository:
 
     @staticmethod
     async def count_pending_for_project(connection: AsyncConnection, project_id: int) -> int:
-        """Count pending quality metrics for a project.
-
-        Uses COUNT(*) aggregate for accurate counting (not limit=1).
-        """
+        """How many records of the project a run has to look at."""
         stmt = (
             select(func.count())
             .select_from(image_quality_metrics)
@@ -386,7 +407,7 @@ class ImageQualityRepository:
                 image_quality_metrics.c.shared_image_id == project_images.c.shared_image_id,
             )
             .where(project_images.c.project_id == project_id)
-            .where(image_quality_metrics.c.status == "pending")
+            .where(NOT_MEASURED)
         )
         result = await connection.execute(stmt)
         return result.scalar() or 0

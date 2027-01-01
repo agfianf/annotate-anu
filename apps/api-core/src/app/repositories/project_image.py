@@ -1,9 +1,14 @@
 """Repository layer for ProjectImage (project pool) data access."""
 
+from decimal import Decimal
+from math import ceil, floor
 from uuid import UUID
 
 from sqlalchemy import (
     ARRAY,
+    ColumnElement,
+    Float,
+    Numeric,
     Row,
     Select,
     Uuid,
@@ -15,7 +20,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
-    union,
+    update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -26,14 +31,41 @@ from app.models.image import images
 from app.models.image_quality import image_quality_metrics
 from app.models.prediction import prediction_runs, predictions
 from app.models.project import labels
+from app.models.user import users
 from app.repositories.annotation_write import TABLES as ANNOTATION_TABLES
-from app.repositories.project_scope import in_project, in_project_tasks
-from app.schemas.image_filters import ImageFilterParams, MatchMode, parse_label_condition
+from app.repositories.project_scope import in_job_or_tasks, in_project, in_project_tasks
+from app.repositories.shape_filters import images_with_shapes
+from app.schemas.image_filters import (
+    ImageFilterParams,
+    MatchMode,
+    ReviewVerdict,
+)
 
 #: Ordering for every paged or ordered image query. Filenames repeat across directories, so
 #: the id tie-breaker is what makes page boundaries stable and prevents rows appearing twice
 #: or not at all during a paginated walk.
 IMAGE_ORDER_BY = (shared_images.c.filename.asc(), shared_images.c.id.asc())
+
+
+_quality = image_quality_metrics.c
+
+#: What a check measured about an image, by the name of its filter: `<name>_min` and `<name>_max`
+QUALITY_NUMBERS: dict[str, ColumnElement[float]] = {
+    "quality": _quality.overall_quality,
+    "sharpness": _quality.sharpness,
+    "laplacian": _quality.laplacian_variance,
+    "brightness": _quality.brightness,
+    "contrast": _quality.contrast,
+    "uniqueness": _quality.uniqueness,
+    "red": _quality.red_avg,
+    "green": _quality.green_avg,
+    "blue": _quality.blue_avg,
+    # Between the strongest and the weakest of the three colors: 0 is grey
+    "colorfulness": func.greatest(_quality.red_avg, _quality.green_avg, _quality.blue_avg)
+    - func.least(_quality.red_avg, _quality.green_avg, _quality.blue_avg),
+    # Above 0 towards red, below 0 towards blue
+    "warmth": _quality.red_avg - _quality.blue_avg,
+}
 
 
 def has_any_annotation():
@@ -58,40 +90,6 @@ def has_any_annotation():
     )
 
 
-def in_job_or_tasks(query: Select, project_id: int, filters: ImageFilterParams) -> Select:
-    """Narrow a query over job images (``images`` rows) to the project, and in it to the job or the tasks the filters name."""
-    if filters.job_id is None and filters.task_ids:
-        # Looked up per job image, as in `in_project`: these queries find their images by label or by picture, and joined with the jobs as well they made Postgres compare every image with every job
-        return query.where(in_project_tasks(project_id, filters.task_ids).is_(True))
-    if filters.job_id is not None:
-        query = query.where(images.c.job_id == filters.job_id)
-    return query.where(in_project(project_id))
-
-
-def _with_any_label(project_id: int, filters: ImageFilterParams) -> Select:
-    """The images with a box or an outline that meets one of ``filters.labels``."""
-    conditions = [parse_label_condition(text) for text in filters.labels]
-    parts = []
-    for shapes in (detections, segmentations):
-        matches = []
-        for label_id, confidence in conditions:
-            match = shapes.c.label_id == label_id
-            if confidence:
-                # A shape without a confidence was drawn by a person
-                match = and_(match, func.coalesce(shapes.c.confidence, 1).between(*confidence))
-            matches.append(match)
-        parts.append(
-            in_job_or_tasks(
-                select(images.c.shared_image_id)
-                .select_from(shapes.join(images, shapes.c.image_id == images.c.id))
-                .where(or_(*matches), images.c.shared_image_id.isnot(None)),
-                project_id,
-                filters,
-            )
-        )
-    return select(union(*parts).subquery().c.shared_image_id)
-
-
 def with_open_suggestions(project_id: int, filters: ImageFilterParams) -> Select:
     """The images with a suggestion that nobody has decided on yet, in the job or the tasks the filters name."""
     is_open = select(predictions.c.id).where(
@@ -108,6 +106,51 @@ def with_open_suggestions(project_id: int, filters: ImageFilterParams) -> Select
         project_id,
         filters,
     )
+
+
+def longer_side() -> ColumnElement[int]:
+    """The larger of width and height. Only for images that pass `has_dimensions`: `greatest` passes over a missing value."""
+    return func.greatest(shared_images.c.width, shared_images.c.height)
+
+
+def longer_side_within(low: int | None, high: int | None) -> ColumnElement[bool]:
+    """Whether the longer side is from `low` to `high`, both included. It compares the columns and not `longer_side()`, for which Postgres has no statistics: it then expects far too few images and plans the charts for them."""
+    width, height = shared_images.c.width, shared_images.c.height
+    conditions = [has_dimensions()]
+    if low is not None:
+        conditions.append(or_(width >= low, height >= low))
+    if high is not None:
+        conditions += [width <= high, height <= high]
+    return and_(*conditions)
+
+
+def has_dimensions() -> ColumnElement[bool]:
+    """Whether the size of an image is known. The charts count no other images, so a filter set from them must not find any."""
+    return and_(shared_images.c.width > 0, shared_images.c.height > 0)
+
+
+def rounded_ratio(ratio: ColumnElement) -> ColumnElement[float]:
+    """A ratio to three decimals, rounded as in `aspect_ratio_within`. Python takes 0.5625, the ratio of 9:16, the other way."""
+    return func.round(ratio.cast(Numeric), 3).cast(Float)
+
+
+def aspect_ratio_within(low: float | None, high: float | None) -> ColumnElement[bool]:
+    """Whether width divided by height, rounded to three decimals, is from `low` to `high`, both included.
+
+    The column `aspect_ratio` is no help: a migration filled it once, and it is empty for all images since. The rounding is done on the limits instead of on every image, which is most of what it costs: a ratio rounds to at least 1.25 when it is at least 1.2495, that is when 2000 widths are at least 2499 heights. These are whole numbers, so nothing is lost in a float.
+    """
+    width, height = (side.cast(Float) for side in (shared_images.c.width, shared_images.c.height))
+
+    def thousandths(limit: float) -> Decimal:
+        # No ratio of two integer columns gets this high, and infinity cannot be rounded
+        return Decimal(str(min(limit, 1e10))) * 1000
+
+    conditions = [has_dimensions()]
+    if low is not None:
+        conditions.append(width * 2000.0 >= height * float(2 * ceil(thousandths(low)) - 1))
+    if high is not None:
+        conditions.append(width * 2000.0 < height * float(2 * floor(thousandths(high)) + 1))
+    return and_(*conditions)
 
 
 class ProjectImageRepository:
@@ -357,6 +400,9 @@ class ProjectImageRepository:
             select(
                 shared_images,
                 project_images.c.created_at.label("added_to_pool_at"),
+                project_images.c.review_state,
+                project_images.c.reviewed_at,
+                project_images.c.reviewed_by,
             )
             .join(project_images, shared_images.c.id == project_images.c.shared_image_id)
             .where(project_images.c.project_id == project_id)
@@ -418,15 +464,20 @@ class ProjectImageRepository:
         if filters.height_max is not None:
             base_query = base_query.where(shared_images.c.height <= filters.height_max)
 
+        if filters.longer_side_min is not None or filters.longer_side_max is not None:
+            base_query = base_query.where(
+                longer_side_within(filters.longer_side_min, filters.longer_side_max)
+            )
+
         if filters.file_size_min is not None:
             base_query = base_query.where(shared_images.c.file_size_bytes >= filters.file_size_min)
         if filters.file_size_max is not None:
             base_query = base_query.where(shared_images.c.file_size_bytes <= filters.file_size_max)
 
-        if filters.aspect_ratio_min is not None:
-            base_query = base_query.where(shared_images.c.aspect_ratio >= filters.aspect_ratio_min)
-        if filters.aspect_ratio_max is not None:
-            base_query = base_query.where(shared_images.c.aspect_ratio <= filters.aspect_ratio_max)
+        if filters.aspect_ratio_min is not None or filters.aspect_ratio_max is not None:
+            base_query = base_query.where(
+                aspect_ratio_within(filters.aspect_ratio_min, filters.aspect_ratio_max)
+            )
 
         # Object count filtering (detections + segmentations)
         if filters.object_count_min is not None or filters.object_count_max is not None:
@@ -534,52 +585,16 @@ class ProjectImageRepository:
             base_query = base_query.where(shared_images.c.id.in_(filters.image_uids))
 
         # Quality metric filters - join with image_quality_metrics if any quality filter is set
-        has_quality_filter = any(
-            [
-                filters.quality_min is not None,
-                filters.quality_max is not None,
-                filters.sharpness_min is not None,
-                filters.sharpness_max is not None,
-                filters.brightness_min is not None,
-                filters.brightness_max is not None,
-                filters.contrast_min is not None,
-                filters.contrast_max is not None,
-                filters.uniqueness_min is not None,
-                filters.uniqueness_max is not None,
-                filters.red_min is not None,
-                filters.red_max is not None,
-                filters.green_min is not None,
-                filters.green_max is not None,
-                filters.blue_min is not None,
-                filters.blue_max is not None,
-                filters.issues is not None and len(filters.issues) > 0,
-            ]
-        )
-
-        if has_quality_filter:
+        metric_bounds = [
+            (column, getattr(filters, f"{name}_min"), getattr(filters, f"{name}_max"))
+            for name, column in QUALITY_NUMBERS.items()
+        ]
+        if filters.issues or any(bound is not None for _, *ends in metric_bounds for bound in ends):
             # Use subquery to filter by quality metrics
             quality_subquery = select(image_quality_metrics.c.shared_image_id).where(
                 image_quality_metrics.c.status == "completed"
             )
 
-            metric_bounds = (
-                (image_quality_metrics.c.overall_quality, filters.quality_min, filters.quality_max),
-                (image_quality_metrics.c.sharpness, filters.sharpness_min, filters.sharpness_max),
-                (
-                    image_quality_metrics.c.brightness,
-                    filters.brightness_min,
-                    filters.brightness_max,
-                ),
-                (image_quality_metrics.c.contrast, filters.contrast_min, filters.contrast_max),
-                (
-                    image_quality_metrics.c.uniqueness,
-                    filters.uniqueness_min,
-                    filters.uniqueness_max,
-                ),
-                (image_quality_metrics.c.red_avg, filters.red_min, filters.red_max),
-                (image_quality_metrics.c.green_avg, filters.green_min, filters.green_max),
-                (image_quality_metrics.c.blue_avg, filters.blue_min, filters.blue_max),
-            )
             for column, minimum, maximum in metric_bounds:
                 if minimum is not None:
                     quality_subquery = quality_subquery.where(column >= minimum)
@@ -638,14 +653,19 @@ class ProjectImageRepository:
                     )
                     base_query = base_query.where(shared_images.c.id.in_(subquery))
 
-        if filters.labels:
-            base_query = base_query.where(
-                shared_images.c.id.in_(_with_any_label(project_id, filters))
-            )
+        for with_shapes in images_with_shapes(project_id, filters):
+            base_query = base_query.where(shared_images.c.id.in_(with_shapes))
 
         if filters.has_suggestions is not None:
             suggested = shared_images.c.id.in_(with_open_suggestions(project_id, filters))
             base_query = base_query.where(suggested if filters.has_suggestions else ~suggested)
+
+        if filters.review:
+            verdict = project_images.c.review_state
+            wanted = verdict.in_([state for state in filters.review if state != "unreviewed"])
+            base_query = base_query.where(
+                or_(wanted, verdict.is_(None)) if "unreviewed" in filters.review else wanted
+            )
 
         # Filter by task/job hierarchy
         if filters.job_id is not None:
@@ -831,6 +851,38 @@ class ProjectImageRepository:
         items = [dict(row._mapping) for row in result.fetchall()]
 
         return items, total
+
+    @staticmethod
+    async def set_review(
+        connection: AsyncConnection,
+        project_id: int,
+        targets: list[UUID] | Select,
+        state: ReviewVerdict | None,
+        user_id: UUID,
+    ) -> int:
+        """Gives images of the project a verdict, or takes it away. Returns how many changed: one that has the verdict already keeps who gave it, and when."""
+        wanted = targets if isinstance(targets, list) else select(targets.subquery().c.id)
+        stmt = (
+            update(project_images)
+            .where(project_images.c.project_id == project_id)
+            .where(project_images.c.shared_image_id.in_(wanted))
+            .where(project_images.c.review_state.is_distinct_from(state))
+            .values(
+                review_state=state,
+                reviewed_by=user_id if state else None,
+                reviewed_at=func.now() if state else None,
+            )
+        )
+        return (await connection.execute(stmt)).rowcount
+
+    @staticmethod
+    async def reviewer_names(connection: AsyncConnection, user_ids: set[UUID]) -> dict[UUID, str]:
+        """What to call the people who reviewed."""
+        if not user_ids:
+            return {}
+        name = func.coalesce(func.nullif(users.c.full_name, ""), users.c.username)
+        found = await connection.execute(select(users.c.id, name).where(users.c.id.in_(user_ids)))
+        return {user_id: called for user_id, called in found.all()}
 
     @staticmethod
     async def open_suggestions(

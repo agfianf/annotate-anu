@@ -4,11 +4,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, status
+from fastapi.responses import StreamingResponse
+from pydantic import StringConstraints
 
 from app.dependencies.auth import get_current_active_user, only_reads
 from app.dependencies.database import TransactionConn
 from app.dependencies.image_filters import ImageFilters
 from app.dependencies.rbac import ProjectPermission
+from app.helpers.kept_file import FOR_A_DAY
 from app.helpers.response_api import JsonResponse
 from app.models.data_management import shared_image_tags
 from app.repositories.project_image import ProjectImageRepository
@@ -27,11 +30,14 @@ from app.schemas.data_management import (
     TagResponse,
 )
 from app.schemas.image_filters import (
+    BulkReviewRequest,
+    BulkReviewResponse,
     BulkTagPreviewScopedRequest,
     BulkTagScopedRequest,
     ExplorePageResponse,
 )
-from app.services import project_image
+from app.schemas.object_crop import ExploreObjectsResponse
+from app.services import object_crop, project_image
 from app.services.table_statistics import analyze_after_large_write
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Project Images"])
@@ -233,6 +239,59 @@ async def explore_project_images(
     )
 
 
+@router.get(
+    "/{project_id}/explore/objects", response_model=JsonResponse[ExploreObjectsResponse, None]
+)
+async def explore_project_objects(
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+    connection: TransactionConn,
+    filters: ImageFilters,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=200, ge=1, le=500),
+):
+    """The boxes and polygons on the images that `/explore` finds with the same filters, one by one.
+
+    Filters about objects narrow the list as well: with `labels` only objects with one of these labels, and with `box_size_min` only boxes of that size.
+    """
+    found = await object_crop.list_objects(connection, project["id"], filters, page, page_size)
+    return JsonResponse(
+        data=found, message=f"Found {found.total} object(s)", status_code=status.HTTP_200_OK
+    )
+
+
+CropKey = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^(box|polygon):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}:[0-9a-f]{12}$"
+    ),
+]
+
+
+@router.get("/{project_id}/explore/crops")
+async def get_object_crops(
+    project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
+    connection: TransactionConn,
+    background: BackgroundTasks,
+    object: Annotated[list[CropKey], Query(min_length=1, max_length=60)],
+):
+    """Pictures of several objects in one answer, each named `<kind>:<id>:<crop>` with the values of `/explore/objects`.
+
+    The answer is a row of `<place in object><bytes><JPEG>`, both numbers 32 bits with the big end first, in the order in which the pictures are ready. An object has 0 bytes when its picture cannot be made, when it was moved or deleted since it was listed, and when it is not in this project.
+    """
+    pack = await object_crop.find_pack(connection, project["id"], object)
+    background.add_task(object_crop.clean_up)
+    return StreamingResponse(
+        object_crop.send_pack(pack),
+        media_type="application/octet-stream",
+        headers={
+            "Cache-Control": FOR_A_DAY if pack.is_ready else "no-store",
+            # Already JPEG. Without this the gzip middleware would press it again and hold the first pictures back
+            "Content-Encoding": "identity",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @router.get("/{project_id}/explore/sidebar", response_model=JsonResponse[dict, None])
 async def get_sidebar_aggregations(
     project: Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))],
@@ -420,5 +479,29 @@ async def bulk_untag_images(
             images_affected=image_count,
         ),
         message=f"Removed {tags_removed} tag(s) from {image_count} image(s)",
+        status_code=status.HTTP_200_OK,
+    )
+
+
+# ============================================================================
+# Review
+# ============================================================================
+@router.put("/{project_id}/images/review", response_model=JsonResponse[BulkReviewResponse, None])
+async def review_images(
+    payload: BulkReviewRequest,
+    project: Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
+    connection: TransactionConn,
+):
+    """Say of one or many images that they are good or need a fix, or take that back.
+
+    Targets are named either with an explicit ``shared_image_ids`` list or with a ``scope`` (a filter set plus ``excluded_image_ids``), whose membership is resolved at action time. An image that has the verdict already keeps who gave it, and when.
+    """
+    covered, changed = await project_image.bulk_review(
+        connection, project["id"], payload, current_user.id
+    )
+    return JsonResponse(
+        data=BulkReviewResponse(images_affected=covered, images_changed=changed),
+        message=f"Reviewed {covered} image(s)",
         status_code=status.HTTP_200_OK,
     )

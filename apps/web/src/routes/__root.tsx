@@ -96,6 +96,10 @@ const projectDetailSearchSchema = z
     list: z.literal('exports').optional().catch(undefined),
     /** Explore is open to choose the images of a version. */
     pick: z.literal('version').optional().catch(undefined),
+    /** Explore is open to review the images. */
+    mode: z.literal('review').optional().catch(undefined),
+    /** Explore shows every annotated object on its own instead of the images. */
+    show: z.literal('objects').optional().catch(undefined),
   })
   .extend(exploreViewSearchSchema.shape)
 
@@ -279,9 +283,9 @@ const dashboardProjectDetailRoute = createRoute({
   loader: ({ context, params, location }) => {
     void context.queryClient.prefetchQuery(projectQuery(params.projectId))
     void context.queryClient.prefetchQuery(tasksQuery(params.projectId))
-    const { tab, view, filter } = location.search as z.infer<typeof projectDetailSearchSchema>
-    // A saved view of Explore reads something else than the gallery as it opens
-    return view || filter ? preloadProjectTab(tab) : prefetchProjectTab(context.queryClient, params.projectId, tab)
+    const { tab, view, filter, show } = location.search as z.infer<typeof projectDetailSearchSchema>
+    // A saved view of Explore, and its objects, read something else than the gallery as they open
+    return view || filter || show ? preloadProjectTab(tab) : prefetchProjectTab(context.queryClient, params.projectId, tab)
   },
   component: ProjectDetailPage,
 })

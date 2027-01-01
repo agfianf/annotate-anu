@@ -1,8 +1,11 @@
 /** What can be done with the selected images. */
 
-import type { ReactNode } from 'react';
-import { Bot, Delete, Layers, Tag, X } from '@/components/ui/icons';
+import { useSyncExternalStore } from 'react';
+import { Bot, Delete, Layers, Tag } from '@/components/ui/icons';
+import type { ReviewVerdict } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
+import { GoodIcon, NeedsFixIcon } from '../explore-icons';
+import { BarButton, BarRule, FloatingBar } from './FloatingBar';
 import type { ImageSelection } from './useImageSelection';
 
 interface SelectionBarProps {
@@ -14,68 +17,41 @@ interface SelectionBarProps {
   onAutoTag: () => void;
   onClassify: () => void;
   onRemoveTags: () => void;
+  /** Only for those who may review. */
+  onVerdict?: (verdict: ReviewVerdict) => void;
 }
 
-function Action({ onClick, isDisabled, hint, children }: { onClick: () => void; isDisabled: boolean; hint?: string; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={isDisabled}
-      title={hint}
-      className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary-foreground/15 active:scale-[0.98] disabled:cursor-not-allowed disabled:text-primary-foreground/50 disabled:hover:bg-transparent [&_svg]:h-4 [&_svg]:w-4"
-    >
-      {children}
-    </button>
-  );
-}
+export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddTags, onAutoTag, onClassify, onRemoveTags, onVerdict }: SelectionBarProps) {
+  const { store, total, handleClearSelection } = selection;
+  // Counts along with a drag, while the rest of the page waits for its end
+  const { mode, selected, excluded } = useSyncExternalStore(store.subscribe, store.live);
+  const isMatching = mode === 'matching';
+  if (!isMatching && selected.size === 0) return null;
 
-export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddTags, onAutoTag, onClassify, onRemoveTags }: SelectionBarProps) {
-  const { selectionMode, selectedImages, excludedImageIds, selectedCount, handleClearSelection } = selection;
-  const isMatching = selectionMode === 'matching';
   const pendingHint = isFilterChangePending ? 'Waiting for the new filters' : undefined;
   const modelHint = isMatching ? 'Works on images you pick or on the loaded ones, not on all matching images' : pendingHint;
-
   return (
-    <div className="fixed bottom-4 left-1/2 z-40 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2">
-      <div
-        role="region"
-        aria-label="Selected images"
-        className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl bg-primary py-1.5 pl-4 pr-1.5 text-primary-foreground shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:slide-in-from-bottom-0"
-      >
-        <p className="text-sm font-medium tabular-nums" title={isMatching ? 'Which images match is looked up again when the action runs' : undefined}>
-          {isMatching
-            ? `All ${selectedCount.toLocaleString()} matching images${excludedImageIds.size > 0 ? ` except ${excludedImageIds.size.toLocaleString()}` : ''}`
-            : `${plural(selectedImages.size, 'image')} selected`}
-        </p>
-        <div className="flex flex-wrap items-center justify-center">
-          <Action onClick={onAddTags} isDisabled={isFilterChangePending} hint={pendingHint}>
-            <Tag />
-            Add tags
-          </Action>
-          <Action onClick={onRemoveTags} isDisabled={!hasTags || isFilterChangePending} hint={hasTags ? pendingHint : 'The selected images carry no tags'}>
-            <Delete />
-            Remove tags
-          </Action>
-          <Action onClick={onAutoTag} isDisabled={isMatching || isFilterChangePending} hint={modelHint ?? 'A model describes the images and suggests tags'}>
-            <Bot />
-            Tag with AI
-          </Action>
-          <Action onClick={onClassify} isDisabled={isMatching || isFilterChangePending} hint={modelHint ?? 'A classification model picks a tag for each image'}>
-            <Layers />
-            Classify
-          </Action>
-          <button
-            type="button"
-            onClick={handleClearSelection}
-            className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-primary-foreground transition-colors hover:bg-primary-foreground/15"
-            title="Clear selection"
-            aria-label="Clear selection"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    </div>
+    <FloatingBar
+      label="Selected images"
+      onClose={handleClearSelection}
+      closeLabel="Clear selection"
+      leadTitle={isMatching ? 'Which images match is looked up again when the action runs' : undefined}
+      lead={isMatching
+        ? `All ${Math.max(0, total - excluded.size).toLocaleString()} matching images${excluded.size > 0 ? ` except ${excluded.size.toLocaleString()}` : ''}`
+        : `${plural(selected.size, 'image')} selected`}
+    >
+      {onVerdict && (
+        <>
+          <BarButton tone="good" onClick={() => onVerdict('good')} disabled={isFilterChangePending} title={pendingHint ?? 'Mark as good (1)'}><GoodIcon />Good</BarButton>
+          <BarButton tone="fix" onClick={() => onVerdict('needs_fix')} disabled={isFilterChangePending} title={pendingHint ?? 'Mark as needing a fix (2)'}><NeedsFixIcon />Needs a fix</BarButton>
+          <BarRule />
+        </>
+      )}
+      <BarButton tone="tag" onClick={onAddTags} disabled={isFilterChangePending} title={pendingHint}><Tag />Add tags</BarButton>
+      <BarButton tone="tag" onClick={onRemoveTags} disabled={!hasTags || isFilterChangePending} title={hasTags ? pendingHint : 'The selected images carry no tags'}><Delete />Remove tags</BarButton>
+      <BarRule />
+      <BarButton tone="model" onClick={onAutoTag} disabled={isMatching || isFilterChangePending} title={modelHint ?? 'A model describes the images and suggests tags'}><Bot />Tag with AI</BarButton>
+      <BarButton tone="model" onClick={onClassify} disabled={isMatching || isFilterChangePending} title={modelHint ?? 'A classification model picks a tag for each image'}><Layers />Classify</BarButton>
+    </FloatingBar>
   );
 }
