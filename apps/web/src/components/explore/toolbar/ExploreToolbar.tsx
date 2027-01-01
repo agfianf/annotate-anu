@@ -70,9 +70,8 @@ export function ExploreToolbar({
             <PanelLibrary />
           </div>
           <HighlightButton {...highlight} levelsClassName="left-0 sm:left-auto sm:right-0" />
-          <Button variant="outline" size="sm" onClick={onExport}>
+          <Button variant="outline" size="sm" onClick={onExport} aria-label="Export" title="Export" className="w-9 px-0">
             <Download />
-            Export
           </Button>
           {onToggleReview && (
             <Button variant={isReviewing ? 'outline' : 'default'} size="sm" onClick={onToggleReview} aria-pressed={isReviewing} title={isReviewing ? 'Leave the review (Esc)' : 'Mark the images that need a fix and approve the rest (R)'} className={cn(isReviewing && pressed)}>
