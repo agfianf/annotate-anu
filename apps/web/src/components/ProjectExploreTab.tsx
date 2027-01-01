@@ -1,6 +1,6 @@
 /** The image gallery of a project: find, inspect, tag and export images. Scrolls through 10,000 and more. */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -15,6 +15,7 @@ import { useInfiniteExploreImages } from '@/hooks/useInfiniteExploreImages';
 import { useModelRegistry } from '@/hooks/useModelRegistry';
 import type { NewRunStart } from '@/lib/auto-label';
 import type { ReviewVerdict, SharedImage } from '@/lib/data-management-client';
+import { BOARD_KEYS } from '@/lib/board-queries';
 import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
 import { plural } from '@/lib/format';
 import { projectQuery, tasksQuery } from '@/lib/queries';
@@ -60,6 +61,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   /** Politely announced status text for assistive technology (G02, G05). */
   const [statusMessage, setStatusMessage] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const queryClient = useQueryClient();
 
   const filterState = useExploreFilterState();
   const { sidebarFilters, toolbarFilters, filters, committedFilterKey, isFiltered, handlePanelFilterUpdate, handleClearAllFilters } = filterState;
@@ -107,6 +109,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const { data: tagCategories = [] } = useQuery(tagCategoriesQuery(projectId));
 
   const selection = useImageSelection({ images, total, filters, committedFilterKey, announce: setStatusMessage });
+  const imageIds = useMemo(() => images.map(({ id }) => id), [images]);
   const { selectionMode, selectedImages, excludedImageIds, selectedCount, hasSelection, clearSelection } = selection;
   const selectedImageIds = useMemo(() => Array.from(selectedImages), [selectedImages]);
   // The AI dialogs work on selected images, so a visit without a selection asks for no models. They open once the models are known, or they would say that there are none.
@@ -165,6 +168,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
+    for (const key of BOARD_KEYS) void queryClient.invalidateQueries({ queryKey: [key, projectId] });
     const result = await refetch();
     setIsRefreshing(false);
     if (result.isError) toast.error('The images could not be refreshed');
@@ -227,7 +231,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     : `${plural(selectedImages.size, 'image')} selected`;
 
   return (
-    <AnalyticsPanelProvider projectId={projectId} onFilterUpdate={handlePanelFilterUpdate}>
+    <AnalyticsPanelProvider projectId={projectId}>
       <div className="flex h-full min-h-0 max-w-full flex-col overflow-hidden bg-white">
         {pick === 'version' && canManage && <PickImagesBar projectId={projectId} count={hasSelection ? selectedCount : total} scope={chosenScope} isPending={isLoading || isPending} />}
         <ExploreToolbar
@@ -369,7 +373,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
             )}
           </section>
 
-          <AnalyticsArea projectId={projectId} filters={filters} onFilterUpdate={handlePanelFilterUpdate} />
+          <AnalyticsArea projectId={projectId} filters={filters} imageIds={imageIds} onFilterUpdate={handlePanelFilterUpdate} />
         </div>
 
         {dialog === 'addTags' && (

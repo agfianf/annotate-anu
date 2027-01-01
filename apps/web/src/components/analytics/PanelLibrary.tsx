@@ -1,20 +1,16 @@
 /** The charts that can stand beside the gallery, behind one button. */
 
-import { memo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
-import { Plus } from '@/components/ui/icons';
-import { useAnalyticsPanels } from '@/hooks/useAnalyticsPanels';
+import { Check, Plus } from '@/components/ui/icons';
+import { useAnalyticsPanels } from '@/contexts/AnalyticsPanelContext';
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover';
 import type { PanelType } from '@/types/analytics';
 import { PANEL_REGISTRY } from './panelRegistry';
 
-interface PanelLibraryProps {
-  onSelectPanel?: (type: PanelType) => void;
-}
-
-export const PanelLibrary = memo(function PanelLibrary({ onSelectPanel }: PanelLibraryProps) {
-  const { addPanel } = useAnalyticsPanels();
+export function PanelLibrary() {
+  const { open, show } = useAnalyticsPanels();
   const button = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
@@ -28,19 +24,17 @@ export const PanelLibrary = memo(function PanelLibrary({ onSelectPanel }: PanelL
         <Menu
           anchor={anchor}
           onClose={() => setAnchor(null)}
-          onSelect={(type) => {
-            addPanel(type);
-            onSelectPanel?.(type);
-          }}
+          open={open}
+          onSelect={show}
         />
       )}
     </>
   );
-});
+}
 
 const WIDTH = 320;
 
-function Menu({ anchor, onClose, onSelect }: { anchor: HTMLElement; onClose: () => void; onSelect: (type: PanelType) => void }) {
+function Menu({ anchor, open, onClose, onSelect }: { anchor: HTMLElement; open: PanelType[]; onClose: () => void; onSelect: (type: PanelType) => void }) {
   const element = usePopover(onClose, anchor);
   const [position] = useState(() => {
     const { bottom, left } = anchor.getBoundingClientRect();
@@ -48,13 +42,13 @@ function Menu({ anchor, onClose, onSelect }: { anchor: HTMLElement; onClose: () 
   });
 
   return createPortal(
-    <div ref={element} role="menu" aria-label="Available analytics panels" onKeyDown={onMenuKeyDown} style={position} className="fixed z-50 rounded-xs border border-rule bg-white py-1 shadow-xl">
+    <div ref={element} role="menu" aria-label="Charts" onKeyDown={onMenuKeyDown} style={position} className="fixed z-50 rounded-xs border border-rule bg-white py-1 shadow-xl">
       {Object.values(PANEL_REGISTRY).map(({ type, name, description, icon: Icon }) => (
         <button
           key={type}
           type="button"
           role="menuitem"
-          aria-label={`Add ${name} panel`}
+          aria-label={`${open.includes(type) ? 'Go to' : 'Add'} ${name}`}
           onClick={() => {
             onClose();
             onSelect(type);
@@ -66,6 +60,12 @@ function Menu({ anchor, onClose, onSelect }: { anchor: HTMLElement; onClose: () 
             <span className="block text-sm font-medium text-gray-900">{name}</span>
             <span className="block text-xs text-gray-600">{description}</span>
           </span>
+          {open.includes(type) && (
+            <span className="ml-auto flex shrink-0 items-center gap-1 pt-0.5 text-xs text-gray-600">
+              <Check className="size-3.5" />
+              open
+            </span>
+          )}
         </button>
       ))}
     </div>,

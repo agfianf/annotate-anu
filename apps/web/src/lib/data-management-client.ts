@@ -8,7 +8,7 @@ import axios from 'axios';
 import { getAccessToken, getRefreshToken, setTokens, clearTokens, getStoredUser } from './api-client';
 import type { ApiResponse as AuthApiResponse, TokenOnlyResponse } from './api-client';
 import { filterContractToSearchParams, toFilterContract } from './explore-filter-contract';
-import type { ImageFilterContract } from './explore-filter-contract';
+import type { ImageFilterContract, RangeFields } from './explore-filter-contract';
 
 // ============================================================================
 // Types
@@ -218,7 +218,7 @@ export interface JobAssociation {
   assignee_email: string | null;
 }
 
-export interface ExploreFilters {
+export interface ExploreFilters extends RangeFields {
   page?: number;
   page_size?: number;
   search?: string;
@@ -235,46 +235,22 @@ export interface ExploreFilters {
   review?: ReviewState[];
   /** Images with a box or an outline of any of these labels: `<label id>`, or `<label id>:<lowest>:<highest>` with confidences from 0 to 1. */
   labels?: string[];
+  /** Images with an object of each of these labels. */
+  labels_together?: string[];
+  /** Images with a box that reaches into this area: its left, top, right and bottom cell on a grid of 32 by 24, such as `4,4,20,15`. */
+  box_region?: string;
+  /** The same for an outline. */
+  polygon_region?: string;
   width_min?: number;
   width_max?: number;
   height_min?: number;
   height_max?: number;
-  /** The larger of width and height. Images of unknown size never match. */
-  longer_side_min?: number;
-  longer_side_max?: number;
-  aspect_ratio_min?: number;
-  aspect_ratio_max?: number;
   file_size_min?: number;
   file_size_max?: number;
-  object_count_min?: number; // Filter by minimum annotation count per image
-  object_count_max?: number; // Filter by maximum annotation count per image
-  bbox_count_min?: number; // Filter by minimum bbox (detection) count per image
-  bbox_count_max?: number; // Filter by maximum bbox (detection) count per image
-  polygon_count_min?: number; // Filter by minimum polygon (segmentation) count per image
-  polygon_count_max?: number; // Filter by maximum polygon (segmentation) count per image
   filepath_pattern?: string;
   filepath_paths?: string[]; // Filter by specific directory paths (checkbox-based)
   include_annotations?: boolean;
   image_uids?: string[]; // Filter by specific image UIDs
-  // Quality metric filters
-  quality_min?: number;
-  quality_max?: number;
-  sharpness_min?: number;
-  sharpness_max?: number;
-  brightness_min?: number;
-  brightness_max?: number;
-  contrast_min?: number;
-  contrast_max?: number;
-  uniqueness_min?: number;
-  uniqueness_max?: number;
-  // RGB channel filters
-  red_min?: number;
-  red_max?: number;
-  green_min?: number;
-  green_max?: number;
-  blue_min?: number;
-  blue_max?: number;
-  // Quality issues filter
   issues?: string[]; // Filter by quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate
 }
 

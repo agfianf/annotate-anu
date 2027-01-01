@@ -3,7 +3,9 @@ import type { SidebarAggregationResponse } from '@/lib/data-management-client';
 import {
   buildImageFilterContract,
   DEFAULT_FILTERS,
+  RANGE_FIELDS,
   type ImageFilterContract,
+  type RangeFields,
   type ToolbarFilterState,
 } from '@/lib/explore-filter-contract';
 import { sidebarCountsQuery } from '@/lib/explore-queries';
@@ -11,7 +13,7 @@ import { keepWithin } from '@/lib/keep-within';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 
-export interface ExploreFiltersState {
+export interface ExploreFiltersState extends RangeFields {
   tagFilters: Record<string, 'include' | 'exclude'>;
   includeMatchMode: 'AND' | 'OR';
   excludeMatchMode: 'AND' | 'OR';
@@ -25,42 +27,16 @@ export interface ExploreFiltersState {
   sizeFilter: ('small' | 'medium' | 'large')[];
   widthRange?: { min: number; max: number };
   heightRange?: { min: number; max: number };
-  /** The larger of width and height, as the size chart counts it. */
-  longer_side_min?: number;
-  longer_side_max?: number;
-  aspectRatioRange?: { min: number; max: number };
   sizeRange?: { min: number; max: number };
   filepathPattern?: string; // Deprecated - use filepathPaths
   filepathPaths?: string[]; // Filter by specific directory paths
   imageId?: string[]; // Filter by specific image UIDs
-  // Quality metric filters
-  quality_min?: number;
-  quality_max?: number;
-  sharpness_min?: number;
-  sharpness_max?: number;
-  brightness_min?: number;
-  brightness_max?: number;
-  contrast_min?: number;
-  contrast_max?: number;
-  uniqueness_min?: number;
-  uniqueness_max?: number;
-  // RGB channel filters
-  red_min?: number;
-  red_max?: number;
-  green_min?: number;
-  green_max?: number;
-  blue_min?: number;
-  blue_max?: number;
-  // Quality issues filter
   issues?: string[];
-  // Annotation count filters (objects per image)
-  object_count_min?: number;
-  object_count_max?: number;
-  // BBox and Polygon count filters (annotation type specific)
-  bbox_count_min?: number;
-  bbox_count_max?: number;
-  polygon_count_min?: number;
-  polygon_count_max?: number;
+  /** Images with an object of each of these labels, set by a chart. */
+  labels_together?: string[];
+  /** Images with a box or an outline in an area, as `ExploreFilters` has it. */
+  box_region?: string;
+  polygon_region?: string;
 }
 
 /**
@@ -282,10 +258,6 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     setFilters((prev) => ({ ...prev, sizeRange: { min, max } }));
   }, []);
 
-  const setAspectRatioRange = useCallback((min: number, max: number) => {
-    setFilters((prev) => ({ ...prev, aspectRatioRange: { min, max } }));
-  }, []);
-
   /*
    * Removing a numeric range means setting it to `undefined`, never widening it to sentinel bounds.
    * A widened range is still a range: it reaches `/explore`, `/explore/sidebar`, the saved-view URL
@@ -298,10 +270,6 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
 
   const clearHeightRange = useCallback(() => {
     setFilters((prev) => ({ ...prev, heightRange: undefined }));
-  }, []);
-
-  const clearAspectRatioRange = useCallback(() => {
-    setFilters((prev) => ({ ...prev, aspectRatioRange: undefined }));
   }, []);
 
   /** Clears `sizeRange`, the file-size constraint in bytes. */
@@ -325,26 +293,6 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     setFilters(DEFAULT_FILTERS);
   }, []);
 
-  // Check if any quality filter is active
-  const hasQualityFilters =
-    filters.quality_min !== undefined ||
-    filters.quality_max !== undefined ||
-    filters.sharpness_min !== undefined ||
-    filters.sharpness_max !== undefined ||
-    filters.brightness_min !== undefined ||
-    filters.brightness_max !== undefined ||
-    filters.contrast_min !== undefined ||
-    filters.contrast_max !== undefined ||
-    filters.uniqueness_min !== undefined ||
-    filters.uniqueness_max !== undefined ||
-    filters.red_min !== undefined ||
-    filters.red_max !== undefined ||
-    filters.green_min !== undefined ||
-    filters.green_max !== undefined ||
-    filters.blue_min !== undefined ||
-    filters.blue_max !== undefined ||
-    (filters.issues && filters.issues.length > 0);
-
   const hasActiveFilters =
     Object.keys(filters.tagFilters).length > 0 ||
     Object.keys(filters.labelRanges).length > 0 ||
@@ -355,20 +303,15 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     filters.sizeFilter.length > 0 ||
     filters.widthRange !== undefined ||
     filters.heightRange !== undefined ||
-    filters.longer_side_min !== undefined ||
-    filters.longer_side_max !== undefined ||
-    filters.aspectRatioRange !== undefined ||
     filters.sizeRange !== undefined ||
     filters.filepathPattern !== undefined ||
     (filters.filepathPaths && filters.filepathPaths.length > 0) ||
     (filters.imageId && filters.imageId.length > 0) ||
-    hasQualityFilters ||
-    filters.object_count_min !== undefined ||
-    filters.object_count_max !== undefined ||
-    filters.bbox_count_min !== undefined ||
-    filters.bbox_count_max !== undefined ||
-    filters.polygon_count_min !== undefined ||
-    filters.polygon_count_max !== undefined;
+    !!filters.issues?.length ||
+    !!filters.labels_together?.length ||
+    filters.box_region !== undefined ||
+    filters.polygon_region !== undefined ||
+    RANGE_FIELDS.some((field) => filters[field] !== undefined);
 
   return {
     filters,
@@ -392,18 +335,15 @@ export function useExploreFilters(initialFilters?: Partial<ExploreFiltersState>)
     // New filters
     widthRange: filters.widthRange,
     heightRange: filters.heightRange,
-    aspectRatioRange: filters.aspectRatioRange,
     sizeRange: filters.sizeRange,
     filepathPattern: filters.filepathPattern,
     filepathPaths: filters.filepathPaths,
     imageId: filters.imageId,
     setWidthRange,
     setHeightRange,
-    setAspectRatioRange,
     setSizeRange,
     clearWidthRange,
     clearHeightRange,
-    clearAspectRatioRange,
     clearFileSizeRange,
     setFilepathFilter,
     setFilepathPaths,

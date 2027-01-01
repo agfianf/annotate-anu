@@ -96,6 +96,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     onSuccess: (result, { imageIds }) => {
       void refreshTags(imageIds);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
+      void queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
       clearSelection();
       onTagged();
 
@@ -123,6 +124,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
       writeTags(new Map([[variables.imageId, updatedTags]]));
       void refreshTags([variables.imageId]);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
+      void queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
       toast.success('Tag removed');
     },
     onError: (error: unknown) => {
@@ -148,6 +150,7 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     onSuccess: (_, { imageIds }) => {
       void refreshTags(imageIds);
       queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
+      void queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
       clearSelection();
       onTagged();
       toast.success('Tags removed');

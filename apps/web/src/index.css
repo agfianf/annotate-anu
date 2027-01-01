@@ -147,6 +147,12 @@
   --paper: #dfe2ec;
   --brand-track: #d3dcfa;
   --others: #a4adc2;
+  --chart-red: #e5484d;               /* red, green and blue of a picture */
+  --chart-green: #1f9d6b;
+  --chart-blue: #2b5cff;
+  --chart-box: #2b5cff;
+  --chart-polygon: #b45309;
+  --chart-mark: #18181b;              /* where one image stands */
   --edge: var(--rule);
   --control-line: #7f8799;           /* the edge of a field or a quiet button, 3 to 1 on white */
   --foreground: 240 7% 6%;           /* #0e0e10 - ink, as on the landing page */
@@ -200,6 +206,9 @@
   --paper: #2c2e37;
   --brand-track: #2d3860;
   --others: #5d6680;
+  --chart-box: #6d8eff;
+  --chart-polygon: #d98324;
+  --chart-mark: #ffffff;
   --control-line: #74747f;
   --foreground: 240 9% 96%;          /* #f3f3f5 */
   --card: 240 6% 10%;
@@ -389,6 +398,12 @@ body {
   font: 400 0.75rem/1rem var(--font-figure);
   letter-spacing: 0.02em;
   text-transform: uppercase;
+}
+
+/* The part of a chart in which something counts as a problem */
+@utility chart-zone {
+  background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--text-3, var(--color-gray-600)) 28%, transparent) 4px 5px);
+  pointer-events: none;
 }
 
 /* The dotted paper behind a chart */

@@ -34,6 +34,8 @@ These rules hold for every page. The comment below a rule has the date and the w
    Why: you can count it and check it.
    <!-- 2026-12-31: "inspired from vals.ai design taste (not structure)", then "vals.ai ya" -->
 
+The charts of Explore have colors of their own (`--chart-*` in `index.css`), and use them for nothing else: red, green and blue for the three channels, blue for images and boxes, amber for polygons, `--others` for all images behind the chosen ones, stripes (`chart-zone`) for what counts as a problem. Boxes and polygons stay apart for people who see no red or no green. Each chart has one sentence on top that says what it shows, and a click in it always filters.
+
 ## Pages
 
 8. **A number, a name or an action appears once on a page.**

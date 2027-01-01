@@ -10,6 +10,24 @@ import type { ExploreFilters } from './data-management-client';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { FilterSnapshot } from '@/types/export';
 
+/**
+ * The filters that are a pair of numbers, `<name>_min` and `<name>_max`, both included and each free to be absent. The charts set most of them. Every place that handles filters goes through this list, so a new one needs a name here, in `RANGES` of the chips and in the names of the export, and nothing else.
+ *
+ * `box_*` and `polygon_*` are about one object: the same box has to meet all of its conditions.
+ */
+export const RANGE_NAMES = [
+  'longer_side', 'aspect_ratio', 'object_count', 'bbox_count', 'polygon_count', 'quality', 'sharpness', 'laplacian', 'brightness', 'contrast', 'colorfulness', 'warmth',
+  'uniqueness', 'red', 'green', 'blue', 'box_size', 'box_ratio', 'box_width', 'box_height', 'polygon_size', 'polygon_points', 'polygon_fill',
+] as const;
+
+export type RangeName = (typeof RANGE_NAMES)[number];
+export type RangeFields = Partial<Record<`${RangeName}_${'min' | 'max'}`, number>>;
+
+export const RANGE_FIELDS = RANGE_NAMES.flatMap((name) => [`${name}_min`, `${name}_max`] as const);
+
+/** Only the ranges, of a state or of a contract, which both keep them under the same names. */
+const rangesOf = (source: RangeFields) => Object.fromEntries(RANGE_FIELDS.map((field) => [field, source[field]])) as RangeFields;
+
 /** The filters of the sidebar as the gallery opens. */
 export const DEFAULT_FILTERS: ExploreFiltersState = {
   tagFilters: {},
@@ -33,9 +51,9 @@ export interface ToolbarFilterState {
 }
 
 /**
- * Exhaustive map of the contract's fields. Typing it as `Record<keyof ImageFilterContract, true>` makes the compiler reject any field added to `ExploreFilters` until it is listed here, so the contract cannot silently fall behind the gallery query.
+ * Exhaustive map of the contract's fields. Typing it as a `Record` of them makes the compiler reject any field added to `ExploreFilters` until it is listed here, so the contract cannot silently fall behind the gallery query.
  */
-const IMAGE_FILTER_FIELD_MAP: Record<keyof ImageFilterContract, true> = {
+const IMAGE_FILTER_FIELD_MAP: Record<Exclude<keyof ImageFilterContract, keyof RangeFields>, true> = {
   search: true,
   tag_ids: true,
   excluded_tag_ids: true,
@@ -47,48 +65,26 @@ const IMAGE_FILTER_FIELD_MAP: Record<keyof ImageFilterContract, true> = {
   has_suggestions: true,
   review: true,
   labels: true,
+  labels_together: true,
+  box_region: true,
+  polygon_region: true,
   width_min: true,
   width_max: true,
   height_min: true,
   height_max: true,
-  longer_side_min: true,
-  longer_side_max: true,
-  aspect_ratio_min: true,
-  aspect_ratio_max: true,
   file_size_min: true,
   file_size_max: true,
-  object_count_min: true,
-  object_count_max: true,
-  bbox_count_min: true,
-  bbox_count_max: true,
-  polygon_count_min: true,
-  polygon_count_max: true,
   filepath_pattern: true,
   filepath_paths: true,
   image_uids: true,
-  quality_min: true,
-  quality_max: true,
-  sharpness_min: true,
-  sharpness_max: true,
-  brightness_min: true,
-  brightness_max: true,
-  contrast_min: true,
-  contrast_max: true,
-  uniqueness_min: true,
-  uniqueness_max: true,
-  red_min: true,
-  red_max: true,
-  green_min: true,
-  green_max: true,
-  blue_min: true,
-  blue_max: true,
   issues: true,
 };
 
 /** Every membership field, in a stable alphabetical order so serialisations and query keys are deterministic. */
-export const IMAGE_FILTER_FIELDS = (
-  Object.keys(IMAGE_FILTER_FIELD_MAP) as (keyof ImageFilterContract)[]
-).sort();
+export const IMAGE_FILTER_FIELDS = [
+  ...(Object.keys(IMAGE_FILTER_FIELD_MAP) as (keyof typeof IMAGE_FILTER_FIELD_MAP)[]),
+  ...RANGE_FIELDS,
+].sort();
 
 /** Fields the API declares as integers; float values from sliders are rounded before they are sent. */
 const INTEGER_FIELDS = new Set<keyof ImageFilterContract>([
@@ -106,6 +102,8 @@ const INTEGER_FIELDS = new Set<keyof ImageFilterContract>([
   'bbox_count_max',
   'polygon_count_min',
   'polygon_count_max',
+  'polygon_points_min',
+  'polygon_points_max',
   'job_id',
 ]);
 
@@ -219,42 +217,20 @@ export function buildImageFilterContract(
     has_suggestions: state.hasSuggestions,
     review: state.review,
     labels: labelConditions(state.labelRanges),
+    labels_together: state.labels_together,
+    box_region: state.box_region,
+    polygon_region: state.polygon_region,
     width_min: state.widthRange?.min,
     width_max: state.widthRange?.max,
     height_min: state.heightRange?.min,
     height_max: state.heightRange?.max,
-    longer_side_min: state.longer_side_min,
-    longer_side_max: state.longer_side_max,
-    aspect_ratio_min: state.aspectRatioRange?.min,
-    aspect_ratio_max: state.aspectRatioRange?.max,
     file_size_min: state.sizeRange?.min,
     file_size_max: state.sizeRange?.max,
     filepath_pattern: state.filepathPattern,
     filepath_paths: state.filepathPaths,
     image_uids: state.imageId,
-    quality_min: state.quality_min,
-    quality_max: state.quality_max,
-    sharpness_min: state.sharpness_min,
-    sharpness_max: state.sharpness_max,
-    brightness_min: state.brightness_min,
-    brightness_max: state.brightness_max,
-    contrast_min: state.contrast_min,
-    contrast_max: state.contrast_max,
-    uniqueness_min: state.uniqueness_min,
-    uniqueness_max: state.uniqueness_max,
-    red_min: state.red_min,
-    red_max: state.red_max,
-    green_min: state.green_min,
-    green_max: state.green_max,
-    blue_min: state.blue_min,
-    blue_max: state.blue_max,
     issues: state.issues,
-    object_count_min: state.object_count_min,
-    object_count_max: state.object_count_max,
-    bbox_count_min: state.bbox_count_min,
-    bbox_count_max: state.bbox_count_max,
-    polygon_count_min: state.polygon_count_min,
-    polygon_count_max: state.polygon_count_max,
+    ...rangesOf(state),
   });
 }
 
@@ -294,36 +270,15 @@ export function contractToExploreFiltersState(
     review: filters.review,
     widthRange: range(filters.width_min, filters.width_max, 100000),
     heightRange: range(filters.height_min, filters.height_max, 100000),
-    longer_side_min: filters.longer_side_min,
-    longer_side_max: filters.longer_side_max,
-    aspectRatioRange: range(filters.aspect_ratio_min, filters.aspect_ratio_max, 100),
     sizeRange: range(filters.file_size_min, filters.file_size_max),
     filepathPattern: filters.filepath_pattern,
     filepathPaths: filters.filepath_paths,
     imageId: filters.image_uids,
-    quality_min: filters.quality_min,
-    quality_max: filters.quality_max,
-    sharpness_min: filters.sharpness_min,
-    sharpness_max: filters.sharpness_max,
-    brightness_min: filters.brightness_min,
-    brightness_max: filters.brightness_max,
-    contrast_min: filters.contrast_min,
-    contrast_max: filters.contrast_max,
-    uniqueness_min: filters.uniqueness_min,
-    uniqueness_max: filters.uniqueness_max,
-    red_min: filters.red_min,
-    red_max: filters.red_max,
-    green_min: filters.green_min,
-    green_max: filters.green_max,
-    blue_min: filters.blue_min,
-    blue_max: filters.blue_max,
     issues: filters.issues,
-    object_count_min: filters.object_count_min,
-    object_count_max: filters.object_count_max,
-    bbox_count_min: filters.bbox_count_min,
-    bbox_count_max: filters.bbox_count_max,
-    polygon_count_min: filters.polygon_count_min,
-    polygon_count_max: filters.polygon_count_max,
+    labels_together: filters.labels_together,
+    box_region: filters.box_region,
+    polygon_region: filters.polygon_region,
+    ...rangesOf(filters),
   };
 }
 

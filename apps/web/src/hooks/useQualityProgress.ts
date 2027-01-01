@@ -47,7 +47,7 @@ export function useQualityProgress({
     onSuccess: () => {
       // Invalidate both progress and stats queries
       queryClient.invalidateQueries({ queryKey: ['quality-progress', projectId] });
-      queryClient.invalidateQueries({ queryKey: ['enhanced-dataset-stats', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['image-board', projectId] });
     },
   });
 

@@ -13,8 +13,10 @@ import {
   contractToExploreFiltersState,
   contractToToolbarFilters,
   filterSnapshotToContract,
+  RANGE_FIELDS,
   toFilterContract,
   type ImageFilterContract,
+  type RangeFields,
 } from '@/lib/explore-filter-contract';
 import type { FilterSnapshot } from '@/types/export';
 import type { ExploreFiltersState } from './useExploreFilters';
@@ -24,7 +26,9 @@ export const EXPLORE_VIEW_VERSION = 1;
 
 const matchModeSchema = z.enum(['AND', 'OR']);
 
-/** Zod mirror of `ImageFilterContract`. Every field optional; absent means unconstrained. */
+const rangeSchemas = Object.fromEntries(RANGE_FIELDS.map((field) => [field, z.number().optional()])) as Record<keyof RangeFields, z.ZodOptional<z.ZodNumber>>;
+
+/** Zod mirror of `ImageFilterContract`. Every field optional; absent means unconstrained. A field that is missing here would be lost from a shared link, so the compiler checks that none is. */
 export const imageFilterContractSchema = z.object({
   search: z.string().optional(),
   tag_ids: z.array(z.string()).optional(),
@@ -37,43 +41,21 @@ export const imageFilterContractSchema = z.object({
   has_suggestions: z.boolean().optional(),
   review: z.array(z.enum(['good', 'needs_fix', 'unreviewed'])).optional(),
   labels: z.array(z.string()).optional(),
+  labels_together: z.array(z.string()).optional(),
+  box_region: z.string().optional(),
+  polygon_region: z.string().optional(),
   width_min: z.number().optional(),
   width_max: z.number().optional(),
   height_min: z.number().optional(),
   height_max: z.number().optional(),
-  longer_side_min: z.number().optional(),
-  longer_side_max: z.number().optional(),
-  aspect_ratio_min: z.number().optional(),
-  aspect_ratio_max: z.number().optional(),
   file_size_min: z.number().optional(),
   file_size_max: z.number().optional(),
-  object_count_min: z.number().optional(),
-  object_count_max: z.number().optional(),
-  bbox_count_min: z.number().optional(),
-  bbox_count_max: z.number().optional(),
-  polygon_count_min: z.number().optional(),
-  polygon_count_max: z.number().optional(),
   filepath_pattern: z.string().optional(),
   filepath_paths: z.array(z.string()).optional(),
   image_uids: z.array(z.string()).optional(),
-  quality_min: z.number().optional(),
-  quality_max: z.number().optional(),
-  sharpness_min: z.number().optional(),
-  sharpness_max: z.number().optional(),
-  brightness_min: z.number().optional(),
-  brightness_max: z.number().optional(),
-  contrast_min: z.number().optional(),
-  contrast_max: z.number().optional(),
-  uniqueness_min: z.number().optional(),
-  uniqueness_max: z.number().optional(),
-  red_min: z.number().optional(),
-  red_max: z.number().optional(),
-  green_min: z.number().optional(),
-  green_max: z.number().optional(),
-  blue_min: z.number().optional(),
-  blue_max: z.number().optional(),
   issues: z.array(z.string()).optional(),
-});
+  ...rangeSchemas,
+} satisfies Record<keyof ImageFilterContract, z.ZodType>);
 
 /**
  * Sort order carried by a view. The explore endpoint does not accept a sort parameter yet — it orders by `(filename, id)` — so this is stored and restored but not sent; a sort selector can start honouring it without invalidating saved links.

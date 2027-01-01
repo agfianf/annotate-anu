@@ -2,6 +2,8 @@
  * Export types for Team Mode versioned export feature.
  */
 
+import type { RangeFields } from '@/lib/explore-filter-contract';
+
 // ============================================================================
 // Enums
 // ============================================================================
@@ -35,7 +37,7 @@ export interface ModeOptions {
  *
  * This is the export half of the canonical filter contract in `src/lib/explore-filter-contract.ts`; every field the gallery can filter on appears here, so an export always covers the set that was on screen. Every field is optional and absent means unconstrained. Keep it field-for-field with `ImageFilterContract` — `filterContractToSnapshot` fails to compile if the two drift.
  */
-export interface FilterSnapshot {
+export interface FilterSnapshot extends RangeFields {
   search?: string;
   tag_ids?: string[];
   excluded_tag_ids?: string[];
@@ -47,6 +49,12 @@ export interface FilterSnapshot {
   has_suggestions?: boolean;
   review?: ('good' | 'needs_fix' | 'unreviewed')[];
   labels?: string[];
+  /** Images with an object of each of these labels. */
+  labels_together?: string[];
+  /** Images with a box that reaches into this area: its left, top, right and bottom cell on a grid of 32 by 24, such as `4,4,20,15`. */
+  box_region?: string;
+  /** The same for an outline. */
+  polygon_region?: string;
   filepath_pattern?: string;
   filepath_paths?: string[];
   image_uids?: string[];
@@ -54,37 +62,8 @@ export interface FilterSnapshot {
   width_max?: number;
   height_min?: number;
   height_max?: number;
-  longer_side_min?: number;
-  longer_side_max?: number;
-  aspect_ratio_min?: number;
-  aspect_ratio_max?: number;
   file_size_min?: number;
   file_size_max?: number;
-  // Annotation count filters
-  object_count_min?: number;
-  object_count_max?: number;
-  bbox_count_min?: number;
-  bbox_count_max?: number;
-  polygon_count_min?: number;
-  polygon_count_max?: number;
-  // Quality metric filters
-  quality_min?: number;
-  quality_max?: number;
-  sharpness_min?: number;
-  sharpness_max?: number;
-  brightness_min?: number;
-  brightness_max?: number;
-  contrast_min?: number;
-  contrast_max?: number;
-  uniqueness_min?: number;
-  uniqueness_max?: number;
-  // RGB channel filters
-  red_min?: number;
-  red_max?: number;
-  green_min?: number;
-  green_max?: number;
-  blue_min?: number;
-  blue_max?: number;
   /** Quality issues: blur, low_brightness, high_brightness, low_contrast, duplicate */
   issues?: string[];
 }

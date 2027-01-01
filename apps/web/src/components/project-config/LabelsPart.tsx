@@ -120,7 +120,7 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
     // A job that was loaded ahead has them too.
     void queryClient.invalidateQueries({ queryKey: ['job'] })
     // Explore and its charts
-    for (const key of ['project-explore-infinite', 'sidebar-aggregations', 'annotation-analysis', 'enhanced-dataset-stats']) void queryClient.invalidateQueries({ queryKey: [key, String(project.id)] })
+    for (const key of ['project-explore-infinite', 'sidebar-aggregations', 'annotation-board']) void queryClient.invalidateQueries({ queryKey: [key, String(project.id)] })
   }
 
   return (

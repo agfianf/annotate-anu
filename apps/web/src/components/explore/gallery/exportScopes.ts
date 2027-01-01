@@ -15,7 +15,9 @@ const FILTER_NAMES: Record<FilterName, string> = {
   filepath_pattern: 'path', filepath_paths: 'path', image_uids: 'chosen images', quality: 'quality',
   sharpness: 'sharpness', brightness: 'brightness', contrast: 'contrast', uniqueness: 'uniqueness', red: 'red',
   green: 'green', blue: 'blue', issues: 'quality issues', object_count: 'object count', bbox_count: 'box count',
-  polygon_count: 'polygon count',
+  polygon_count: 'polygon count', labels_together: 'labels together', laplacian: 'sharpness', colorfulness: 'colorfulness', warmth: 'color',
+  box_region: 'place of the boxes', box_size: 'box size', box_ratio: 'box shape', box_width: 'box width', box_height: 'box height',
+  polygon_region: 'place of the polygons', polygon_size: 'polygon size', polygon_points: 'polygon points', polygon_fill: 'polygon fill',
 };
 
 export function exportScopes(filters: ImageFilterContract, selectedImageIds: ReadonlySet<string>): ExportScope[] {

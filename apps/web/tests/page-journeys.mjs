@@ -1057,36 +1057,186 @@ check('a job that is known already says so when it cannot be opened', ADMIN, asy
   await page.waitForSelector('[role=application]')
 })
 
-for (const [place, chart, histogram, filter, said] of [
-  [0, 'size', 'dimension_histogram', 'Longer side', (min, max) => `${min} to ${max} px`],
-  [1, 'aspect ratio', 'aspect_ratio_histogram', 'Aspect ratio', (min, max) => `${min.toFixed(2)} to ${max.toFixed(2)}`],
-]) check(`a bar of the ${chart} chart finds the images it counts, and a link and the export keep them`, ADMIN, async page => {
-  const charts = []
-  page.on('response', async response => {
-    if (response.ok() && response.request().method() === 'GET' && response.url().includes('enhanced-dataset-stats')) charts.push((await response.json()).data[histogram])
-  })
-  const finds = count => until(page, count => new RegExp(`(^|\\D)${count.toLocaleString('en-US')} images? match`).test(document.body.innerText), `The gallery does not find the ${count} images of the bar`, count)
-  await page.goto(EXPLORE)
-  await page.waitForSelector('[data-image-id]')
-  await click(page, 'Add chart')
-  await (await page.waitForSelector('[aria-label="Add Dataset statistics panel"]')).click()
-  await click(page, 'Dimensions')
-  await page.waitForSelector('.recharts-bar-rectangle path')
-  const { count, min, max } = charts[0].find(bucket => bucket.count > 0)
-  await wait(600)
-  await (await (await page.$$('.recharts-wrapper'))[place].$('.recharts-bar-rectangle path')).click()
-  await click(page, 'Filter images')
-  await finds(count)
-  await text(page, said(min, max))
+/** Opens boards of charts beside the gallery, the first of them in front. */
+async function openCharts(page, types, address = EXPLORE) {
+  const [, project] = /projects\/(\d+)/.exec(address)
+  await page.evaluate((key, panels) => localStorage.setItem(key, panels), `explore-analytics-panels-${project}`, JSON.stringify(types.map((type, place) => ({ id: `panel-${place}`, type }))))
+  await page.goto(address)
+  await page.waitForSelector('[aria-label="Charts"]')
+}
+const CHART_TABS = () => [...document.querySelectorAll('[aria-label="Charts"] button[aria-pressed]')].filter(tab => tab.nextElementSibling?.ariaLabel?.startsWith('Close')).map(tab => tab.innerText)
+const finds = (page, count, what) => until(page, count => new RegExp(`(^|\\D)${count} images? match`).test(document.body.innerText), `The gallery does not find the ${count} images of ${what}`, count)
+const findsAll = page => until(page, () => !/ images? match/.test(document.body.innerText), 'The filter was not taken away')
+/** The chart itself, at rest in the middle of the panel. */
+async function chartOf(page, name) {
+  const chart = await page.waitForSelector(`[role=slider][aria-label="${name}"]`)
+  await chart.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  return { chart, ...await chart.boundingBox() }
+}
+const tooltip = page => page.evaluate(() => document.querySelector('.fixed.bg-chip')?.innerText ?? '')
+/** The number of images in "… 12 images" or "… 30 boxes in 12 images". */
+const imagesIn = said => /([\d,]+) images?$/.exec(said)?.[1]
+
+for (const [board, charts] of [
+  ['dataset-stats', ['Red', 'Brightness', 'Colorfulness', 'Overall quality', 'Aspect ratio', 'File size']],
+  ['annotation-analysis', ['Box size', 'Polygon size', 'Box shape', 'Polygon points', 'Polygon fill', 'Objects in an image']],
+]) check(`every bar of ${board} finds the images it counts`, ADMIN, async page => {
+  await openCharts(page, [board])
+  const opened = new Set()
+  for (const name of charts) {
+    const { x, y, width, height } = await chartOf(page, name)
+    // The first and the last bar also have what is outside of the scale
+    for (const place of [0.001, 0.45, 0.999]) {
+      await page.mouse.move(x + width * place, y + height / 2)
+      await until(page, name => document.querySelector('.fixed.bg-chip')?.innerText.startsWith(name), `${name} says nothing about its bar`, name)
+      const said = await tooltip(page), count = imagesIn(said)
+      assert(count, `${name} says "${said}"`)
+      if (count === '0') continue
+      opened.add(`${name} ${place}`)
+      await page.mouse.click(x + width * place, y + height / 2)
+      await finds(page, count, `"${said}"`)
+      await page.mouse.click(x + width * place, y + height / 2)
+      await findsAll(page)
+    }
+  }
+  // A bar without images has nothing to find, but those at the open ends must not all be such
+  for (const place of ['0.001', '0.999']) assert([...opened].some(bar => bar.endsWith(` ${place}`)), `No bar at ${place} was tried`)
+})
+
+check('an area of a chart finds the images in it, and a second chart narrows them down', ADMIN, async page => {
+  await openCharts(page, ['dataset-stats', 'annotation-analysis'])
+  const drag = async (name, from, to) => {
+    const { x, y, width, height } = await chartOf(page, name)
+    await page.mouse.move(x + width * from[0], y + height * from[1])
+    await page.mouse.down()
+    await page.mouse.move(x + width * to[0], y + height * to[1], { steps: 4 })
+    const said = await tooltip(page)
+    await page.mouse.up()
+    return said
+  }
+  const size = await drag('Image size', [0.001, 0.999], [0.5, 0.01])
+  await finds(page, imagesIn(size), `"${size}"`)
+  await drag('Color of each image', [0.6, 0.1], [0.9, 0.9])
+  await text(page, 'Red minus blue')
+  await click(page, 'Annotations')
+  await drag('Where the boxes are', [0.1, 0.1], [0.3, 0.3])
+  await text(page, 'A box in the chosen area')
+  await until(page, () => /^[\d,]+ of 10,000 images, [\d,]+ boxes/m.test(document.querySelector('[aria-label="Charts"]').innerText), 'The board does not follow the filters')
+  const [, inBoard] = await page.evaluate(() => /([\d,]+) of 10,000 images, /.exec(document.querySelector('[aria-label="Charts"]').innerText))
+  await finds(page, inBoard, 'the board')
+  await click(page, 'Clear filters')
+  await findsAll(page)
+  const boxes = await drag('Box width and height', [0.2, 0.7], [0.4, 0.9])
+  assert(/Width 20 to \d+%, height \d+ to \d+% of the image: [\d,]+ boxes/.test(boxes), `It says "${boxes}"`)
+  await text(page, 'Box width')
+  await text(page, 'Box height')
+})
+
+check('labels, and two labels together, find the images the charts count', ADMIN, async page => {
+  await openCharts(page, ['annotation-analysis'])
+  for (const name of [/^\S.*: [\d,]+ boxes and [\d,]+ polygons in ([\d,]+) images$/, /^\S+.* with .*: ([\d,]+) images$/]) {
+    const button = await page.waitForFunction(source => [...document.querySelectorAll('[aria-label="Charts"] button[title]')].find(one => new RegExp(source).test(one.title)), { timeout: 15000 }, name.source)
+    const title = await button.evaluate(one => one.title)
+    await button.click()
+    await finds(page, name.exec(title)[1], `"${title}"`)
+    await click(page, 'Clear filters')
+    await findsAll(page)
+  }
+})
+
+check('a chart can be used with the keys', ADMIN, async page => {
+  await openCharts(page, ['dataset-stats'])
+  const { chart } = await chartOf(page, 'Aspect ratio')
+  await chart.focus()
+  for (const key of ['ArrowRight', 'ArrowRight']) await page.keyboard.press(key)
+  await page.keyboard.down('Shift')
+  for (let step = 0; step < 17; step++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.up('Shift')
+  const said = await chart.evaluate(element => element.ariaValueText)
+  await page.keyboard.press('Enter')
+  await finds(page, imagesIn(said), `"${said}"`)
+  await page.keyboard.press('Escape')
+  await findsAll(page)
+  const divider = await page.waitForSelector('[role=separator][aria-label="Width of the charts"]')
+  const width = () => divider.evaluate(element => +element.ariaValueNow)
+  const before = await width()
+  await divider.focus()
+  await page.keyboard.press('ArrowRight')
+  await until(page, before => +document.querySelector('[aria-label="Width of the charts"]').ariaValueNow < before, 'The keys do not change the width', before)
+})
+
+check('a link and the export keep the choice of a chart', ADMIN, async page => {
+  await openCharts(page, ['dataset-stats'])
+  const { x, y, width, height } = await chartOf(page, 'Aspect ratio')
+  await page.mouse.move(x + width * 0.01, y + height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x + width * 0.6, y + height / 2, { steps: 3 })
+  const count = imagesIn(await tooltip(page))
+  await page.mouse.up()
+  await finds(page, count, 'the bars')
   await until(page, () => location.search.includes('view='), 'The link does not have the filter')
   await click(page, 'Export')
   await page.waitForSelector('[role=dialog]')
-  await until(page, name => [...document.querySelectorAll('[role=dialog] option')].some(option => option.textContent.includes(`match the filters (${name})`)), 'The export does not offer the images of the bar', filter.toLowerCase())
-  await until(page, count => document.querySelector('[role=dialog]').innerText.includes(count), `The export does not have the ${count} images of the bar`, count.toLocaleString('en-US'))
+  await until(page, () => [...document.querySelectorAll('[role=dialog] option')].some(option => option.textContent.includes('match the filters (aspect ratio)')), 'The export does not offer the images of the bar')
+  await until(page, count => document.querySelector('[role=dialog]').innerText.includes(count), `The export does not have the ${count} images of the bar`, count)
   await page.goto(page.url())
-  await finds(count)
-  await (await page.waitForSelector(`[aria-label="Remove the filter ${filter}"]`)).click()
-  await until(page, () => !/ images? match/.test(document.body.innerText), 'The chip did not take the filter away')
+  await finds(page, count, 'the link')
+  await (await page.waitForSelector('[aria-label="Remove the filter Aspect ratio"]')).click()
+  await findsAll(page)
+})
+
+check('a chart opens once, and a layout that has it several times is cleaned up', ADMIN, async page => {
+  await openCharts(page, ['annotation-analysis', 'annotation-analysis', 'dataset-stats', 'annotation-analysis'])
+  const tabs = () => page.evaluate(CHART_TABS)
+  assert((await tabs()).join() === 'Annotations,Images', `It opened ${await tabs()}`)
+  const inFront = name => until(page, name => document.querySelector('[aria-label="Charts"] button[aria-pressed=true]')?.innerText === name, `${name} is not in front`, name)
+  await inFront('Annotations')
+  for (const name of ['Images', 'Annotations', 'Annotations']) {
+    await click(page, 'Add chart')
+    await (await page.waitForSelector(`[aria-label="Go to ${name}"]`)).click()
+    await inFront(name)
+  }
+  await click(page, 'Close Images')
+  await click(page, 'Add chart')
+  await (await page.waitForSelector('[aria-label="Add Images"]')).click()
+  await inFront('Images')
+  assert((await tabs()).join() === 'Annotations,Images', `It now has ${await tabs()}`)
+  await page.reload()
+  await page.waitForSelector('[aria-label="Charts"]')
+  assert((await tabs()).join() === 'Annotations,Images', `After a reload it has ${await tabs()}`)
+})
+
+check('the check of the images can be started above the charts, which then read the new numbers', ADMIN, async page => {
+  const progress = (status, processed) => ({ status: 200, body: { success: true, message: 'ok', data: { job_id: 'made-up', total: 10000, processed, failed: 0, remaining: 10000 - processed, status, progress_pct: processed / 100, started_at: null } } })
+  const replies = { '/quality-progress': progress('idle', 0), '/start-quality-job': progress('processing', 0) }
+  await answer(page, replies)
+  await openCharts(page, ['dataset-stats'])
+  await text(page, '10,000 images to check again')
+  let boards = 0
+  page.on('request', request => { if (request.url().includes('/boards/images')) boards++ })
+  replies['/quality-progress'] = progress('processing', 2500)
+  await click(page, 'Check 10,000 images')
+  await text(page, 'Checked 2,500 of 10,000 images')
+  const before = boards
+  replies['/quality-progress'] = progress('completed', 10000)
+  for (let tries = 0; boards === before; tries++) {
+    assert(tries < 100, 'The charts did not read the new numbers')
+    await wait(100)
+  }
+})
+
+check('charts say when they cannot be read, and when there is nothing to show', ADMIN, async page => {
+  await answer(page, { '/boards/images': 500 })
+  await openCharts(page, ['dataset-stats'])
+  await text(page, 'Could not load the charts')
+  await answer(page, {})
+  await click(page, 'Try again')
+  await chartOf(page, 'Brightness')
+  const empty = `${base}/dashboard/projects/4?tab=explore`
+  await openCharts(page, ['dataset-stats', 'annotation-analysis'], empty)
+  await text(page, 'No images yet')
+  await click(page, 'Annotations')
+  await text(page, 'Nothing is annotated yet')
 })
 
 check('tags without a group are listed in Explore', ADMIN, async page => {
