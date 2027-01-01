@@ -18,6 +18,7 @@
         "@tanstack/react-virtual": "^3.15.0",
         "axios": "^1.22.0",
         "class-variance-authority": "^0.7.1",
+        "clipper2-ts": "3.0.1",
         "clsx": "^2.1.1",
         "framer-motion": "^15.0.3",
         "jszip": "^3.10.2",
@@ -610,6 +611,8 @@
     "cli-cursor": ["cli-cursor@5.0.0", "", { "dependencies": { "restore-cursor": "^5.0.0" } }, "sha512-aCj4O5wKyszjMmDT4tZj93kxyydN/K5zPWSCe6/0AV/AA1pqe5ZBIw0a2ZfPQV7lL5/yb5HsUreJ6UFAF1tEQw=="],
 
     "cli-spinners": ["cli-spinners@3.4.0", "", {}, "sha512-bXfOC4QcT1tKXGorxL3wbJm6XJPDqEnij2gQ2m7ESQuE+/z9YFIWnl/5RpTiKWbMq3EVKR4fRLJGn6DVfu0mpw=="],
+
+    "clipper2-ts": ["clipper2-ts@3.0.1", "", {}, "sha512-rNtb8/Qa9UXYM2PYaVrWSvpdwyVC30b0/cDjHv5/TbXtV/gf9L7NAuPELjMjqRgtfTErJGqYCZS1m95qyPh5ew=="],
 
     "cliui": ["cliui@9.0.1", "", { "dependencies": { "string-width": "^7.2.0", "strip-ansi": "^7.1.0", "wrap-ansi": "^9.0.0" } }, "sha512-k7ndgKhwoQveBL+/1tqGJYNz097I7WOvwbmmU2AR5+magtbjPWQTS1C5vzGkBC8Ym8UWRzfKUzUUqFLypY4Q+w=="],
 

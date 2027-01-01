@@ -99,7 +99,7 @@ export function useSuggestions(storage: JobStorage, { accept, reject }: Pick<Ret
 
   const [lastDecision, setLastDecision] = useState<JobDecision | null>(null)
 
-  /** The server has changed these images, so what the page has of them is out of date. */
+  /** The server has changed these job images, so what the page has of them is out of date. */
   const refresh = async (jobImageIds: string[]) => {
     for (const queryKey of [['suggestions', jobId], ['review-items'], ['previews']]) void queryClient.invalidateQueries({ queryKey })
     const changed = new Set(jobImageIds)
@@ -143,7 +143,7 @@ export function useSuggestions(storage: JobStorage, { accept, reject }: Pick<Ret
     acceptChosen: () => decideChosen(accept), rejectChosen: () => decideChosen(reject),
     /** Accept the chosen ones with another label. */
     acceptAs: (labelId: string) => decide(chosen, ids => accept(ids, labelId)),
-    counts, total, lastDecision, decideOnJob, undoOnJob,
+    counts, total, lastDecision, decideOnJob, undoOnJob, refresh,
   }
 }
 

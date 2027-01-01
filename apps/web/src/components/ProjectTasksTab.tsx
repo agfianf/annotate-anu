@@ -5,15 +5,16 @@ import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
+import { ActionsMenu } from '@/components/ui/ActionsMenu';
 import { Button } from '@/components/ui/button';
-import { ListTodo, Plus, Search } from '@/components/ui/icons';
+import { ListTodo, Pentagon, Plus, Search } from '@/components/ui/icons';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useAuth } from '@/contexts/AuthContext';
 import { tasksApi, type ProjectDetail, type Task } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { PREVIEW_IDS, previewsQuery } from '@/lib/previews';
 import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
-import { invalidateWork, patchCachedTask, tasksQuery } from '@/lib/queries';
+import { invalidateShapes, invalidateWork, patchCachedTask, tasksQuery } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import ConfirmationModal from './ConfirmationModal';
 import type { Split } from './kanban/types';
@@ -27,6 +28,7 @@ import { TasksBar, type TasksView } from './tasks/TasksBar';
 import { TasksSkeleton } from './tasks/TasksSkeleton';
 
 const KanbanBoard = lazy(() => import('./kanban').then((module) => ({ default: module.KanbanBoard })));
+const SimplifyDialog = lazy(() => import('./simplify/SimplifyDialog').then((module) => ({ default: module.SimplifyDialog })));
 const CreateTaskDialog = lazy(() => import('./create-task/CreateTaskDialog'));
 
 const NO_PICTURES = new Map<number, number[]>();
@@ -49,6 +51,8 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
   const [sort, setSort] = useState(readSort);
   const [creatingIn, setCreatingIn] = useState<Split | undefined>(undefined);
   const [pending, setPending] = useState<{ action: 'archive' | 'delete'; task: Task } | null>(null);
+  /** One task, or the whole project. */
+  const [simplifying, setSimplifying] = useState<Task | 'project' | null>(null);
   const [view, setView] = useState<TasksView>(() =>
     localStorage.getItem(`projectTasksView-${projectId}`) === 'kanban' ? 'kanban' : 'table'
   );
@@ -66,6 +70,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
   useWarmUp(shown.slice(0, WARM_ROWS).map(({ id }) => ({ to: '/dashboard/projects/$projectId/tasks/$taskId', params: { projectId, taskId: String(id) } })));
 
   const canManage = project.user_role === 'owner' || project.user_role === 'maintainer';
+  const canAnnotate = canManage || project.user_role === 'annotator';
   const isAdmin = user?.role === 'admin';
   const isFiltered = Object.values(appliedFilter).some(Boolean);
   const chosenTask = tasks?.find((task) => task.id === Number(chosen));
@@ -181,19 +186,25 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
     onChoose: choose,
     onSplitChange: changeSplit,
     onAssigneeChange: changeAssignee,
+    onSimplify: canAnnotate ? setSimplifying : undefined,
     onArchiveToggle: isAdmin ? toggleArchive : undefined,
     onDelete: isAdmin ? askDelete : undefined,
   };
 
   return (
     <div className="flex items-start">
-      {canManage &&
+      {canAnnotate &&
         actionsElement &&
         createPortal(
-          <Button size="sm" onClick={() => setCreatingIn(null)}>
-            <Plus />
-            New task
-          </Button>,
+          <>
+            {canManage && (
+              <Button size="sm" onClick={() => setCreatingIn(null)}>
+                <Plus />
+                New task
+              </Button>
+            )}
+            {!!tasks?.length && <ActionsMenu name={project.name} items={[{ icon: <Pentagon />, name: 'Simplify polygons', onClick: () => setSimplifying('project') }]} className="-mr-2" />}
+          </>,
           actionsElement
         )}
 
@@ -277,6 +288,16 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
             initialSplit={creatingIn}
             suggestedName={`Task ${(tasks?.length ?? 0) + 1}`}
             onClose={() => setCreatingIn(undefined)}
+          />
+        </Suspense>
+      )}
+      {simplifying && (
+        <Suspense fallback={null}>
+          <SimplifyDialog
+            places={[simplifying === 'project' ? { name: 'the whole project', scope: {} } : { name: `“${simplifying.name}”`, scope: { task_ids: [simplifying.id] } }]}
+            projectId={projectId}
+            onClose={() => setSimplifying(null)}
+            onChanged={() => invalidateShapes(queryClient)}
           />
         </Suspense>
       )}

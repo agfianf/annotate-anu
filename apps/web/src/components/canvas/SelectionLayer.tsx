@@ -2,13 +2,17 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import Konva from 'konva'
 import { Group, Layer, Rect, Shape, Transformer } from 'react-konva'
 import type { Annotation, Label } from '@/types/annotations'
-import { annotationBounds, clipBox, type Bounds, type Size } from './geometry'
+import { annotationBounds, boxBetween, clipBox, type Bounds, type Point, type Size } from './geometry'
+import { isChosen, withFrame } from './points'
 import { selectedPolygons, withDrag, withPoints, type CanvasState } from './gestures'
 import { FALLBACK_COLOR, onScreen, paintChosen, paintShapes, type ShapeStyle } from './paint'
 import type { CanvasView } from './view'
 
 const LABELS_FROM = 0.3
 const HANDLE_SIZE = 12
+/** Of points that are chosen. */
+const CHOSEN_FILL = '#ffffff'
+const CHOSEN_LINE = '#0e0e10'
 /** Boxes that can be resized together; with more, the frame around them would need too long to follow. */
 const MAX_RESIZED = 300
 
@@ -27,6 +31,12 @@ interface SelectionLayerProps {
   /** With several shapes selected, no polygon shows its points. */
   pointsOfOneOnly: boolean
   onUpdate: (annotations: Annotation[]) => void
+}
+
+/** A frame is being drawn around points. */
+function isPointFrame(state: CanvasState): boolean {
+  const draft = state.draft.get()
+  return draft?.kind === 'band' && !!draft.points
 }
 
 /** The selected shapes with their handles and the chosen suggestions, in front of all others. */
@@ -53,7 +63,14 @@ export function SelectionLayer({ view, state, image, selected, chosen, labels, s
       frames.current?.position(drag?.kind === 'move' ? { x: drag.dx, y: drag.dy } : { x: 0, y: 0 })
       layer.current?.batchDraw()
     }
-    const stop = [state.drag.subscribe(draw), state.edge.subscribe(draw)]
+    // A frame shows what it would choose, and one for whole shapes changes nothing here
+    let wasFrame = false
+    const drawFrame = () => {
+      const isFrame = isPointFrame(state)
+      if (isFrame || wasFrame) layer.current?.batchDraw()
+      wasFrame = isFrame
+    }
+    const stop = [state.drag.subscribe(draw), state.edge.subscribe(draw), state.points.subscribe(draw), state.draft.subscribe(drawFrame)]
     return () => stop.forEach(stop => stop())
   }, [state])
 
@@ -95,14 +112,26 @@ export function SelectionLayer({ view, state, image, selected, chosen, labels, s
           ctx.strokeStyle = 'white'
           ctx.lineWidth = onScreen(2, now.zoom)
           const radius = onScreen(6, now.zoom)
-          for (const { points, labelId } of selectedPolygons(withPoints(shapes, pointsOfOneOnly))) {
-            ctx.fillStyle = labels.get(labelId)?.color || FALLBACK_COLOR
-            for (const { x, y } of points) {
-              ctx.beginPath()
-              ctx.arc(x * now.scale, y * now.scale, radius, 0, 2 * Math.PI)
-              ctx.fill()
-              ctx.stroke()
-            }
+          const polygons = selectedPolygons(withPoints(shapes, pointsOfOneOnly))
+          const draft = state.draft.get()
+          const choice = draft?.kind === 'band' && draft.points ? withFrame(state.points.get(), polygons, boxBetween(draft.start, draft.end), draft.points === 'takeOut') : state.points.get()
+          const dot = ({ x, y }: Point, radius: number) => {
+            ctx.beginPath()
+            ctx.arc(x * now.scale, y * now.scale, radius, 0, 2 * Math.PI)
+            ctx.fill()
+            ctx.stroke()
+          }
+          for (const polygon of polygons) {
+            ctx.fillStyle = labels.get(polygon.labelId)?.color || FALLBACK_COLOR
+            polygon.points.forEach((point, i) => { if (!isChosen(choice, polygon, i)) dot(point, radius) })
+          }
+          if (choice.size > 0) {
+            // In front, larger and the other way round, so that they stand out from any colour of a label
+            ctx.fillStyle = CHOSEN_FILL
+            ctx.strokeStyle = CHOSEN_LINE
+            ctx.lineWidth = onScreen(3, now.zoom)
+            for (const polygon of polygons) polygon.points.forEach((point, i) => { if (isChosen(choice, polygon, i)) dot(point, onScreen(7, now.zoom)) })
+            ctx.lineWidth = onScreen(2, now.zoom)
           }
           const edge = state.edge.get()
           if (edge && !drag && selected.includes(edge.polygon)) {

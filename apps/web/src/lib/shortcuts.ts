@@ -4,11 +4,13 @@ export type Shortcut =
   | Exclude<Tool, 'point'>
   | 'newShape' | 'delete' | 'next' | 'previous' | 'undo' | 'redo' | 'zoomIn' | 'zoomOut' | 'fit' | 'help' | 'sidebar'
   | 'accept' | 'reject' | 'highlight' | 'zoomToSelection' | 'nextEmpty' | 'nextSuggested'
+  | 'overlaps' | 'nextOverlap' | 'previousOverlap'
 
 const PLAIN: Record<string, Shortcut | undefined> = {
   v: 'select', r: 'rectangle', p: 'polygon', g: 'magic',
   n: 'newShape', delete: 'delete', backspace: 'delete', f: 'next', d: 'previous',
   a: 'accept', x: 'reject', h: 'highlight', z: 'zoomToSelection',
+  o: 'overlaps', ']': 'nextOverlap', '[': 'previousOverlap',
 }
 const WITH_SHIFT: Record<string, Shortcut | undefined> = { f: 'nextEmpty', a: 'nextSuggested' }
 /** Whatever else is held: on many keyboards these need Shift, and with Ctrl they would zoom the whole page. */

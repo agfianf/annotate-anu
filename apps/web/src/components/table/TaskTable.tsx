@@ -49,7 +49,7 @@ interface TaskRowProps extends TaskActions {
   onChoose: (taskId: number) => void;
 }
 
-const TaskRow = memo(function TaskRow({ task, batch, isChosen, projectId, canManage, onChoose, onSplitChange, onArchiveToggle, onDelete }: TaskRowProps) {
+const TaskRow = memo(function TaskRow({ task, batch, isChosen, projectId, canManage, onChoose, onSplitChange, onSimplify, onArchiveToggle, onDelete }: TaskRowProps) {
   return (
     <li
       className={cn(
@@ -84,7 +84,7 @@ const TaskRow = memo(function TaskRow({ task, batch, isChosen, projectId, canMan
           Open
         </span>
         <span className="relative z-[2] -mr-2">
-          <TaskMenu task={task} canManage={canManage} onDetails={onChoose} onSplitChange={onSplitChange} onArchiveToggle={onArchiveToggle} onDelete={onDelete} />
+          <TaskMenu task={task} canManage={canManage} onDetails={onChoose} onSplitChange={onSplitChange} onSimplify={onSimplify} onArchiveToggle={onArchiveToggle} onDelete={onDelete} />
         </span>
       </div>
     </li>

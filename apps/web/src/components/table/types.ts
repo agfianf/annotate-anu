@@ -11,6 +11,8 @@ interface TaskActions {
   canManage: boolean;
   onSplitChange: (taskId: number, split: Split) => Promise<void>;
   onAssigneeChange: (taskId: number, assigneeId: string | null) => Promise<void>;
+  /** Who may annotate. */
+  onSimplify?: (task: Task) => void;
   /** Administrators only. */
   onArchiveToggle?: (task: Task) => void;
   onDelete?: (task: Task) => void;

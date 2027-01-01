@@ -20,6 +20,7 @@ import { JobSuggestionsDialog } from '../components/annotation/JobSuggestionsDia
 import { JobProgress } from '../components/annotation/JobProgress'
 import { LabelManager } from '../components/annotation/LabelManager'
 import { OrphansDialog } from '../components/annotation/OrphansDialog'
+import { OverlapsBar } from '../components/annotation/OverlapsBar'
 import { PageHeader } from '../components/annotation/PageHeader'
 import { PageToaster } from '../components/annotation/PageToaster'
 import { ResetDialog, type ResetOptions } from '../components/annotation/ResetDialog'
@@ -32,6 +33,7 @@ import type { Copy, NewShape } from '../components/canvas/gestures'
 import { CanvasView } from '../components/canvas/view'
 import { AnnotationsSidebar } from '../components/sidebar'
 import type { FilterMode } from '../components/sidebar/types'
+import type { SimplifyPlace } from '../components/simplify/SimplifyDialog'
 import { AIModeIndicator } from '../components/ui/AIModeIndicator'
 import { Modal } from '../components/ui/Modal'
 import { UnsavedChangesDialog } from '../components/ui/UnsavedChangesDialog'
@@ -45,6 +47,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import { useLeaveGuard } from '../hooks/useLeaveGuard'
 import { useMagicSelect } from '../hooks/useMagicSelect'
 import { useModelRegistry } from '../hooks/useModelRegistry'
+import { useOverlaps } from '../hooks/useOverlaps'
 import { usePreview } from '../hooks/usePreview'
 import { useNewShapeLabel } from '../hooks/useNewShapeLabel'
 import { usePreparedImage } from '../hooks/usePreparedImage'
@@ -57,12 +60,15 @@ import { copyText } from '../lib/clipboard'
 import type { Detections, Outcome } from '../lib/detections'
 import { isBuiltinSam3 } from '../lib/inference-client'
 import { nextWhere } from '../lib/next-image'
+import { isPolygon } from '../lib/simplify'
 import { DEFAULT_PROJECT_ID } from '../lib/storage'
-import type { Annotation, ImageData, Label, PromptMode } from '../types/annotations'
+import type { Annotation, ImageData, Label, PolygonAnnotation, PromptMode } from '../types/annotations'
 import { plural } from '../lib/plural'
 
 // Loaded on demand so the export code (and its jszip dependency) stays out of the annotation route's critical path.
 const ExportModal = lazy(() => import('../components/ExportModal').then(m => ({ default: m.ExportModal })))
+
+const SimplifyDialog = lazy(() => import('../components/simplify/SimplifyDialog').then(m => ({ default: m.SimplifyDialog })))
 
 const NOTHING_SELECTED: string[] = []
 const NO_LABELS: Label[] = []
@@ -73,6 +79,7 @@ type Dialog =
   | { name: 'labels' | 'import' | 'reset' | 'shortcuts' | 'suggestions' }
   | { name: 'export' | 'deleteAll'; annotations: Annotation[] }
   | { name: 'removeImage'; image: ImageData }
+  | { name: 'simplify'; places: SimplifyPlace[] }
 
 function AnnotationApp() {
   const navigate = useNavigate()
@@ -216,6 +223,13 @@ function AnnotationApp() {
     if (boxes.length > 0) view.show(boxes.reduce(union))
   }
 
+  const { showPolygons, showRectangles } = appearance
+  const inSight = useMemo(
+    () => currentAnnotations.filter(({ type, isVisible }) => isVisible !== false && (type === 'rectangle' ? showRectangles : type === 'polygon' && showPolygons)),
+    [currentAnnotations, showPolygons, showRectangles],
+  )
+  const overlaps = useOverlaps({ imageId: currentImageId, annotations: inSight, selectedIds, edit: actions.edit, zoomTo })
+
   const copyLink = async () => {
     // A set is only in this browser, so the link for others leads to the image in its job
     const linkedJob = setId === null ? jobId : currentImage?.jobId
@@ -268,6 +282,21 @@ function AnnotationApp() {
     else if (annotations) toast('This job has no annotations')
   }
 
+  const askToSimplify = () => {
+    const polygons = currentAnnotations.filter(isPolygon)
+    const selected = polygons.filter(({ id }) => selectedIds.includes(id))
+    const places: Array<SimplifyPlace | false> = [
+      selected.length > 0 && { name: selected.length === 1 ? 'Selected polygon' : `${selected.length} selected`, polygons: selected },
+      { name: 'This image', polygons },
+      !isOnServer && { name: 'All images', polygons: store.all().filter((a): a is PolygonAnnotation => isPolygon(a as Annotation)) },
+      setId !== null && { name: 'This set', scope: { job_image_ids: images.flatMap(({ jobImageId }) => jobImageId ?? []) } },
+      jobId !== null && { name: 'This job', scope: { job_ids: [Number(jobId)] } },
+      jobId !== null && work.taskId !== '' && { name: 'This task', scope: { task_ids: [Number(work.taskId)] } },
+      isOnServer && { name: 'Whole project', scope: {} },
+    ]
+    setDialog({ name: 'simplify', places: places.filter(place => place !== false) })
+  }
+
   const reset = async (options: ResetOptions) => {
     await storage.resetAll(options)
     actions.clearHistory()
@@ -300,6 +329,8 @@ function AnnotationApp() {
       zoomIn, zoomOut, fit,
       zoomToSelection: () => zoomTo(selectedIds.length > 0 ? selectedIds : suggestions.chosen),
       highlight: () => setAppearance({ ...appearance, highlightMode: !appearance.highlightMode }),
+      overlaps: overlaps.toggle,
+      ...(overlaps.isOn ? { nextOverlap: () => overlaps.step(1), previousOverlap: () => overlaps.step(-1) } : {}),
       sidebar: () => setIsSidebarCollapsed(collapsed => !collapsed),
     }),
     ...(isBlocked || isReadOnly ? {} : {
@@ -411,7 +442,7 @@ function AnnotationApp() {
               <Canvas
                 view={view} imageId={currentImageId} image={canvasImage} preview={preview} imageStatus={imageStatus} onRetryImage={retryImage} imageSize={size}
                 tool={tool} annotations={currentAnnotations} labels={labels} selectedLabelId={selectedLabelId} selectedIds={selectedIds}
-                promptBoxes={tools.promptBoxes} appearance={appearance} saveError={!!saveState.images.get(currentImageId)?.hasError} isReadOnly={isReadOnly} pointsOfOneOnly={!!setId}
+                promptBoxes={tools.promptBoxes} appearance={appearance} overlaps={overlaps.shown} saveError={!!saveState.images.get(currentImageId)?.hasError} isReadOnly={isReadOnly} pointsOfOneOnly={!!setId}
                 onStep={stepsByArrow ? step : undefined}
                 suggestions={suggestions.onImage} chosenIds={suggestions.chosen} percent={suggestions.paleBelow} isDeciding={isDeciding}
                 onChoose={choose} onAccept={suggestions.acceptChosen} onReject={suggestions.rejectChosen}
@@ -419,6 +450,7 @@ function AnnotationApp() {
                 onDelete={actions.remove} onLabelChange={actions.changeLabel} onAttributesChange={actions.changeAttributes}
               />
             )}
+            {!message && overlaps.isOn && annotationStatus !== 'error' && <OverlapsBar overlaps={overlaps} labels={labels} isReadOnly={isReadOnly} isLoading={annotationStatus === 'loading'} />}
             {!message && annotationStatus === 'error' && <CanvasNotice action={{ name: 'Try again', onClick: retryAnnotations }}>The annotations of this image could not be loaded.</CanvasNotice>}
             {!message && isOnServer && labels.length === 0 && <CanvasNotice>This project has no labels yet. Add them in the project before annotating its images.</CanvasNotice>}
             {!message && !isReadOnly && tool === 'magic' && magic.canRefine && <MagicHint />}
@@ -459,7 +491,7 @@ function AnnotationApp() {
           }}
           annotations={currentAnnotations} status={currentImage ? annotationStatus : loading ? 'loading' : 'ready'} loadAllAnnotations={loadEditableAnnotations} labels={labels}
           selectedAnnotations={selectedIds} onSelectAnnotations={select}
-          onDeleteAnnotation={actions.remove} onBulkDeleteAnnotations={actions.removeMany} onDeleteAnnotationsAnywhere={actions.removeAnnotations}
+          isShowingOverlaps={overlaps.isOn} onToggleOverlaps={overlaps.toggle} onSimplify={askToSimplify} onDeleteAnnotation={actions.remove} onBulkDeleteAnnotations={actions.removeMany} onDeleteAnnotationsAnywhere={actions.removeAnnotations}
           onBulkChangeLabel={actions.changeLabels} onToggleAnnotationVisibility={actions.toggleOne} onBulkToggleVisibility={actions.toggleVisibility} onZoomTo={zoomTo}
           onUpdateAnnotationAttributes={actions.changeAttributes}
           isCollapsed={isSidebarCollapsed} onToggleCollapse={() => setIsSidebarCollapsed(collapsed => !collapsed)}
@@ -509,6 +541,14 @@ function AnnotationApp() {
       {setWork.question && <FinishSetDialog question={setWork.question} onOpenImage={setCurrentImageId} onClose={setWork.closeQuestion} onFinish={setWork.finish} onLeave={setWork.goBack} />}
       {dialog?.name === 'suggestions' && jobId && (
         <JobSuggestionsDialog jobId={jobId} labels={labels} percent={suggestions.percent} onPercentChange={suggestions.setPercent} onClose={closeDialog} onDecide={suggestions.decideOnJob} />
+      )}
+      {dialog?.name === 'simplify' && (
+        <Suspense fallback={null}>
+          <SimplifyDialog
+            places={dialog.places} projectId={storage.job?.project_id ?? storage.set.set?.projectId} onClose={closeDialog} onUpdate={actions.updateAnywhere}
+            prepare={saveNow} onChanged={ids => void suggestions.refresh(ids)}
+          />
+        </Suspense>
       )}
       <ReturnJobDialog job={work.returning} onClose={work.stopReturning} onReturn={work.returnJob} />
       <ShortcutsHelp isOpen={dialog?.name === 'shortcuts'} onClose={closeDialog} />

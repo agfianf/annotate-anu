@@ -5,20 +5,23 @@ import toast from 'react-hot-toast'
 import { Image as KonvaImage, Layer, Rect, Shape, Stage } from 'react-konva'
 import { AlertTriangle, Loader2 } from '@/components/ui/icons'
 import type { CanvasImage } from '@/hooks/useCanvasImage'
+import type { ShownOverlaps } from '@/hooks/useOverlaps'
 import type { ImageStatus } from '@/lib/image-cache'
 import type { Annotation, AttributeValue, Label, Tool } from '@/types/annotations'
 import { AnnotationContextMenu } from './canvas/AnnotationContextMenu'
-import { CornerCoordinates, CursorCoordinates, DrawingHint, HoverTooltip, SuggestionButtons } from './canvas/CanvasOverlays'
+import { CornerCoordinates, CursorCoordinates, DrawingHint, HoverTooltip, PointsBar, SuggestionButtons } from './canvas/CanvasOverlays'
 import { DraftLayer, type PromptBox } from './canvas/DraftLayer'
 import type { Point, Size } from './canvas/geometry'
-import { CanvasState, type Copy, type MagicPart, type NewShape } from './canvas/gestures'
+import { CanvasState, selectedPolygons, withPoints, type Copy, type MagicPart, type NewShape } from './canvas/gestures'
 import { AnnotationIndex } from './canvas/hit-test'
 import { useObservablePart } from './canvas/observable'
 import { FALLBACK_COLOR, HighlightMask, onScreen, type ShapeStyle } from './canvas/paint'
 import { SelectionLayer } from './canvas/SelectionLayer'
 import { ShapesLayer } from './canvas/ShapesLayer'
 import { CanvasPointer } from './canvas/pointer'
-import { useCanvasKeys } from './canvas/useCanvasKeys'
+import { OverlapLayer } from './canvas/OverlapLayer'
+import { NO_POINTS, stillChosen } from './canvas/points'
+import { removePoints, useCanvasKeys } from './canvas/useCanvasKeys'
 import { useHover } from './canvas/useHover'
 import type { CanvasView } from './canvas/view'
 import { ZoomControls } from './canvas/ZoomControls'
@@ -52,6 +55,8 @@ interface CanvasProps {
   onReject: () => void
   promptBoxes: readonly PromptBox[]
   appearance: AppearanceSettings
+  /** Shapes that overlap, while somebody looks for them. */
+  overlaps?: ShownOverlaps
   saveError: boolean
   /** Shapes can be looked at and selected, nothing more. */
   isReadOnly: boolean
@@ -69,10 +74,12 @@ interface CanvasProps {
   onAttributesChange: (id: string, attributes: Record<string, AttributeValue>) => void
 }
 
+const DIM_FOR_OVERLAPS = 0.5
+
 const tooSmall = () => { toast.error('Rectangle too small (minimum 5x5 pixels)') }
 
 const Canvas = memo(function Canvas({
-  view, imageId, image, preview, imageStatus, onRetryImage, imageSize, tool, annotations, labels, selectedLabelId, selectedIds, promptBoxes, appearance, saveError, isReadOnly, pointsOfOneOnly, onStep,
+  view, imageId, image, preview, imageStatus, onRetryImage, imageSize, tool, annotations, labels, selectedLabelId, selectedIds, promptBoxes, appearance, overlaps, saveError, isReadOnly, pointsOfOneOnly, onStep,
   suggestions, chosenIds, percent, isDeciding, onChoose, onAccept, onReject,
   onSelect, onAdd, onAddCopies, onUpdate, onMagicClick, onDelete, onLabelChange, onAttributesChange,
 }: CanvasProps) {
@@ -109,6 +116,9 @@ const Canvas = memo(function Canvas({
   const chosen = useMemo(() => suggestionIndex.pick(chosenIds), [suggestionIndex, chosenIds])
   const suggested = useMemo(() => suggestionIndex.without(chosen), [suggestionIndex, chosen])
   const inLight = useMemo(() => shownSuggestions.length > 0 ? [...shown, ...shownSuggestions] : shown, [shown, shownSuggestions])
+  // Among many shapes those that overlap are found by the dark around them
+  const overlapping = useMemo(() => overlaps && [...new Set(overlaps.pairs.flatMap(({ smaller, larger }) => [smaller, larger]))], [overlaps])
+  const highlight = highlightMode ? DIM_LEVEL_MAP[dimLevel] : 0
   const index = useMemo(() => new AnnotationIndex(shown.filter(a => labelsById.has(a.labelId))), [shown, labelsById])
   const selected = useMemo(() => index.pick(selectedIds), [index, selectedIds])
   const resting = useMemo(() => index.without(selected), [index, selected])
@@ -124,6 +134,13 @@ const Canvas = memo(function Canvas({
   useEffect(() => pointer.attach(container.current!, stage.current!), [pointer])
   useEffect(() => pointer.updateCursor(), [pointer, tool])
   useCanvasKeys({ container, imageId, view, state, pointer })
+
+  // Points of a polygon that was let go, or has others since, are not chosen any more
+  useEffect(() => {
+    const polygons = tool === 'select' && !isReadOnly ? selectedPolygons(withPoints(selected, pointsOfOneOnly)) : []
+    state.points.set(stillChosen(state.points.get(), polygons))
+    if (polygons.length === 0) state.pointKey.set(false)
+  }, [state, selected, tool, isReadOnly, pointsOfOneOnly])
 
   // The stage fills its container
   useLayoutEffect(() => {
@@ -157,6 +174,7 @@ const Canvas = memo(function Canvas({
     pointer.cancel()
     state.draft.set(null)
     state.edge.set(null)
+    state.points.set(NO_POINTS)
     setMenu(null)
   }, [imageId, pointer, state])
 
@@ -170,12 +188,13 @@ const Canvas = memo(function Canvas({
         ref={container}
         tabIndex={0}
         role="application"
-        aria-label={`Image with ${plural(annotations.length, 'annotation')}, ${selectedIds.length} selected${suggestions.length > 0 ? `, and ${plural(suggestions.length, 'suggestion')}` : ''}.${isReadOnly ? '' : ' Arrow keys move the selection, with Alt they resize it, with Shift by 10 pixels.'}`}
+        aria-label={`Image with ${plural(annotations.length, 'annotation')}, ${selectedIds.length} selected${suggestions.length > 0 ? `, and ${plural(suggestions.length, 'suggestion')}` : ''}.${isReadOnly ? '' : ' Arrow keys move the selection, with Alt they resize it, with Shift by 10 pixels. With Ctrl or Command held, a drag chooses points of a selected polygon.'}`}
         className="absolute inset-0 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
       >
         <Stage ref={stage} width={size.width} height={size.height} className="absolute inset-0">
-          <ImageLayer view={view} image={image ?? preview} size={imageSize} highlight={highlightMode ? DIM_LEVEL_MAP[dimLevel] : 0} shown={inLight} />
+          <ImageLayer view={view} image={image ?? preview} size={imageSize} highlight={overlapping?.length ? Math.max(highlight, DIM_FOR_OVERLAPS) : highlight} shown={overlapping?.length ? overlapping : inLight} />
           <ShapesLayer view={view} shapes={resting} labels={labelsById} style={style} hovered={hover.shown} suggested={suggested} suggestedStyle={suggestedStyle} />
+          {overlaps && <OverlapLayer view={view} labels={labelsById} overlaps={overlaps} />}
           <SelectionLayer view={view} state={state} image={imageSize} selected={selected} chosen={chosen} labels={labelsById} style={style} canEdit={tool === 'select' && !isReadOnly} pointsOfOneOnly={pointsOfOneOnly} onUpdate={onUpdate} />
           <DraftLayer
             view={view} state={state} tool={tool} image={imageSize} labels={labelsById} promptBoxes={promptBoxes}
@@ -189,6 +208,7 @@ const Canvas = memo(function Canvas({
       <ZoomControls view={view} image={image ?? preview} size={imageSize} />
       {onlySelected && <CornerCoordinates annotation={onlySelected} label={labelsById.get(onlySelected.labelId)} view={view} state={state} />}
       <DrawingHint tool={tool} view={view} state={state} />
+      <PointsBar state={state} onRemove={() => removePoints(pointer, state)} />
       {chosen.length > 0 && <SuggestionButtons chosen={chosen} labels={labelsById} view={view} onAccept={isReadOnly ? undefined : onAccept} onReject={isReadOnly ? undefined : onReject} />}
       {/* The buttons of a chosen suggestion say what it is */}
       <HoverTooltip hover={hover} find={id => index.get(id) ?? suggested.get(id)} labels={labelsById} image={imageSize} view={view} />
@@ -206,7 +226,7 @@ const Canvas = memo(function Canvas({
         </div>
       )}
       {saveError && (
-        <div role="alert" className="absolute top-4 right-4 flex items-center gap-2 px-3 py-2 rounded-xs shadow-lg border-2 bg-red-600 border-red-400 text-white pointer-events-none">
+        <div role="alert" className={`absolute right-4 z-20 flex items-center gap-2 px-3 py-2 rounded-xs shadow-lg border-2 bg-red-600 border-red-400 text-white pointer-events-none ${overlaps ? 'top-24' : 'top-4'}`}>
           <AlertTriangle className="w-5 h-5" />
           <span className="font-semibold text-sm">Changes on this image are not saved yet</span>
         </div>

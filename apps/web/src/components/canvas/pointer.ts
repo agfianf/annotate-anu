@@ -1,7 +1,7 @@
 import type Konva from 'konva'
 import { distance, type Point } from './geometry'
 import {
-  edgeAt, finishPolygon, handleAt, pressPolygon, pressRectangle, pressSelect, removeHandle, shapeAt, withPoints,
+  edgeAt, finishPolygon, handleAt, pressPolygon, pressRectangle, pressSelect, removeHandle, selectedPolygons, shapeAt, withPoints,
   type CanvasModel, type CanvasState, type Edge, type Gesture,
 } from './gestures'
 import type { Hover } from './useHover'
@@ -95,6 +95,7 @@ export class CanvasPointer {
     let edge: Edge | null = null
     if (state.panKey.get()) style = 'grab'
     else if (tool !== 'select') style = 'crosshair'
+    else if (state.pointKey.get() && !isReadOnly && selectedPolygons(selected).length > 0) style = 'crosshair'
     else if (this.position && !isReadOnly && selected.length > 0) {
       const p = view.toImage(this.position), { scale } = view.get()
       if (handleAt(selected, p, scale)) style = 'pointer'
@@ -224,7 +225,8 @@ export class CanvasPointer {
   private onDoubleClick = (event: MouseEvent): void => {
     const { view, state } = this.parts
     if (this.model.tool === 'polygon') finishPolygon(this.model, state, view)
-    else if (this.model.tool === 'select') removeHandle(this.model, view, view.toImage(this.track(event)))
+    // With Ctrl the two clicks were about choosing
+    else if (this.model.tool === 'select' && !event.ctrlKey && !event.metaKey) removeHandle(this.model, view, view.toImage(this.track(event)))
   }
 
   private onMenu = (event: MouseEvent): void => {

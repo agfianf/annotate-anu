@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { COLUMN_CONFIGS } from '@/components/kanban/types'
 import { Button } from '@/components/ui/button'
-import { Archive, ArchiveRestore, Check, Info, MoreVertical, Trash2 } from '@/components/ui/icons'
+import { Archive, ArchiveRestore, Check, Info, MoreVertical, Pentagon, Trash2 } from '@/components/ui/icons'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
 import type { Task } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import type { TaskActions } from './types'
 
-type TaskMenuProps = { task: Task; /** Opens them next to the list. */ onDetails: (taskId: number) => void } & Pick<TaskActions, 'canManage' | 'onSplitChange' | 'onArchiveToggle' | 'onDelete'>
+type TaskMenuProps = { task: Task; /** Opens them next to the list. */ onDetails: (taskId: number) => void } & Pick<TaskActions, 'canManage' | 'onSplitChange' | 'onSimplify' | 'onArchiveToggle' | 'onDelete'>
 
 /** The details of a task, and what can be changed about it without opening it. */
 export function TaskMenu(props: TaskMenuProps) {
@@ -26,9 +26,9 @@ export function TaskMenu(props: TaskMenuProps) {
 }
 
 const SPLITS = [COLUMN_CONFIGS.train, COLUMN_CONFIGS.val, COLUMN_CONFIGS.test, COLUMN_CONFIGS.null]
-const HEIGHT = 312
+const HEIGHT = 348
 
-function Menu({ task, canManage, onDetails, onSplitChange, onArchiveToggle, onDelete, label, anchor, onClose }: TaskMenuProps & { label: string; anchor: HTMLElement; onClose: () => void }) {
+function Menu({ task, canManage, onDetails, onSplitChange, onSimplify, onArchiveToggle, onDelete, label, anchor, onClose }: TaskMenuProps & { label: string; anchor: HTMLElement; onClose: () => void }) {
   const element = usePopover(onClose, anchor)
   const [position] = useState(() => {
     const { top, bottom, right } = anchor.getBoundingClientRect()
@@ -63,6 +63,7 @@ function Menu({ task, canManage, onDetails, onSplitChange, onArchiveToggle, onDe
   return createPortal(
     <div ref={element} role="menu" aria-label={label} onKeyDown={onMenuKeyDown} style={position} className="fixed z-[9999] min-w-52 rounded-xs border border-rule bg-white py-1 shadow-xl">
       <div role="none">{item(canManage ? 'Details and assignee' : 'Details', <Info />, () => onDetails(task.id))}</div>
+      {onSimplify && <div role="none">{item('Simplify polygons', <Pentagon />, () => onSimplify(task))}</div>}
       {canManage && (
         <div role="group" aria-label="Split" className="mt-1 border-t border-rule pt-1">
           <p aria-hidden="true" className="type-column px-3 pb-1 pt-1.5 text-gray-600">Split</p>
