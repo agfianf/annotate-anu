@@ -35,7 +35,6 @@ export const imageFilterContractSchema = z.object({
   job_id: z.number().optional(),
   is_annotated: z.boolean().optional(),
   has_suggestions: z.boolean().optional(),
-  review: z.array(z.enum(['good', 'needs_fix', 'unreviewed'])).optional(),
   labels: z.array(z.string()).optional(),
   width_min: z.number().optional(),
   width_max: z.number().optional(),

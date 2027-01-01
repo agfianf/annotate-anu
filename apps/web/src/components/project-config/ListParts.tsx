@@ -63,7 +63,7 @@ export function Choice({ label, value, onChange, children, disabled, className }
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className={cn('h-9 max-w-full cursor-pointer appearance-none truncate rounded-xs border border-(--control-line) bg-white pl-3 pr-8 text-sm text-gray-900 transition-colors [field-sizing:content] hover:border-brand-300', className)}
+        className={cn('h-9 max-w-full cursor-pointer appearance-none truncate rounded-(--kept-lg,2px) border border-(--control-line) bg-white pl-3 pr-8 text-sm font-medium quiet:font-normal text-gray-900 transition-colors [field-sizing:content] hover:border-brand-300', className)}
       >
         {children}
       </select>

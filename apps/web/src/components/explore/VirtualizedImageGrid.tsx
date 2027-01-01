@@ -1,167 +1,200 @@
-/** The images of the gallery in rows that fill the width. Only the rows on screen are in the page, so that 10,000 images scroll like ten. */
+/**
+ * Virtualized image grid using TanStack Virtual with justified layout
+ * Renders only visible rows for smooth performance with 10,000+ images
+ */
 
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { AlertCircle, RefreshCw } from '@/components/ui/icons';
-import { prefetchImages } from '@/hooks/useAuthenticatedImage';
-import { useJustifiedRows } from '@/hooks/useJustifiedRows';
-import { useTileDrag } from '@/hooks/useTileDrag';
-import type { SharedImage } from '@/lib/data-management-client';
-import { aspectRatioOf } from '@/lib/justified-layout';
-import { imageAt, placesOf } from '@/lib/justified-place';
-import { rowThumbnailUrls } from '@/lib/thumbnail-tier';
-import type { Choosing } from './gallery/useChoosing';
-import { ImageTile, type TileLook } from './ImageTile';
+import { AlertCircle, Loader2, RefreshCw } from '@/components/ui/icons';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { prefetchImages } from '../../hooks/useAuthenticatedImage';
+import type { VisibilityState } from '../../hooks/useExploreVisibility';
+import { useJustifiedRows } from '../../hooks/useJustifiedRows';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
+import type { SharedImage } from '../../lib/data-management-client';
+import { rowThumbnailUrls } from '../../lib/thumbnail-tier';
+import { JustifiedRow } from './JustifiedRow';
 import { GRID_SPACING, rememberGridWidth } from './toolbar/gridSize';
 
-interface VirtualizedImageGridProps extends Omit<TileLook, 'store'> {
+interface VirtualizedImageGridProps {
   images: SharedImage[];
-  /** What a click, a drag and a range do to the images. */
-  choosing: Choosing;
-  targetRowHeight: number;
+  selectedImages: Set<string>;
+  onToggleImage: (id: string) => void;
+  onImageDoubleClick: (image: SharedImage) => void;
+  targetRowHeight: number; // From zoom config
+  thumbnailSize: string; // '1x' | '2x' | '4x'
+  spacing?: number; // Gap between images
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   /** Any reading of the gallery, the loaded pages included. */
   isFetching: boolean;
   fetchNextPage: () => void;
-  /** The last next page could not be loaded. It is only asked for again when the user does. */
+  onRemoveTag?: (imageId: string, tagId: string) => void;
+  /** Optional visibility state for filtering displayed tags */
+  visibility?: VisibilityState;
+  /** Map of category_id to category color for thumbnail tag borders */
+  /** Optional filter function for annotation confidence filtering */
+  shouldShowAnnotation?: (labelId?: string, confidence?: number) => boolean;
+  /**
+   * Explicit open action (contract C7). Supplying it turns on the keyboard-operable tile controls
+   * — a labelled checkbox and a labelled open button per tile, with arrow-key movement across rows —
+   * in place of the half-tile hover zones. Omitting it keeps today's behaviour exactly.
+   */
+  onOpenImage?: (image: SharedImage) => void;
+  /** Error from the last failed next-page fetch (contract C8); loaded rows are kept. */
   nextPageError?: Error | null;
-  /** Called with the rows that were on screen long enough to be looked at. */
-  onSeen?: (images: readonly SharedImage[]) => void;
-  /** The image that is open in the large view. Its row stays in the page, so that one comes back to it. */
-  openImageId?: string | null;
+  /** Retry just the failed next page (contract C8). */
+  onRetryNextPage?: () => void;
 }
 
-/** Keys that move from tile to tile. */
-const NAVIGATION_KEYS = new Set(['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp']);
+/** Keys the grid consumes for tile-to-tile movement. */
+const NAVIGATION_KEYS = new Set([
+  'ArrowRight',
+  'ArrowLeft',
+  'ArrowDown',
+  'ArrowUp',
+  'Home',
+  'End',
+  'PageDown',
+  'PageUp',
+]);
 
-/** Rows skipped by PageUp and PageDown. */
+/** Rows skipped by PageUp/PageDown. */
 const PAGE_ROW_STEP = 5;
-
-/** A row that is on screen for less time than this only flew by. */
-const LOOKED_AT_MS = 250;
 
 type TileControl = 'open' | 'select' | 'remove-tag' | 'retry';
 
-interface RowProps extends TileLook {
-  top: number;
-  height: number;
-  /** The place of the first image in the whole list. */
-  first: number;
-  images: readonly SharedImage[];
-  activeImageId: string | null;
+function escapeAttributeValue(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(value);
+  return value.replace(/["\\]/g, '\\$&');
 }
 
-const Row = memo(function Row({ top, height, first, images, activeImageId, ...look }: RowProps) {
-  return (
-    <div className="absolute left-0 top-0 flex" style={{ height, gap: GRID_SPACING, transform: `translateY(${top}px)` }}>
-      {images.map((image, column) => (
-        <ImageTile key={image.id} image={image} index={first + column} width={height * aspectRatioOf(image)} height={height} isActive={image.id === activeImageId} {...look} />
-      ))}
-    </div>
-  );
-});
-
 export function VirtualizedImageGrid({
-  images, choosing, targetRowHeight, hasNextPage, isFetchingNextPage, isFetching, fetchNextPage, nextPageError = null, onSeen, openImageId = null, ...look
+  images,
+  selectedImages,
+  onToggleImage,
+  onImageDoubleClick,
+  targetRowHeight,
+  thumbnailSize,
+  spacing = GRID_SPACING,
+  hasNextPage,
+  isFetchingNextPage,
+  isFetching,
+  fetchNextPage,
+  onRemoveTag,
+  visibility,
+  shouldShowAnnotation,
+  onOpenImage,
+  nextPageError = null,
+  onRetryNextPage,
 }: VirtualizedImageGridProps) {
   const parentRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
+  const prefersReducedMotion = useReducedMotion();
 
+  // Measure container width with ResizeObserver
   useEffect(() => {
     if (!parentRef.current) return;
-    const resizeObserver = new ResizeObserver(([entry]) => {
-      // `contentRect` is the inside of the padding already.
-      setContainerWidth(entry.contentRect.width);
-      rememberGridWidth(entry.contentRect.width);
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) {
+        // `contentRect` is the inside of the padding already.
+        setContainerWidth(entry.contentRect.width);
+        rememberGridWidth(entry.contentRect.width);
+      }
     });
+
     resizeObserver.observe(parentRef.current);
     return () => resizeObserver.disconnect();
   }, []);
 
-  const { layout, rowImageLists } = useJustifiedRows({ images, containerWidth, targetRowHeight, spacing: GRID_SPACING });
-  const places = useMemo(() => placesOf(layout.rows, GRID_SPACING), [layout]);
+  // Force re-render state - used by onChange to trigger updates outside React's render cycle
+  const [, forceUpdate] = useState(0);
 
+  // Calculate justified layout
+  const { layout, rowImageLists } = useJustifiedRows({
+    images,
+    containerWidth,
+    targetRowHeight,
+    spacing,
+  });
+
+  // Custom onChange handler that defers updates to avoid flushSync warning
+  // See: https://github.com/TanStack/virtual/issues/613
+  const handleOnChange = useCallback(() => {
+    // Use queueMicrotask to defer the state update outside of React's render cycle
+    // This prevents the "flushSync was called from inside a lifecycle method" warning
+    queueMicrotask(() => {
+      forceUpdate((prev) => prev + 1);
+    });
+  }, []);
+
+  // TanStack Virtual with dynamic row heights
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual's functions cannot be memoized. The React Compiler is not part of this build, and nothing here hands them to a memoized child.
   const rowVirtualizer = useVirtualizer({
     count: layout.rows.length + (hasNextPage ? 1 : 0),
     getScrollElement: () => parentRef.current,
-    // The row that waits for the next page is as high as the one that will replace it, so that nothing jumps.
-    estimateSize: (index) => (layout.rows[index]?.height ?? Math.max(targetRowHeight, 96)) + GRID_SPACING,
+    estimateSize: (index) => {
+      // Reserve the height an incoming row will occupy so arriving pages do not shove the
+      // already-loaded tiles around when the sentinel is replaced by real rows.
+      if (index >= layout.rows.length) return Math.max(targetRowHeight, 96) + spacing;
+      return layout.rows[index].height + spacing;
+    },
     overscan: 2,
-    // Drawing each row at once, in the middle of a scroll event, makes the browser wait.
-    useFlushSync: false,
+    // Custom onChange to avoid flushSync warning
+    onChange: handleOnChange,
   });
 
-  // Other heights, after a change of the width or the size of the tiles
+  // Remeasure virtualizer when layout changes (container resize, zoom change)
+  // Use requestAnimationFrame to defer measure() outside React's render cycle
+  // This prevents the "flushSync called from inside lifecycle" warning
   useEffect(() => {
-    rowVirtualizer.measure();
+    const rafId = requestAnimationFrame(() => {
+      rowVirtualizer.measure();
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [layout, rowVirtualizer]);
 
+  // Get virtual items for rendering and infinite scroll
   const virtualItems = rowVirtualizer.getVirtualItems();
-  const lastVisibleIndex = virtualItems.at(-1)?.index ?? -1;
+  const lastVisibleIndex = virtualItems.length > 0 ? virtualItems[virtualItems.length - 1].index : -1;
 
   // Infinite scroll trigger. Asking earlier than two rows before the end was tried: with small tiles, more pictures are then asked for than arrive, and the scroll shows twice as many grey tiles at half the frame rate. A failed next page stops the loop: retry is explicit, so the sentinel cannot spin (or refetch) forever.
   useEffect(() => {
     // No rows means that the width is not known yet, and it stays unknown in a tab in the background. Asking for pages then would load the whole project, one page after the other.
-    // Asking while the loaded pages are read again would stop that and leave them as they were.
-    if (layout.rows.length > 0 && lastVisibleIndex >= layout.rows.length - 2 && hasNextPage && !isFetching && !nextPageError) fetchNextPage();
-  }, [lastVisibleIndex, layout.rows.length, hasNextPage, isFetching, nextPageError, fetchNextPage]);
+    if (
+      layout.rows.length > 0 &&
+      lastVisibleIndex >= layout.rows.length - 2 &&
+      hasNextPage &&
+      // Asking while the loaded pages are read again would stop that and leave them as they were
+      !isFetching &&
+      !nextPageError
+    ) {
+      fetchNextPage();
+    }
+  }, [
+    lastVisibleIndex,
+    layout.rows.length,
+    hasNextPage,
+    isFetching,
+    nextPageError,
+    fetchNextPage,
+  ]);
 
-  // Loads the thumbnails of the next two rows at low priority. Rows that were scrolled past are let go, or their requests would hold up the ones on screen.
+  // Warm thumbnails for the next two rows below the viewport at low priority so fast scrolling
+  // reveals decoded pictures without mounting extra DOM nodes or competing with visible tiles.
+  // Rows that were scrolled past are let go, or their requests would hold up the ones on screen.
   useEffect(() => {
     if (lastVisibleIndex < 0) return;
     const urls = [lastVisibleIndex + 1, lastVisibleIndex + 2]
       .filter((index) => index < rowImageLists.length)
       .flatMap((index) => rowThumbnailUrls(rowImageLists[index], layout.rows[index].height));
-    return prefetchImages(urls.slice(0, 48));
+    return prefetchImages(urls.slice(0, 16));
   }, [lastVisibleIndex, layout.rows, rowImageLists]);
 
-  // Which rows were looked at: those whose middle stays on screen for a moment.
-  const onSeenRef = useRef(onSeen);
-  const rowsRef = useRef({ rowImageLists, rows: layout.rows, places });
-  useEffect(() => {
-    onSeenRef.current = onSeen;
-    rowsRef.current = { rowImageLists, rows: layout.rows, places };
-  });
-  const isTellingSeen = !!onSeen;
-  useEffect(() => {
-    if (!isTellingSeen) return;
-    let since = new Map<number, number>();
-    const timer = setInterval(() => {
-      const view = parentRef.current;
-      if (!view || document.hidden) return;
-      const { rowImageLists, rows, places } = rowsRef.current;
-      const now = performance.now();
-      const next = new Map<number, number>();
-      const seen: SharedImage[] = [];
-      places.tops.forEach((top, row) => {
-        const middle = top + rows[row].height / 2;
-        if (middle < view.scrollTop || middle > view.scrollTop + view.clientHeight) return;
-        const start = since.get(row) ?? now;
-        next.set(row, start);
-        if (now - start >= LOOKED_AT_MS) seen.push(...rowImageLists[row]);
-      });
-      since = next;
-      if (seen.length > 0) onSeenRef.current?.(seen);
-    }, LOOKED_AT_MS);
-    return () => clearInterval(timer);
-  }, [isTellingSeen]);
-
-  const { onPointerDown, onClick } = useTileDrag({
-    ...choosing,
-    view: parentRef,
-    indexAt: (x, y) => {
-      const view = parentRef.current!.getBoundingClientRect();
-      const content = contentRef.current!.getBoundingClientRect();
-      // Outside of the gallery, the image at the nearest edge counts
-      const inside = Math.min(Math.max(y, view.top), view.bottom - 1);
-      return imageAt(x - content.left, inside - content.top, layout.rows, places, GRID_SPACING, (index) => aspectRatioOf(images[index]));
-    },
-    onOpen: (index) => images[index] && look.onOpen(images[index]),
-  });
+  // ---------------------------------------------------------------------------
+  // Keyboard navigation (enabled only alongside the explicit tile controls)
+  // ---------------------------------------------------------------------------
 
   const [activeImageId, setActiveImageId] = useState<string | null>(null);
   /** Tile whose control last held focus, so focus can be recovered after the virtualizer unmounts it. */
@@ -178,11 +211,6 @@ export function VirtualizedImageGrid({
     });
     return positions;
   }, [layout]);
-
-  const openRow = openImageId === null ? undefined : positionById.get(openImageId)?.row;
-  useEffect(() => {
-    if (openRow !== undefined) rowVirtualizer.scrollToIndex(openRow, { align: 'auto' });
-  }, [openRow, rowVirtualizer]);
 
   // Exactly one tile owns the tab stop. If the active image disappears (filters changed, page
   // replaced) the first image takes over, so Tab always reaches the gallery.
@@ -236,6 +264,7 @@ export function VirtualizedImageGrid({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!onOpenImage) return;
       if (!NAVIGATION_KEYS.has(event.key)) return;
       if (event.altKey || event.metaKey) return;
 
@@ -263,7 +292,7 @@ export function VirtualizedImageGrid({
       const position = positionById.get(nextId);
       if (position) rowVirtualizer.scrollToIndex(position.row, { align: 'auto' });
     },
-    [resolveTarget, effectiveActiveId, positionById, rowVirtualizer]
+    [onOpenImage, resolveTarget, effectiveActiveId, positionById, rowVirtualizer]
   );
 
   const handleFocusCapture = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
@@ -287,13 +316,14 @@ export function VirtualizedImageGrid({
   // the virtualizer mounts it, and falls back to the scroll container when a focused tile is
   // unmounted mid-scroll, so arrow keys keep working.
   useEffect(() => {
+    if (!onOpenImage) return;
     if (!focusRequestRef.current && !focusedImageIdRef.current) return;
     const container = parentRef.current;
     if (!container) return;
 
     const request = focusRequestRef.current;
     if (request) {
-      const selector = `[data-image-id="${CSS.escape(request.imageId)}"] [data-tile-control="${request.control}"]`;
+      const selector = `[data-image-id="${escapeAttributeValue(request.imageId)}"] [data-tile-control="${request.control}"]`;
       const element = container.querySelector<HTMLElement>(selector);
       if (element) {
         focusRequestRef.current = null;
@@ -305,53 +335,123 @@ export function VirtualizedImageGrid({
 
     const trackedId = focusedImageIdRef.current;
     if (!trackedId || document.activeElement !== document.body) return;
-    const stillMounted = container.querySelector(`[data-image-id="${CSS.escape(trackedId)}"]`);
+    const stillMounted = container.querySelector(`[data-image-id="${escapeAttributeValue(trackedId)}"]`);
     if (stillMounted) return;
     container.focus({ preventScroll: true });
-  }, [virtualItems, effectiveActiveId]);
+  }, [onOpenImage, virtualItems, effectiveActiveId]);
 
-  const skeletonCount = Math.ceil(containerWidth / (targetRowHeight * 1.5));
+  // ---------------------------------------------------------------------------
+
+  const skeletonCount = useMemo(() => {
+    if (containerWidth <= 0) return 0;
+    const approximateTileWidth = targetRowHeight * 1.33 + spacing;
+    return Math.max(1, Math.min(8, Math.floor(containerWidth / approximateTileWidth)));
+  }, [containerWidth, targetRowHeight, spacing]);
 
   return (
     <div
       ref={parentRef}
-      className="group/gallery absolute inset-0 overflow-auto p-2 pb-20 focus:outline-none"
-      tabIndex={-1}
-      role="group"
-      aria-label="Image gallery"
-      onKeyDown={handleKeyDown}
-      onFocusCapture={handleFocusCapture}
-      onBlurCapture={handleBlurCapture}
-      onPointerDown={onPointerDown}
-      onClick={onClick}
+      className="absolute inset-0 overflow-auto p-3 focus:outline-none"
+      tabIndex={onOpenImage ? -1 : undefined}
+      role={onOpenImage ? 'group' : undefined}
+      aria-label={onOpenImage ? 'Image gallery' : undefined}
+      onKeyDown={onOpenImage ? handleKeyDown : undefined}
+      onFocusCapture={onOpenImage ? handleFocusCapture : undefined}
+      onBlurCapture={onOpenImage ? handleBlurCapture : undefined}
     >
-      <div ref={contentRef} className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
-        {virtualItems.map(({ index, start, size }) =>
-          index < layout.rows.length ? (
-            <Row key={index} top={start} height={layout.rows[index].height} first={places.firsts[index]} images={rowImageLists[index]} activeImageId={rowImageLists[index].some(({ id }) => id === effectiveActiveId) ? effectiveActiveId : null} store={choosing.store} {...look} />
-          ) : (
-            <div key="more" className="absolute left-0 top-0 flex w-full items-center justify-center" style={{ height: size, transform: `translateY(${start}px)` }}>
-              {nextPageError ? (
-                <div role="alert" className="flex flex-wrap items-center justify-center gap-3 px-4 text-sm text-gray-900">
-                  <span className="flex items-center gap-2">
-                    <AlertCircle className="size-4 text-red-600" />
-                    More images could not be loaded. The ones above still work.
-                  </span>
-                  <Button variant="outline" size="sm" onClick={fetchNextPage}>
-                    <RefreshCw />
-                    Try again
-                  </Button>
-                </div>
-              ) : (
-                isFetchingNextPage && (
-                  <div role="status" aria-label="Loading more images" className="flex size-full overflow-hidden" style={{ gap: GRID_SPACING, paddingBottom: GRID_SPACING }}>
-                    {Array.from({ length: skeletonCount }, (_, place) => <span key={place} className="skeleton h-full flex-1 rounded-xs" />)}
+      <div
+        style={{
+          height: `${rowVirtualizer.getTotalSize()}px`,
+          width: '100%',
+          position: 'relative',
+        }}
+      >
+        {virtualItems.map((virtualRow) => {
+          const isLoaderRow = virtualRow.index >= layout.rows.length;
+
+          if (isLoaderRow) {
+            return (
+              <div
+                key="loader"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: `${virtualRow.size}px`,
+                  transform: `translateY(${virtualRow.start}px)`,
+                }}
+                className="flex items-center justify-center"
+              >
+                {nextPageError ? (
+                  <div
+                    role="alert"
+                    className="flex flex-col items-center gap-2 text-center px-4"
+                  >
+                    <p className="flex items-center gap-2 text-sm text-gray-700">
+                      <AlertCircle className="w-4 h-4 text-amber-600" />
+                      Couldn't load more images. The images already shown are still available.
+                    </p>
+                    {onRetryNextPage && (
+                      <button
+                        type="button"
+                        onClick={onRetryNextPage}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                        style={{ minHeight: 24 }}
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                        Retry loading more
+                      </button>
+                    )}
                   </div>
-                )
-              )}
-            </div>
-          )
-        )}
+                ) : isFetchingNextPage ? (
+                  <div className="flex w-full flex-col items-center gap-2">
+                    {/* Placeholders occupy the space the incoming row will take */}
+                    <div
+                      aria-hidden="true"
+                      className="flex w-full items-stretch justify-center"
+                      style={{ gap: `${spacing}px`, height: `${Math.max(targetRowHeight * 0.5, 40)}px` }}
+                    >
+                      {Array.from({ length: skeletonCount }, (_, index) => (
+                        <div
+                          key={index}
+                          className={`flex-1 rounded-lg bg-gray-200 ${prefersReducedMotion ? '' : 'animate-pulse'}`}
+                          style={{ maxWidth: `${targetRowHeight * 1.33}px` }}
+                        />
+                      ))}
+                    </div>
+                    <div role="status" className="flex items-center gap-2 text-gray-500">
+                      <Loader2 className={`w-5 h-5 ${prefersReducedMotion ? '' : 'animate-spin'}`} />
+                      <span className="text-sm">Loading more...</span>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          }
+
+          const row = layout.rows[virtualRow.index];
+          const rowImages = rowImageLists[virtualRow.index];
+
+          return (
+            <JustifiedRow
+              key={virtualRow.index}
+              top={virtualRow.start}
+              row={row}
+              images={rowImages}
+              selectedImages={selectedImages}
+              onToggleImage={onToggleImage}
+              onImageDoubleClick={onImageDoubleClick}
+              thumbnailSize={thumbnailSize}
+              spacing={spacing}
+              onRemoveTag={onRemoveTag}
+              visibility={visibility}
+              shouldShowAnnotation={shouldShowAnnotation}
+              onOpenImage={onOpenImage}
+              activeImageId={effectiveActiveId}
+            />
+          );
+        })}
       </div>
     </div>
   );

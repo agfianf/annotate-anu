@@ -48,10 +48,3 @@ export function rowThumbnailUrls(images: readonly SharedImage[], rowHeight: numb
     .map((image) => thumbnailUrlFor(image, selectThumbnailTier(rowHeight * aspectRatioOf(image), rowHeight, image.width, image.height, window.devicePixelRatio || 1)))
     .filter((url) => url !== null);
 }
-
-/** The address of the file itself, which can be many megabytes. */
-export function originalUrlFor(image: Pick<SharedImage, 'thumbnail_url'>): string | null {
-  const url = thumbnailUrlFor(image, '4x');
-  if (!url?.includes('/share/thumbnail/')) return null;
-  return url.replace('/share/thumbnail/', '/share/original/').replace(/[?&]size=4x/, '');
-}

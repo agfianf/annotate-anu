@@ -5,6 +5,9 @@
 /* `dark:` is for the few places that differ by more than their colour. The rest follows from the colours below. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/* `quiet:` is for parts that Explore shares with the other pages: it applies everywhere but there. */
+@custom-variant quiet (:root:not(:has(.kept-look)) &);
+
 /* The colours of the app. To change them, change this block, the ink values in :root and the dark ones below it.
      brand    what is selected, linked or in focus, and hovers. 500 and darker carry text on white.
      success  what is good: approved, saved, healthy, done. It stays green in every theme.
@@ -190,6 +193,27 @@
   --soft-text-share: 38%;
 }
 
+/* Explore keeps the look it had before DESIGN.md: rounder, with grey behind the panels. Its page has the class `kept-look`.
+   What it shares with other pages, such as Button and Modal, takes its corners from these variables: `rounded-(--kept-lg,2px)`. The bar and the menu around Explore belong to every page, so they have the class `own-look` and do not take part. */
+:root:has(.kept-look) {
+  --canvas: #f6f6f8;
+  --border: 240 8% 90%;
+  --edge: initial;
+  --control-line: var(--color-gray-300);
+  --button-height: 2.5rem;
+  --field-min: 0;
+  --field-pad: 0.5rem;
+  --field-size: 1em;
+  --button-weight: 500;
+  --kept-sm: 0.25rem;
+  --kept-md: 0.375rem;
+  --kept-lg: 0.5rem;
+  --kept-xl: 0.75rem;
+  --kept-2xl: 1rem;
+  --kept-field: 0.625rem;
+  --kept-full: 999px;
+}
+
 /* The dark theme, "Ink". `lib/theme.ts` sets the attribute. Greys and pale colours turn dark, colours that text is written in turn
    light, and the full colours (500 to 900 as a ground) stay, because white text stands on them in both themes. */
 :root[data-theme='dark'] {
@@ -273,11 +297,45 @@
   --soft-text-share: 42%;
 }
 
+:root[data-theme='dark']:has(.kept-look) {
+  --canvas: #0e0e10;
+  --border: 240 7% 18%;
+  --edge: #2b2b31;
+  --control-line: var(--color-gray-300);
+}
+
+.own-look {
+  --border: 224 25% 88%;
+  --edge: var(--rule);
+  --control-line: #7f8799;
+  --button-height: initial;
+  --field-min: initial;
+  --field-pad: initial;
+  --field-size: initial;
+  --button-weight: initial;
+  --kept-sm: initial;
+  --kept-md: initial;
+  --kept-lg: initial;
+  --kept-xl: initial;
+  --kept-field: initial;
+  --kept-full: initial;
+}
+[data-theme='dark'] .own-look {
+  --border: 229 10% 23%;
+  --control-line: #74747f;
+}
+
 /* The border of anything that names no colour of its own. In a layer, so that `border-red-300` and the like win. */
 @layer base {
   * {
     border-color: hsl(var(--border));
   }
+}
+
+/* Explore was made while the rule above beat every border colour, and it looks right that way: every edge in it is this one pale grey. */
+.even-borders,
+.even-borders * {
+  border-color: hsl(var(--border));
 }
 
 /* The gap between a control and its focus ring, which Tailwind makes white. */
@@ -430,11 +488,11 @@ body {
 
   .field {
     width: 100%;
-    min-height: 2.25rem;
-    padding: 0.4375rem 0.75rem;
+    min-height: var(--field-min, 2.25rem);
+    padding: var(--field-pad, 0.4375rem) 0.75rem;
     border: 1px solid var(--control-line);
-    border-radius: 2px;
-    font-size: 0.875rem;
+    border-radius: var(--kept-field, 2px);
+    font-size: var(--field-size, 0.875rem);
     background: var(--field);
     color: var(--text-1, var(--color-gray-900));
     transition: border-color 150ms, box-shadow 150ms;
@@ -464,13 +522,8 @@ body {
     color: var(--text-3, var(--color-gray-600));
   }
 
-  /* A button that appears where the pointer may already be, on the way to a click on something else. It takes a click half a second later, in the middle of this animation. */
-  .arms-late {
-    animation: anu-arms-late 1s;
-  }
-
   .skeleton {
-    border-radius: 2px;
+    border-radius: var(--kept-lg, 2px);
     background: hsl(var(--primary) / 0.07);
     animation: anu-skeleton 1.4s ease-in-out infinite;
   }
@@ -478,12 +531,6 @@ body {
     .skeleton {
       animation: none;
     }
-  }
-}
-
-@keyframes anu-arms-late {
-  from {
-    pointer-events: none;
   }
 }
 

@@ -152,9 +152,9 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
       {!model ? (
         <NoModel title="No model can answer questions about images">Register a vision LLM or a Moondream model first.</NoModel>
       ) : (
-        <div className="space-y-5">
+        <div className="even-borders space-y-5">
           <ModelSelect models={models} value={model.id} onChange={setModelId} disabled={isBusy} />
-          <label className="block text-sm font-medium text-gray-900">
+          <label className="block text-sm font-medium text-gray-800">
             Question
             <input
               value={question}
@@ -169,8 +169,8 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
               Optional. Without one, the model lists everything it sees.
             </span>
           </label>
-          <label className="flex items-center gap-2.5 text-sm text-gray-900">
-            <input type="checkbox" checked={skipTagged} onChange={(event) => setSkipTagged(event.target.checked)} disabled={isBusy} className="size-4 accent-brand-600" />
+          <label className="flex items-center gap-2.5 text-sm text-gray-800">
+            <input type="checkbox" checked={skipTagged} onChange={(event) => setSkipTagged(event.target.checked)} disabled={isBusy} className="h-4 w-4 accent-brand-600" />
             Skip images that have tags already
           </label>
 
@@ -183,11 +183,11 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
           )}
           {run && run.found.size > 0 && (
             <fieldset disabled={run.state === 'saving'}>
-              <legend className="text-sm font-medium text-gray-900">Tags found</legend>
+              <legend className="text-sm font-medium text-gray-800">Tags found</legend>
               <ul className="mt-2 flex max-h-52 flex-wrap gap-1.5 overflow-y-auto">
                 {[...run.found].map(([name, imageIds]) => (
                   <li key={name}>
-                    <label className="flex cursor-pointer items-center gap-1.5 rounded-xs border border-(--control-line) px-2 py-1 text-sm text-gray-900 has-checked:border-brand-600 has-checked:bg-brand-50">
+                    <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-300 px-2 py-1 text-sm text-gray-800 has-checked:border-brand-600 has-checked:bg-brand-50">
                       <input
                         type="checkbox"
                         checked={!dropped.has(name)}
@@ -198,10 +198,10 @@ function OpenDialog({ onClose, projectId, selectedImageIds, availableModels }: O
                             return next;
                           })
                         }
-                        className="size-3.5 accent-brand-600"
+                        className="h-3.5 w-3.5 accent-brand-600"
                       />
                       {name}
-                      <span className="type-figure text-gray-600">{imageIds.length}</span>
+                      <span className="tabular-nums text-gray-600">{imageIds.length}</span>
                     </label>
                   </li>
                 ))}

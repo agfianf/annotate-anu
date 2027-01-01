@@ -26,7 +26,7 @@ export const SignOutDialog = ({ edits, verdicts, reason, onStay, onSignOut }: Si
       </>
     }
   >
-    <p className="text-sm leading-relaxed text-gray-700">
+    <p className="leading-relaxed text-gray-700 quiet:text-sm">
       <strong className="font-semibold text-gray-900">{[edits > 0 && plural(edits, 'annotation change'), verdicts > 0 && plural(verdicts, 'verdict')].filter(Boolean).join(' and ')}</strong> could not be saved and {edits + verdicts === 1 ? 'is' : 'are'} lost when you sign out. {reason}
     </p>
   </Modal>

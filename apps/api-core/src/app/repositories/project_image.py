@@ -16,7 +16,6 @@ from sqlalchemy import (
     or_,
     select,
     union,
-    update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -27,15 +26,9 @@ from app.models.image import images
 from app.models.image_quality import image_quality_metrics
 from app.models.prediction import prediction_runs, predictions
 from app.models.project import labels
-from app.models.user import users
 from app.repositories.annotation_write import TABLES as ANNOTATION_TABLES
 from app.repositories.project_scope import in_project, in_project_tasks
-from app.schemas.image_filters import (
-    ImageFilterParams,
-    MatchMode,
-    ReviewVerdict,
-    parse_label_condition,
-)
+from app.schemas.image_filters import ImageFilterParams, MatchMode, parse_label_condition
 
 #: Ordering for every paged or ordered image query. Filenames repeat across directories, so
 #: the id tie-breaker is what makes page boundaries stable and prevents rows appearing twice
@@ -364,9 +357,6 @@ class ProjectImageRepository:
             select(
                 shared_images,
                 project_images.c.created_at.label("added_to_pool_at"),
-                project_images.c.review_state,
-                project_images.c.reviewed_at,
-                project_images.c.reviewed_by,
             )
             .join(project_images, shared_images.c.id == project_images.c.shared_image_id)
             .where(project_images.c.project_id == project_id)
@@ -657,13 +647,6 @@ class ProjectImageRepository:
             suggested = shared_images.c.id.in_(with_open_suggestions(project_id, filters))
             base_query = base_query.where(suggested if filters.has_suggestions else ~suggested)
 
-        if filters.review:
-            verdict = project_images.c.review_state
-            wanted = verdict.in_([state for state in filters.review if state != "unreviewed"])
-            base_query = base_query.where(
-                or_(wanted, verdict.is_(None)) if "unreviewed" in filters.review else wanted
-            )
-
         # Filter by task/job hierarchy
         if filters.job_id is not None:
             # Filter to images in specific job
@@ -848,38 +831,6 @@ class ProjectImageRepository:
         items = [dict(row._mapping) for row in result.fetchall()]
 
         return items, total
-
-    @staticmethod
-    async def set_review(
-        connection: AsyncConnection,
-        project_id: int,
-        targets: list[UUID] | Select,
-        state: ReviewVerdict | None,
-        user_id: UUID,
-    ) -> int:
-        """Gives images of the project a verdict, or takes it away. Returns how many changed: one that has the verdict already keeps who gave it, and when."""
-        wanted = targets if isinstance(targets, list) else select(targets.subquery().c.id)
-        stmt = (
-            update(project_images)
-            .where(project_images.c.project_id == project_id)
-            .where(project_images.c.shared_image_id.in_(wanted))
-            .where(project_images.c.review_state.is_distinct_from(state))
-            .values(
-                review_state=state,
-                reviewed_by=user_id if state else None,
-                reviewed_at=func.now() if state else None,
-            )
-        )
-        return (await connection.execute(stmt)).rowcount
-
-    @staticmethod
-    async def reviewer_names(connection: AsyncConnection, user_ids: set[UUID]) -> dict[UUID, str]:
-        """What to call the people who reviewed."""
-        if not user_ids:
-            return {}
-        name = func.coalesce(func.nullif(users.c.full_name, ""), users.c.username)
-        found = await connection.execute(select(users.c.id, name).where(users.c.id.in_(user_ids)))
-        return {user_id: called for user_id, called in found.all()}
 
     @staticmethod
     async def open_suggestions(

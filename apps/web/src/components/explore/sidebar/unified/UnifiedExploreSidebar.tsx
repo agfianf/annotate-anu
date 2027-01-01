@@ -1,8 +1,7 @@
+import { SidebarConfirmDialog } from './SidebarConfirmDialog';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { Button } from '@/components/ui/button';
 import { ChevronLeft, Database, Layers, Lightbulb, Paintbrush, RefreshCw, Shapes, Tag, Trash2 } from '@/components/ui/icons';
-import { PanelStrip } from '@/components/ui/Panel';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
@@ -10,13 +9,8 @@ import type { UseExploreVisibilityReturn } from '@/hooks/useExploreVisibility';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import type { UseDrawnAnnotationsReturn } from '@/hooks/useDrawnAnnotations';
 import type { Label } from '@/types/annotations';
-import { tagsApi, tagCategoriesApi, type NumericAggregation, type ExploreResponse, type ReviewState, type TagCount } from '@/lib/data-management-client';
+import { tagsApi, tagCategoriesApi, type NumericAggregation, type ExploreResponse, type TagCount } from '@/lib/data-management-client';
 import { tagCategoriesQuery, tagsQuery } from '@/lib/explore-queries';
-import { plural } from '@/lib/format';
-import { REVIEW_STATES, REVIEW_WORDS } from '@/lib/review';
-import { cn } from '@/lib/utils';
-import { ReviewIcon } from '../../explore-icons';
-import { DeleteDialog } from './DeleteDialog';
 import { FoldedSidebar, type FoldedSection } from './FoldedSidebar';
 import { UnifiedSidebarRow } from './UnifiedSidebarRow';
 import { UnifiedSidebarSection } from './UnifiedSidebarSection';
@@ -52,10 +46,6 @@ interface UnifiedExploreSidebarProps {
   onClearHeightRange?: () => void;
   onClearSizeRange?: () => void;
   onFilepathPathsChange: (paths: string[]) => void;
-  /** How many of the images found are in each state. */
-  reviewCounts?: Record<ReviewState, number>;
-  /** Without it, there is no section for the review. */
-  onToggleReview?: (state: ReviewState) => void;
   // Metadata aggregations
   widthAggregation?: NumericAggregation;
   heightAggregation?: NumericAggregation;
@@ -77,8 +67,6 @@ interface UnifiedExploreSidebarProps {
   isCollapsed?: boolean;
   onCollapseChange?: (collapsed: boolean) => void;
 }
-
-const REVIEW_DOTS: Record<ReviewState, string> = { needs_fix: 'bg-red-600', good: 'bg-success-600', unreviewed: 'bg-gray-400' };
 
 type ActiveForm = 'tag' | 'category' | `cat-${string}` | null;
 
@@ -106,8 +94,6 @@ export function UnifiedExploreSidebar({
   onClearHeightRange,
   onClearSizeRange,
   onFilepathPathsChange,
-  reviewCounts,
-  onToggleReview,
   widthAggregation,
   heightAggregation,
   sizeAggregation,
@@ -472,7 +458,6 @@ export function UnifiedExploreSidebar({
   // Stays while it filters, so that it can be switched off here too
   const showSuggestions = hasSuggestions || filters.hasSuggestions !== undefined;
   const sections: FoldedSection[] = [
-    ...(onToggleReview ? [{ title: 'Review', icon: ReviewIcon, active: filters.review?.length ?? 0 }] : []),
     ...(projectLabels.length > 0 ? [{ title: 'Labels', icon: Shapes, count: projectLabels.length, active: Object.keys(filters.labelRanges).length }] : []),
     ...(showSuggestions ? [{ title: 'Suggestions', icon: Lightbulb, active: filters.hasSuggestions === undefined ? 0 : 1 }] : []),
     { title: 'Tags', icon: Tag, count: uncategorizedTags?.length, active: filteringTags.length - filteringGroupTags },
@@ -484,37 +469,49 @@ export function UnifiedExploreSidebar({
   return (
     <div
       ref={sidebarRef}
-      className={cn(
-        'relative z-10 flex h-full shrink-0 flex-col overflow-hidden border-r border-rule bg-white text-sm text-gray-900 max-md:shadow-xl',
-        !isResizing && 'transition-[width] duration-200 ease-out motion-reduce:transition-none'
-      )}
-      style={{ width: effectiveWidth }}
+      className={`h-full flex-shrink-0 flex flex-col bg-white border border-gray-200 shadow-lg rounded-xl font-sans text-sm text-slate-700 relative overflow-hidden z-10 ${
+        isResizing ? '' : 'transition-[width] duration-200 ease-out motion-reduce:transition-none'
+      }`}
+      style={{
+        width: `${effectiveWidth}px`,
+      }}
     >
       {isCollapsed ? (
         <FoldedSidebar sections={sections} onOpen={(section) => setFolded(false, section)} />
       ) : (
         // As wide as the open panel from the start, so that nothing wraps and moves while the panel grows
-        <div className="flex min-h-0 flex-1 flex-col" style={{ width: sidebarWidth - 1 }}>
-          <PanelStrip className="shrink-0 gap-1 pl-3 pr-2 sm:pl-3 sm:pr-2">
-            <h2 className="type-column mr-auto truncate text-gray-600">Filters and display</h2>
-            <Button variant="ghost" size="icon" className="size-7" onClick={() => setFolded(true)} aria-label="Fold the filters" title="Fold the filters">
-              <ChevronLeft />
-            </Button>
-            <Button variant="ghost" size="icon" className="size-7" onClick={handleRefresh} disabled={isRefetching} aria-label="Refresh the tags" title="Refresh the tags">
-              <RefreshCw className={cn(isRefetching && 'animate-spin')} />
-            </Button>
-          </PanelStrip>
+        <div className="flex min-h-0 flex-1 flex-col" style={{ width: `${sidebarWidth - 2}px` }}>
+          {/* Header */}
+          <div className="flex items-center justify-between px-2 py-2 border-b border-gray-200">
+            <h2 className="px-1 text-sm font-semibold text-gray-900">Filters and display</h2>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setFolded(true)}
+                className="p-1.5 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors"
+                aria-label="Fold the filters"
+                title="Fold the filters"
+              >
+                <ChevronLeft className="h-3 w-3" />
+              </button>
+              <button
+                onClick={handleRefresh}
+                disabled={isRefetching}
+                className="p-1.5 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors disabled:opacity-50"
+                title="Refresh the tags"
+              >
+                <RefreshCw className={`h-3 w-3 ${isRefetching ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+          </div>
 
           {/* Scrollable Content */}
           <div data-scroll-area className="flex-1 overflow-y-auto">
             {isLoading ? (
-              <div role="status" aria-label="Loading the filters" className="space-y-4 px-3 py-3">
-                {[56, 72, 48, 64].map((width) => (
-                  <div key={width} className="skeleton h-4" style={{ width: `${width}%` }} />
-                ))}
+              <div className="flex items-center justify-center py-8">
+                <RefreshCw className="h-4 w-4 text-gray-500 animate-spin" />
               </div>
             ) : (
-              <div className="divide-y divide-rule border-b border-rule">
+              <div className="divide-y divide-gray-100">
                 {/* Match Mode Selector - shows only when tags are filtered */}
                 <FilterModeSelector
                   includeMode={filters.includeMatchMode}
@@ -525,22 +522,6 @@ export function UnifiedExploreSidebar({
                   hasExcludedTags={Object.values(filters.tagFilters).some(m => m === 'exclude')}
                 />
 
-                {onToggleReview && (
-                  <UnifiedSidebarSection title="Review" icon={ReviewIcon} isStart={startAt === 'Review'}>
-                    {REVIEW_STATES.map((state) => (
-                      <FilterCheckRow
-                        key={state}
-                        name={REVIEW_WORDS[state]}
-                        label={`Review: ${REVIEW_WORDS[state]}`}
-                        dot={REVIEW_DOTS[state]}
-                        count={reviewCounts?.[state]}
-                        isOn={!!filters.review?.includes(state)}
-                        onToggle={() => onToggleReview(state)}
-                      />
-                    ))}
-                  </UnifiedSidebarSection>
-                )}
-
                 {/* LABELS Section: labels of boxes and outlines */}
                 {projectLabels.length > 0 && (
                   <UnifiedSidebarSection
@@ -550,29 +531,33 @@ export function UnifiedExploreSidebar({
                     count={projectLabels.length}
                     tooltip="Shows only images with a box or an outline of the labels you tick"
                   >
-                    {projectLabels.map((label) => (
-                      <AnnotationLabelRow
-                        key={label.id}
-                        label={label}
-                        count={labelCounts?.find(({ id }) => id === label.id)?.count}
-                        range={filters.labelRanges[label.id]}
-                        onToggle={() => onToggleLabel(label.id)}
-                        onRangeChange={(min, max) => onLabelRangeChange(label.id, min, max)}
-                      />
-                    ))}
+                    <div className="space-y-0.5 px-1">
+                      {projectLabels.map((label) => (
+                        <AnnotationLabelRow
+                          key={label.id}
+                          label={label}
+                          count={labelCounts?.find(({ id }) => id === label.id)?.count}
+                          range={filters.labelRanges[label.id]}
+                          onToggle={() => onToggleLabel(label.id)}
+                          onRangeChange={(min, max) => onLabelRangeChange(label.id, min, max)}
+                        />
+                      ))}
+                    </div>
                   </UnifiedSidebarSection>
                 )}
 
                 {/* SUGGESTIONS Section: what models suggest and nobody has decided on yet */}
                 {showSuggestions && (
                   <UnifiedSidebarSection title="Suggestions" icon={Lightbulb} isStart={startAt === 'Suggestions'}>
-                    <FilterCheckRow
-                      name="Has open suggestions"
-                      label="Only images with open suggestions"
-                      count={suggestionCount}
-                      isOn={!!filters.hasSuggestions}
-                      onToggle={onToggleSuggestions}
-                    />
+                    <div className={`mx-1 ${filters.hasSuggestions ? 'rounded-md bg-brand-50' : ''}`}>
+                      <FilterCheckRow
+                        name="Has open suggestions"
+                        label="Only images with open suggestions"
+                        count={suggestionCount}
+                        isOn={!!filters.hasSuggestions}
+                        onToggle={onToggleSuggestions}
+                      />
+                    </div>
                   </UnifiedSidebarSection>
                 )}
 
@@ -589,7 +574,7 @@ export function UnifiedExploreSidebar({
                   onToggleVisibility={() => visibility.toggleTagsSection(uncategorizedTags?.map(t => t.id) || [])}
                 >
                   {uncategorizedTags && uncategorizedTags.length > 0 ? (
-                    <div className="max-h-96 overflow-y-auto">
+                    <div className="space-y-0.5 max-h-96 overflow-y-auto">
                       {uncategorizedTags.map((tag) => (
                         <UnifiedSidebarRow
                           key={tag.id}
@@ -602,13 +587,18 @@ export function UnifiedExploreSidebar({
                           onToggleFilter={() => onToggleTag(tag.id)}
                           onToggleVisibility={() => visibility.toggleTag(tag.id)}
                           actions={canDelete ? [
-                            { name: 'Delete', icon: <Trash2 />, isDanger: true, onClick: () => setTagToDelete(tag.id) },
+                            {
+                              label: 'Delete',
+                              icon: <Trash2 className="w-3.5 h-3.5" />,
+                              onClick: () => setTagToDelete(tag.id),
+                              variant: 'danger',
+                            },
                           ] : []}
                         />
                       ))}
                     </div>
                   ) : (
-                    <p className="px-3 py-1.5 text-xs text-gray-600">No tags outside of a group</p>
+                    <p className="text-xs text-gray-800 py-2 px-3">No tags outside of a group</p>
                   )}
 
                   {/* Inline Tag Creation Form */}
@@ -630,16 +620,27 @@ export function UnifiedExploreSidebar({
                   onAddClick={() => setActiveForm('category')}
                   tooltip="An image can have one tag of each group. A new one replaces the old one."
                   showVisibilityToggle
-                  isVisible={visibility.isLabelsSectionVisible(groups?.map(c => c.id!) || [])}
-                  onToggleVisibility={() => visibility.toggleLabelsSection(groups?.map(c => ({ id: c.id!, tagIds: c.tags?.map(t => t.id) || [] })) || [])}
+                  isVisible={visibility.isLabelsSectionVisible(
+                    categories?.filter(c => c.id && c.name !== 'uncategorized').map(c => c.id!) || []
+                  )}
+                  onToggleVisibility={() => visibility.toggleLabelsSection(
+                    categories?.filter(c => c.id && c.name !== 'uncategorized').map(c => ({
+                      id: c.id!,
+                      tagIds: c.tags?.map(t => t.id) || []
+                    })) || []
+                  )}
                 >
-                  {groups && groups.length > 0 ? (
-                    <div className="max-h-96 overflow-y-auto">
-                      {groups.map((category) => {
-                        const categoryId = category.id!;
+                  {categories && categories.length > 0 ? (
+                    <div className="space-y-0.5 max-h-96 overflow-y-auto">
+                      {categories.map((category) => {
+                        // Skip virtual uncategorized category (id is null) or system uncategorized category
+                        if (!category.id || category.name === 'uncategorized') return null;
+
+                        // Store non-null category.id for type safety
+                        const categoryId = category.id;
 
                         return (
-                          <div key={categoryId}>
+                          <div key={categoryId} className="space-y-0.5">
                             <UnifiedSidebarRow
                               name={category.display_name || category.name}
                               color={category.color}
@@ -671,14 +672,14 @@ export function UnifiedExploreSidebar({
                               }
                               actions={canDelete ? [
                                 {
-                                  name: 'Delete',
-                                  icon: <Trash2 />,
-                                  isDanger: true,
+                                  label: 'Delete',
+                                  icon: <Trash2 className="w-3.5 h-3.5" />,
                                   onClick: () => setDeleteConfirm({
                                     categoryId,
                                     categoryName: category.display_name || category.name,
                                     tagCount: category.tags?.length || 0,
                                   }),
+                                  variant: 'danger',
                                 },
                               ] : []}
                             >
@@ -696,19 +697,28 @@ export function UnifiedExploreSidebar({
                                   onToggleVisibility={() => visibility.toggleTag(tag.id)}
                                   indent={1}
                                   actions={canDelete ? [
-                                    { name: 'Delete', icon: <Trash2 />, isDanger: true, onClick: () => setTagToDelete(tag.id) },
+                                    {
+                                      label: 'Delete',
+                                      icon: <Trash2 className="w-3.5 h-3.5" />,
+                                      onClick: () => setTagToDelete(tag.id),
+                                      variant: 'danger',
+                                    },
                                   ] : []}
                                 />
                               ))}
 
                               {/* Inline Tag Creation within Category */}
                               {activeForm === `cat-${categoryId}` && (
-                                <TagCreationInline
-                                  onCreate={(name, color) => createTagMutation.mutateAsync({ name, color, category_id: categoryId })}
-                                  onCancel={() => setActiveForm(null)}
-                                  defaultColor={category.color}
-                                  categoryId={categoryId}
-                                />
+                                <div className="pl-4">
+                                  <TagCreationInline
+                                    onCreate={(name, color) =>
+                                      createTagMutation.mutateAsync({ name, color, category_id: categoryId })
+                                    }
+                                    onCancel={() => setActiveForm(null)}
+                                    defaultColor={category.color}
+                                    categoryId={categoryId}
+                                  />
+                                </div>
                               )}
                             </UnifiedSidebarRow>
                           </div>
@@ -716,7 +726,7 @@ export function UnifiedExploreSidebar({
                       })}
                     </div>
                   ) : (
-                    <p className="px-3 py-1.5 text-xs text-gray-600">No tag groups yet</p>
+                    <p className="text-xs text-gray-800 py-2 px-3">No tag groups yet</p>
                   )}
 
                   {/* Inline Category Creation Form */}
@@ -739,7 +749,7 @@ export function UnifiedExploreSidebar({
                   isVisible={visibility.isMetadataSectionVisible()}
                   onToggleVisibility={() => visibility.toggleMetadataSection()}
                 >
-                  <div className="space-y-4 px-3 pt-1">
+                  <div className="space-y-4 px-2 py-2">
                     {/* Image UID Selector */}
                     <ImageUidSelector
                       projectId={projectId}
@@ -765,7 +775,9 @@ export function UnifiedExploreSidebar({
                         onColorChange={(color) => visibility.setMetadataColor('width', color)}
                       />
                     ) : (
-                      <p className="text-xs text-gray-600">Width is not known for these images</p>
+                      <div className="text-xs text-gray-600 py-2">
+                        Width is not known for these images
+                      </div>
                     )}
 
                     {/* Height Filter */}
@@ -782,7 +794,9 @@ export function UnifiedExploreSidebar({
                         onColorChange={(color) => visibility.setMetadataColor('height', color)}
                       />
                     ) : (
-                      <p className="text-xs text-gray-600">Height is not known for these images</p>
+                      <div className="text-xs text-gray-600 py-2">
+                        Height is not known for these images
+                      </div>
                     )}
 
                     {/* File Size Filter */}
@@ -803,7 +817,9 @@ export function UnifiedExploreSidebar({
                         />
                       );
                     })() : (
-                      <p className="text-xs text-gray-600">File size is not known for these images</p>
+                      <div className="text-xs text-gray-600 py-2">
+                        File Size is not known for these images
+                      </div>
                     )}
 
                     {/* Filepath Filter */}
@@ -833,31 +849,65 @@ export function UnifiedExploreSidebar({
         </div>
       )}
 
+      {/* Delete Confirmation Modal */}
       {deleteConfirm && (
-        <DeleteDialog title="Delete tag group" error={deleteCategoryMutation.error} isPending={deleteCategoryMutation.isPending} onDelete={handleConfirmDeleteCategory} onClose={() => setDeleteConfirm(null)}>
-          <p>
-            Are you sure you want to delete the tag group <span className="font-semibold text-gray-900">"{deleteConfirm.categoryName}"</span>?
-          </p>
-          {deleteConfirm.tagCount > 0 && (
-            <p className="text-red-700">
-              This will also permanently delete <span className="font-semibold">{plural(deleteConfirm.tagCount, 'tag')}</span> in this group.
-            </p>
-          )}
-        </DeleteDialog>
+        <SidebarConfirmDialog title="Delete tag group" pending={deleteCategoryMutation.isPending} onClose={() => setDeleteConfirm(null)}>
+
+
+            {/* Content */}
+            <div className="px-6 py-4">
+              <p className="text-sm text-gray-700 mb-2">
+                Are you sure you want to delete the tag group <span className="font-semibold">"{deleteConfirm.categoryName}"</span>?
+              </p>
+              {deleteConfirm.tagCount > 0 && (
+                <div className="bg-red-50 border border-red-200 rounded p-3 mt-3">
+                  <p className="text-sm text-red-800">
+                    <strong>Warning:</strong> This will also permanently delete <strong>{deleteConfirm.tagCount} tag{deleteConfirm.tagCount !== 1 ? 's' : ''}</strong> in this group.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {deleteCategoryMutation.error && <p role="alert" className="px-6 text-red-700">{getApiErrorMessage(deleteCategoryMutation.error, 'The tag group could not be deleted.')}</p>}
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 rounded-b-lg flex justify-end gap-3">
+              <button
+                onClick={() => setDeleteConfirm(null)}
+                className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50 transition-colors"
+                disabled={deleteCategoryMutation.isPending}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmDeleteCategory}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded hover:bg-red-700 transition-colors disabled:bg-red-400"
+                disabled={deleteCategoryMutation.isPending}
+              >
+                {deleteCategoryMutation.isPending ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+        </SidebarConfirmDialog>
       )}
-      {tagToDelete && (
-        <DeleteDialog title="Delete tag" error={deleteTagMutation.error} isPending={deleteTagMutation.isPending} onDelete={() => deleteTagMutation.mutate(tagToDelete)} onClose={() => setTagToDelete(null)}>
+      {tagToDelete && <SidebarConfirmDialog title="Delete tag" pending={deleteTagMutation.isPending} onClose={() => setTagToDelete(null)}>
+        <div className="p-6 space-y-3">
           <p>This permanently removes the tag and its image associations.</p>
-        </DeleteDialog>
-      )}
+          {deleteTagMutation.error && <p role="alert" className="text-red-700">{getApiErrorMessage(deleteTagMutation.error, 'Unable to delete tag.')}</p>}
+          <button disabled={deleteTagMutation.isPending} onClick={() => setTagToDelete(null)} className="p-2">Cancel</button>
+          <button disabled={deleteTagMutation.isPending} onClick={() => deleteTagMutation.mutate(tagToDelete)} className="p-2 text-red-700">{deleteTagMutation.isPending ? 'Deleting…' : 'Delete'}</button>
+        </div>
+      </SidebarConfirmDialog>}
 
       {/* Resize handle - disabled when collapsed */}
       {!isCollapsed && (
         <div
-          className={cn('absolute right-0 top-0 h-full w-1 cursor-col-resize transition-colors hover:bg-brand-500', isResizing && 'bg-brand-600')}
+          className={`absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-brand-500 active:bg-brand-600 transition-colors group ${
+            isResizing ? 'bg-brand-600' : 'bg-transparent'
+          }`}
           onMouseDown={startResizing}
           title="Drag to resize"
-        />
+        >
+          <div className="absolute top-1/2 right-0 -translate-y-1/2 w-1 h-12 bg-brand-400 opacity-0 group-hover:opacity-100 transition-opacity rounded-l" />
+        </div>
       )}
     </div>
   );

@@ -1,15 +1,14 @@
-/** Which tags become the classes of an export: those of one category, or classes the user names and fills. */
+/**
+ * Classification Mapping UI - Handles categorized and free-form class mapping for export.
+ */
 
 import { useState } from 'react';
-import { Radio } from '@/components/auto-label/Radio';
-import { Button } from '@/components/ui/button';
-import { Choice } from '@/components/ui/Choice';
-import { Plus, X } from '@/components/ui/icons';
-import { SoftTag } from '@/components/ui/SoftTag';
-import { Remark } from '@/components/versions/Remark';
+import { Plus, X, ChevronDown } from '@/components/ui/icons';
 import { plural } from '@/lib/format';
-import type { ClassificationMappingConfig, TagCategoryForExport } from '@/types/export';
-import { ToggleChip } from './ToggleChip';
+import type {
+  ClassificationMappingConfig,
+  TagCategoryForExport,
+} from '@/types/export';
 
 interface ClassificationMappingUIProps {
   categories: TagCategoryForExport[];
@@ -17,136 +16,272 @@ interface ClassificationMappingUIProps {
   onChange: (config: ClassificationMappingConfig) => void;
 }
 
-const nameOf = (category: TagCategoryForExport) => category.display_name || category.name;
+export function ClassificationMappingUI({
+  categories,
+  config,
+  onChange,
+}: ClassificationMappingUIProps) {
+  const [newClassName, setNewClassName] = useState('');
 
-export function ClassificationMappingUI({ categories, config, onChange }: ClassificationMappingUIProps) {
   const mode = config?.mode || 'categorized';
+  const categoryId = config?.category_id;
+  const classMapping = config?.class_mapping || {};
+
+  const handleModeChange = (newMode: 'categorized' | 'free_form') => {
+    onChange({
+      mode: newMode,
+      category_id: newMode === 'categorized' ? categoryId : undefined,
+      class_mapping: newMode === 'free_form' ? classMapping : undefined,
+    });
+  };
+
+  const handleCategoryChange = (catId: string) => {
+    onChange({
+      mode: 'categorized',
+      category_id: catId,
+    });
+  };
+
+  const handleAddClass = () => {
+    if (!newClassName.trim()) return;
+    const trimmed = newClassName.trim();
+    if (classMapping[trimmed]) return; // Already exists
+
+    onChange({
+      mode: 'free_form',
+      class_mapping: {
+        ...classMapping,
+        [trimmed]: [],
+      },
+    });
+    setNewClassName('');
+  };
+
+  const handleRemoveClass = (className: string) => {
+    const updated = { ...classMapping };
+    delete updated[className];
+    onChange({
+      mode: 'free_form',
+      class_mapping: updated,
+    });
+  };
+
+  const handleToggleTag = (className: string, tagId: string) => {
+    const current = classMapping[className] || [];
+    const updated = current.includes(tagId)
+      ? current.filter((id) => id !== tagId)
+      : [...current, tagId];
+
+    onChange({
+      mode: 'free_form',
+      class_mapping: {
+        ...classMapping,
+        [className]: updated,
+      },
+    });
+  };
+
+  // Flatten all tags from all categories for free-form mode
+  const allTags = categories.flatMap((cat) =>
+    cat.tags.map((tag) => ({
+      ...tag,
+      categoryName: cat.display_name || cat.name,
+      categoryColor: cat.color,
+    }))
+  );
 
   return (
     <div className="space-y-4">
-      <div role="radiogroup" aria-label="Classes" className="-mx-3 grid sm:grid-cols-2">
-        <Radio
-          name="export-classes"
-          checked={mode === 'categorized'}
-          title="The tags of one category"
-          detail="Each tag of the category becomes a class"
-          onChange={() => onChange({ mode: 'categorized', category_id: config?.category_id })}
-        />
-        <Radio
-          name="export-classes"
-          checked={mode === 'free_form'}
-          title="My own classes"
-          detail="Name each class and choose the tags that belong to it"
-          onChange={() => onChange({ mode: 'free_form', class_mapping: config?.class_mapping ?? {} })}
-        />
+      {/* Mode Selection */}
+      <div className="flex space-x-4">
+        <label className="flex items-center space-x-2 cursor-pointer">
+          <input
+            type="radio"
+            checked={mode === 'categorized'}
+            onChange={() => handleModeChange('categorized')}
+            className="w-4 h-4 text-brand-600"
+          />
+          <span className="text-gray-900">The tags of one category</span>
+        </label>
+        <label className="flex items-center space-x-2 cursor-pointer">
+          <input
+            type="radio"
+            checked={mode === 'free_form'}
+            onChange={() => handleModeChange('free_form')}
+            className="w-4 h-4 text-brand-600"
+          />
+          <span className="text-gray-900">My own classes</span>
+        </label>
       </div>
-      {mode === 'categorized' ? (
-        <OneCategory categories={categories} categoryId={config?.category_id} onChange={(category_id) => onChange({ mode: 'categorized', category_id })} />
-      ) : (
-        <OwnClasses categories={categories} classes={config?.class_mapping ?? {}} onChange={(class_mapping) => onChange({ mode: 'free_form', class_mapping })} />
-      )}
-    </div>
-  );
-}
 
-function OneCategory({ categories, categoryId, onChange }: { categories: TagCategoryForExport[]; categoryId: string | undefined; onChange: (id: string) => void }) {
-  const chosen = categories.find(({ id }) => id === categoryId);
+      {/* Categorized Mode */}
+      {mode === 'categorized' && (
+        <div className="space-y-3">
+          <p className="text-sm text-gray-600">
+            Each tag of the category becomes a class.
+          </p>
 
-  if (categories.length === 0) return <Remark tone="warning">This project has no tag categories yet. Close this and create one under Tags in Explore.</Remark>;
+          {categories.length === 0 ? (
+            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-(--kept-lg,2px) text-sm text-amber-900">
+              This project has no tag categories yet. Close this and create one under Tags in Explore.
+            </div>
+          ) : (
+            <div className="relative">
+              <select
+                aria-label="Tag category"
+                value={categoryId || ''}
+                onChange={(e) => handleCategoryChange(e.target.value)}
+                className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-(--kept-lg,2px) text-gray-900 bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                <option value="">Choose a category</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.display_name || cat.name} ({cat.tags.length} tags)
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600 pointer-events-none" />
+            </div>
+          )}
 
-  return (
-    <>
-      <Choice isField label="Tag category" value={categoryId ?? ''} onChange={onChange}>
-        <option value="">Choose a category</option>
-        {categories.map((category) => (
-          <option key={category.id} value={category.id}>
-            {nameOf(category)} ({plural(category.tags.length, 'tag')})
-          </option>
-        ))}
-      </Choice>
-      {chosen && (
-        <div>
-          <p className="mb-2 text-sm text-gray-600">Classes from this category:</p>
-          <div className="flex flex-wrap gap-1.5">
-            {chosen.tags.map(({ id, name, color }) => (
-              <SoftTag key={id} name={name} color={color} title={name} />
-            ))}
-          </div>
+          {/* Preview selected category tags */}
+          {categoryId && (
+            <div className="mt-3">
+              <p className="text-sm font-medium text-gray-700 mb-2">Classes from this category:</p>
+              <div className="flex flex-wrap gap-2">
+                {categories
+                  .find((c) => c.id === categoryId)
+                  ?.tags.map((tag) => (
+                    <span
+                      key={tag.id}
+                      className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
+                      style={{
+                        backgroundColor: `${tag.color}20`,
+                        color: 'var(--text-1, #1f2937)',
+                        border: `1px solid ${tag.color}40`,
+                      }}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full mr-1.5"
+                        style={{ backgroundColor: tag.color }}
+                      />
+                      {tag.name}
+                    </span>
+                  ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
-    </>
-  );
-}
 
-type Classes = Record<string, string[]>;
-
-function OwnClasses({ categories, classes, onChange }: { categories: TagCategoryForExport[]; classes: Classes; onChange: (classes: Classes) => void }) {
-  const [newName, setNewName] = useState('');
-  const tags = categories.flatMap((category) => category.tags.map((tag) => ({ ...tag, title: `${nameOf(category)}: ${tag.name}` })));
-  const entries = Object.entries(classes);
-
-  const add = () => {
-    const name = newName.trim();
-    if (!name || classes[name]) return;
-    onChange({ ...classes, [name]: [] });
-    setNewName('');
-  };
-
-  const remove = (name: string) => onChange(Object.fromEntries(entries.filter(([each]) => each !== name)));
-
-  return (
-    <>
-      <div className="flex gap-2">
-        <input value={newName} onChange={(event) => setNewName(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && add()} placeholder="Class name" aria-label="Class name" className="field min-w-0 flex-1" />
-        <Button type="button" variant="outline" onClick={add} disabled={!newName.trim()}>
-          <Plus />
-          Add
-        </Button>
-      </div>
-
-      {entries.length === 0 ? (
-        <p className="text-sm text-gray-600">No classes defined yet. Add a class name above.</p>
-      ) : (
-        <>
-          <ul className="divide-y divide-rule border-y border-rule">
-            {entries.map(([name, tagIds]) => (
-              <li key={name} className="py-3">
-                <div className="mb-1 flex items-center justify-between gap-3">
-                  <span title={name} className="type-name truncate text-gray-900">
-                    {name}
-                  </span>
-                  <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Remove the class ${name}`} title="Remove" onClick={() => remove(name)}>
-                    <X />
-                  </Button>
-                </div>
-                {tags.length === 0 ? (
-                  <p className="text-sm text-gray-600">No tags available</p>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {tags.map((tag) => {
-                      const isChosen = tagIds.includes(tag.id);
-                      return (
-                        <ToggleChip
-                          key={tag.id}
-                          name={tag.name}
-                          color={tag.color}
-                          title={tag.title}
-                          isChosen={isChosen}
-                          onToggle={() => onChange({ ...classes, [name]: isChosen ? tagIds.filter((id) => id !== tag.id) : [...tagIds, tag.id] })}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-                {tagIds.length === 0 && tags.length > 0 && <p className="mt-2 text-xs text-gray-600">Click tags above to map them to this class</p>}
-              </li>
-            ))}
-          </ul>
+      {/* Free-form Mode */}
+      {mode === 'free_form' && (
+        <div className="space-y-4">
           <p className="text-sm text-gray-600">
-            {plural(entries.length, 'class', 'classes')} with {plural(Object.values(classes).flat().length, 'tag')}
+            Name each class and choose the tags that belong to it.
           </p>
-        </>
+
+          {/* Add new class */}
+          <div className="flex space-x-2">
+            <input
+              type="text"
+              value={newClassName}
+              onChange={(e) => setNewClassName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleAddClass()}
+              placeholder="Class name"
+              aria-label="Class name"
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-(--kept-lg,2px) text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+            <button
+              type="button"
+              onClick={handleAddClass}
+              disabled={!newClassName.trim()}
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-(--kept-lg,2px) hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+            >
+              <Plus className="w-4 h-4 mr-1" />
+              Add
+            </button>
+          </div>
+
+          {/* Class mappings */}
+          {Object.keys(classMapping).length === 0 ? (
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-(--kept-lg,2px) text-sm text-gray-600 text-center">
+              No classes defined yet. Add a class name above.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {Object.entries(classMapping).map(([className, tagIds]) => (
+                <div
+                  key={className}
+                  className="p-3 border border-gray-200 rounded-(--kept-lg,2px) bg-white"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-medium text-gray-900">{className}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove the class ${className}`}
+                      onClick={() => handleRemoveClass(className)}
+                      className="p-1 text-gray-600 hover:text-red-500 rounded-(--kept-sm,2px)"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Tag selection */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {allTags.length === 0 ? (
+                      <span className="text-sm text-gray-600">No tags available</span>
+                    ) : (
+                      allTags.map((tag) => {
+                        const isSelected = tagIds.includes(tag.id);
+                        return (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => handleToggleTag(className, tag.id)}
+                            className={`inline-flex items-center px-2 py-1 rounded-(--kept-sm,2px) text-xs transition-opacity ${
+                              isSelected
+                                ? 'font-medium'
+                                : 'opacity-60 hover:opacity-100'
+                            }`}
+                            style={{
+                              backgroundColor: `${tag.color}20`,
+                              color: 'var(--text-1, #1f2937)',
+                              borderColor: tag.color,
+                              ...(isSelected && { boxShadow: `0 0 0 2px ${tag.color}` }),
+                            }}
+                            title={`${tag.categoryName}: ${tag.name}`}
+                          >
+                            <span
+                              className="w-2 h-2 rounded-full mr-1"
+                              style={{ backgroundColor: tag.color }}
+                            />
+                            {tag.name}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {tagIds.length === 0 && (
+                    <p className="text-xs text-gray-600 mt-2">
+                      Click tags above to map them to this class
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Summary */}
+          {Object.keys(classMapping).length > 0 && (
+            <div className="text-sm text-gray-600">
+              {plural(Object.keys(classMapping).length, 'class', 'classes')} with {plural(Object.values(classMapping).flat().length, 'tag')}
+            </div>
+          )}
+        </div>
       )}
-    </>
+    </div>
   );
 }

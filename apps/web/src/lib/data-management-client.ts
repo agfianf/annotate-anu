@@ -56,15 +56,7 @@ export interface SharedImage {
   thumbnail_url: string | null;
   tags: Tag[];
   annotation_summary?: AnnotationSummary;
-  /** What a review said about the image in this project. Null while nobody looked. */
-  review_state?: ReviewVerdict | null;
-  reviewed_at?: string | null;
-  reviewed_by_name?: string | null;
 }
-
-export type ReviewVerdict = 'good' | 'needs_fix';
-/** A verdict as the filters know it, with a word for images nobody looked at yet. */
-export type ReviewState = ReviewVerdict | 'unreviewed';
 
 /**
  * Helper to build absolute thumbnail URL from relative path
@@ -80,6 +72,21 @@ export function getAbsoluteThumbnailUrl(thumbnailUrl: string | null): string | n
   // Build absolute URL using API base
   const apiBase = API_BASE_URL;
   return `${apiBase}${thumbnailUrl}`;
+}
+
+/**
+ * Helper to build full-size thumbnail URL (4x = 1024px) from relative path
+ */
+export function getFullSizeThumbnailUrl(thumbnailUrl: string | null): string | null {
+  if (!thumbnailUrl) return null;
+
+  const baseUrl = getAbsoluteThumbnailUrl(thumbnailUrl);
+  if (!baseUrl) return null;
+
+  // Add size=4x query parameter for full-size thumbnail (1024px)
+  const url = new URL(baseUrl, window.location.origin);
+  url.searchParams.set('size', '4x');
+  return url.toString();
 }
 
 export interface BulkRegisterResponse {
@@ -231,8 +238,6 @@ export interface ExploreFilters {
   is_annotated?: boolean;
   /** Images with a suggestion of a model that nobody has decided on yet, or without one. */
   has_suggestions?: boolean;
-  /** Images with any of these verdicts of a review. */
-  review?: ReviewState[];
   /** Images with a box or an outline of any of these labels: `<label id>`, or `<label id>:<lowest>:<highest>` with confidences from 0 to 1. */
   labels?: string[];
   width_min?: number;
@@ -931,15 +936,6 @@ export const projectImagesApi = {
     return response.data.data;
   },
 
-  /** Gives images a verdict, or takes it away with `null`. At most 500 ids, or a scope that the server resolves when the request arrives. */
-  async review(projectId: string, state: ReviewVerdict | null, targets: string[] | ImageSelectionScope): Promise<{ images_affected: number; images_changed: number }> {
-    const response = await dataClient.put(`/api/v1/projects/${projectId}/images/review`, {
-      state,
-      ...(Array.isArray(targets) ? { shared_image_ids: targets } : { scope: serialiseSelectionScope(targets) }),
-    });
-    return response.data.data;
-  },
-
   /**
    * Get sidebar aggregations for FiftyOne-style filtering.
    *
@@ -1023,8 +1019,6 @@ export interface SidebarAggregationResponse {
   images_with_suggestions: number;
   /** Whether any image of the project has one, whatever the filters. */
   has_suggestions: boolean;
-  /** How many of the images found have each verdict of a review. */
-  review: Record<ReviewState, number>;
   categorical_attributes: CategoricalAggregation[];
   numeric_attributes: NumericAggregation[];
   computed: ComputedFieldsAggregation;

@@ -23,7 +23,7 @@ interface PageHeaderProps {
 export function PageHeader({ title, small, path, description, back, tabs, children, isWide }: PageHeaderProps) {
   return (
     <>
-      <header className="page-bar border-b border-rule bg-white lg:sticky lg:top-0 lg:z-30 lg:h-[69px]">
+      <header className="page-bar own-look border-b border-rule bg-white lg:sticky lg:top-0 lg:z-30 lg:h-[69px]">
         <div className={cn('flex min-h-[68px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:px-6 lg:h-full lg:flex-nowrap lg:py-0', !isWide && 'page-frame')}>
           {back}
           <div className={cn('min-w-0 max-lg:flex-1 max-lg:basis-32', path && 'lg:flex lg:items-center lg:gap-2')}>

@@ -2,7 +2,8 @@
  * Browser benchmark page for the Explore gallery (plan finding G04).
  *
  * This mounts the REAL gallery stack — `useInfiniteExploreImages` -> the real axios
- * `projectImagesApi.explore` client -> `VirtualizedImageGrid` -> `ImageTile` -> `useAuthenticatedImage` -> `AnnotationOverlay` — and points the
+ * `projectImagesApi.explore` client -> `VirtualizedImageGrid` -> `JustifiedRow` ->
+ * `ImageThumbnail` -> `useAuthenticatedImage` -> `AnnotationOverlay` — and points the
  * API base URL at the fixture server started by `bench-gallery.mjs`. Nothing in
  * `src/` is stubbed or patched: the only substitution is the origin the client dials,
  * which serves generated explore payloads and real JPEG thumbnails rendered from this
@@ -15,14 +16,12 @@
  */
 
 import '../src/index.css'
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useInfiniteExploreImages } from '../src/hooks/useInfiniteExploreImages'
 import { VirtualizedImageGrid } from '../src/components/explore/VirtualizedImageGrid'
-import { GRID_SIZE_CONFIGS, type GridSize } from '../src/components/explore/toolbar/gridSize'
-import { useChoosing } from '../src/components/explore/gallery/useChoosing'
-import { createSelectionStore } from '../src/lib/image-selection'
+import { GRID_SIZE_CONFIGS, type GridSize } from '../src/components/explore/toolbar/GridSlider'
 import type { VisibilityState } from '../src/hooks/useExploreVisibility'
 import type { ExploreFilters, SharedImage } from '../src/lib/data-management-client'
 
@@ -40,6 +39,13 @@ interface BenchConfig {
   /** Grid density stop, exactly as `GridSlider` defines it. */
   gridSize: GridSize
   pageSize: number
+  /**
+   * Pass `onOpenImage`, which is what turns on the per-tile explicit controls added under
+   * contract C7 (a labelled open button and a labelled checkbox on every tile) in place of the
+   * hover-zone geometry. Setting it false reproduces the pre-C7 tile inside the current
+   * revision, which isolates the cost of those controls from every other change.
+   */
+  explicitControls: boolean
   /** Mount the grid at all. Toggled off to force a cold remount between runs. */
   mounted: boolean
 }
@@ -50,6 +56,7 @@ const defaultConfig: BenchConfig = {
   overlays: true,
   gridSize: 'm',
   pageSize: 100,
+  explicitControls: true,
   mounted: false,
 }
 
@@ -99,6 +106,8 @@ const visibility: VisibilityState = {
   },
 }
 
+const NO_SELECTION: Set<string> = new Set()
+
 // ---------------------------------------------------------------------------
 // Harness component
 // ---------------------------------------------------------------------------
@@ -129,7 +138,6 @@ function Gallery({ cfg }: { cfg: BenchConfig }) {
     images,
     total,
     isLoading,
-    isFetching,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
@@ -143,8 +151,7 @@ function Gallery({ cfg }: { cfg: BenchConfig }) {
   })
 
   const gridConfig = GRID_SIZE_CONFIGS[cfg.gridSize]
-  const [store] = useState(createSelectionStore)
-  const choosing = useChoosing(store, images)
+  const noop = useCallback(() => {}, [])
   const openImage = useCallback<(image: SharedImage) => void>(() => {}, [])
 
   // Published after commit rather than during render, so the measurement helpers read a value
@@ -163,16 +170,20 @@ function Gallery({ cfg }: { cfg: BenchConfig }) {
     <div className="relative" style={{ position: 'relative', width: '100%', height: '100vh' }}>
       <VirtualizedImageGrid
         images={images}
-        choosing={choosing}
-        isReviewing={false}
-        onOpen={openImage}
+        selectedImages={NO_SELECTION}
+        onToggleImage={noop}
+        onImageDoubleClick={noop}
+        onOpenImage={cfg.explicitControls ? openImage : undefined}
         targetRowHeight={gridConfig.targetRowHeight}
+        thumbnailSize={gridConfig.thumbnailSize}
+        spacing={2}
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
-        isFetching={isFetching}
         fetchNextPage={fetchNextPage}
         nextPageError={nextPageError}
+        onRetryNextPage={fetchNextPage}
         visibility={visibility}
+        categoryColorMap={{}}
       />
     </div>
   )

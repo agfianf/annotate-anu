@@ -5,8 +5,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import { getAbsoluteThumbnailUrl, projectImagesApi } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
-import { FilterDropdown } from './FilterDropdown';
-import type { TileDisplayProps } from './TileDisplay';
+import { FilterDropdown, type TileDisplayProps } from './FilterDropdown';
 
 /** Fewer characters are more likely part of a file name than the start of an ID. */
 const ID_LENGTH = 8;
@@ -51,12 +50,12 @@ export function ImageUidSelector({ projectId, selectedImageIds, onSelectionChang
       }
       renderItem={(image) => (
         <>
-          <span className="size-9 shrink-0 overflow-hidden rounded-xs bg-band">
+          <span className="h-9 w-9 shrink-0 overflow-hidden rounded bg-gray-200">
             <Thumbnail url={getAbsoluteThumbnailUrl(image.thumbnail_url)} />
           </span>
           <span className="min-w-0 flex-1" title={image.id}>
             <span className="block truncate font-medium">{image.filename}</span>
-            <span className="type-figure block truncate text-gray-600">{image.id}</span>
+            <span className="block truncate text-gray-600">{image.id}</span>
           </span>
         </>
       )}

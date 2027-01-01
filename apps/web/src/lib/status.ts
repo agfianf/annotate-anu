@@ -1,21 +1,25 @@
 import type { Job } from './api-client';
 
 /** Colours of every work status, for tasks and jobs alike. All pairs pass WCAG AA. */
-const STATUS: Record<string, { label: string; dot: string }> = {
-  pending: { label: 'Pending', dot: 'bg-gray-400' },
-  assigned: { label: 'Assigned', dot: 'bg-purple-500' },
-  in_progress: { label: 'In progress', dot: 'bg-amber-500' },
-  review: { label: 'In review', dot: 'bg-sky-500' },
-  curate: { label: 'In curation', dot: 'bg-sky-500' },
-  completed: { label: 'Completed', dot: 'bg-brand-500' },
-  approved: { label: 'Approved', dot: 'bg-success-600' },
-  rejected: { label: 'Returned', dot: 'bg-red-600' },
+const STATUS: Record<string, { label: string; tone: string; dot: string }> = {
+  pending: { label: 'Pending', tone: 'bg-gray-100 text-gray-700', dot: 'bg-gray-400' },
+  assigned: { label: 'Assigned', tone: 'bg-purple-100 text-purple-800', dot: 'bg-purple-500' },
+  in_progress: { label: 'In progress', tone: 'bg-amber-100 text-amber-900', dot: 'bg-amber-500' },
+  review: { label: 'In review', tone: 'bg-sky-100 text-sky-900', dot: 'bg-sky-500' },
+  curate: { label: 'In curation', tone: 'bg-sky-100 text-sky-900', dot: 'bg-sky-500' },
+  completed: { label: 'Completed', tone: 'bg-blue-100 text-blue-800', dot: 'bg-brand-500' },
+  approved: { label: 'Approved', tone: 'bg-success-100 text-success-800', dot: 'bg-success-600' },
+  rejected: { label: 'Returned', tone: 'bg-red-100 text-red-800', dot: 'bg-red-600' },
 };
 
 export const JOB_STATUSES = Object.keys(STATUS);
 
 export function statusLabel(status: string): string {
   return STATUS[status]?.label ?? status.replace(/_/g, ' ');
+}
+
+export function statusTone(status: string): string {
+  return STATUS[status]?.tone ?? 'bg-gray-100 text-gray-700';
 }
 
 /** The colour of a status as a small dot next to its name. */

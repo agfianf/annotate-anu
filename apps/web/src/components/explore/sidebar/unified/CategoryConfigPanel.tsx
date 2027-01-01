@@ -1,79 +1,234 @@
-import { useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { ChevronRight, X } from '@/components/ui/icons';
+import { getApiErrorMessage } from '@/lib/api-error';
+import { Check, ChevronDown, ChevronRight, X } from '@/components/ui/icons';
+import { useState, type KeyboardEvent } from 'react';
 import type { TagCategory } from '@/lib/data-management-client';
-import { cn } from '@/lib/utils';
+import { ColorPickerPopup } from '@/components/ui/ColorPickerPopup';
 import { BatchTagCreation } from './BatchTagCreation';
-import { NameColorForm } from './NameColorForm';
 
 interface CategoryConfigPanelProps {
+  /** Category ID */
   categoryId: string;
+  /** Category data */
   category: TagCategory;
+  /** Project ID */
   projectId: string;
+  /** Callback when category is updated */
   onUpdate: (data: { name?: string; color?: string }) => Promise<unknown>;
+  /** Callback when panel is closed */
   onClose: () => void;
-  /** Gives back the tags that could not be created. */
+  /** Callback when tags are batch created */
   onCreateTags: (tags: Array<{ name: string; color: string }>) => Promise<Array<{ name: string; color: string }>>;
 }
 
-function Part({ title, isOpen, onToggle, children }: { title: string; isOpen: boolean; onToggle: () => void; children: ReactNode }) {
-  return (
-    <div>
-      <button type="button" onClick={onToggle} aria-expanded={isOpen} className="flex h-8 w-full items-center gap-2 px-3 text-xs font-medium text-gray-700 transition-colors hover:text-gray-900 focus-visible:-outline-offset-2">
-        <ChevronRight className={cn('size-3.5 text-gray-600 transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-90')} />
-        {title}
-      </button>
-      {isOpen && <div className="px-3 pb-3">{children}</div>}
-    </div>
-  );
-}
+export function CategoryConfigPanel({
+  category,
+  onUpdate,
+  onClose,
+  onCreateTags,
+}: CategoryConfigPanelProps) {
+  // Section visibility
+  const [editSectionExpanded, setEditSectionExpanded] = useState(true);
+  const [batchSectionExpanded, setBatchSectionExpanded] = useState(false);
 
-export function CategoryConfigPanel({ category, onUpdate, onClose, onCreateTags }: CategoryConfigPanelProps) {
-  const [isEditOpen, setIsEditOpen] = useState(true);
-  const [isBatchOpen, setIsBatchOpen] = useState(false);
+  // Edit state
   const [isEditing, setIsEditing] = useState(false);
-  const currentName = category.display_name || category.name;
+  const [editedName, setEditedName] = useState(category.display_name || category.name);
+  const [editedColor, setEditedColor] = useState(category.color);
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null);
+  const showColorPicker = pickerAnchor !== null;
 
-  const save = async (name: string, color: string) => {
-    const changes = { ...(name !== currentName && { name }), ...(color !== category.color && { color }) };
-    if (Object.keys(changes).length > 0) await onUpdate(changes);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const handleSaveEdit = async () => {
+    if (pending) return;
+    const trimmedName = editedName.trim();
+    if (!trimmedName) {
+      return;
+    }
+
+    const updates: { name?: string; color?: string } = {};
+    if (trimmedName !== (category.display_name || category.name)) {
+      updates.name = trimmedName;
+    }
+    if (editedColor !== category.color) {
+      updates.color = editedColor;
+    }
+
+    if (Object.keys(updates).length > 0) {
+      setPending(true);
+      setError('');
+      try { await onUpdate(updates); }
+      catch (error) { setError(getApiErrorMessage(error, 'Unable to save category.')); return; }
+      finally { setPending(false); }
+    }
     setIsEditing(false);
   };
 
-  const createTags = async (tags: Array<{ name: string; color: string }>) => {
+  const handleCancelEdit = () => {
+    setEditedName(category.display_name || category.name);
+    setEditedColor(category.color);
+    setIsEditing(false);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSaveEdit();
+    } else if (e.key === 'Escape' && !pending) {
+      e.preventDefault();
+      handleCancelEdit();
+    }
+  };
+
+  const handleBatchCreateTags = async (tags: Array<{ name: string; color: string }>) => {
     const failed = await onCreateTags(tags);
-    if (!failed.length) setIsBatchOpen(false);
+    if (!failed.length) setBatchSectionExpanded(false);
     return failed;
   };
 
   return (
-    <div className="divide-y divide-rule border-y border-rule bg-band">
-      <div className="flex h-8 items-center justify-between pl-3 pr-2">
-        <h3 className="text-xs font-semibold text-gray-900">Category Configuration</h3>
-        <button type="button" onClick={onClose} className="grid size-6 place-items-center rounded-xs text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900" aria-label="Close configuration" title="Close configuration">
-          <X className="size-3.5" />
+    <div className="rounded-lg bg-gray-50 animate-in slide-in-from-top-1 duration-200">
+      {error && <p role="alert" className="p-3 text-red-700">{error}</p>}
+      {/* Header */}
+      <div className="px-3 py-2 border-b border-gray-200 flex items-center justify-between">
+        <h3 className="text-xs font-semibold text-gray-900">
+          Category Configuration
+        </h3>
+        <button
+          disabled={pending}
+          onClick={onClose}
+          className="p-0.5 hover:bg-gray-200 rounded transition-colors"
+          title="Close configuration"
+        >
+          <X className="w-3.5 h-3.5 text-gray-600" />
         </button>
       </div>
 
-      <Part title="Edit Details" isOpen={isEditOpen} onToggle={() => setIsEditOpen(!isEditOpen)}>
-        {isEditing ? (
-          <NameColorForm label="Category name..." submitText="Save Changes" initialName={currentName} initialColor={category.color} onSubmit={save} onCancel={() => setIsEditing(false)} />
-        ) : (
-          <div className="flex items-center gap-2">
-            <span aria-hidden="true" className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: category.color }} />
-            <span className="min-w-0 flex-1 truncate text-sm text-gray-900" title={currentName}>
-              {currentName}
-            </span>
-            <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}>
-              Edit Category
-            </Button>
+      {/* Edit Details Section */}
+      <div className="border-b border-gray-200">
+        <button
+          onClick={() => setEditSectionExpanded(!editSectionExpanded)}
+          className="w-full px-3 py-2 flex items-center gap-2 hover:bg-gray-100 transition-colors"
+        >
+          {editSectionExpanded ? (
+            <ChevronDown className="w-3.5 h-3.5 text-gray-600" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 text-gray-600" />
+          )}
+          <span className="text-xs font-medium text-gray-800">Edit Details</span>
+        </button>
+
+        {editSectionExpanded && (
+          <div className="px-3 pb-3 space-y-3 animate-in slide-in-from-top-1 duration-150">
+            {!isEditing ? (
+              // Display mode
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-4 h-4 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: category.color }}
+                  />
+                  <span className="text-sm font-medium text-slate-700">{category.display_name || category.name}</span>
+                </div>
+                <button
+                  onClick={() => setIsEditing(true)}
+                  className="w-full px-3 py-1.5 text-xs font-medium text-gray-700 bg-white hover:bg-gray-100 border border-gray-300 rounded transition-colors"
+                >
+                  Edit Category
+                </button>
+              </div>
+            ) : (
+              // Edit mode
+              <div className="space-y-2">
+                {/* Name Input */}
+                <div>
+                  <label className="block text-xs text-slate-600 font-medium mb-1">
+                    Category Name
+                  </label>
+                  <input
+                    type="text"
+                    disabled={pending}
+                    value={editedName}
+                    onChange={(e) => setEditedName(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Category name..."
+                    className="w-full bg-white px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    autoFocus
+                  />
+                </div>
+
+                {/* Color Picker */}
+                <div>
+                  <label className="block text-xs text-slate-600 font-medium mb-1">Color</label>
+                  <button
+                    type="button"
+                    onClick={(e) => setPickerAnchor(showColorPicker ? null : e.currentTarget)}
+                    className="flex items-center gap-2 px-2 py-1 border border-gray-300 rounded bg-white hover:bg-gray-100 transition-colors"
+                  >
+                    <div
+                      className="w-5 h-5 rounded border border-gray-300"
+                      style={{ backgroundColor: editedColor }}
+                    />
+                    <span className="text-xs text-gray-600">{editedColor}</span>
+                  </button>
+                  <ColorPickerPopup
+                    selectedColor={editedColor}
+                    onColorChange={setEditedColor}
+                    isOpen={showColorPicker}
+                    onClose={() => setPickerAnchor(null)}
+                    anchorEl={pickerAnchor}
+                  />
+                </div>
+
+                {/* Edit Actions */}
+                <div className="flex items-center gap-2 justify-end pt-1">
+                  <button
+                    disabled={pending}
+                    onClick={handleCancelEdit}
+                    className="px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-200 rounded transition-colors flex items-center gap-1"
+                  >
+                    <X className="w-3 h-3" />
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveEdit}
+                    disabled={pending || !editedName.trim()}
+                    className="px-3 py-1 text-xs font-medium text-primary-foreground bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors flex items-center gap-1"
+                  >
+                    <Check className="w-3 h-3" />
+                    Save Changes
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
-      </Part>
+      </div>
 
-      <Part title="Batch Add Tags" isOpen={isBatchOpen} onToggle={() => setIsBatchOpen(!isBatchOpen)}>
-        <BatchTagCreation categoryColor={category.color} onSubmit={createTags} onCancel={() => setIsBatchOpen(false)} />
-      </Part>
+      {/* Batch Add Tags Section */}
+      <div>
+        <button
+          onClick={() => setBatchSectionExpanded(!batchSectionExpanded)}
+          className="w-full px-3 py-2 flex items-center gap-2 hover:bg-gray-100 transition-colors"
+        >
+          {batchSectionExpanded ? (
+            <ChevronDown className="w-3.5 h-3.5 text-gray-600" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 text-gray-600" />
+          )}
+          <span className="text-xs font-medium text-gray-800">Batch Add Tags</span>
+        </button>
+
+        {batchSectionExpanded && (
+          <div className="px-3 pb-3 animate-in slide-in-from-top-1 duration-150">
+            <BatchTagCreation
+              categoryColor={category.color}
+              onSubmit={handleBatchCreateTags}
+              onCancel={() => setBatchSectionExpanded(false)}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

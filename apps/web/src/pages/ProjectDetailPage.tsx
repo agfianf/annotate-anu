@@ -147,7 +147,7 @@ export default function ProjectDetailPage() {
           {project && !hasOwnActions && <Facts project={project} />}
         </PageHeader>
       )}
-      <div className={cn(isExplore ? 'min-h-0 flex-1' : !isFlush && 'p-4 sm:p-6', !isWide && (isFlush ? 'page-sheet' : 'page-frame'))}>
+      <div className={cn(isExplore ? 'min-h-0 flex-1 p-2' : !isFlush && 'p-4 sm:p-6', !isWide && (isFlush ? 'page-sheet' : 'page-frame'))}>
         {project?.description && activeTab === 'readme' && <p className="mb-4 max-w-3xl text-sm text-gray-700">{project.description}</p>}
         <Suspense fallback={isExplore ? null : <TabFallback tab={activeTab} />}>
           {isExplore ? (

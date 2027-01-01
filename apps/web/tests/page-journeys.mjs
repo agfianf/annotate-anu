@@ -201,90 +201,15 @@ check('file names on the tiles stay clear of the checkbox', ADMIN, async page =>
   await page.waitForSelector('[data-image-id] [title*="."]')
   const covered = await page.$$eval('[data-image-id]', tiles => tiles.filter(tile => {
     const name = tile.querySelector('[title*="."]')?.getBoundingClientRect()
-    const box = tile.querySelector('[data-tile-control=select] ~ span[aria-hidden]')?.getBoundingClientRect()
+    const box = tile.querySelector('[aria-label^="Select "]')?.getBoundingClientRect()
     return name && box && name.left < box.right && name.right > box.left && name.top < box.bottom && name.bottom > box.top
   }).length)
   assert(covered === 0, `${covered} names are covered`)
 })
 
-/** The middle of the upper or the lower half of a tile. */
-const half = (page, index, which) => page.$eval(`[data-index="${index}"]`, (tile, share) => {
-  const box = tile.getBoundingClientRect()
-  return [box.left + box.width / 2, box.top + box.height * share]
-}, which === 'upper' ? 0.25 : 0.75)
-const drag = async (page, from, to) => {
-  await page.mouse.move(...await half(page, from, 'upper'))
-  await page.mouse.down()
-  await page.mouse.move(...await half(page, to, 'upper'), { steps: 6 })
-  await page.mouse.up()
-}
-
-check('in Explore a drag selects images, the upper half of a tile selects and the lower half opens', ADMIN, async page => {
-  await page.goto(EXPLORE)
-  await page.waitForSelector('[data-index="6"]')
-  await drag(page, 1, 6)
-  await text(page, '6 images selected')
-  await page.mouse.click(...await half(page, 2, 'upper'))
-  await text(page, '5 images selected')
-  await drag(page, 3, 4)
-  await text(page, '3 images selected')
-  await page.keyboard.press('Escape')
-  await until(page, () => !document.querySelector('[aria-label="Selected images"]'), 'Escape did not clear the selection')
-  // In the first two images the button that takes a tag off appears in the middle of the lower half
-  for (const index of [0, 2]) {
-    await page.mouse.move(5, 5)
-    await page.mouse.click(...await half(page, index, 'lower'), { delay: 60 })
-    await until(page, place => document.querySelector('[role=dialog]')?.innerText.startsWith(`${place} of`), 'The lower half did not open the image', index + 1)
-    if (index === 0) await page.keyboard.press('Escape')
-  }
-  await page.keyboard.press('Escape')
-  await until(page, () => !document.querySelector('[role=dialog]') && document.activeElement.closest('[data-index="2"]'), 'The focus did not go back to the image')
-})
-
-check('a review in Explore marks images by a drag, approves the others that were seen and can be undone', ADMIN, async page => {
-  await answer(page, { 'images/review': { status: 200, body: { data: { images_affected: 1, images_changed: 1 } } } })
-  const sent = []
-  page.on('request', request => { if (request.url().includes('images/review') && request.method() === 'PUT') sent.push(JSON.parse(request.postData())) })
-  const arrived = async (count, message) => { for (let tries = 0; sent.length < count; tries++) { assert(tries < 50, message); await wait(100) } }
-  await page.goto(EXPLORE)
-  await page.waitForSelector('[data-index="6"]')
-  await click(page, 'Review')
-  await text(page, 'Drag over the images that need a fix')
-  await drag(page, 1, 3)
-  await arrived(1, 'The marks were not sent')
-  assert(sent[0].state === 'needs_fix' && sent[0].shared_image_ids.length === 3, `The marks were sent as ${JSON.stringify(sent[0])}`)
-  await text(page, '3 marked to fix')
-  await until(page, () => /Approve the other [1-9]/.test(document.body.innerText), 'Nothing counts as seen')
-  await wait(600)
-  const rest = Number(await page.evaluate(() => document.body.innerText.match(/Approve the other (\d+)/)[1]))
-  await click(page, 'Approve the other')
-  await arrived(2, 'The approval was not sent')
-  assert(sent[1].state === 'good' && sent[1].shared_image_ids.length === rest, `${sent[1].shared_image_ids.length} images were approved, not ${rest}`)
-  assert(!sent[1].shared_image_ids.some(id => sent[0].shared_image_ids.includes(id)), 'A marked image was approved')
-  await page.keyboard.press('z')
-  await arrived(3, 'The undo was not sent')
-  assert(sent[2].state === null && sent[2].shared_image_ids.length === rest, 'The undo did not take the approval back')
-  await page.mouse.click(...await half(page, 5, 'lower'))
-  await until(page, () => document.querySelector('[role=dialog]')?.innerText.startsWith('6 of'), 'The image did not open')
-  await page.keyboard.press('2')
-  await until(page, () => document.querySelector('[role=dialog]').innerText.startsWith('7 of'), 'The verdict did not lead to the next image')
-  await arrived(4, 'The verdict of the large view was not sent')
-})
-
-check('a verdict that cannot be saved is taken back and explained', ADMIN, async page => {
-  await answer(page, { 'images/review': 500 })
-  await page.goto(`${EXPLORE}&mode=review`)
-  await page.waitForSelector('[data-index="2"]')
-  await text(page, 'Drag over the images that need a fix')
-  await page.mouse.click(...await half(page, 1, 'upper'))
-  await text(page, 'Simulated failure')
-  await text(page, 'Drag over the images that need a fix')
-})
-
 check('the folder filter asks for the folders only when opened, explains a failure and retries', ADMIN, async page => {
   let reads = 0
-  // Of this project only: Home, where a check starts, loads the images of the next job ahead
-  page.on('response', response => { if (/projects\/1\/images(\/(directories|names)|.*page_size=200)/.test(response.url())) reads++ })
+  page.on('response', response => { if (/images\/(directories|names)|page_size=200/.test(response.url())) reads++ })
   await page.goto(EXPLORE)
   await page.waitForSelector('[data-image-id]')
   await click(page, 'Filters')
@@ -926,7 +851,7 @@ check('the keys of Explore work after an image was ticked, and a model that is l
   await page.goto(EXPLORE)
   await page.waitForSelector('[data-image-id]')
   const before = await overlays()
-  await page.$eval('[data-image-id] [data-tile-control=select]', box => box.click())
+  await page.click('[data-image-id] label')
   await text(page, '1 image selected')
   await page.keyboard.press('a')
   await until(page, value => [...document.querySelectorAll('button')].find(button => button.innerText.trim() === 'Overlays').getAttribute('aria-pressed') !== value, 'The key A did nothing', before)
@@ -1048,7 +973,6 @@ check('the menu slides for the mouse, turns around half way, and changes at once
 check('the path of a task leads to its project and to the tasks', ADMIN, async page => {
   await page.goto(`${base}/dashboard/projects/1?tab=tasks`)
   await page.waitForSelector('h1 .project-box.is-found')
-  await page.waitForSelector('main a[href$="/tasks/1"]')
   await page.evaluate(() => document.querySelector('main a[href$="/tasks/1"]').click())
   await text(page, 'Job #1')
   assert(!(await page.$('.project-box.is-found')), 'The project is found again on its own page')

@@ -398,12 +398,13 @@ async function runOnce({ page, cdp, requests }, condition) {
 
   // --- cold first paint (cold query cache, cold blob cache, warm browser process) -------
   const mount = await page.evaluate(
-    (dataset, overlays, gridSize, pageSize) =>
-      window.bench.mountRun({ dataset, overlays, gridSize, pageSize, variant: 'v0' }),
+    (dataset, overlays, gridSize, pageSize, explicitControls) =>
+      window.bench.mountRun({ dataset, overlays, gridSize, pageSize, explicitControls, variant: 'v0' }),
     condition.dataset,
     condition.overlays,
     condition.gridSize,
-    100
+    100,
+    condition.explicitControls !== false
   )
   const mountLongTasks = await page.evaluate(() => window.bench.longTasks())
   const firstPaintRequests = requests.slice()
@@ -416,12 +417,13 @@ async function runOnce({ page, cdp, requests }, condition) {
   const beforeWarm = requests.length
   await page.evaluate(() => window.bench.remount())
   const warmMount = await page.evaluate(
-    (dataset, overlays, gridSize, pageSize) =>
-      window.bench.mountRun({ dataset, overlays, gridSize, pageSize, variant: 'v0' }),
+    (dataset, overlays, gridSize, pageSize, explicitControls) =>
+      window.bench.mountRun({ dataset, overlays, gridSize, pageSize, explicitControls, variant: 'v0' }),
     condition.dataset,
     condition.overlays,
     condition.gridSize,
-    100
+    100,
+    condition.explicitControls !== false
   )
   await page.evaluate(() => window.bench.settle())
   const warmRequests = requests.slice(beforeWarm)
@@ -553,6 +555,7 @@ const conditions = [
   // Deep enough to visit well over the 300-entry blob cache, so the second pass shows eviction.
   { key: 'large-deep-scroll', dataset: 'large', overlays: true, gridSize: 'm', scrollPx: 30000 },
   // Same as large-xs-overlays-on but without the C7 per-tile controls, isolating their cost.
+  { key: 'large-xs-no-tile-controls', dataset: 'large', overlays: true, gridSize: 'xs', scrollPx: 6000, explicitControls: false },
 ]
 
 const only = process.env.BENCH_ONLY ? process.env.BENCH_ONLY.split(',') : null

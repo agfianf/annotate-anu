@@ -14,12 +14,13 @@ interface AnnotationLabelRowProps {
 }
 
 export function AnnotationLabelRow({ label, count, range, onToggle, onRangeChange }: AnnotationLabelRowProps) {
+  const isOn = range !== undefined;
   return (
-    <div>
-      <FilterCheckRow name={label.name} label={`Only images with ${label.name}`} color={label.color} count={count} isOn={range !== undefined} onToggle={onToggle} />
+    <div className={isOn ? 'rounded-md bg-brand-50' : undefined}>
+      <FilterCheckRow name={label.name} label={`Only images with ${label.name}`} color={label.color} count={count} isOn={isOn} onToggle={onToggle} />
       {range && (
-        <div className="bg-brand-50 pb-2.5 pl-[38px] pr-3" role="group" aria-label={`Confidence of ${label.name}`}>
-          <ConfidenceRangeSlider min={range.min} max={range.max} onChange={onRangeChange} />
+        <div className="px-3 pb-2" role="group" aria-label={`Confidence of ${label.name}`}>
+          <ConfidenceRangeSlider min={range.min} max={range.max} onChange={onRangeChange} accentColor="var(--color-brand-500)" />
         </div>
       )}
     </div>

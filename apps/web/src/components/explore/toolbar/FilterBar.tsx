@@ -2,9 +2,7 @@
 
 import { Bot, Eye, EyeOff, Link as LinkIcon, Maximize2, Minimize2, RefreshCw, X } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
-import { ProgressBar } from '@/components/ui/ProgressBar';
-import type { ReviewState, Tag } from '@/lib/data-management-client';
-import { cn } from '@/lib/utils';
+import type { Tag } from '@/lib/data-management-client';
 import type { ExploreFilterChipKey, FilterChip } from './filterChips';
 
 export interface GalleryResults {
@@ -44,13 +42,11 @@ interface FilterBarProps {
   showOverlays?: boolean;
   onToggleOverlays?: () => void;
   resume?: { filename: string; onResume: () => void };
-  isReviewing: boolean;
-  reviewCounts?: Record<ReviewState, number>;
 }
 
-const chipClass = 'inline-flex h-6 max-w-full items-center gap-1.5 rounded-xs border border-rule bg-white pl-2 text-xs text-gray-900';
+const chipClass = 'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-gray-300 bg-white pl-2.5 pr-0.5 text-xs text-gray-800';
 const textButton =
-  'inline-flex h-7 items-center gap-1.5 rounded-xs px-2 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-50 disabled:pointer-events-none disabled:opacity-50';
+  'inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-brand-800 transition-colors hover:bg-brand-50 disabled:pointer-events-none disabled:opacity-50';
 
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -59,9 +55,9 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="grid size-6 shrink-0 place-items-center rounded-xs text-gray-600 transition-colors hover:bg-band hover:text-gray-900"
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
     >
-      <X className="size-3" />
+      <X className="h-3 w-3" />
     </button>
   );
 }
@@ -76,7 +72,7 @@ function TagChips({ mode, filters, allTags, onRemoveTag }: Pick<FilterBarProps, 
       <span className="text-xs text-gray-600">{tags.length > 1 ? `${lead} ${match === 'AND' ? 'all of' : 'any of'}` : lead}</span>
       {tags.map((tag) => (
         <span key={tag.id} className={chipClass}>
-          <span className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: tag.color }} />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: tag.color }} />
           <span className={`truncate font-medium ${mode === 'exclude' ? 'line-through decoration-gray-500' : ''}`}>{tag.name}</span>
           <RemoveButton label={`Remove the filter for ${tag.name}`} onClick={() => onRemoveTag(tag.id)} />
         </span>
@@ -96,7 +92,7 @@ function LabelChips({ filters, labels, onRemoveLabel }: Pick<FilterBarProps, 'fi
         const { name, color } = labels.find((label) => label.id === id) ?? { name: 'a deleted label', color: undefined };
         return (
           <span key={id} className={chipClass}>
-            <span className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: color }} />
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-black/10" style={{ backgroundColor: color }} />
             <span className="truncate">
               <span className="font-medium">{name}</span>
               {(min > 0 || max < 100) && ` ${min} to ${max}%`}
@@ -109,22 +105,9 @@ function LabelChips({ filters, labels, onRemoveLabel }: Pick<FilterBarProps, 'fi
   );
 }
 
-/** How much of what the filters found has a verdict. */
-function ReviewProgress({ counts: { good, needs_fix, unreviewed } }: { counts: Record<ReviewState, number> }) {
-  const done = good + needs_fix;
-  return (
-    <span className="flex items-center gap-3" title={`${good.toLocaleString()} good, ${needs_fix.toLocaleString()} ${needs_fix === 1 ? 'needs' : 'need'} a fix`}>
-      <ProgressBar done={done} total={done + unreviewed} className="w-40" />
-      <span className="type-figure text-gray-900">{done.toLocaleString()}</span>
-      <span className="-ml-1.5 text-xs text-gray-600">reviewed, {unreviewed.toLocaleString()} to go</span>
-    </span>
-  );
-}
-
 export function FilterBar({
   results, chips, filters, allTags, labels, onRemoveFilter, onRemoveTag, onRemoveLabel, onClearAll, selectedCount, isAllMatchingSelected,
   onSelectLoaded, onSelectAllMatching, onClearSelection, onAutoLabel, onCopyViewLink, onRefresh, isFullView, onToggleFullView, showOverlays, onToggleOverlays, resume,
-  isReviewing, reviewCounts,
 }: FilterBarProps) {
   const { matching, loaded, isLoading, isPending, isRefreshing } = results;
   const hasFilters = chips.length > 0 || Object.keys(filters.tagFilters).length > 0 || Object.keys(filters.labelRanges).length > 0;
@@ -132,17 +115,15 @@ export function FilterBar({
   const isAllLoadedSelected = loaded > 0 && selectedCount >= loaded;
 
   return (
-    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule bg-band px-4 py-1 sm:px-6">
+    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-gray-200 px-3 py-1.5">
       <span
-        className={cn('text-sm font-medium tabular-nums', isPending ? 'text-gray-600' : 'text-gray-900')}
+        className={`text-sm font-medium tabular-nums transition-opacity ${isPending ? 'text-gray-600' : 'text-gray-900'}`}
         title={`${loaded.toLocaleString()} loaded so far`}
       >
         {isLoading ? 'Loading images' : isPending ? 'Updating' : `${matching.toLocaleString()} ${noun}${hasFilters ? (matching === 1 ? ' matches' : ' match') : ''}`}
       </span>
 
-      {isReviewing && reviewCounts && <ReviewProgress counts={reviewCounts} />}
-
-      {matching > 0 && !isLoading && !isReviewing && (
+      {matching > 0 && !isLoading && (
         <div className="flex flex-wrap items-center">
           {selectedCount > 0 && (
             <button type="button" className={textButton} onClick={onClearSelection}>
@@ -161,7 +142,7 @@ export function FilterBar({
           )}
           {onAutoLabel && (
             <button type="button" className={textButton} disabled={isPending} onClick={onAutoLabel} title={selectedCount > 0 ? 'Let a model label the selected images' : hasFilters ? 'Let a model label the images that match' : 'Let a model label all images'}>
-              <Bot className="size-3.5" />
+              <Bot className="h-3.5 w-3.5" />
               Auto-label {(selectedCount || matching).toLocaleString()} {(selectedCount || matching) === 1 ? 'image' : 'images'}
             </button>
           )}
@@ -175,7 +156,7 @@ export function FilterBar({
           <LabelChips filters={filters} labels={labels} onRemoveLabel={onRemoveLabel} />
           {chips.map(({ key, label, value, title, icon: Icon }) => (
             <span key={`${key}:${label}`} className={chipClass} title={title}>
-              {Icon && <Icon className="size-3 shrink-0 text-gray-600" />}
+              {Icon && <Icon className="h-3 w-3 shrink-0 text-gray-500" />}
               <span className="max-w-60 truncate">
                 <span className="font-medium">{label}</span>
                 {value && ` ${value}`}
@@ -203,19 +184,19 @@ export function FilterBar({
             onClick={onToggleOverlays}
             title={showOverlays ? 'Hide annotation overlays (A)' : 'Show annotation overlays (A)'}
           >
-            {showOverlays ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+            {showOverlays ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             Overlays
           </button>
         )}
         <button type="button" className={textButton} onClick={onCopyViewLink} title="Copy a link that opens the gallery with these filters">
-          <LinkIcon className="size-3.5" />
+          <LinkIcon className="h-3.5 w-3.5" />
           Copy link
         </button>
         <button type="button" className={textButton} onClick={onRefresh} disabled={isRefreshing} aria-label="Refresh the gallery" title="Refresh the gallery">
-          <RefreshCw className={`size-3.5 ${isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} />
         </button>
         <button type="button" className={textButton} onClick={onToggleFullView} title={isFullView ? 'Back to the project (Esc)' : 'More room for the images'}>
-          {isFullView ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+          {isFullView ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           {isFullView ? 'Leave full view' : 'Full view'}
         </button>
       </div>

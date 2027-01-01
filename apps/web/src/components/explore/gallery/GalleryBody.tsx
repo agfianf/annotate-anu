@@ -12,11 +12,11 @@ const PLACEHOLDER_RATIOS = [1.5, 1.33, 0.75, 1.78, 1.33, 1, 1.5, 0.67, 1.78, 1.3
 
 function GallerySkeleton({ rowHeight }: { rowHeight: number }) {
   return (
-    <div role="status" className="flex h-full flex-wrap content-start gap-1.5 overflow-hidden p-2">
+    <div role="status" className="flex h-full flex-wrap content-start gap-0.5 overflow-hidden p-0.5">
       <span className="sr-only">Loading images</span>
       {Array.from({ length: 60 }, (_, index) => {
         const ratio = PLACEHOLDER_RATIOS[(index * 5) % PLACEHOLDER_RATIOS.length];
-        return <div key={index} className="skeleton rounded-xs" style={{ height: rowHeight, flexGrow: ratio, flexBasis: rowHeight * ratio }} />;
+        return <div key={index} className="skeleton rounded-none" style={{ height: rowHeight, flexGrow: ratio, flexBasis: rowHeight * ratio }} />;
       })}
     </div>
   );
@@ -24,8 +24,6 @@ function GallerySkeleton({ rowHeight }: { rowHeight: number }) {
 
 interface GalleryBodyProps extends ComponentProps<typeof VirtualizedImageGrid> {
   projectId: string;
-  /** Another number starts at the first row again. */
-  topKey: number;
   isLoading: boolean;
   error: unknown;
   onRetry: () => void;
@@ -35,13 +33,13 @@ interface GalleryBodyProps extends ComponentProps<typeof VirtualizedImageGrid> {
   onClearFilters: () => void;
 }
 
-export function GalleryBody({ projectId, topKey, isLoading, error, onRetry, isRetrying, isPending, isFiltered, onClearFilters, ...grid }: GalleryBodyProps) {
+export function GalleryBody({ projectId, isLoading, error, onRetry, isRetrying, isPending, isFiltered, onClearFilters, ...grid }: GalleryBodyProps) {
   const navigate = useNavigate();
-  if (isLoading) return <GallerySkeleton rowHeight={grid.targetRowHeight} />;
+  if (isLoading) return <GallerySkeleton rowHeight={grid.targetRowHeight ?? 200} />;
   if (grid.images.length > 0) {
     return (
       <div className={`relative flex-1 overflow-hidden transition-opacity duration-150 ${isPending ? 'opacity-60' : ''}`} aria-busy={isPending}>
-        <VirtualizedImageGrid key={topKey} {...grid} />
+        <VirtualizedImageGrid {...grid} />
       </div>
     );
   }

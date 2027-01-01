@@ -13,10 +13,10 @@ export function SelectionActionBar({ selectionCount, onApply, onClear }: Selecti
 
   return (
     <div role="toolbar" aria-label="Chosen bars" className="flex items-center gap-1">
-      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={onClear}>
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onClear}>
         Clear
       </Button>
-      <Button size="sm" variant="outline" className="h-7 px-2" onClick={onApply}>
+      <Button size="sm" className="h-7 px-2.5 text-xs" onClick={onApply}>
         Filter images
       </Button>
     </div>

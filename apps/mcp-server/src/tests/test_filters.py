@@ -69,20 +69,12 @@ async def test_no_and_zero_are_answers_too(api):
 
 async def test_it_can_be_sent_as_json(api):
     """The bulk routes and exports take the same filter in the body of a request."""
-    wanted = ImageFilter(
-        labels=["Car"],
-        tags=["night"],
-        task_ids=[3],
-        issues=["blur"],
-        review=["needs_fix"],
-        path="a/*",
-    )
+    wanted = ImageFilter(labels=["Car"], tags=["night"], task_ids=[3], issues=["blur"], path="a/*")
     assert json.loads(json.dumps(await wanted.params(api, 1))) == {
         "labels": [CAR],
         "tag_ids": [NIGHT],
         "task_ids": [3],
         "issues": ["blur"],
-        "review": ["needs_fix"],
         "filepath_pattern": "a/*",
     }
 

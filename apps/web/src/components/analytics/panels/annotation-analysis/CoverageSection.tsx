@@ -1,5 +1,4 @@
 import { Button } from '@/components/ui/button';
-import { ProgressBar } from '@/components/ui/ProgressBar';
 import type { AnnotationAnalysisResponse, PanelProps } from '@/types/analytics';
 import { FilterHistogram } from '../../shared/FilterHistogram';
 import { Facts, Section } from '../../shared/PanelComponents';
@@ -14,19 +13,19 @@ export function CoverageSection({
   onFilterUpdate: PanelProps['onFilterUpdate'];
   prefersReducedMotion: boolean;
 }) {
-  // Rounded down, and never 0% once there is a start
-  const share = Math.max(1, Math.floor((data.annotated_images / data.total_images) * 100));
+  // Rounded down, so that 100% means every image, and never 0% once there is a start
+  const share = data.annotated_images > 0 ? Math.max(1, Math.floor((data.annotated_images / data.total_images) * 100)) : 0;
 
   return (
     <>
-      <Section>
-        <h3 className="type-finding text-gray-900">
-          {data.annotated_images === 0 ? 'No image is annotated yet' : data.unannotated_images === 0 ? 'Every image is annotated' : `${share}% of the images are annotated`}
-        </h3>
-        <ProgressBar done={data.annotated_images} total={data.total_images} className="mt-4" />
-        <div className="mt-2 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <p className="type-figure text-gray-900">
-            {data.annotated_images.toLocaleString()} <span className="text-gray-600">/ {data.total_images.toLocaleString()} images</span>
+      <section>
+        <p className="text-3xl font-semibold tabular-nums text-gray-900">{share}% annotated</p>
+        <div className="mt-3 h-1.5 bg-gray-200">
+          <div className="h-full bg-brand-500" style={{ width: `${data.coverage_percentage}%` }} />
+        </div>
+        <div className="mt-3 flex min-h-9 items-center justify-between gap-3">
+          <p className="text-sm tabular-nums text-gray-600">
+            {data.annotated_images.toLocaleString()} of {data.total_images.toLocaleString()} images
           </p>
           {data.unannotated_images > 0 && (
             <Button variant="outline" size="sm" onClick={() => onFilterUpdate({ is_annotated: false })}>
@@ -34,7 +33,7 @@ export function CoverageSection({
             </Button>
           )}
         </div>
-      </Section>
+      </section>
 
       {data.total_objects > 0 && (
         <>

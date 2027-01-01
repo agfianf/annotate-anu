@@ -46,12 +46,13 @@ export function CreateTagDialog({ projectId, onClose, onCreated }: CreateTagDial
     >
       <form
         id="new-tag"
+        className="even-borders"
         onSubmit={(event) => {
           event.preventDefault();
           if (name.trim() && !isPending) mutate();
         }}
       >
-        <label htmlFor="new-tag-name" className="mb-1.5 block text-sm font-medium text-gray-900">
+        <label htmlFor="new-tag-name" className="mb-1.5 block text-sm font-medium text-gray-800">
           Name
         </label>
         <div className="flex gap-2">

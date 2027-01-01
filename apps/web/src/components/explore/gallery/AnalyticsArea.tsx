@@ -5,7 +5,6 @@ import { AnalyticsPanelContainer } from '@/components/analytics';
 import { useAnalyticsPanelContext } from '@/contexts/AnalyticsPanelContext';
 import type { ExploreFilters } from '@/lib/data-management-client';
 import type { ImageFilterContract } from '@/lib/explore-filter-contract';
-import { cn } from '@/lib/utils';
 
 const MIN_PANEL_WIDTH = 280;
 const MAX_PANEL_WIDTH = 600;
@@ -82,16 +81,21 @@ export function AnalyticsArea({ projectId, filters, onFilterUpdate }: AnalyticsA
   return (
     <div
       ref={panelContainerRef}
-      className={cn('relative shrink-0 border-l border-rule', !isPanelResizing && 'transition-[width] duration-200 ease-out')}
+      className={`relative flex-shrink-0 ${isPanelResizing ? '' : 'transition-[width] duration-200 ease-out'}`}
       style={{ width: `${panelWidth}px` }}
     >
-      {/* The line between the gallery and the panels, wide enough to take hold of */}
+      {/* Resize handle */}
       <div
-        className="group absolute inset-y-0 -left-px z-20 w-2 cursor-col-resize"
+        className="absolute left-0 top-0 bottom-0 w-3 z-20 cursor-col-resize group flex items-center justify-center"
         onMouseDown={startPanelResizing}
         title="Drag to resize panels"
       >
-        <div className={cn('h-full w-0.5 transition-colors', isPanelResizing ? 'bg-brand-500' : 'group-hover:bg-brand-500')} />
+        {/* Grip indicator - subtle when idle, prominent on hover */}
+        <div className={`w-1 rounded-full transition-all duration-200 ${
+          isPanelResizing
+            ? 'h-32 bg-brand-500'
+            : 'h-24 bg-gray-200 group-hover:bg-brand-400 group-hover:h-32'
+        }`} />
       </div>
 
       <AnalyticsPanelContainer

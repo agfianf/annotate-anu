@@ -1,23 +1,30 @@
-import { ChevronRight, HelpCircle, Plus } from '@/components/ui/icons';
-import { useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, HelpCircle, Plus } from '@/components/ui/icons';
+import type { IconComponent } from '@/components/ui/icon-factory';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { VisibilityToggleButton, type VisibilityState as VisibilityStateType } from '@/components/ui/VisibilityToggleButton';
-import { cn } from '@/lib/utils';
 
 interface UnifiedSidebarSectionProps {
+  /** Section title */
   title: string;
-  icon: ComponentType<{ className?: string }>;
-  /** How many things it holds. */
+  /** Icon to display next to title */
+  icon: IconComponent;
+  /** Optional count badge */
   count?: number;
   /** The panel was opened at this section: on arrival it comes to the top and gets the focus. */
   isStart?: boolean;
+  /** Children to render inside section */
   children: ReactNode;
+  /** Show add button in header */
   showAddButton?: boolean;
+  /** Callback when add button clicked */
   onAddClick?: () => void;
-  /** Explains the section. */
+  /** Optional tooltip/hint text to explain the section */
   tooltip?: string;
+  /** Show visibility toggle in header */
   showVisibilityToggle?: boolean;
-  /** Whether all of it is shown on the images, none of it, or some. */
+  /** Section visibility state: true (all visible), false (all hidden), 'partial' (mixed) */
   isVisible?: VisibilityStateType;
+  /** Callback when visibility toggle is clicked */
   onToggleVisibility?: () => void;
 }
 
@@ -47,40 +54,44 @@ export function UnifiedSidebarSection({
   }, [isStart]);
 
   return (
-    <section aria-label={title}>
-      <div className="flex h-10 items-center pr-2 transition-colors hover:bg-band">
+    <div className="border-b border-gray-100 pl-[3px]">
+      {/* Header */}
+      <div className="flex items-center">
+        {/* Title area - clickable to expand/collapse */}
         <button
           ref={headerRef}
-          type="button"
           onClick={() => setIsExpanded(!isExpanded)}
           aria-expanded={isExpanded}
-          className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 text-left text-sm font-medium text-gray-900 focus-visible:-outline-offset-2"
+          className="flex flex-1 items-center gap-2 px-3 py-2.5 text-sm text-gray-800 transition-colors hover:bg-gray-50 focus-visible:-outline-offset-2"
         >
-          <ChevronRight className={cn('size-3.5 shrink-0 text-gray-600 transition-transform duration-150 motion-reduce:transition-none', isExpanded && 'rotate-90')} />
-          <Icon className="size-4 shrink-0 text-gray-600" />
-          <span className="truncate">{title}</span>
-          {count !== undefined && <span className="type-figure text-gray-600">{count.toLocaleString()}</span>}
+          <Icon className="h-3.5 w-3.5 text-gray-600" />
+          <span className="font-semibold">{title}</span>
+          {count !== undefined && (
+            <span className="text-[11px] font-normal tabular-nums text-gray-600">{count}</span>
+          )}
           {tooltip && (
-            <span className="cursor-help text-gray-600 hover:text-gray-900" title={tooltip} onClick={(event) => event.stopPropagation()}>
-              <HelpCircle className="size-3.5" />
+            <span
+              className="cursor-help text-gray-500 hover:text-gray-800"
+              title={tooltip}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <HelpCircle className="w-3 h-3" />
             </span>
           )}
         </button>
 
+        {/* Add button */}
         {showAddButton && (
           <button
-            type="button"
-            onClick={() => {
-              // What is added is typed into a form in the section
-              setIsExpanded(true);
-              onAddClick?.();
-            }}
-            className="grid size-6 place-items-center rounded-xs text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900"
+            onClick={onAddClick}
+            className="p-2 text-gray-700 hover:text-gray-900 hover:bg-gray-100 transition-colors"
             title={`Add ${title.toLowerCase()}`}
           >
-            <Plus className="size-4" />
+            <Plus className="w-3.5 h-3.5" />
           </button>
         )}
+
+        {/* Visibility toggle - before chevron */}
         {showVisibilityToggle && onToggleVisibility && (
           <VisibilityToggleButton
             isVisible={isVisible}
@@ -90,9 +101,23 @@ export function UnifiedSidebarSection({
             hiddenTitle={`Show all ${title.toLowerCase()}`}
           />
         )}
+
+        {/* Expand/collapse chevron - always at the end */}
+        <button
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="mr-1 p-2 text-gray-600 transition-colors hover:bg-gray-50"
+          title={isExpanded ? 'Collapse section' : 'Expand section'}
+        >
+          {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+        </button>
       </div>
 
-      {isExpanded && <div className="pb-3">{children}</div>}
-    </section>
+      {/* Content */}
+      {isExpanded && (
+        <div className="px-1 pb-3 pt-1 animate-in slide-in-from-top-1 duration-200">
+          {children}
+        </div>
+      )}
+    </div>
   );
 }

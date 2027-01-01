@@ -8,8 +8,7 @@ This module also holds the request and response models built directly on top of 
 """
 
 import re
-from datetime import datetime
-from typing import Annotated, Literal, NamedTuple, Self
+from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
@@ -23,11 +22,6 @@ from app.schemas.data_management import (
 )
 
 MatchMode = Literal["AND", "OR"]
-
-#: What a review said about an image of a project
-ReviewVerdict = Literal["good", "needs_fix"]
-#: The verdicts as a filter knows them, with a word for images nobody looked at yet
-ReviewState = Literal["good", "needs_fix", "unreviewed"]
 
 #: Upper bound on how many images a filter-scoped bulk action may resolve in one request.
 MAX_FILTER_RESOLVED_IMAGES = 50_000
@@ -70,7 +64,6 @@ class ImageFilterParams(BaseModel):
     - `is_annotated` means **an annotation of any kind**: a tag (`image_tags`), a box (`detections`), a mask (`segmentations`), or a pose (`keypoints`). Those are exactly the four tables that maintain the `images.is_annotated` column, and the predicate is built from the same mapping the write path uses, so the filter and the column can never disagree. It is not a per-kind filter: an image carrying only a classification tag matches `is_annotated=True` even though it has no geometry, and `is_annotated=False` means no annotation of any kind.
     - `labels` keeps images with a box (`detections`) or an outline (`segmentations`) of **any** of the labels, looked for in the same job or tasks as `is_annotated`. A label may carry a confidence range; a shape without a confidence was drawn by a person and counts as 1. Each entry is one string because a query string cannot carry nested objects.
     - `has_suggestions` keeps images on which a model's suggestion still waits for a decision (`predictions` with the state `open`), looked for in the same job or tasks as `is_annotated`. A suggestion is no annotation: it changes neither `is_annotated` nor any of the counts.
-    - `review` keeps images with any of the given verdicts. A verdict belongs to the image in this project, not to a job, and is no annotation.
     - `filepath_pattern` is a glob (`*`, `?`) matched case-insensitively against the whole path; `filepath_paths` are directory prefixes combined with OR.
     - Quality, RGB, and `issues` constraints only ever match images whose quality metrics finished computing; an image without completed metrics is excluded as soon as any of them is set.
     """
@@ -93,12 +86,6 @@ class ImageFilterParams(BaseModel):
     has_suggestions: bool | None = Field(
         default=None,
         description="True matches images with at least one open suggestion of a model, False images without one. Accepted and rejected suggestions do not count",
-    )
-
-    # What a review said
-    review: list[ReviewState] | None = Field(
-        default=None,
-        description="Images with any of these verdicts of a review in this project. `unreviewed` stands for images without one",
     )
 
     # Labels of boxes and outlines
@@ -224,10 +211,10 @@ class FilterScope(BaseModel):
     excluded_image_ids: list[UUID] = Field(default_factory=list)
 
 
-class BulkImageTargets(BaseModel):
-    """The images a bulk request acts on, named either explicitly or by filter.
+class BulkTagScopedRequest(BaseModel):
+    """Bulk tag request that names its targets either explicitly or by filter.
 
-    Send `shared_image_ids` for an explicit list, or `scope` to act on every image matching a filter set. Exactly one of the two must be present.
+    Send `shared_image_ids` for an explicit list (the original request shape, unchanged), or `scope` to act on every image matching a filter set. Exactly one of the two must be present.
     """
 
     shared_image_ids: list[UUID] | None = Field(
@@ -235,13 +222,19 @@ class BulkImageTargets(BaseModel):
         max_length=500,
         description="Explicit image IDs to act on. Omit when using `scope`.",
     )
+    tag_ids: list[UUID] = Field(
+        ...,
+        min_length=1,
+        max_length=50,
+        description="Tag IDs to add",
+    )
     scope: FilterScope | None = Field(
         default=None,
         description="Act on every image matching these filters, minus `excluded_image_ids`. Resolved at action time.",
     )
 
     @model_validator(mode="after")
-    def _exactly_one_target(self) -> Self:
+    def _exactly_one_target(self) -> "BulkTagScopedRequest":
         has_ids = bool(self.shared_image_ids)
         has_scope = self.scope is not None
         if has_ids == has_scope:
@@ -253,32 +246,6 @@ class BulkImageTargets(BaseModel):
         if self.scope is None:
             raise ValueError("Request names its images explicitly; there is no scope to resolve")
         return self.scope
-
-
-class BulkTagScopedRequest(BulkImageTargets):
-    """Tags for many images at once."""
-
-    tag_ids: list[UUID] = Field(
-        ...,
-        min_length=1,
-        max_length=50,
-        description="Tag IDs to add",
-    )
-
-
-class BulkReviewRequest(BulkImageTargets):
-    """One verdict for many images at once."""
-
-    state: ReviewVerdict | None = Field(
-        ..., description="The verdict. Null takes the verdict away, so that the image is unreviewed"
-    )
-
-
-class BulkReviewResponse(BaseModel):
-    """What a bulk review did."""
-
-    images_affected: int = Field(..., description="Images that have the verdict now")
-    images_changed: int = Field(..., description="Those that did not have it before")
 
 
 class BulkTagPreviewScopedRequest(BulkTagScopedRequest):
@@ -329,11 +296,6 @@ class SharedImageWithAnnotationPreview(SharedImageWithAnnotations):
     """
 
     annotation_summary: ExploreAnnotationSummary | None = None
-    review_state: ReviewVerdict | None = Field(
-        default=None, description="Verdict of a review. Null while nobody looked"
-    )
-    reviewed_at: datetime | None = None
-    reviewed_by_name: str | None = None
 
 
 class ExplorePageResponse(ExploreResponse):

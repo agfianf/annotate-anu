@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { edgeSpeed, halfAt } from '../../../lib/tile-drag.ts'
-import { gridFor, indexAt, moveBy } from './gallery.ts'
+import { edgeSpeed, gridFor, halfAt, indexAt, moveBy } from './gallery.ts'
 
 const grid = { columns: 4, rowHeight: 100 }
 const lefts = () => [0, 100, 200, 300]

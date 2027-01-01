@@ -1,50 +1,54 @@
-import { useState, type ReactNode } from 'react';
-import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu';
-import { ChevronRight, Plus, Settings } from '@/components/ui/icons';
+import { ChevronDown, ChevronRight, Minus, MoreVertical, Plus, Settings } from '@/components/ui/icons';
+import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { VisibilityToggleButton } from '@/components/ui/VisibilityToggleButton';
-import { cn } from '@/lib/utils';
-import { CheckMark, type CheckState } from '../CheckMark';
 import { ColorDot } from '../ColorDot';
-import { ON_HOVER } from '../on-hover';
 
-/** 'mixed' is for a group whose tags have different filters. */
-type FilterMode = 'idle' | 'include' | 'exclude' | 'mixed';
-
-const FILTERS: Record<FilterMode, { state: CheckState; label: string; title: string }> = {
-  idle: { state: 'off', label: 'off', title: 'Click to show only images with this tag' },
-  include: { state: 'on', label: 'only images with it', title: 'Only images with this tag. Click to leave them out instead.' },
-  exclude: { state: 'out', label: 'images with it left out', title: 'Images with this tag are left out. Click to stop filtering.' },
-  mixed: { state: 'some', label: 'some of its tags', title: 'Click to show only images with this tag' },
-};
+export interface RowAction {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+  variant?: 'default' | 'danger';
+}
 
 interface UnifiedSidebarRowProps {
+  /** Display name */
   name: string;
+  /** Color for indicator */
   color: string;
+  /** Callback when color changes via picker */
   onColorChange?: (color: string) => void;
+  /** Optional usage count */
   count?: number;
-  filterMode?: FilterMode;
-  /** Whether it is shown on the images. */
+  /** Filter mode (tri-state: idle, include, exclude) */
+  /** 'mixed' is for a group whose tags have different filters. */
+  filterMode?: 'idle' | 'include' | 'exclude' | 'mixed';
+  /** Whether visible (eye state) */
   isVisible: boolean;
+  /** Filter toggle callback (undefined = no filter checkbox) */
   onToggleFilter?: () => void;
+  /** Visibility toggle callback */
   onToggleVisibility: () => void;
-  /** A group: a click on the row opens and closes it. */
+  /** Whether this item has children */
   expandable?: boolean;
+  /** Children to render when expanded */
   children?: ReactNode;
-  /** How deep it is in the tree, from 0. */
+  /** Indentation level (0, 1, 2...) */
   indent?: number;
-  /** Rare actions, in the menu at the end. */
-  actions?: ActionItem[];
+  /** Hover action menu items */
+  actions?: RowAction[];
+  /** Show config button (gear icon) */
   showConfigButton?: boolean;
+  /** Config button click callback */
   onConfigClick?: () => void;
+  /** Show add button (plus icon) for quick tag creation */
   showAddButton?: boolean;
+  /** Add button click callback */
   onAddClick?: () => void;
-  /** Settings of the group, above its tags. */
+  /** Configuration panel content to render at top of expanded children */
   configPanelContent?: ReactNode;
 }
 
-const actionClass = 'grid size-6 place-items-center rounded-xs text-gray-600 transition-colors hover:bg-tint/5 hover:text-gray-900';
-
-/** A tag or a group of tags: one line with what it filters, its name and how many images have it. */
 export function UnifiedSidebarRow({
   name,
   color,
@@ -65,87 +69,271 @@ export function UnifiedSidebarRow({
   configPanelContent,
 }: UnifiedSidebarRowProps) {
   const [isExpanded, setIsExpanded] = useState(true);
-  const filter = FILTERS[filterMode];
+  const [showActions, setShowActions] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
 
-  /** What they add to the group has to be seen. */
-  const openWith = (action: () => void) => () => {
-    setIsExpanded(true);
-    action();
+  const handleFilterClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (onToggleFilter) {
+      onToggleFilter();
+    }
+  };
+
+  const handleExpandClick = () => {
+    if (expandable) {
+      setIsExpanded(!isExpanded);
+    }
+  };
+
+  const updateMenuPosition = useCallback(() => {
+    if (menuButtonRef.current) {
+      const rect = menuButtonRef.current.getBoundingClientRect();
+      const menuWidth = 140;
+
+      // Position dropdown below and aligned to the right of the button
+      setMenuPosition({
+        top: rect.bottom + 2,
+        left: rect.right - menuWidth,
+      });
+    }
+  }, []);
+
+  const handleMenuToggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!isMenuOpen) {
+      updateMenuPosition();
+    }
+    setIsMenuOpen(!isMenuOpen);
+  };
+
+  // Update position when menu is open (handle scroll)
+  useEffect(() => {
+    if (isMenuOpen) {
+      updateMenuPosition();
+      window.addEventListener('scroll', updateMenuPosition, true);
+      window.addEventListener('resize', updateMenuPosition);
+
+      return () => {
+        window.removeEventListener('scroll', updateMenuPosition, true);
+        window.removeEventListener('resize', updateMenuPosition);
+      };
+    }
+  }, [isMenuOpen, updateMenuPosition]);
+
+  const handleMenuClose = () => {
+    setIsMenuOpen(false);
+  };
+
+  const handleAddClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsExpanded(true); // Auto-expand when clicking add button
+    if (onAddClick) {
+      onAddClick();
+    }
+  };
+
+  const handleConfigClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsExpanded(true); // Auto-expand when clicking config button
+    if (onConfigClick) {
+      onConfigClick();
+    }
   };
 
   return (
-    <div>
+    <div className="relative">
       <div
-        className={cn('group/row relative flex h-8 cursor-pointer items-center gap-2.5 pr-3 transition-colors', filterMode === 'include' ? 'bg-brand-50' : 'hover:bg-band')}
-        style={{ paddingLeft: 12 + indent * 16 }}
-        onClick={expandable ? () => setIsExpanded(!isExpanded) : onToggleFilter}
+        className="flex items-center gap-2 cursor-pointer hover:bg-gray-100 py-1.5 pr-2 rounded transition-colors group relative"
+        style={{ paddingLeft: `${7 + indent * 16}px` }}
+        onClick={expandable ? handleExpandClick : onToggleFilter}
+        onMouseEnter={() => setShowActions(true)}
+        onMouseLeave={() => setShowActions(false)}
       >
+        {/* Filter Checkbox (tri-state: idle, include, exclude) */}
         {onToggleFilter && (
           <button
             type="button"
-            aria-label={`Filter by ${name}: ${filter.label}`}
-            title={filter.title}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleFilter();
-            }}
-            className="relative shrink-0 rounded-xs after:absolute after:-inset-1.5"
+            aria-label={`Filter by ${name}: ${{ idle: 'off', include: 'only images with it', exclude: 'images with it left out', mixed: 'some of its tags' }[filterMode]}`}
+            onClick={handleFilterClick}
+            className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
+              filterMode === 'include'
+                ? 'bg-brand-600 border-brand-600'
+                : filterMode === 'exclude'
+                ? 'bg-red-500 border-red-500'
+                : filterMode === 'mixed'
+                ? 'bg-white border-brand-600'
+                : 'bg-white border-gray-400 hover:border-brand-600 dark:border-control!'
+            }`}
+            title={
+              filterMode === 'include'
+                ? 'Only images with this tag. Click to leave them out instead.'
+                : filterMode === 'exclude'
+                ? 'Images with this tag are left out. Click to stop filtering.'
+                : 'Click to show only images with this tag'
+            }
           >
-            <CheckMark state={filter.state} />
+            {filterMode === 'include' && (
+              <svg className="w-2 h-2 text-white" viewBox="0 0 12 12" fill="none">
+                <path
+                  d="M2.5 6L5 8.5L9.5 3.5"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+            {filterMode === 'mixed' && <span className="h-1.5 w-1.5 rounded-sm bg-brand-600" />}
+            {filterMode === 'exclude' && (
+              <Minus className="w-2.5 h-2.5 text-white" strokeWidth={3} />
+            )}
           </button>
         )}
 
+        {/* Visibility Eye */}
+        <VisibilityToggleButton
+          isVisible={isVisible}
+          onToggle={onToggleVisibility}
+          size="sm"
+          visibleTitle="Hide on thumbnails"
+          hiddenTitle="Show on thumbnails"
+        />
+
         <ColorDot name={name} color={color} onChange={onColorChange} isFaded={!isVisible} />
 
-        <span title={name} className={cn('min-w-0 flex-1 truncate text-sm', isVisible ? 'text-gray-900' : 'text-gray-600')}>
+        {/* Name */}
+        <span
+          className={`flex-1 text-sm truncate transition-colors ${
+            isVisible ? 'text-slate-700' : 'text-slate-500'
+          }`}
+        >
           {name}
         </span>
 
-        <span className="flex shrink-0 items-center">
-          {/* The menu lies outside of the row, but React brings its clicks here too */}
-          <span className={ON_HOVER} onClick={(event) => event.stopPropagation()}>
-            <span className="flex">
-              {showAddButton && onAddClick && (
-                <button type="button" onClick={openWith(onAddClick)} className={actionClass} title="Add a tag to this group" aria-label={`Add a tag to ${name}`}>
-                  <Plus className="size-3.5" />
-                </button>
-              )}
-              {showConfigButton && onConfigClick && (
-                <button type="button" onClick={openWith(onConfigClick)} className={actionClass} title="Settings of this group" aria-label={`Settings of ${name}`}>
-                  <Settings className="size-3.5" />
-                </button>
-              )}
-              {actions.length > 0 && <ActionsMenu name={name} items={actions} className="size-6" />}
-            </span>
-          </span>
-          {/* Whatever is hidden on the images says so all the time */}
-          <span className={isVisible ? ON_HOVER : undefined}>
-            <VisibilityToggleButton isVisible={isVisible} onToggle={onToggleVisibility} size="md" visibleTitle={`Hide ${name} on thumbnails`} hiddenTitle={`Show ${name} on thumbnails`} className="block" />
-          </span>
-          {count !== undefined && <span className="type-figure ml-1.5 text-gray-600">{count.toLocaleString()}</span>}
-        </span>
+        {/* Count */}
+        {count !== undefined && (
+          <span className="text-xs text-gray-600 tabular-nums">{count}</span>
+        )}
 
+        {/* Add Button (Plus Icon) */}
+        {showAddButton && onAddClick && (
+          <button
+            onClick={handleAddClick}
+            className={`p-1 rounded transition-colors ${
+              showActions
+                ? 'opacity-100 hover:bg-gray-200'
+                : 'sr-only group-focus-within:not-sr-only'
+            }`}
+            title="Add a tag to this group" aria-label={`Add a tag to ${name}`}
+          >
+            <Plus className="w-3.5 h-3.5 text-gray-600" />
+          </button>
+        )}
+
+        {/* Config Button (Gear Icon) */}
+        {showConfigButton && onConfigClick && (
+          <button
+            onClick={handleConfigClick}
+            className={`p-1 rounded transition-colors ${
+              showActions
+                ? 'opacity-100 hover:bg-gray-200'
+                : 'sr-only group-focus-within:not-sr-only'
+            }`}
+            title="Settings of this group" aria-label={`Settings of ${name}`}
+          >
+            <Settings className="w-3.5 h-3.5 text-gray-600" />
+          </button>
+        )}
+
+        {/* Actions Menu */}
+        {actions.length > 0 && (
+          <div className="relative">
+            <button
+              ref={menuButtonRef}
+              type="button"
+              aria-label={`More actions for ${name}`}
+              aria-expanded={isMenuOpen}
+              onClick={handleMenuToggle}
+              className={`p-1 rounded transition-colors ${
+                showActions || isMenuOpen
+                  ? 'opacity-100 hover:bg-gray-200'
+                  : 'sr-only group-focus-within:not-sr-only'
+              }`}
+            >
+              <MoreVertical className="w-3.5 h-3.5 text-gray-600" />
+            </button>
+          </div>
+        )}
+
+        {/* Expand Chevron */}
         {expandable && (
           <button
             type="button"
             aria-label={`Tags of ${name}`}
             aria-expanded={isExpanded}
-            onClick={(event) => {
-              event.stopPropagation();
+            onClick={(e) => {
+              e.stopPropagation();
               setIsExpanded(!isExpanded);
             }}
-            className={cn(actionClass, '-ml-1.5 -mr-1.5 shrink-0')}
+            className="p-0.5 hover:bg-gray-200 rounded transition-colors"
           >
-            <ChevronRight className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', isExpanded && 'rotate-90')} />
+            {isExpanded ? (
+              <ChevronDown className="w-3.5 h-3.5 text-gray-600" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-gray-600" />
+            )}
           </button>
         )}
       </div>
 
-      {expandable && isExpanded && (
+      {/* Dropdown Menu (Portal) */}
+      {isMenuOpen && actions.length > 0 && createPortal(
         <>
-          {configPanelContent}
+          {/* Click-outside overlay */}
+          <div
+            className="fixed inset-0 z-[9998]"
+            onClick={handleMenuClose}
+          />
+
+          <div
+            className="fixed bg-white border border-gray-200 rounded-lg shadow-xl z-[9999] min-w-[140px] py-1"
+            style={{
+              top: `${menuPosition.top}px`,
+              left: `${menuPosition.left}px`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {actions.map((action, idx) => (
+              <button
+                key={idx}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  action.onClick();
+                  handleMenuClose();
+                }}
+                className={`w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 transition-colors ${
+                  action.variant === 'danger'
+                    ? 'text-red-600 hover:bg-red-50'
+                    : 'text-slate-600 hover:bg-gray-100'
+                }`}
+              >
+                <span className="w-3.5 h-3.5">{action.icon}</span>
+                <span>{action.label}</span>
+              </button>
+            ))}
+          </div>
+        </>,
+        document.body
+      )}
+
+      {/* Children (nested items) */}
+      {expandable && isExpanded && (
+        <div className="animate-in slide-in-from-top-1 duration-150">
+          {configPanelContent && <div className="mb-1">{configPanelContent}</div>}
           {children}
-        </>
+        </div>
       )}
     </div>
   );

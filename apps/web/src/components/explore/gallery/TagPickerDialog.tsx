@@ -4,10 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import CategoryGroup from '@/components/CategoryGroup';
 import { Button } from '@/components/ui/button';
-import { Plus, Tag as TagIcon } from '@/components/ui/icons';
+import { Plus, Search, Tag as TagIcon } from '@/components/ui/icons';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
-import { SearchField } from '@/components/ui/SearchField';
 import type { Tag } from '@/lib/data-management-client';
 import { tagCategoriesQuery } from '@/lib/explore-queries';
 import { filterCategoriesBySearch } from '@/lib/tag-utils';
@@ -100,12 +99,22 @@ export function TagPickerDialog({ projectId, mode, scope, presentTags, isPending
           {mode === 'add' ? 'Tags group images, for example by quality or by scene.' : undefined}
         </EmptyState>
       ) : (
-        <div className="space-y-3">
-          <SearchField label="Search tags" value={search} onChange={setSearch} className="block" />
+        <div className="even-borders space-y-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+            <input
+              type="text"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              aria-label="Search tags"
+              placeholder="Search tags"
+              className="field pl-9"
+            />
+          </div>
           {shown.length === 0 ? (
             <p className="py-6 text-center text-sm text-gray-600">No tag is called &quot;{search}&quot;.</p>
           ) : (
-            <div className="divide-y divide-rule border border-rule">
+            <div className="space-y-2">
               {shown.map((category) => (
                 <CategoryGroup
                   key={category.id}

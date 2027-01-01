@@ -45,7 +45,6 @@ export interface FilterSnapshot {
   job_id?: number;
   is_annotated?: boolean;
   has_suggestions?: boolean;
-  review?: ('good' | 'needs_fix' | 'unreviewed')[];
   labels?: string[];
   filepath_pattern?: string;
   filepath_paths?: string[];

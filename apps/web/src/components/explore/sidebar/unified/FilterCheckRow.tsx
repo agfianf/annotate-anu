@@ -1,7 +1,6 @@
 /** A filter that is on or off, with how many of the images found it applies to. */
 
-import { cn } from '@/lib/utils';
-import { CheckMark } from '../CheckMark';
+import { Check } from '@/components/ui/icons';
 
 interface FilterCheckRowProps {
   name: string;
@@ -9,14 +8,12 @@ interface FilterCheckRowProps {
   label: string;
   /** Color of the square before the name. */
   color?: string;
-  /** Class with the colour of the dot before the name, for a status. */
-  dot?: string;
   count?: number;
   isOn: boolean;
   onToggle: () => void;
 }
 
-export function FilterCheckRow({ name, label, color, dot, count, isOn, onToggle }: FilterCheckRowProps) {
+export function FilterCheckRow({ name, label, color, count, isOn, onToggle }: FilterCheckRowProps) {
   return (
     <button
       type="button"
@@ -24,15 +21,21 @@ export function FilterCheckRow({ name, label, color, dot, count, isOn, onToggle 
       aria-checked={isOn}
       aria-label={label}
       onClick={onToggle}
-      className={cn('flex h-8 w-full items-center gap-2.5 px-3 text-left transition-colors focus-visible:-outline-offset-2', isOn ? 'bg-brand-50' : 'hover:bg-band')}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-gray-100"
     >
-      <CheckMark state={isOn ? 'on' : 'off'} />
-      {color && <span aria-hidden="true" className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: color }} />}
-      {dot && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', dot)} />}
-      <span className="min-w-0 flex-1 truncate text-sm text-gray-900" title={name}>
+      <span
+        aria-hidden="true"
+        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 transition-colors ${
+          isOn ? 'border-brand-600 bg-brand-600 text-white' : 'border-gray-400 bg-white dark:border-control!'
+        }`}
+      >
+        {isOn && <Check className="h-3 w-3" strokeWidth={3} />}
+      </span>
+      {color && <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: color }} />}
+      <span className="min-w-0 flex-1 truncate text-sm text-slate-700" title={name}>
         {name}
       </span>
-      {count !== undefined && <span className="type-figure text-gray-600">{count.toLocaleString()}</span>}
+      {count !== undefined && <span className="text-xs tabular-nums text-gray-600">{count.toLocaleString()}</span>}
     </button>
   );
 }

@@ -3,7 +3,6 @@
 from sqlalchemy import (
     BigInteger,
     Boolean,
-    CheckConstraint,
     Column,
     DateTime,
     Float,
@@ -360,28 +359,7 @@ project_images = Table(
         nullable=False,
         server_default=text("now()"),
     ),
-    Column(
-        "review_state",
-        String(20),
-        nullable=True,
-        comment="Verdict of a review in Explore: good or needs_fix, null while nobody looked",
-    ),
-    Column(
-        "reviewed_by",
-        UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="SET NULL", name="fk_project_images_reviewed_by"),
-        nullable=True,
-        comment="User who gave the verdict",
-    ),
-    Column(
-        "reviewed_at",
-        DateTime(timezone=True),
-        nullable=True,
-        comment="When the verdict was given",
-    ),
-    CheckConstraint("review_state IN ('good', 'needs_fix')", name="ck_project_images_review_state"),
     # Indexes
-    Index("ix_project_images_review", "project_id", "review_state"),
     Index("ix_project_images_project", "project_id"),
     Index("ix_project_images_image", "shared_image_id"),
     Index("ix_project_images_unique", "project_id", "shared_image_id", unique=True),

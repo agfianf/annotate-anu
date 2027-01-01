@@ -4,10 +4,14 @@ import { test } from 'node:test'
 
 /* Holds two rules of DESIGN.md. */
 
+/* Explore keeps the look it has. Some of its parts lie loose in components/. */
+const KEPT =
+  /^(components\/(explore|analytics)\/|components\/(CategoryGroup|ProjectExploreTab|TagSelectorDropdown)\.tsx$)/
+
 const src = new URL('../', import.meta.url)
 const files = (readdirSync(src, { recursive: true }) as string[])
   .map((path) => path.replaceAll('\\', '/'))
-  .filter((path) => /\.tsx?$/.test(path) && !path.endsWith('.test.ts'))
+  .filter((path) => /\.tsx?$/.test(path) && !path.endsWith('.test.ts') && !KEPT.test(path))
 
 const places = (pattern: RegExp) =>
   files.flatMap((path) => {

@@ -4,37 +4,55 @@ import { useCallback, useState } from 'react';
 export type GridSize = 'xs' | 's' | 'm' | 'l' | 'xl';
 
 interface GridSizeConfig {
+  key: GridSize;
   label: string;
+  shortLabel: string;
   targetRowHeight: number;
+  thumbnailSize: string;
 }
 
 export const GRID_SIZE_CONFIGS: Record<GridSize, GridSizeConfig> = {
   xs: {
+    key: 'xs',
     label: 'Extra Small',
+    shortLabel: 'XS',
     targetRowHeight: 80,
+    thumbnailSize: '1x',
   },
   s: {
+    key: 's',
     label: 'Small',
+    shortLabel: 'S',
     targetRowHeight: 120,
+    thumbnailSize: '1x',
   },
   m: {
+    key: 'm',
     label: 'Medium',
+    shortLabel: 'M',
     targetRowHeight: 200,
+    thumbnailSize: '2x',
   },
   l: {
+    key: 'l',
     label: 'Large',
+    shortLabel: 'L',
     targetRowHeight: 300,
+    thumbnailSize: '4x',
   },
   xl: {
+    key: 'xl',
     label: 'Extra Large',
+    shortLabel: 'XL',
     targetRowHeight: 400,
+    thumbnailSize: '4x',
   },
 };
 
 export const GRID_SIZES: GridSize[] = ['xs', 's', 'm', 'l', 'xl'];
 
 /** Between the tiles, in px. */
-export const GRID_SPACING = 6;
+export const GRID_SPACING = 4;
 
 const GRID_SIZE_STORAGE_KEY = 'explore-grid-size';
 const GRID_WIDTH_STORAGE_KEY = 'explore-grid-width';

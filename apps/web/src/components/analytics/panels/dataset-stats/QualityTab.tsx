@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ChevronRight } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/PageState';
-import { ProgressBar } from '@/components/ui/ProgressBar';
-import { Remark } from '@/components/versions/Remark';
 import type { PanelProps, QualityBucket } from '@/types/analytics';
 import type { ExploreFilters } from '@/lib/data-management-client';
 import type { useEnhancedDatasetStats } from '@/hooks/useEnhancedDatasetStats';
@@ -11,7 +9,7 @@ import { useQualityProgress } from '@/hooks/useQualityProgress';
 import { projectQuery } from '@/lib/queries';
 import { plural } from '@/lib/plural';
 import { FilterHistogram } from '../../shared/FilterHistogram';
-import { FilterRow, PanelContainer, Section } from '../../shared/PanelComponents';
+import { PanelContainer, Section } from '../../shared/PanelComponents';
 
 type Stats = NonNullable<ReturnType<typeof useEnhancedDatasetStats>['data']>;
 
@@ -19,8 +17,8 @@ interface Metric {
   field: { [K in keyof Stats]-?: Stats[K] extends QualityBucket[] ? K : never }[keyof Stats];
   title: string;
   info: string;
-  finding?: (share: string, bucket: string) => string;
   toFilter: (min: number, max: number) => Partial<ExploreFilters>;
+  color?: string;
 }
 
 // The quality charts, in the order they are shown.
@@ -29,8 +27,6 @@ const METRICS: Metric[] = [
     field: 'quality_distribution',
     title: 'Overall quality',
     info: 'All measures below in one score, from 0 for poor to 1 for excellent. Choose bars to filter the images.',
-    // "Good (0.5-0.7)" becomes "good"
-    finding: (share, bucket) => `${share} checked images are ${bucket.split(' (')[0].toLowerCase()}`,
     toFilter: (min, max) => ({ quality_min: min, quality_max: max }),
   },
   {
@@ -65,23 +61,26 @@ const COLOR_METRICS: Metric[] = [
     title: 'Red',
     info: 'The average red of an image, from 0 to 1.',
     toFilter: (min, max) => ({ red_min: min, red_max: max }),
+    color: '#DC2626',
   },
   {
     field: 'green_histogram',
     title: 'Green',
     info: 'The average green of an image, from 0 to 1.',
     toFilter: (min, max) => ({ green_min: min, green_max: max }),
+    color: '#16A34A',
   },
   {
     field: 'blue_histogram',
     title: 'Blue',
     info: 'The average blue of an image, from 0 to 1.',
     toFilter: (min, max) => ({ blue_min: min, blue_max: max }),
+    color: '#2563EB',
   },
 ];
 
 const issueName = (issue: string) => issue.replace(/_/g, ' ');
-const LIST_CLASS = '-mx-4 -mb-2 sm:-mx-6';
+const ROW_CLASS = '-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-3 rounded px-1.5 py-1.5 text-left text-sm transition-colors hover:bg-gray-100';
 
 /** How good the images are, and the check that finds it out. */
 export function QualityTab({
@@ -118,7 +117,7 @@ export function QualityTab({
   const issues = Object.entries(data.issue_breakdown).filter(([, count]) => count > 0);
 
   if (data.total_images === 0) {
-    return <EmptyState title="No images yet">Add images to the project to see here which are blurry, dark or duplicates.</EmptyState>;
+    return <p className="p-4 text-sm text-gray-600">Add images to the project to see here which are blurry, dark or duplicates.</p>;
   }
 
   const charts = (metrics: Metric[]) =>
@@ -129,9 +128,9 @@ export function QualityTab({
   return (
     <PanelContainer>
       {(job.isProcessing || unchecked > 0 || failed > 0 || problem) && (
-        <Section>
-          <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <p className="type-figure text-gray-900">
+        <div className="space-y-2 text-sm">
+          <div className="flex min-h-9 items-center justify-between gap-3">
+            <p className="tabular-nums text-gray-700">
               {job.isProcessing ? `Checked ${job.processed.toLocaleString()} of ${plural(job.total, 'image')}` : `${completed.toLocaleString()} of ${plural(data.total_images, 'image')} checked`}
             </p>
             {mayProcess &&
@@ -147,61 +146,59 @@ export function QualityTab({
                 )
               ))}
           </div>
-          {job.isProcessing ? (
-            <div role="progressbar" aria-label="Images checked" aria-valuenow={Math.round(job.progressPct)} aria-valuemin={0} aria-valuemax={100}>
-              <ProgressBar done={job.progressPct} total={100} />
+          {job.isProcessing && (
+            <div role="progressbar" aria-label="Images checked" aria-valuenow={Math.round(job.progressPct)} aria-valuemin={0} aria-valuemax={100} className="h-1.5 bg-gray-200">
+              <div className="h-full bg-brand-500 transition-[width] duration-300" style={{ width: `${job.progressPct}%` }} />
             </div>
-          ) : (
-            <ProgressBar done={completed} total={data.total_images} />
           )}
-          {failed > 0 && (
-            <Remark tone="bad" className="mt-3">
-              {plural(failed, 'image')} could not be checked.
-            </Remark>
-          )}
+          {failed > 0 && <p className="text-red-700">{plural(failed, 'image')} could not be checked.</p>}
           {problem && (
-            <Remark tone="bad" role="alert" className="mt-3">
+            <p role="alert" className="text-red-700 [overflow-wrap:anywhere]">
               {problem}
-            </Remark>
+            </p>
           )}
-        </Section>
+        </div>
       )}
 
       {completed > 0 && (
         <>
           {issues.length > 0 && (
             <Section title="Problems found" info="Choose a problem to show its images.">
-              <ul className={LIST_CLASS}>
+              <ul>
                 {issues.map(([issue, count]) => (
-                  <FilterRow key={issue} onClick={() => onFilterUpdate({ issues: [issue] })}>
-                    <span className="flex-1 truncate first-letter:uppercase">{issueName(issue)}</span>
-                    <span className="type-figure">{count.toLocaleString()}</span>
-                  </FilterRow>
+                  <li key={issue}>
+                    <button type="button" className={ROW_CLASS} onClick={() => onFilterUpdate({ issues: [issue] })}>
+                      <span className="flex-1 truncate text-gray-900 first-letter:uppercase">{issueName(issue)}</span>
+                      <span className="tabular-nums text-gray-600">{count.toLocaleString()}</span>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-gray-500" />
+                    </button>
+                  </li>
                 ))}
               </ul>
             </Section>
           )}
           {data.flagged_images.length > 0 && (
             <Section title="Worst images">
-              <ul className={LIST_CLASS}>
+              <ul>
                 {data.flagged_images.slice(0, 5).map((image) => (
-                  <FilterRow key={image.shared_image_id} onClick={() => onFilterUpdate({ image_uids: [image.shared_image_id] })}>
-                    <span className="flex-1 truncate" title={image.filename}>
-                      {image.filename}
-                    </span>
-                    <span className="max-w-[50%] truncate text-xs text-gray-600">{image.issues.map(issueName).join(', ')}</span>
-                  </FilterRow>
+                  <li key={image.shared_image_id}>
+                    <button type="button" className={ROW_CLASS} onClick={() => onFilterUpdate({ image_uids: [image.shared_image_id] })}>
+                      <span className="flex-1 truncate text-gray-900" title={image.filename}>
+                        {image.filename}
+                      </span>
+                      <span className="max-w-[50%] truncate text-gray-600">{image.issues.map(issueName).join(', ')}</span>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-gray-500" />
+                    </button>
+                  </li>
                 ))}
               </ul>
             </Section>
           )}
           {charts(METRICS)}
           {showsColors && charts(COLOR_METRICS)}
-          <Section>
-            <Button variant="outline" size="sm" onClick={() => setShowsColors(!showsColors)}>
-              {showsColors ? 'Hide the colors' : 'Show red, green and blue'}
-            </Button>
-          </Section>
+          <Button variant="outline" size="sm" onClick={() => setShowsColors(!showsColors)}>
+            {showsColors ? 'Hide the colors' : 'Show red, green and blue'}
+          </Button>
         </>
       )}
     </PanelContainer>
