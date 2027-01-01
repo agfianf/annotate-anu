@@ -2,12 +2,13 @@
 
 const isAtSet = ({ pathname, search }: Location, setId: string) => pathname === '/annotation' && new URLSearchParams(search).get('setId') === setId
 
-/** Opens the set in its tab, or goes to that tab when it is open. False when the browser does not allow a new tab. */
-export function openSetTab(setId: string): boolean {
+/** Opens the set in its tab, or goes to that tab when it is open, at this image if one is given. False when the browser does not allow a new tab. */
+export function openSetTab(setId: string, imageId?: string): boolean {
   const tab = window.open('', `annotate-${setId}`)
   if (!tab) return false
   // Going to the address again would load the page again, with what is not saved yet
-  if (!isAtSet(tab.location, setId)) tab.location.href = `/annotation?${new URLSearchParams({ setId })}`
+  const isThere = isAtSet(tab.location, setId) && (!imageId || new URLSearchParams(tab.location.search).get('imageId') === imageId)
+  if (!isThere) tab.location.href = `/annotation?${new URLSearchParams({ setId, ...(imageId && { imageId }) })}`
   tab.focus()
   return true
 }

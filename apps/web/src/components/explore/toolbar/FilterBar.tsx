@@ -1,10 +1,9 @@
 /** What the gallery shows: how many images, which filters are on, and what to do with the result. */
 
-import { Link } from '@tanstack/react-router';
 import { Bot, Edit3, Eye, EyeOff, Link as LinkIcon, Maximize2, Minimize2, RefreshCw, X } from '@/components/ui/icons';
 import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { daysLeftOf, MOST_IMAGES_IN_SET, nameOf } from '@/lib/annotate-set';
+import { MOST_IMAGES_IN_SET } from '@/lib/annotate-set';
 import type { ReviewState, Tag } from '@/lib/data-management-client';
 import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -40,7 +39,7 @@ interface FilterBarProps {
   onClearSelection: () => void;
   /** Sends a model over the selected images, or over all that match. Only for those who may start one. */
   onAutoLabel?: () => void;
-  /** Opens what the filters found on the annotation page, or the set that was made last. Only for those who may annotate. */
+  /** Opens what the filters found on the annotation page. Only for those who may annotate. */
   set?: AnnotateSetActions;
   onCopyViewLink: () => void;
   onRefresh: () => void;
@@ -198,7 +197,7 @@ export function FilterBar({
       {canAnnotate && (
         <button
           type="button" className={`${textButton} ${objects ? '' : '-ml-3'}`} disabled={isPending || set.busy !== null} onPointerEnter={set.prepare} onFocus={set.prepare} onClick={() => void set.annotate()}
-          title={`${isTooMuch ? `A set holds ${MOST_IMAGES_IN_SET.toLocaleString()} images at most, so these are the first of ${matching.toLocaleString()}. ` : ''}Open them together as a temporary set in a new tab, whatever jobs they are in${set.current ? '. This takes the place of the set before' : ''}`}
+          title={`${isTooMuch ? `A set holds ${MOST_IMAGES_IN_SET.toLocaleString()} images at most, so these are the first of ${matching.toLocaleString()}. ` : ''}Open them together as a new temporary set in a new tab, whatever jobs they are in`}
         >
           <Edit3 className="size-3.5" />
           Annotate {isTooMuch ? `the first ${MOST_IMAGES_IN_SET.toLocaleString()}` : plural(matching, 'image')}
@@ -227,22 +226,6 @@ export function FilterBar({
       )}
 
       <div className="ml-auto flex items-center">
-        {/* Away while something is selected: the row would break in two and push the images down */}
-        {set?.current && !isReviewing && selectedCount === 0 && (
-          <Link
-            to="/annotation" search={{ setId: set.current.id }} className={textButton}
-            title={`The temporary set in its own tab: ${nameOf(set.current)}, ${plural(set.current.entries.length, 'image')}, kept for ${plural(daysLeftOf(set.current), 'more day')}`}
-            onClick={event => {
-              // With a key held down, the browser opens it the way that was asked for
-              if (event.ctrlKey || event.metaKey || event.shiftKey || !set.current) return;
-              event.preventDefault();
-              set.open(set.current.id);
-            }}
-          >
-            <Edit3 className="size-3.5" />
-            Back to the set ({set.current.entries.length.toLocaleString()})
-          </Link>
-        )}
         {resume && (
           <button type="button" className={`${textButton} max-w-52`} onClick={resume.onResume} title={`Open ${resume.filename}, where you left off`}>
             <span className="truncate">Resume at {resume.filename}</span>

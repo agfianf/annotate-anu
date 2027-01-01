@@ -40,7 +40,7 @@ interface SetInfo {
   /** Which images are not in it, and why. */
   leftOut: string | null
   /** To say how long it is kept. Null with the name. */
-  kept: Pick<AnnotateSet, 'createdAt'> | null
+  kept: Pick<AnnotateSet, 'createdAt' | 'restoredAt' | 'archivedAt'> | null
   onBack: () => void
   /** Undefined as long as there is nothing to finish. */
   onFinish?: () => void
@@ -118,10 +118,10 @@ const SetTitle = ({ project, readme, name, images, jobs, leftOut, kept, onBack }
         {kept && (
           <span
             tabIndex={0} className="flex shrink-0 cursor-help items-center gap-1 self-center rounded-xs border border-dashed border-brand-600 px-1.5 py-0.5 text-xs font-medium text-brand-700 max-sm:hidden"
-            title={`This list is only in this browser, until ${lastDayOf(kept).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })} or until you finish it. What you change is saved in the jobs and stays.`}
+            title={kept.archivedAt !== undefined ? 'This list was finished or put away. It stays in this browser until you delete it in Explore.' : `This list is only in this browser, until ${lastDayOf(kept).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })} or until you finish it. What you change is saved in the jobs and stays.`}
           >
             <Clock className="size-3.5" />
-            {plural(daysLeftOf(kept), 'day')} left
+            {kept.archivedAt !== undefined ? 'Archived' : `${plural(daysLeftOf(kept), 'day')} left`}
           </span>
         )}
         {name !== null && <span className="truncate text-sm text-gray-700" title={name}>{name}</span>}

@@ -230,6 +230,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     if (event.key === 'Escape') {
       if (hasSelection) clearSelection();
       else if (objectSelection.hasSelection) clearObjects();
+      else if (set?.report) set.dismissReport();
       else if (isPanelOpen) setIsPanelOpen(false);
       else if (isReviewing) toggleReview();
       else if (isFullView) exitFullView();

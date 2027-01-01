@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { keepInTab, setById, type SetEntry } from '../lib/annotate-set'
+import { setById, type SetEntry } from '../lib/annotate-set'
 import { setsApi, type Label, type SetImage, type SetJob } from '../lib/api-client'
 import { describeServiceError } from '../lib/api-error'
 import { retried } from '../lib/retry'
@@ -11,9 +11,8 @@ const isSame = (before: readonly SetImage[], after: readonly SetImage[]) => befo
 
 /** A set with its images and the jobs they are in. What Explore found is there at once. */
 export function useSetContext(setId: string | null) {
-  // As it was when the page opened. Another tab may make a new set of the project meanwhile, and the work here goes on
+  // As it was when the page opened. Another tab may put it away or delete it meanwhile, and the work here goes on
   const set = useMemo(() => (setId === null ? null : setById(setId)), [setId])
-  useEffect(() => { if (set) keepInTab(set) }, [set])
   const { data, error, isError, refetch } = useQuery({ ...setQuery(setId ?? ''), enabled: setId !== null })
 
   // A new list would load every annotation again, so the one on screen stays as long as it has the same images

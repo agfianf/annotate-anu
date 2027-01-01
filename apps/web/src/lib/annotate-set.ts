@@ -12,11 +12,12 @@ export const MOST_IMAGES_IN_SET = 2000
 export const MOST_OBJECTS_IN_SET = 5000
 
 const KEPT_FOR_MS = 14 * 24 * 60 * 60_000
+/** Sets of one project in this browser, with those in the archive. There is room for about 5 MB, and a full set can take 0.2. */
+export const MOST_SETS = 20
+/** With the id of the set behind it. Until each project could have several, it was the id of the project. */
 const KEY = 'annotate-set:'
 /** Which images of it were opened, apart from the set because it is written at every step. */
 const OPENED_KEY = 'annotate-set-opened:'
-/** The set of this tab, which goes on after a new one took its place in the browser. */
-const TAB_KEY = 'annotate-set-of-tab'
 
 export interface SetEntry {
   jobImageId: string
@@ -34,6 +35,12 @@ export interface AnnotateSet {
   /** What the matches of its first images have in common, in the words of the filters. */
   why: string
   createdAt: number
+  /** When its images or matches last became others, to tell a page that shows it from before. */
+  changedAt?: number
+  /** When somebody finished it or put it away. Until it is brought back, it is kept and not worked on. */
+  archivedAt?: number
+  /** When it came back from there. Its days count from then. */
+  restoredAt?: number
   /** How many images came later, from other filters. */
   added: number
   /** The address of Explore it was made from, without the path, to go back to the same filters. */
@@ -62,7 +69,7 @@ export function newSet(origin: SetOrigin, found: FoundImages, now = Date.now()):
 }
 
 /** The set with more images at its end. One that is in it already keeps its place and gets the new matches as well. */
-export function withMore(set: AnnotateSet, { why }: Pick<SetOrigin, 'why'>, found: FoundImages): AnnotateSet {
+export function withMore(set: AnnotateSet, { why }: Pick<SetOrigin, 'why'>, found: FoundImages, now = Date.now()): AnnotateSet {
   const more = new Map(found.images.map(({ id, matches }) => [id, matches]))
   const entries = set.entries.map((entry) => {
     const matches = (more.get(entry.jobImageId) ?? []).filter((id) => !entry.matches.includes(id))
@@ -75,9 +82,15 @@ export function withMore(set: AnnotateSet, { why }: Pick<SetOrigin, 'why'>, foun
   const added = [...more].slice(0, room).map(([jobImageId, matches]): SetEntry => ({ jobImageId, matches, ...(why !== set.why && { why }) }))
   const { withoutJob, overLimit } = leftOutOf(found)
   return {
-    ...set, entries: [...entries, ...added], added: set.added + added.length,
+    ...set, changedAt: now, entries: [...entries, ...added], added: set.added + added.length,
     leftOut: { withoutJob: set.leftOut.withoutJob + withoutJob, overLimit: set.leftOut.overLimit + overLimit + more.size - added.length },
   }
+}
+
+/** What `withMore` did: how many images are new, how many shapes are marked on those that were there, and the first new image. */
+export function addedTo(before: AnnotateSet, after: AnnotateSet): { images: number; objects: number; first: string | null } {
+  const matches = ({ entries }: AnnotateSet) => entries.slice(0, before.entries.length).reduce((sum, entry) => sum + entry.matches.length, 0)
+  return { images: after.entries.length - before.entries.length, objects: matches(after) - matches(before), first: after.entries[before.entries.length]?.jobImageId ?? null }
 }
 
 export const nameOf = ({ name, added }: Pick<AnnotateSet, 'name' | 'added'>): string => (added > 0 ? `${name}, and ${added.toLocaleString()} more` : name)
@@ -85,10 +98,15 @@ export const nameOf = ({ name, added }: Pick<AnnotateSet, 'name' | 'added'>): st
 /** Why the matches of an image are in the set. */
 export const reasonOf = (set: AnnotateSet, entry: SetEntry): string => entry.why ?? set.why
 
-export const lastDayOf = ({ createdAt }: Pick<AnnotateSet, 'createdAt'>): Date => new Date(createdAt + KEPT_FOR_MS)
+type Dated = Pick<AnnotateSet, 'createdAt' | 'restoredAt'>
+
+export const lastDayOf = ({ createdAt, restoredAt = createdAt }: Dated): Date => new Date(restoredAt + KEPT_FOR_MS)
+
+/** One in the archive stays until somebody deletes it. */
+const isKept = (set: AnnotateSet, now: number) => set.archivedAt !== undefined || now < lastDayOf(set).getTime()
 
 /** How long the list is still kept, in whole days that have begun. */
-export const daysLeftOf = (set: Pick<AnnotateSet, 'createdAt'>, now = Date.now()): number => Math.max(1, Math.ceil((lastDayOf(set).getTime() - now) / (24 * 60 * 60_000)))
+export const daysLeftOf = (set: Dated, now = Date.now()): number => Math.max(1, Math.ceil((lastDayOf(set).getTime() - now) / (24 * 60 * 60_000)))
 
 /** Which images are missing and why, or null when none is. */
 export function leftOutWords({ withoutJob, overLimit }: AnnotateSet['leftOut'], gone = 0): string | null {
@@ -100,11 +118,18 @@ export function leftOutWords({ withoutJob, overLimit }: AnnotateSet['leftOut'], 
   return parts.length > 0 ? `${parts.join('. ')}.` : null
 }
 
-/* ---------- kept in this browser, one for each project ---------- */
+/* ---------- kept in this browser ---------- */
 
 const listeners = new Set<() => void>()
-/** The text that was read last with what it means, so that the same set is the same object. */
+/** The text of each key that was read last with what it means, so that the same set is the same object. */
 const read = new Map<string, { text: string; set: AnnotateSet | null }>()
+/** The sets of a project, as long as somebody is told about changes. Reading them compares megabytes. */
+const lists = new Map<string, readonly AnnotateSet[]>()
+
+function changed(): void {
+  lists.clear()
+  listeners.forEach((listener) => listener())
+}
 
 function parsed(text: string): AnnotateSet | null {
   try {
@@ -115,103 +140,135 @@ function parsed(text: string): AnnotateSet | null {
   }
 }
 
-/** The current set of a project, or null. */
-export function setOfProject(projectId: string, now = Date.now()): AnnotateSet | null {
-  const text = localStorage.getItem(KEY + projectId)
+function readKey(key: string): AnnotateSet | null {
+  const text = localStorage.getItem(key)
   if (text === null) return null
-  let known = read.get(projectId)
+  let known = read.get(key)
   if (known?.text !== text) {
     known = { text, set: parsed(text) }
-    read.set(projectId, known)
+    read.set(key, known)
   }
-  return known.set && now - known.set.createdAt < KEPT_FOR_MS ? known.set : null
+  return known.set
 }
 
 export const projectOfSet = (setId: string): string | null => /^p(.+)-[^-]+$/.exec(setId)?.[1] ?? null
 
-function setOfTab(now = Date.now()): AnnotateSet | null {
+/** The one set that a project could have before gets a key like the others. */
+function carryOver(projectId: string): void {
+  const text = localStorage.getItem(KEY + projectId)
+  if (text === null) return
+  const set = parsed(text)
+  const opened = localStorage.getItem(OPENED_KEY + projectId)
+  // First away and then back, because there may be no room for both
+  localStorage.removeItem(KEY + projectId)
+  localStorage.removeItem(OPENED_KEY + projectId)
+  if (!set) return
+  localStorage.setItem(KEY + set.id, text)
   try {
-    const set = parsed(sessionStorage.getItem(TAB_KEY) ?? '')
-    return set && now - set.createdAt < KEPT_FOR_MS ? set : null
+    const kept = JSON.parse(opened ?? 'null') as { id: string; images: string[] } | null
+    if (kept?.id === set.id) localStorage.setItem(OPENED_KEY + set.id, JSON.stringify(kept.images))
   } catch {
-    return null
+    // They are counted again
   }
 }
 
-/** The set with this id, or null when it is too old or finished, or when another one took its place and this tab never had it. */
-export function setById(setId: string): AnnotateSet | null {
+const keysOfSets = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '').filter((key) => key.startsWith(KEY))
+
+let before: readonly AnnotateSet[] = []
+
+/** The sets of a project, the newest first, with those in the archive. */
+export function setsOfProject(projectId: string, now = Date.now()): readonly AnnotateSet[] {
+  const known = lists.get(projectId)
+  if (known) return known
+  carryOver(projectId)
+  const found = keysOfSets()
+    .filter((key) => projectOfSet(key.slice(KEY.length)) === projectId)
+    .flatMap((key) => readKey(key) ?? [])
+    .filter((set) => isKept(set, now))
+    .sort((a, b) => b.createdAt - a.createdAt)
+  // React asks twice and wants the same list
+  if (before.length !== found.length || found.some((set, i) => set !== before[i])) before = found
+  if (listeners.size > 0) lists.set(projectId, before)
+  return before
+}
+
+/** The set with this id, or null when it is too old or was deleted. */
+export function setById(setId: string, now = Date.now()): AnnotateSet | null {
   const projectId = projectOfSet(setId)
-  const set = projectId === null ? null : setOfProject(projectId)
-  if (set?.id === setId) return set
-  const here = setOfTab()
-  return here?.id === setId ? here : null
-}
-
-/** So that a reload of this tab finds it again, also after Explore made a new one in another tab. */
-export function keepInTab(set: AnnotateSet): void {
-  try {
-    sessionStorage.setItem(TAB_KEY, JSON.stringify(set))
-  } catch {
-    // Without room for it only the reload after a new set is lost
-  }
+  if (projectId === null) return null
+  carryOver(projectId)
+  const set = readKey(KEY + setId)
+  return set && isKept(set, now) ? set : null
 }
 
 /** Ids in their jobs of the images of this set that somebody had on the screen. */
-export function openedOf({ id, projectId }: Pick<AnnotateSet, 'id' | 'projectId'>): string[] {
+export function openedOf(setId: string): string[] {
   try {
-    const kept = JSON.parse(localStorage.getItem(OPENED_KEY + projectId) ?? 'null') as { id: string; images: string[] } | null
-    return kept?.id === id ? kept.images : []
+    const images: unknown = JSON.parse(localStorage.getItem(OPENED_KEY + setId) ?? '[]')
+    return Array.isArray(images) ? images : []
   } catch {
     return []
   }
 }
 
-export function keepOpened({ id, projectId }: Pick<AnnotateSet, 'id' | 'projectId'>, images: Iterable<string>): void {
-  // A set that was replaced does not write over the one that is there now
-  if (setOfProject(projectId)?.id !== id) return
+export function keepOpened(setId: string, images: Iterable<string>): void {
+  // Nothing would clear this away for a set that was deleted
+  if (localStorage.getItem(KEY + setId) === null) return
   try {
-    localStorage.setItem(OPENED_KEY + projectId, JSON.stringify({ id, images: [...images] }))
+    localStorage.setItem(OPENED_KEY + setId, JSON.stringify([...images]))
   } catch {
     // It is counted again from here after a reload
   }
 }
 
-/** The work is done, so the list goes. The annotations are in the jobs. */
-export function dropSet({ id, projectId }: Pick<AnnotateSet, 'id' | 'projectId'>): void {
-  if (setOfProject(projectId)?.id === id) {
-    localStorage.removeItem(KEY + projectId)
-    localStorage.removeItem(OPENED_KEY + projectId)
-  }
-  if (setOfTab()?.id === id) sessionStorage.removeItem(TAB_KEY)
-  listeners.forEach((listener) => listener())
+function remove(setId: string): void {
+  localStorage.removeItem(KEY + setId)
+  localStorage.removeItem(OPENED_KEY + setId)
+  read.delete(KEY + setId)
 }
 
-function dropOld(now: number): void {
-  const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '').filter((key) => key.startsWith(KEY))
-  for (const key of keys) {
-    const createdAt = parsed(localStorage.getItem(key) ?? '')?.createdAt ?? 0
-    if (now - createdAt < KEPT_FOR_MS) continue
-    localStorage.removeItem(key)
-    localStorage.removeItem(OPENED_KEY + key.slice(KEY.length))
-  }
-}
-
-/** Makes it the current set of its project, in place of the one before. */
+/** Keeps the set beside the others, or in the place of how it was before. Throws when the browser has no room. */
 export function keepSet(set: AnnotateSet, now = Date.now()): void {
-  dropOld(now)
-  const write = (kept: AnnotateSet) => localStorage.setItem(KEY + set.projectId, JSON.stringify(kept))
+  for (const key of keysOfSets()) {
+    const old = readKey(key)
+    if (!old || !isKept(old, now)) remove(key.slice(KEY.length))
+  }
+  const write = (kept: AnnotateSet) => localStorage.setItem(KEY + set.id, JSON.stringify(kept))
   try {
     write(set)
   } catch {
     // Thousands of matches can be more than the browser has room for. The images matter more
     write({ ...set, entries: set.entries.map(({ jobImageId }) => ({ jobImageId, matches: [] })) })
   }
-  listeners.forEach((listener) => listener())
+  changed()
+}
+
+/** Puts it away as it is now. The annotations are in the jobs anyway. */
+export function archiveSet(setId: string, now = Date.now()): void {
+  const set = setById(setId, now)
+  if (set) keepSet({ ...set, archivedAt: now }, now)
+}
+
+export function restoreSet(setId: string, now = Date.now()): void {
+  const set = setById(setId, now)
+  if (set) keepSet({ ...set, archivedAt: undefined, restoredAt: now }, now)
+}
+
+/** Only the list. The images and their annotations stay. */
+export function deleteSet(setId: string): void {
+  remove(setId)
+  changed()
 }
 
 /** Also told about changes in another tab. */
 export function subscribeToSets(listener: () => void): () => void {
-  const onStorage = ({ key }: StorageEvent) => { if (key === null || key.startsWith(KEY)) listener() }
+  const onStorage = ({ key }: StorageEvent) => {
+    if (key !== null && !key.startsWith(KEY)) return
+    lists.clear()
+    listener()
+  }
+  // Nobody heard what changed before the first one
+  if (listeners.size === 0) lists.clear()
   listeners.add(listener)
   window.addEventListener('storage', onStorage)
   return () => {

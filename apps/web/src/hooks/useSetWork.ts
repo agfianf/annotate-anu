@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import toast from 'react-hot-toast'
-import { dropSet, keepOpened, nameOf, openedOf, projectOfSet, reasonOf, setOfProject, subscribeToSets } from '../lib/annotate-set'
+import { archiveSet, keepOpened, nameOf, openedOf, projectOfSet, reasonOf, setById, subscribeToSets } from '../lib/annotate-set'
 import { describeServiceError } from '../lib/api-error'
 import { projectImagesApi } from '../lib/data-management-client'
 import { outdateAnnotations, tellOtherTabs } from '../lib/other-tabs'
@@ -61,14 +61,14 @@ export function useSetWork({ setId, storage: { set: { set, jobs, entries, gone, 
     if (shapes.length === 0 || view.get().zoom <= 1) view.reset()
   }
 
-  const [opened] = useState(() => new Set(set ? openedOf(set) : []))
+  const [opened] = useState(() => new Set(set ? openedOf(set.id) : []))
 
   // Once for each visit to an image: what is let go or deleted afterwards stays so
   const arrivedAt = useRef<string | null>(null)
   useEffect(() => {
     if (!set || imageId === null || annotationStatus !== 'ready' || arrivedAt.current === imageId) return
     arrivedAt.current = imageId
-    if (!opened.has(imageId)) keepOpened(set, opened.add(imageId))
+    if (!opened.has(imageId)) keepOpened(set.id, opened.add(imageId))
     matches.forEach(({ id }) => known.add(id))
     if (matches.length > 0) select(matches.map(({ id }) => id), true)
     if (zooms) zoomTo(matches)
@@ -78,13 +78,13 @@ export function useSetWork({ setId, storage: { set: { set, jobs, entries, gone, 
   const [cameFrom] = useState(() => router.state.resolvedLocation)
   const path = `/dashboard/projects/${projectId}`
 
-  // Explore added images in its tab. A page that nobody looks at can load again by itself, at the same image
+  // Explore added images in its tab, or took them back. A page that nobody looks at can load again by itself, at the same image
   useEffect(() => {
     if (!set) return
     return subscribeToSets(() => {
-      const now = setOfProject(set.projectId)
-      if (now?.id !== set.id || now === set) return
-      const say = () => { toast('The set has more images now. Load this page again to see them.', { id: 'more-in-set' }) }
+      const now = setById(set.id)
+      if (!now || now.changedAt === set.changedAt) return
+      const say = () => { toast('This set was changed in Explore. Load this page again to see it.', { id: 'more-in-set' }) }
       if (document.hidden) void saveNow().then(() => { if (pendingEdits() === 0) window.location.reload(); else say() }, say)
       else say()
     })
@@ -116,7 +116,7 @@ export function useSetWork({ setId, storage: { set: { set, jobs, entries, gone, 
       toast.error(`The set is not finished. ${describeServiceError(error)}`)
       return null
     }
-    dropSet(set)
+    archiveSet(set.id)
     outdateAnnotations(queryClient, [])
     tellOtherTabs()
     return { marked: marksGood ? question.good.length : 0 }

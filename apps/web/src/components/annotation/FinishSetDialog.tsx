@@ -32,7 +32,7 @@ export function FinishSetDialog({ question: { atEnd, opened, total, notOpened, g
     return (
       <Modal isOpen onClose={onLeave} title="The set is finished" maxWidth="md" footer={<Button data-autofocus onClick={onLeave}>Back to Explore</Button>}>
         <p className="text-sm leading-relaxed text-gray-700">
-          Your changes are saved in the jobs.{finished.marked > 0 && ` ${plural(finished.marked, 'image')} ${finished.marked === 1 ? 'is' : 'are'} marked as good.`}
+          Your changes are saved in the jobs.{finished.marked > 0 && ` ${plural(finished.marked, 'image')} ${finished.marked === 1 ? 'is' : 'are'} marked as good.`}{' '}The list is in the archive, beside <em className="font-medium not-italic">Sets</em> in Explore.
         </p>
       </Modal>
     )
@@ -54,7 +54,7 @@ export function FinishSetDialog({ question: { atEnd, opened, total, notOpened, g
       <div className="space-y-4 text-sm leading-relaxed text-gray-700">
         <p>
           {notOpened ? <strong className="font-medium text-gray-900">You opened {opened.toLocaleString()} of {plural(total, 'image')}.</strong> : `You opened ${total === 1 ? 'its image' : `all ${total.toLocaleString()} images`}.`}
-          {' '}Finishing removes this temporary list. Your changes stay in the jobs, and the jobs keep their status.
+          {' '}Finishing moves this temporary list to the archive. Your changes stay in the jobs, and the jobs keep their status.
         </p>
         {good.length > 0 && (
           <label className="flex cursor-pointer items-start gap-3 rounded-xs border border-rule p-3 text-gray-900 transition-colors hover:bg-band">

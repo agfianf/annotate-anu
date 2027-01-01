@@ -7,6 +7,7 @@ import { plural } from '@/lib/format';
 import { GoodIcon, NeedsFixIcon } from '../explore-icons';
 import { BarButton, BarRule, FloatingBar } from './FloatingBar';
 import { SetButtons } from './SetButtons';
+import { SetReport } from './SetReport';
 import type { AnnotateSetActions } from './useAnnotateSet';
 import type { ImageSelection } from './useImageSelection';
 
@@ -30,7 +31,7 @@ export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddT
   // Counts along with a drag, while the rest of the page waits for its end
   const { mode, selected, excluded } = useSyncExternalStore(store.subscribe, store.live);
   const isMatching = mode === 'matching';
-  if (!isMatching && selected.size === 0) return null;
+  if (!isMatching && selected.size === 0) return set?.report ? <SetReport set={set} /> : null;
 
   const pendingHint = isFilterChangePending ? 'Waiting for the new filters' : undefined;
   const modelHint = isMatching ? 'Works on images you pick or on the loaded ones, not on all matching images' : pendingHint;
@@ -46,7 +47,7 @@ export function SelectionBar({ selection, isFilterChangePending, hasTags, onAddT
     >
       {set && (
         <>
-          <SetButtons set={set} waitsFor={pendingHint} onAdded={handleClearSelection} />
+          <SetButtons set={set} isShort waitsFor={pendingHint} onAdded={handleClearSelection} />
           <BarRule />
         </>
       )}

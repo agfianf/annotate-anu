@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import toast from 'react-hot-toast';
-import { keepSet, newSet, setOfProject, subscribeToSets, withMore, type SetOrigin } from '@/lib/annotate-set';
+import { addedTo, keepSet, MOST_SETS, newSet, setById, setsOfProject, subscribeToSets, withMore, type AnnotateSet, type SetOrigin } from '@/lib/annotate-set';
 import type { ResolvedSet, SetRequest } from '@/lib/api-client';
 import { describeServiceError } from '@/lib/api-error';
 import { plural } from '@/lib/format';
@@ -20,6 +20,15 @@ export interface Wanted {
   origin: Pick<SetOrigin, 'name' | 'why'>;
 }
 
+/** What happened to the last "Add to set". */
+interface Report {
+  setId: string;
+  text: string;
+  /** The first image that was added, or else the first one that was asked for. */
+  imageId?: string;
+  canUndo: boolean;
+}
+
 interface AnnotateSetOptions {
   projectId: string;
   /** What the next set would be made of. */
@@ -32,7 +41,13 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
-  const current = useSyncExternalStore(subscribeToSets, () => setOfProject(projectId));
+  const sets = useSyncExternalStore(subscribeToSets, () => setsOfProject(projectId));
+  const working = sets.filter(({ archivedAt }) => archivedAt === undefined);
+  // The newest one, unless somebody chose another
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const current = working.find(({ id }) => id === chosenId) ?? working[0] ?? null;
+  const [report, setReport] = useState<Report | null>(null);
+  const change = useRef<{ before: AnnotateSet; after: AnnotateSet } | null>(null);
   const [busy, setBusy] = useState<'annotate' | 'add' | null>(null);
 
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -67,17 +82,27 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
   };
 
   /** In a tab of its own. A browser that does not allow that gets it here. */
-  const open = (setId: string) => {
-    if (!openSetTab(setId)) void navigate({ to: '/annotation', search: { setId } });
+  const open = (setId: string, imageId?: string) => {
+    if (!openSetTab(setId, imageId)) void navigate({ to: '/annotation', search: { setId, imageId } });
+  };
+  const say = (next: Report, done: typeof change.current = null) => {
+    change.current = done;
+    setReport(next);
   };
 
   return {
-    /** The set that was made last, as long as it is kept. */
+    /** The set that more images go to. */
     current,
+    /** Those that are not in the archive, the newest first. */
+    working,
+    archived: sets.filter(({ archivedAt }) => archivedAt !== undefined),
     busy,
     prepare,
     open,
+    report,
+    dismissReport: () => setReport(null),
     annotate: async () => {
+      if (sets.length >= MOST_SETS) return void toast.error(`There are ${MOST_SETS} temporary sets in this project, and more do not fit. Delete one in the list of sets above the gallery, or add to one of them.`);
       const from = origin();
       const found = await find('annotate');
       if (!found) return;
@@ -85,31 +110,57 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
       try {
         keepSet(set);
       } catch {
-        return void toast.error('This browser has no room left to keep the set. Choose fewer images, or clear the data of this site.');
+        return void toast.error('This browser has no room left to keep the set. Delete an older one in the list of sets above the gallery, or choose fewer images.');
       }
+      setChosenId(null);
+      setReport(null);
       queryClient.setQueryData(setQuery(set.id).queryKey, found);
       prefetchFirstOf(queryClient, found);
       open(set.id);
     },
-    add: async () => {
+    /** True when the selection has done its work, also when all of it was there already. */
+    add: async (setId: string) => {
       const from = origin();
       const found = await find('add');
-      // Another tab may have made a new one meanwhile
-      const before = setOfProject(projectId);
-      if (!found || !before) return false;
-      const set = withMore(before, from, found);
-      try {
-        keepSet(set);
-      } catch {
-        toast.error('This browser has no room left to keep more images in the set.');
+      if (!found) return false;
+      // Another tab may have changed it meanwhile
+      const before = setById(setId);
+      if (!before || before.archivedAt !== undefined) {
+        toast.error('This set is not there any more. Choose another one, or make a new one with Annotate.');
         return false;
       }
-      queryClient.removeQueries({ queryKey: setQuery(set.id).queryKey });
-      const added = set.entries.length - before.entries.length;
-      if (added > 0) toast.success(`${plural(added, 'image')} added. The set has ${set.entries.length.toLocaleString()} now.`);
-      else if (found.images.some(({ id }) => !before.entries.some(({ jobImageId }) => jobImageId === id))) toast.error('The set is full, so nothing was added.');
-      else toast('These images are in the set already.');
+      const after = withMore(before, from, found);
+      const { images, objects, first } = addedTo(before, after);
+      setChosenId(setId);
+      const there = new Set(before.entries.map(({ jobImageId }) => jobImageId));
+      const known = found.images.filter(({ id }) => there.has(id)).length;
+      const imageId = first ?? found.images.find(({ id }) => there.has(id))?.id;
+      const notInJob = found.skipped.without_job > 0 ? `. ${plural(found.skipped.without_job, 'image')} left out: in no job yet` : '';
+      const size = after.entries.length.toLocaleString();
+      if (images + objects === 0) {
+        say({ setId, imageId, canUndo: false, text: (known < found.images.length ? `The set is full with ${size} images, so nothing was added` : `Already in the set: ${plural(known, 'image')}`) + notInJob });
+        return true;
+      }
+      try {
+        keepSet(after);
+      } catch {
+        toast.error('This browser has no room left to keep more images in the set. Delete an older set in the list above the gallery.');
+        return false;
+      }
+      queryClient.removeQueries({ queryKey: setQuery(setId).queryKey });
+      const marked = objects > 0 ? `${plural(objects, 'object')} marked` : '';
+      const text = images > 0 ? `${plural(images, 'image')} added, ${size} in the set` : `Already in the set: ${plural(known, 'image')}. ${marked}`;
+      say({ setId, imageId, canUndo: true, text: text + notInJob }, { before, after });
       return true;
+    },
+    undoAdd: () => {
+      const done = change.current;
+      if (!done) return;
+      const { before, after } = done;
+      if (setById(before.id)?.changedAt !== after.changedAt) return say({ setId: before.id, canUndo: false, text: 'The set was changed again since then, so nothing was taken back' });
+      keepSet(before);
+      queryClient.removeQueries({ queryKey: setQuery(before.id).queryKey });
+      say({ setId: before.id, canUndo: false, text: `Taken back, ${before.entries.length.toLocaleString()} in the set` });
     },
   };
 }

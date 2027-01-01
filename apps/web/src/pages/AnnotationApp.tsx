@@ -290,7 +290,7 @@ function AnnotationApp() {
       next: () => {
         // There is no next one, so the work may be done
         if (index >= 0 && index === images.length - 1 && work.canFinish) void work.handIn(true)
-        else if (index >= 0 && index === images.length - 1 && setId) setWork.askToFinish(true)
+        else if (index >= 0 && index === images.length - 1 && setWork.set && setWork.set.archivedAt === undefined) setWork.askToFinish(true)
         else goTo(index + 1)
       },
       previous: () => goTo(index - 1),
@@ -347,7 +347,7 @@ function AnnotationApp() {
         } : undefined}
         set={setId ? {
           project: setWork.project, readme: setWork.readme, name: setWork.name, images: images.length, jobs: storage.set.jobs.size, leftOut: setWork.leftOut && leftOutWords(setWork.leftOut, setWork.gone), onBack: leaving.leave,
-          kept: setWork.set, onFinish: setWork.set && images.length > 0 ? () => setWork.askToFinish(false) : undefined,
+          kept: setWork.set, onFinish: setWork.set && setWork.set.archivedAt === undefined && images.length > 0 ? () => setWork.askToFinish(false) : undefined,
         } : undefined}
         exportBlocked={loading ? 'Still loading' : images.length === 0 ? 'There are no images yet' : !isOnServer && store.all().length === 0 ? 'There are no annotations to export yet' : undefined}
         importBlocked={loading ? 'Still loading' : images.length === 0 ? 'Upload the images first' : undefined}

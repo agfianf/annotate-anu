@@ -406,6 +406,14 @@ body {
   text-transform: uppercase;
 }
 
+/* A number that changed because of something at the other end of the page */
+@utility count-changed {
+  animation: anu-count-changed 2.4s ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: step-end;
+  }
+}
+
 /* The part of a chart in which something counts as a problem */
 @utility chart-zone {
   background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--text-3, var(--color-gray-600)) 28%, transparent) 4px 5px);
@@ -532,6 +540,9 @@ body {
   }
 }
 
+@keyframes anu-count-changed {
+  0%, 40% { background-color: var(--color-brand-600); color: #fff; }
+}
 @keyframes anu-arms-late {
   from {
     pointer-events: none;

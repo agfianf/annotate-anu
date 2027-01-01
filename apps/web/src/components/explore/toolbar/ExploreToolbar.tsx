@@ -15,6 +15,7 @@ import { filterChips } from './filterChips';
 import { GridSlider } from './GridSlider';
 import type { GridSize } from './gridSize';
 import { SearchField } from './SearchField';
+import { SetsButton } from './SetsButton';
 
 interface ExploreToolbarProps extends Omit<ComponentProps<typeof FilterBar>, 'chips' | 'filters' | 'onRemoveFilter' | 'onRemoveTag' | 'onRemoveLabel' | 'onClearAll'> {
   filterState: ExploreFilterState;
@@ -67,6 +68,7 @@ export function ExploreToolbar({
           <div className="hidden items-center sm:flex">
             <GridSlider value={gridSize} onChange={onGridSizeChange} />
           </div>
+          {bar.set && <SetsButton set={bar.set} />}
           {!bar.objects && <HighlightButton {...highlight} levelsClassName="left-0 sm:left-auto sm:right-0" />}
           <Button variant="outline" size="sm" onClick={onExport} aria-label="Export" title="Export" className="w-9 px-0">
             <Download />
