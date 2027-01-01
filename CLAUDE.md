@@ -62,6 +62,8 @@ cd apps/api-core && uv run --frozen pytest -q src/tests/test_x.py   # one file
 - `make core-test` runs on half of the cores and `make mcp-test` on a quarter; `WORKERS=4` sets the number. Test IDs must be the same in every process, so put no random value in `parametrize`.
 - Tests that need the database get the marker `db` by themselves. Mark a test of several seconds as `slow`, so that it starts first.
 - The browser tests write and delete. `make test-e2e` starts a stack for them with sample data (`apps/web/tests/stack.sh`); never point `annotation-page.mjs` or `annotation-ai.mjs` at the dev stack. A test that changes what others look at, such as the labels of the project, gets `alone: true`, and one that changes the state of its job `ownJob: true`.
+- `make test-e2e` first runs `apps/web/tests/browser-regressions.mjs`: parts of the app in a real browser with the answers of the API made up, for what happens when a request is slow or fails. It needs no stack, so after a change to those parts `cd apps/web && bun tests/browser-regressions.mjs` is enough (10 seconds).
+- `bun run typecheck` covers the `.ts` and `.tsx` files in `apps/web/tests` too, so a test that misses a new prop fails in `make check-fast`.
 - `node apps/web/tests/slow-link-bench.mjs` times every page over a slow connection, on the stack of `apps/web/tests/stack.sh up`.
 - `SAM3_MOCK=true` gives invented SAM3 results without a GPU or a download (`make backend-run-mock`).
 

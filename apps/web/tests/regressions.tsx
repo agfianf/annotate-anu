@@ -8,13 +8,14 @@ import { sharedImagesApi, type JobAssociation, type SharedImage } from '../src/l
 import { ImageDetailDialog } from '../src/components/explore/ImageDetailDialog'
 import { VirtualizedImageGrid } from '../src/components/explore/VirtualizedImageGrid'
 import { GRID_SIZE_CONFIGS } from '../src/components/explore/toolbar/GridSlider'
+import { assert, until } from './regression-tools'
 import { checkSlowAndFailing } from './review-regressions'
 
 declare global {
   interface Window { regressionResult?: { passed: string[]; error?: string } }
 }
 
-const rangeAggregation = { name: 'width', display_name: 'Width', min_value: 0, max_value: 100, mean: 50, histogram: [{ bucket_start: 0, bucket_end: 50, count: 1 }, { bucket_start: 50, bucket_end: 100, count: 2 }] }
+const rangeAggregation = { schema_id: 'width', name: 'width', display_name: 'Width', min_value: 0, max_value: 100, mean: 50, histogram: [{ bucket_start: 0, bucket_end: 50, count: 1 }, { bucket_start: 50, bucket_end: 100, count: 2 }] }
 let setRange: (range: { min: number; max: number } | null) => void
 const rangeCommits: { min: number; max: number }[] = []
 let explore: ReturnType<typeof useExploreFilters>
@@ -96,6 +97,7 @@ export function Harness() {
             thumbnailSize={GRID_SIZE_CONFIGS.xs.thumbnailSize}
             hasNextPage={false}
             isFetchingNextPage={false}
+            isFetching={false}
             fetchNextPage={() => {}}
             onOpenImage={opened => { galleryCalls.opened.push(opened.id) }}
           />
@@ -105,16 +107,6 @@ export function Harness() {
   )
 }
 
-function assert(value: unknown, message: string): asserts value {
-  if (!value) throw new Error(message)
-}
-async function until(predicate: () => boolean) {
-  const deadline = Date.now() + 5000
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error('Timed out waiting for React state')
-    await new Promise(resolve => setTimeout(resolve, 10))
-  }
-}
 async function run() {
   const passed: string[] = []
   window.regressionResult = undefined
@@ -396,7 +388,7 @@ async function run() {
     assert(rangeCommits.at(-1)!.min === 0 && rangeCommits.at(-1)!.max === 49, 'A half-open integer bin excludes the next bin boundary')
     passed.push('numeric reset and external restoration synchronize drafts; histogram commits integer half-open bounds')
 
-    await checkSlowAndFailing({ passed, assert, until })
+    await checkSlowAndFailing(passed)
 
     window.regressionResult = { passed }
   } catch (error) {

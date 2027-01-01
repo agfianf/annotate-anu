@@ -82,6 +82,7 @@ function getConfig(): BenchConfig {
 // ---------------------------------------------------------------------------
 
 const visibility: VisibilityState = {
+  version: 2,
   tags: {},
   categories: {},
   metadata: {
@@ -138,6 +139,7 @@ function Gallery({ cfg }: { cfg: BenchConfig }) {
     images,
     total,
     isLoading,
+    isFetching,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
@@ -179,11 +181,11 @@ function Gallery({ cfg }: { cfg: BenchConfig }) {
         spacing={2}
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
+        isFetching={isFetching}
         fetchNextPage={fetchNextPage}
         nextPageError={nextPageError}
         onRetryNextPage={fetchNextPage}
         visibility={visibility}
-        categoryColorMap={{}}
       />
     </div>
   )
