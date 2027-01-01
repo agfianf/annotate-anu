@@ -9,6 +9,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Explore, review:** every image of a project can be marked *Good* or *Needs a fix*. The button *Review* turns the grid into a review: drag over the images that need a fix, then *Approve the other* ones that were on the screen at once. In the large view, `1` is *Good*, `2` is *Needs a fix*, and the next image follows. `Z` takes the last verdict back. The marks are kept with the project for everybody, can be filtered for, and go along into saved links and exports.
 - **Explore, selecting:** the upper half of an image selects it and the lower half opens it, as in *Files*. A drag takes every image from the first to the last one touched, and the page scrolls along at its edge. *Good* and *Needs a fix* are in the bar of the selection too.
 - **Explore, large view:** it fills the window, with the images before and after as a strip below. The wheel, `+`, `-` and a double click zoom in, and then the image comes in its full size. Point at a label in the list to see only its shapes.
+- **Explore, highlight:** the button with the sun above the images, and in the large view, darkens everything outside the boxes and polygons. The key is `H`. How dark it gets is in the filter panel. The switch was hidden there before.
 - **Explore, looks for the shapes:** *Fine*, *Outline*, *Bold*, *Filled* and *Named*, as on the annotation page.
 - **API:** `PUT /api/v1/projects/{id}/images/review` saves verdicts, the filter `review` finds them, and `GET /api/v1/share/thumbnails` sends several thumbnails in one answer.
 
@@ -16,11 +17,13 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 - **Explore has the look of the other pages.** The filter panel, the charts, the export and the dialogs follow `DESIGN.md` too.
 - **Explore, annotations:** lines are sharp at every size and have a thin dark edge, so that they stay visible on any picture. Names no longer cover each other.
+- **Explore, the bar of the selection** has a light ground, a blue edge and coloured buttons, so that it stands out from the images below it.
 - **Explore is faster:** thumbnails come 24 at a time instead of one by one, which fills the first screen sooner far away from the server. With small tiles, scrolling is more than twice as smooth and shows half as many empty tiles.
 
 ### Fixed
 
 - **Explore:** a click to open an image could hit the button that takes a tag off, which appears under the pointer. That button now waits half a second before it takes a click.
+- **Explore, a new tag for selected images** was created but not put on them, although it looked finished. *Create and add* now does both, together with the tags chosen before it.
 - **Files:** after a drag that ended outside of the images, the next press of Space on an image did nothing. It selects again.
 
 ### Upgrading

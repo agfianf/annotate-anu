@@ -21,6 +21,7 @@ import { isTyping } from '@/lib/shortcuts';
 import { thumbnailUrlFor } from '@/lib/thumbnail-tier';
 import { cn } from '@/lib/utils';
 import { GoodIcon, NeedsFixIcon } from './explore-icons';
+import { HighlightButton } from './HighlightButton';
 import { Filmstrip } from './large/Filmstrip';
 import { Stage } from './large/Stage';
 import { useViewerDialog } from './large/useViewerDialog';
@@ -197,6 +198,7 @@ export interface ImageDetailDialogProps {
   isRemoveTagPending?: boolean;
   display: AnnotationDisplayState;
   onToggleOverlays: () => void;
+  onToggleHighlight: () => void;
   shouldShowAnnotation?: AnnotationVisibilityPredicate;
   onAnnotate: (imageId: string, jobId: number) => void;
   /** Only for those who may review. */
@@ -208,7 +210,7 @@ export interface ImageDetailDialogProps {
 
 export function ImageDetailDialog({
   image, images, index, matchingTotal, onClose, onShow, onPrevious, onNext, hasPrevious, hasNext, isAdvancing = false, allTags, tagCategories, onAddTags, onRemoveTag,
-  isAddTagPending = false, isRemoveTagPending = false, display, onToggleOverlays, shouldShowAnnotation, onAnnotate, onVerdict, onUndoVerdict, restoreFocusTo,
+  isAddTagPending = false, isRemoveTagPending = false, display, onToggleOverlays, onToggleHighlight, shouldShowAnnotation, onAnnotate, onVerdict, onUndoVerdict, restoreFocusTo,
 }: ImageDetailDialogProps) {
   const element = useRef<HTMLDivElement>(null);
   const handleDialogKey = useViewerDialog(element, { imageId: image.id, restoreFocusTo, onClose });
@@ -235,6 +237,7 @@ export function ImageDetailDialog({
     ArrowLeft: previous,
     ArrowRight: next,
     a: onToggleOverlays,
+    h: onToggleHighlight,
     1: onVerdict && (() => give('good')),
     2: onVerdict && (() => give('needs_fix')),
     z: onUndoVerdict,
@@ -263,6 +266,7 @@ export function ImageDetailDialog({
             <VerdictButton verdict="needs_fix" current={verdict} onGive={give} />
           </div>
         )}
+        <HighlightButton isOn={display.highlightMode} onToggle={onToggleHighlight} className="mr-2" />
         {/* Not disabled at the ends: a disabled button would lose the focus, and the keys with it. */}
         <Button variant="ghost" size="icon" aria-label="Previous image" title="Previous (left arrow)" aria-disabled={!hasPrevious} onClick={previous} className="aria-disabled:opacity-40"><ChevronLeft /></Button>
         <Button variant="ghost" size="icon" aria-label="Next image" title="Next (right arrow)" aria-disabled={!hasNext || isAdvancing} onClick={next} className="aria-disabled:opacity-40">{isAdvancing ? <Loader2 className="animate-spin" /> : <ChevronRight />}</Button>

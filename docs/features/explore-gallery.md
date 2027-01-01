@@ -156,7 +156,8 @@ These are **display filters**. They decide which shapes are painted on an image 
 
 - **Labels drawn and lowest confidence drawn** — hide the shapes of a label, or all shapes below a confidence. Both sit under the panel's Display heading, apart from the label filter above. The same predicate is passed to the gallery thumbnails and to the image viewer, so an image looks the same in both.
 - **Annotations with no confidence are always shown.** Manual annotations carry no confidence and must not disappear behind a minimum confidence.
-- **Overlay toggles** — bounding boxes, polygons, labels, and highlight mode.
+- **Overlay toggles** — bounding boxes, polygons and labels, in the panel.
+- **Highlight** — darkens everything outside the shapes. Its button is in the toolbar and in the large view (`H`), and its strength is in the panel while it is on. Switching it on shows hidden shapes again, since without any the whole image would be dark.
 - Overlay visibility is part of the gallery request. When overlays are off the client asks the server not to send geometry; counts are returned either way, so the count badges keep working. Toggling an overlay never discards loaded pages — see Requests and caching.
 
 ### Preview truncation

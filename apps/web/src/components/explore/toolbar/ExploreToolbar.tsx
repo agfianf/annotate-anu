@@ -8,6 +8,7 @@ import { Download, SlidersHorizontal } from '@/components/ui/icons';
 import { Toolbar } from '@/components/ui/Toolbar';
 import { cn } from '@/lib/utils';
 import { ReviewIcon } from '../explore-icons';
+import { HighlightButton } from '../HighlightButton';
 import type { ExploreFilterState } from '../gallery/useExploreFilterState';
 import { MultiTaskSelect } from '../MultiTaskSelect';
 import { FilterBar } from './FilterBar';
@@ -23,6 +24,9 @@ interface ExploreToolbarProps extends Omit<ComponentProps<typeof FilterBar>, 'ch
   onGridSizeChange: (size: GridSize) => void;
   isPanelOpen: boolean;
   onTogglePanel: () => void;
+  /** All but the annotations is dark. */
+  isHighlighted: boolean;
+  onToggleHighlight: () => void;
   onExport: () => void;
   /** Only for those who may review. */
   onToggleReview?: () => void;
@@ -31,7 +35,7 @@ interface ExploreToolbarProps extends Omit<ComponentProps<typeof FilterBar>, 'ch
 const pressed = 'border-brand-600 bg-brand-50 text-brand-800';
 
 export function ExploreToolbar({
-  filterState, tasks, gridSize, onGridSizeChange, isPanelOpen, onTogglePanel, onExport, onToggleReview, isReviewing, ...bar
+  filterState, tasks, gridSize, onGridSizeChange, isPanelOpen, onTogglePanel, isHighlighted, onToggleHighlight, onExport, onToggleReview, isReviewing, ...bar
 }: ExploreToolbarProps) {
   const {
     search, setSearch, selectedTaskIds, setSelectedTaskIds, selectedJobId, isAnnotatedFilter, setIsAnnotatedFilter,
@@ -66,6 +70,7 @@ export function ExploreToolbar({
             <GridSlider value={gridSize} onChange={onGridSizeChange} />
             <PanelLibrary />
           </div>
+          <HighlightButton isOn={isHighlighted} onToggle={onToggleHighlight} />
           <Button variant="outline" size="sm" onClick={onExport}>
             <Download />
             Export

@@ -21,6 +21,9 @@ import { VerdictMark } from './VerdictMark';
 
 /** On a lower tile, words would cover most of the picture. They come when the pointer does. */
 const LOWEST_WITH_WORDS = 110;
+/** A tag with its name and the gap after it, at its widest. The dots of the other tags need some room too. */
+const TAG_WIDTH = 108;
+const DOTS_WIDTH = 40;
 /** A narrower tile has no room for the words of the two halves. */
 const NARROWEST_WITH_HINTS = 130;
 
@@ -90,6 +93,7 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
   const facts = hasRoom || isAtHand ? (Object.keys(FIELDS) as MetadataFieldKey[]).filter((field) => metadata[field]?.visible && FIELDS[field](image)) : [];
   const badges = placeBadges({ width, height, labels, suggestions, hasVerdict: !isReviewing && !!verdict, hasName: facts.some(isName) });
   const tags = image.tags.filter(({ id }) => shownTags[id] !== false);
+  const namedTags = Math.max(2, Math.floor((width - DOTS_WIDTH) / TAG_WIDTH));
   const tabIndex = isActive ? 0 : -1;
 
   /** From the keyboard or a screen reader. A click of the mouse has a count, and goes to the gallery. */
@@ -230,13 +234,13 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
                 );
               })
             : tags.map(({ id, name, color }, place) =>
-                hasRoom && place < 2 ? (
+                hasRoom && place < namedTags ? (
                   <SoftTag key={id} name={name} color={color || DEFAULT_TAG_COLOR} className="max-w-26" />
                 ) : (
-                  place < 6 && <span key={id} title={name} className="size-2 rounded-[2px] ring-1 ring-white/80" style={{ backgroundColor: color || DEFAULT_TAG_COLOR }} />
+                  place < namedTags + 4 && <span key={id} title={name} className="size-2 rounded-[2px] ring-1 ring-white/80" style={{ backgroundColor: color || DEFAULT_TAG_COLOR }} />
                 )
               )}
-          {!(isAtHand && hasRoom) && tags.length > 6 && <span className="rounded-xs bg-chip/90 px-1 font-mono text-[10px] leading-4 text-white">+{tags.length - 6}</span>}
+          {!(isAtHand && hasRoom) && tags.length > namedTags + 4 && <span className="rounded-xs bg-chip/90 px-1 font-mono text-[10px] leading-4 text-white">+{tags.length - namedTags - 4}</span>}
         </span>
       )}
     </div>

@@ -20,15 +20,18 @@ interface TagPickerDialogProps {
   scope: string;
   /** With "remove": the tags found on the selected images. */
   presentTags?: Tag[];
+  /** Chosen from the start. */
+  initialTagIds?: string[];
   isPending: boolean;
   onSubmit: (tagIds: string[]) => void;
-  onCreateTag?: () => void;
+  /** Gets what is chosen so far, which goes on the images together with the new tag. */
+  onCreateTag?: (tagIds: string[]) => void;
   onClose: () => void;
 }
 
-export function TagPickerDialog({ projectId, mode, scope, presentTags, isPending, onSubmit, onCreateTag, onClose }: TagPickerDialogProps) {
+export function TagPickerDialog({ projectId, mode, scope, presentTags, initialTagIds = [], isPending, onSubmit, onCreateTag, onClose }: TagPickerDialogProps) {
   const [search, setSearch] = useState('');
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>(initialTagIds);
   const { data: allCategories, isPending: isLoading, error, refetch, isFetching } = useQuery(tagCategoriesQuery(projectId));
 
   const categories = useMemo(() => {
@@ -63,7 +66,7 @@ export function TagPickerDialog({ projectId, mode, scope, presentTags, isPending
       footer={
         <>
           {mode === 'add' && onCreateTag && (
-            <Button variant="ghost" onClick={onCreateTag} className="mr-auto">
+            <Button variant="ghost" onClick={() => onCreateTag(selectedTagIds)} disabled={isPending} className="mr-auto">
               <Plus />
               New tag
             </Button>
@@ -95,7 +98,7 @@ export function TagPickerDialog({ projectId, mode, scope, presentTags, isPending
           icon={TagIcon}
           title={mode === 'add' ? 'This project has no tags yet' : 'These images carry no tags'}
           className="py-6"
-          action={mode === 'add' && onCreateTag ? <Button onClick={onCreateTag}><Plus />Create the first tag</Button> : undefined}
+          action={mode === 'add' && onCreateTag ? <Button onClick={() => onCreateTag([])}><Plus />Create the first tag</Button> : undefined}
         >
           {mode === 'add' ? 'Tags group images, for example by quality or by scene.' : undefined}
         </EmptyState>

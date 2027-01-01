@@ -75,6 +75,7 @@ export function Harness() {
           matchingTotal={8420}
           display={visibility.annotationDisplay}
           onToggleOverlays={() => {}}
+          onToggleHighlight={() => {}}
           onShow={() => {}}
           onVerdict={(_, verdict) => { viewerCalls.verdicts.push(verdict) }}
           onClose={() => { viewerCalls.close += 1 }}

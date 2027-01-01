@@ -76,6 +76,10 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 - **A review happens in the grid or in the large view, with the same two verdicts and the same keys.** In the grid only the bad images are marked; the rest is approved at once, and only what was on the screen counts as seen.
 - **A verdict is a small square with a tick or an exclamation mark,** so that it is not told by its colour alone. During a review it stands where the checkbox is.
 - **Shapes have a thin dark edge around their colour,** so that they stay visible on any picture. Names never cover each other; the larger shape keeps its name.
+- **The bar over the images stands out from them:** a light ground, a strong edge, and a head in the colour of the chosen images. Verdicts are green and red, tags blue, models violet.
+  <!-- 2027-01-01: "we need to improve this a bit color full and highlighted becauase hard too see" -->
+- **Highlight is a button above the images,** not a switch in a panel. It is an icon without a word, because the bar is short of room.
+  <!-- 2027-01-01: "where is highlight button that highlight (dimmed outside polygon/bbox)?", then "no need text i think, it just eating space" -->
   <!-- 2027-01-01: "improve and implement our design systeom on explore page", "bring multiselect dragging, implement half select half fullscreen", "improve drawed annotations too" -->
 
 ## Checks

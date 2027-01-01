@@ -112,6 +112,13 @@ export function withOverlaysToggled(display: AnnotationDisplayState): Annotation
     : { ...display, ...(display.hiddenOverlays ?? { showBboxes: true, showPolygons: true }) };
 }
 
+/** Darkens everything but the annotations, or stops it. Hidden annotations come back for it, or the whole image would be dark. */
+export function withHighlightToggled(display: AnnotationDisplayState): AnnotationDisplayState {
+  const isOn = !display.highlightMode;
+  const isNothingDrawn = !display.showBboxes && !display.showPolygons;
+  return { ...(isOn && isNothingDrawn ? withOverlaysToggled(display) : display), highlightMode: isOn };
+}
+
 const STORAGE_KEY_PREFIX = 'explore-visibility-';
 
 function getStorageKey(projectId: string): string {
@@ -498,17 +505,8 @@ export function useExploreVisibility(projectId: string) {
     }));
   }, []);
 
-  /**
-   * Toggle highlight mode (dim image, spotlight annotations)
-   */
   const toggleHighlightMode = useCallback(() => {
-    setVisibility((prev) => ({
-      ...prev,
-      annotationDisplay: {
-        ...prev.annotationDisplay,
-        highlightMode: !prev.annotationDisplay.highlightMode,
-      },
-    }));
+    setVisibility((prev) => ({ ...prev, annotationDisplay: withHighlightToggled(prev.annotationDisplay) }));
   }, []);
 
   /**

@@ -54,6 +54,8 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   const [isPanelOpen, setIsPanelOpen] = useState(isFullView);
   const { size: gridSize, setSize: setGridSize, config: gridConfig } = useGridSize();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  /** Chosen in the list of tags, and kept while a new one is made. */
+  const [chosenTagIds, setChosenTagIds] = useState<string[]>([]);
   const closeDialog = useCallback(() => setDialog(null), []);
   /** Politely announced status text for assistive technology (G02, G05). */
   const [statusMessage, setStatusMessage] = useState('');
@@ -197,6 +199,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
       '/': () => document.querySelector<HTMLInputElement>('main input[type="search"]')?.focus(),
       f: () => setIsPanelOpen(!isPanelOpen),
       a: visibilityState.toggleOverlays,
+      h: visibilityState.toggleHighlightMode,
       '[': () => resize(-1),
       ']': () => resize(1),
       r: canReview ? toggleReview : undefined,
@@ -239,6 +242,8 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onToggleFullView={toggleFullView}
           showOverlays={includeBboxes || includePolygons}
           onToggleOverlays={visibilityState.toggleOverlays}
+          isHighlighted={annotationDisplay.highlightMode}
+          onToggleHighlight={visibilityState.toggleHighlightMode}
           onExport={() => setDialog('export')}
           isReviewing={isReviewing}
           onToggleReview={canReview ? toggleReview : undefined}
@@ -353,7 +358,10 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
                 selection={selection}
                 isFilterChangePending={isPending}
                 hasTags={selectedTags.length > 0}
-                onAddTags={() => setDialog('addTags')}
+                onAddTags={() => {
+                  setChosenTagIds([]);
+                  setDialog('addTags');
+                }}
                 onAutoTag={() => setDialog('autoTag')}
                 onClassify={() => setDialog('classify')}
                 onRemoveTags={() => setDialog('removeTags')}
@@ -370,9 +378,13 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
             projectId={projectId}
             mode="add"
             scope={scope}
+            initialTagIds={chosenTagIds}
             isPending={tagActions.isAdding}
             onSubmit={tagActions.handleBulkAddTags}
-            onCreateTag={() => setDialog('newTag')}
+            onCreateTag={(tagIds) => {
+              setChosenTagIds(tagIds);
+              setDialog('newTag');
+            }}
             onClose={closeDialog}
           />
         )}
@@ -388,7 +400,18 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           />
         )}
         {dialog === 'newTag' && (
-          <CreateTagDialog projectId={projectId} onClose={() => setDialog('addTags')} onCreated={() => setDialog('addTags')} />
+          <CreateTagDialog
+            projectId={projectId}
+            scope={scope}
+            onClose={() => setDialog('addTags')}
+            onCreated={({ id }) => {
+              // The list stays behind it until the tags are on the images, and is there to try again if that fails
+              const tagIds = [...chosenTagIds, id];
+              setChosenTagIds(tagIds);
+              setDialog('addTags');
+              void tagActions.handleBulkAddTags(tagIds);
+            }}
+          />
         )}
         {dialog === 'export' && (
           <ExportDialog projectId={projectId} scopes={exportScopes(filters, selectionMode === 'loaded' ? selectedImages : new Set())} onClose={closeDialog} />
@@ -434,6 +457,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
             isRemoveTagPending={tagActions.removeTagMutation.isPending}
             display={annotationDisplay}
             onToggleOverlays={visibilityState.toggleOverlays}
+            onToggleHighlight={visibilityState.toggleHighlightMode}
             shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
             onAnnotate={viewer.handleAnnotate}
             onVerdict={canReview ? giveToOpen : undefined}

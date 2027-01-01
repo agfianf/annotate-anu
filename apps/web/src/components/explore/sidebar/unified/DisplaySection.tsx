@@ -68,8 +68,8 @@ export function DisplaySection({ visibility, drawn, labels, onShowAll, onHideAll
       <Level label="Fill" levels={OPACITIES} value={display.fillOpacity} onChange={visibility.setFillOpacity} />
       <Switch label="Label names" checked={display.showLabels} onChange={visibility.toggleShowLabels} />
       {display.showLabels && <Switch label="Confidence" checked={display.showConfidence} onChange={visibility.toggleShowConfidence} />}
-      <Switch label="Darken all but the annotations" checked={display.highlightMode} onChange={visibility.toggleHighlightMode} />
-      {display.highlightMode && <Level label="How dark" levels={DIM_LEVELS} value={display.dimLevel} onChange={visibility.setDimLevel} />}
+      {/* Switched on by the button above the gallery */}
+      {display.highlightMode && <Level label="Highlight, how dark the rest is" levels={DIM_LEVELS} value={display.dimLevel} onChange={visibility.setDimLevel} />}
 
       <div className="space-y-3 border-t border-rule pt-3">
         <Switch label="Boxes" checked={display.showBboxes} onChange={visibility.toggleShowBboxes} />

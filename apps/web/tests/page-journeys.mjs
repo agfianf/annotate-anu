@@ -271,6 +271,48 @@ check('a review in Explore marks images by a drag, approves the others that were
   await arrived(4, 'The verdict of the large view was not sent')
 })
 
+check('a new tag goes on the selected images at once and shows on them', ADMIN, async page => {
+  const name = `fresh-${Date.now() % 1e6}`, { access_token } = await newSession(api, ADMIN.as), headers = { Authorization: `Bearer ${access_token}` }
+  const withTag = () => page.evaluate(tag => [...document.querySelectorAll('[data-image-id]')].filter(tile => tile.innerText.includes(tag) || tile.querySelector(`[title="${tag}"]`)).map(tile => tile.dataset.index).join(), name)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await drag(page, 1, 3)
+  await text(page, '3 images selected')
+  await click(page, 'Add tags')
+  await click(page, 'New tag')
+  await page.waitForSelector('#new-tag-name')
+  await page.type('#new-tag-name', name)
+  await click(page, 'Create and add')
+  await until(page, () => !document.querySelector('[role="dialog"]'), 'The dialog stayed open')
+  await until(page, tag => [...document.querySelectorAll('[data-image-id]')].filter(tile => tile.innerText.includes(tag) || tile.querySelector(`[title="${tag}"]`)).length === 3, 'The tag is not on the three images', name)
+  assert(await withTag() === '1,2,3', `The tag is on the images ${await withTag()}`)
+  await page.reload()
+  await page.waitForSelector('[data-index="6"]')
+  await until(page, tag => [...document.querySelectorAll('[data-image-id]')].filter(tile => tile.innerText.includes(tag) || tile.querySelector(`[title="${tag}"]`)).length === 3, 'The tag was not saved', name)
+  // The other checks look at these images too
+  const { data: tags } = await (await fetch(`${api}/api/v1/projects/1/tags`, { headers })).json()
+  const removed = await fetch(`${api}/api/v1/projects/1/tags/${tags.find(tag => tag.name === name).id}`, { method: 'DELETE', headers })
+  assert(removed.ok, `The tag could not be taken away again: ${removed.status}`)
+})
+
+check('the highlight is one click or key away, in the gallery and in the large view', ADMIN, async page => {
+  const isDark = (root, wanted) => until(page, (selector, want) => !!document.querySelector(`${selector} svg mask`) === want, `The surroundings are ${wanted ? 'not ' : ''}dark in ${root}`, root, wanted)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await isDark('[data-index="1"]', false)
+  await click(page, 'Highlight')
+  await isDark('[data-index="1"]', true)
+  await page.mouse.click(...await half(page, 1, 'lower'))
+  await page.waitForSelector('[role="dialog"]')
+  await isDark('[role="dialog"]', true)
+  await page.keyboard.press('h')
+  await isDark('[role="dialog"]', false)
+  await page.keyboard.press('Escape')
+  await until(page, () => !document.querySelector('[role="dialog"]'), 'The large view stayed open')
+  await page.keyboard.press('h')
+  await isDark('[data-index="1"]', true)
+})
+
 /** A gallery that keeps verdicts like the server does. `beforeReview` can hold an answer back or make it fail. */
 async function keepVerdicts(page, count, verdictOf = () => null) {
   const gallery = {
