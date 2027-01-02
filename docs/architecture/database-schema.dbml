@@ -739,10 +739,13 @@ Table version_snapshots {
 Table project_activity {
   id uuid [pk, default: `gen_random_uuid()`, note: 'UUID primary key']
   project_id int [not null, ref: > projects.id, note: 'Parent project']
-  entity_type varchar(20) [not null, note: 'Type: task, job, label, member, project']
-  entity_id uuid [not null, note: 'ID of the affected entity']
+  entity_type varchar(20) [not null, note: 'Type: task, job, label, images, set, version, member, project, export, import']
+  entity_id uuid [note: 'ID of the affected entity, except of a task or a job']
+  entity_number int [note: 'ID of a task or a job']
+  task_id int [note: 'Task it is about, also when that is deleted']
+  job_id int [note: 'Job it is about, also when that is deleted']
   entity_name varchar(255) [note: 'Name of the entity at time of action']
-  action varchar(30) [not null, note: 'Action: created, updated, deleted, status_changed, assigned']
+  action varchar(30) [not null, note: 'Action, such as created, renamed, assigned or returned']
   actor_id uuid [ref: > users.id, note: 'User who performed the action']
   actor_name varchar(255) [note: 'Denormalized actor name for display']
   previous_data jsonb [note: 'State before change (null for create)']
@@ -753,6 +756,25 @@ Table project_activity {
     project_id [name: 'ix_project_activity_project_id']
     created_at [name: 'ix_project_activity_created_at']
     (project_id, entity_type, entity_id) [name: 'ix_project_activity_entity']
+    (project_id, created_at) [name: 'ix_project_activity_project_created']
+  }
+}
+
+Table annotation_work {
+  id bigint [pk, increment]
+  project_id int [not null, ref: > projects.id]
+  job_id int [not null, ref: > jobs.id]
+  user_id uuid [ref: > users.id, note: 'Null for somebody who was deleted']
+  period timestamptz [not null, note: 'Beginning of a quarter of an hour']
+  created int [not null, default: 0]
+  changed int [not null, default: 0]
+  deleted int [not null, default: 0]
+  last_at timestamptz [not null, note: 'Last save in the period']
+
+  indexes {
+    (job_id, user_id, period) [unique, name: 'uq_annotation_work_period']
+    (project_id, period) [name: 'ix_annotation_work_project_period']
+    user_id [name: 'ix_annotation_work_user_id']
   }
 }
 

@@ -193,7 +193,7 @@ async def test_create_get_update_assign(api, world):
     assert (created["message"], created["status_code"]) == ("Task created successfully", 201)
     task = created["data"]
     assert (task["name"], task["split"], task["status"]) == ("New", "val", "pending")
-    assert world.count(project_activity, project_activity.c.project_id == project_id) == 0
+    assert world.count(project_activity, project_activity.c.project_id == project_id) == 1
     url = f"/api/v1/tasks/{task['id']}"
 
     world.job(task)

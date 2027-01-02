@@ -10,11 +10,13 @@ from collections import Counter
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import insert, select, update
+from sqlalchemy import insert, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import settings
 from app.helpers.errors import RefusalError
+from app.models.activity import project_activity
 from app.models.annotation import detections, image_tags, segmentations
 from app.models.data_management import (
     shared_image_tags,
@@ -28,6 +30,7 @@ from app.models.job import jobs
 from app.models.project import labels
 from app.models.task import tasks
 from app.repositories.annotation_write import AnnotationWriteRepository
+from app.repositories.project import LabelRepository
 from app.schemas.export import ExportCreate
 from app.services.export import ExportService, names_in_class_folders
 from app.tasks.export import _generate_export_with_engine
@@ -122,6 +125,44 @@ async def _export(engine, world, output_format: str, **values) -> zipfile.ZipFil
         )
     done = await _generate_export_with_engine(engine, str(export_id))
     return zipfile.ZipFile(settings.EXPORT_ROOT / done["artifact_path"])
+
+
+async def _written(engine, world) -> list[tuple]:
+    of_project = project_activity.c.project_id == world.project_id
+    stmt = select(project_activity).where(of_project).order_by(project_activity.c.created_at)
+    async with engine.connect() as conn:
+        rows = (await conn.execute(stmt)).mappings().all()
+    return [(row["action"], row["actor_name"], row["new_data"]["status"]) for row in rows]
+
+
+async def test_the_history_says_how_an_export_ended(engine, world, monkeypatch):
+    await _export(engine, world, "yolo_detect", name="a")
+    assert await _written(engine, world) == [("completed", "System", "completed")]
+
+    # A statement that fails must not take the word that it failed with it
+    async def broken(connection, *_, **__):
+        await connection.execute(text("SELECT 1 / 0"))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(LabelRepository, "list_for_project", broken)
+        with pytest.raises(DBAPIError):
+            await _export(engine, world, "coco_json")
+    async with engine.connect() as conn:
+        failed = (await conn.execute(select(exports).where(exports.c.status == "failed"))).one()
+    assert failed.error_message
+    assert (await _written(engine, world))[1:] == [("failed", "System", "failed")]
+
+    # The worker tries again, and that is not told a second time
+    with monkeypatch.context() as patch:
+        patch.setattr(LabelRepository, "list_for_project", broken)
+        with pytest.raises(DBAPIError):
+            await _generate_export_with_engine(engine, str(failed.id))
+    await _generate_export_with_engine(engine, str(failed.id))
+    assert [action for action, *_ in await _written(engine, world)] == [
+        "completed",
+        "failed",
+        "completed",
+    ]
 
 
 async def test_yolo_export_keeps_every_image_with_its_own_labels(engine, world):

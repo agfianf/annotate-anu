@@ -443,6 +443,7 @@ class ImagePermission:
         job = await JobPermission(self.required_role)(image["job_id"], current_user, connection)
         image["_project_id"] = job["_project"]["id"]
         image["_job"] = job
+        image["_user_id"] = current_user.id
         return image
 
 
@@ -457,5 +458,4 @@ async def annotation_image_permission(
     image = await ImagePermission(required_role)(image_id, current_user, connection)
     if required_role != "viewer":
         require_open(image["_job"])
-    image["_user_id"] = current_user.id
     return image

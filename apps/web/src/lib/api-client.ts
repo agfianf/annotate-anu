@@ -229,7 +229,7 @@ export interface ProjectActivity {
   id: string;
   project_id: number;
   entity_type: 'task' | 'job' | 'label' | 'member' | 'project';
-  entity_id: string;
+  entity_id: string | null;
   assignee_id: string | null;
   status: 'pending' | 'assigned' | 'in_progress' | 'completed' | 'review' | 'approved' | 'rejected';
   action: 'created' | 'updated' | 'deleted' | 'status_changed' | 'assigned';
@@ -632,21 +632,6 @@ export const projectsApi = {
       data: response.data.data,
       total: (response.data.meta as { total: number })?.total || 0,
     };
-  },
-
-  async logActivity(projectId: number, data: {
-    entity_type: 'task' | 'job' | 'label' | 'member' | 'project';
-    entity_id: string;
-    entity_name?: string;
-    action: 'created' | 'updated' | 'deleted' | 'status_changed' | 'assigned';
-    previous_data?: Record<string, unknown>;
-    new_data?: Record<string, unknown>;
-  }): Promise<ProjectActivity> {
-    const response = await apiClient.post<ApiResponse<ProjectActivity>>(
-      `/api/v1/projects/${projectId}/activity`,
-      data
-    );
-    return response.data.data;
   },
 };
 

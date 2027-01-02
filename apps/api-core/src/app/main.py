@@ -27,6 +27,7 @@ from app.routers import auto_label as auto_label_router
 from app.routers import cvat_imports as cvat_imports_router
 from app.routers import dataset_versions as dataset_versions_router
 from app.routers import exports as exports_router
+from app.routers import history as history_router
 from app.routers import image_sets as image_sets_router
 from app.routers import images as images_router
 from app.routers import inference as inference_router
@@ -251,6 +252,7 @@ app.include_router(access_tokens_router.router)
 app.include_router(admin_router.router)
 app.include_router(cvat_imports_router.router)
 app.include_router(projects_router.router)
+app.include_router(history_router.router)
 app.include_router(tasks_router.router)
 app.include_router(jobs_router.router)
 app.include_router(images_router.router)

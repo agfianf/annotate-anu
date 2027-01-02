@@ -10,8 +10,10 @@ from uuid import UUID
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.models.dataset_version import dataset_versions
 from app.repositories.dataset_version import DatasetVersionRepository
 from app.repositories.export import ExportRepository
+from app.repositories.history import HistoryRepository
 from app.schemas.auth import UserBase
 from app.schemas.dataset_version import (
     ChangeRequest,
@@ -22,6 +24,7 @@ from app.schemas.dataset_version import (
 )
 from app.services.annotation import AnnotationService
 from app.services.export import ExportService
+from app.services.history import Action, record
 from app.services.image_file import resolve_image_path
 from app.services.label_changes import count_kinds, label_changes
 from app.services.project_image import thumbnail_url
@@ -284,17 +287,41 @@ class DatasetVersionService:
         if await repository.is_freezing(connection, project_id):
             raise HTTPException(409, "Another version is being made. Wait until it is done")
         newest = await repository.newest(connection, project_id)
+        number = await repository.next_number(connection, project_id)
         version_id = await repository.create(
             connection,
             project_id=project_id,
-            number=await repository.next_number(connection, project_id),
+            number=number,
             note=payload.note,
             rules=payload.model_dump(mode="json", exclude={"note"}, exclude_unset=True)
             | {"which": payload.which, "duplicates": payload.duplicates},
             parent_id=newest and newest["id"],
             created_by=user_id,
         )
+        # Before it is queued, which ends the transaction
+        version = {"id": version_id, "project_id": project_id, "number": number}
+        await DatasetVersionService._record(connection, version, user_id, "created")
         return await DatasetVersionService._queue(connection, project_id, version_id)
+
+    @staticmethod
+    async def _record(
+        connection: AsyncConnection, version: dict, user_id: UUID, action: Action
+    ) -> None:
+        await record(
+            connection,
+            version["project_id"],
+            user_id,
+            "version",
+            action,
+            entity_id=version["id"],
+            name=f"Version {version['number']}",
+        )
+
+    @staticmethod
+    async def _held(connection: AsyncConnection, project_id: int, version_id: UUID) -> dict:
+        """A version that nobody else can change or delete until this transaction ends."""
+        await HistoryRepository.before(connection, dataset_versions, version_id)
+        return await DatasetVersionService._get(connection, project_id, version_id)
 
     @staticmethod
     async def _queue(
@@ -381,17 +408,22 @@ class DatasetVersionService:
 
     @staticmethod
     async def edit(
-        connection: AsyncConnection, project_id: int, version_id: UUID, note: str
+        connection: AsyncConnection, project_id: int, version_id: UUID, note: str, user_id: UUID
     ) -> DatasetVersion:
         """The note is about the version and not part of it, so it can be corrected."""
-        await DatasetVersionService._get(connection, project_id, version_id)
-        await DatasetVersionRepository.update(connection, version_id, note=note)
+        row = await DatasetVersionService._held(connection, project_id, version_id)
+        if row["note"] != note:
+            await DatasetVersionRepository.update(connection, version_id, note=note)
+            await DatasetVersionService._record(connection, row, user_id, "changed")
         return await DatasetVersionService.get(connection, project_id, version_id)
 
     @staticmethod
-    async def remove(connection: AsyncConnection, project_id: int, version_id: UUID) -> int:
+    async def remove(
+        connection: AsyncConnection, project_id: int, version_id: UUID, user_id: UUID
+    ) -> int:
         """Delete a version with its downloads, or stop one that is being made. Returns its number."""
-        row = await DatasetVersionService._get(connection, project_id, version_id)
+        row = await DatasetVersionService._held(connection, project_id, version_id)
+        await DatasetVersionService._record(connection, row, user_id, "deleted")
         if row["state"] != "frozen" and await DatasetVersionRepository.remove_unfrozen(
             connection, version_id
         ):

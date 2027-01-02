@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.security import create_access_token
 from app.main import app
+from app.models.activity import annotation_work
 from app.models.annotation import detections, segmentations
 from app.models.image import images
 from app.models.job import jobs
@@ -87,6 +88,16 @@ class World:
     def count(self, table, *where) -> int:
         with self.engine.connect() as conn:
             return conn.execute(select(func.count()).select_from(table).where(*where)).scalar_one()
+
+    def work_of(self, user: dict, job: dict) -> tuple[int, int, int] | None:
+        """How many annotations the history says this person made, changed and deleted in a job."""
+        rows = self.rows(
+            annotation_work,
+            annotation_work.c.user_id == user["id"],
+            annotation_work.c.job_id == job["id"],
+        )
+        names = ("created", "changed", "deleted")
+        return tuple(sum(row[name] for row in rows) for name in names) if rows else None
 
     def execute(self, statement) -> None:
         with self.engine.begin() as conn:

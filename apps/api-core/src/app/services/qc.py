@@ -23,11 +23,15 @@ from app.dependencies.rbac import (
     resolve_project_access,
 )
 from app.helpers.logger import logger
+from app.models.job import jobs
+from app.repositories.history import HistoryRepository
 from app.repositories.prediction import PredictionRepository
 from app.repositories.qc import QCItemRepository, QCSessionRepository, QCVerdictRepository
+from app.repositories.task import TaskRepository
 from app.schemas.auth import UserBase
 from app.schemas.preview import PreviewPicture
 from app.services import job_status as statuses
+from app.services.history import Work, record_job_change, record_work
 from app.services.job_status import JobStatusService
 from app.services.preview import previews_of_job_images
 from app.services.project import name_of
@@ -750,16 +754,16 @@ class QCService:
     @staticmethod
     async def apply_verdicts(
         connection: AsyncConnection, session: dict, current_user: UserBase
-    ) -> dict:
+    ) -> tuple[dict, dict[int, Work]]:
         """Write consolidated verdicts onto the reviewed rows.
 
         Instance mode tags images; ROI mode tags segmentations and applies any
         label reassignment, keeping the original so the swap stays reversible.
-        Nothing is deleted.
+        Nothing is deleted. Comes with how many annotations changed in each job.
         """
         rows = await QCVerdictRepository.list_consolidated(connection, session["id"])
         if session["mode"] == "instance":
-            return await QCService._tag_images(connection, session, rows)
+            return await QCService._tag_images(connection, session, rows), {}
         return await QCService._tag_segmentations(connection, session, rows, current_user)
 
     @staticmethod
@@ -780,11 +784,11 @@ class QCService:
     @staticmethod
     async def _tag_segmentations(
         connection: AsyncConnection, session: dict, rows: list[dict], current_user: UserBase
-    ) -> dict:
+    ) -> tuple[dict, dict[int, Work]]:
         # ROI mode: the item key is the segmentation id
         items = [(key, row) for row in rows if (key := _as_uuid(row["item_key"]))]
         if not items:
-            return {"mode": "roi", "tagged": 0, "relabelled": 0}
+            return {"mode": "roi", "tagged": 0, "relabelled": 0}, {}
 
         # By UUID, as one can be written in several ways: what is checked below must be what is written
         votes = await QCItemRepository.list_corrections(connection, session)
@@ -806,6 +810,7 @@ class QCService:
 
         tagged = 0
         relabelled = 0
+        work: dict[int, Work] = {}
         changes: dict[UUID, dict] = {}
         for segmentation_id, row in items:
             existing = current.get(segmentation_id)
@@ -822,6 +827,7 @@ class QCService:
                     ]
                 values["label_id"] = existing["label_id"] = new_label
                 relabelled += 1
+                work.setdefault(existing["job_id"], Counter())["changed"] += 1
 
         # One UPDATE for all segmentations that end up with the same values
         groups: dict[tuple, list[UUID]] = {}
@@ -834,7 +840,7 @@ class QCService:
                     connection, segmentation_ids, current_user.id
                 )
 
-        return {"mode": "roi", "tagged": tagged, "relabelled": relabelled}
+        return {"mode": "roi", "tagged": tagged, "relabelled": relabelled}, work
 
     @staticmethod
     async def manifest(connection: AsyncConnection, session_id: UUID) -> list[dict]:
@@ -973,15 +979,19 @@ class QCService:
         )
         if job_status and session["job_id"]:
             await QCService._require_job_status_role(connection, session, job_status, current_user)
-        applied = await QCService.apply_verdicts(connection, session, current_user)
+        applied, work = await QCService.apply_verdicts(connection, session, current_user)
 
         job_result = None
         if job_status and session["job_id"]:
+            before = await HistoryRepository.before(connection, jobs, session["job_id"])
             try:
                 job = await JobStatusService.set_status(connection, session["job_id"], job_status)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc))
+            task = await TaskRepository.get_by_id(connection, job["task_id"])
+            await record_job_change(connection, current_user.id, task, before, job)
             job_result = {"id": job["id"], "status": job["status"]}
+        await record_work(connection, session["project_id"], current_user.id, work)
 
         published = None
         if connection_id:

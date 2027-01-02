@@ -263,8 +263,9 @@ class PredictionRepository:
         return {row.id: row.image_id for row in await connection.execute(stmt)}
 
     @staticmethod
-    async def make_labels(connection: AsyncConnection, ids: list[UUID], user_id: UUID) -> None:
-        """Store these suggestions as labels, as the web app would have done one by one."""
+    async def make_labels(connection: AsyncConnection, ids: list[UUID], user_id: UUID) -> int:
+        """Store these suggestions as labels, as the web app would have done one by one. Returns how many there are."""
+        made = 0
         shared = {
             "image_id": predictions.c.image_id,
             "label_id": predictions.c.label_id,
@@ -294,13 +295,16 @@ class PredictionRepository:
                 )
                 .where(among(predictions.c.id, ids), is_kind)
             )
-            await connection.execute(insert(table).from_select(list(values), stmt))
+            made += (
+                await connection.execute(insert(table).from_select(list(values), stmt))
+            ).rowcount
+        return made
 
     @staticmethod
     async def take_back(
         connection: AsyncConnection, job_id: int, ids: list[UUID], user_id: UUID
-    ) -> dict[UUID, UUID]:
-        """Open these suggestions of the job again and delete the labels made from them, except labels somebody has changed since and suggestions that somebody else decided about last. Returns the image of each."""
+    ) -> tuple[dict[UUID, UUID], int]:
+        """Open these suggestions of the job again and delete the labels made from them, except labels somebody has changed since and suggestions that somebody else decided about last. Returns the image of each, and how many labels were deleted."""
         is_edited = or_(
             *(
                 select(table.c.id)
@@ -325,9 +329,11 @@ class PredictionRepository:
             .returning(predictions.c.id, predictions.c.image_id)
         )
         opened = {row.id: row.image_id for row in await connection.execute(stmt)}
+        deleted = 0
         for table in LABEL_TABLES.values():
-            await connection.execute(delete(table).where(among(table.c.prediction_id, opened)))
-        return opened
+            stmt = delete(table).where(among(table.c.prediction_id, opened))
+            deleted += (await connection.execute(stmt)).rowcount
+        return opened, deleted
 
     @staticmethod
     async def linkable(

@@ -2,14 +2,18 @@
 
 from typing import Annotated
 from urllib.parse import quote
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.dependencies.auth import get_current_active_user
 from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import ImagePermission, JobPermission
 from app.helpers.kept_file import ASK_EACH_TIME, kept_by_browser
 from app.helpers.response_api import JsonResponse
 from app.repositories.image import ImageRepository
+from app.schemas.auth import UserBase
 from app.schemas.image import (
     ImageBulkCreate,
     ImageCreate,
@@ -17,6 +21,7 @@ from app.schemas.image import (
     ImageResponse,
     ImageUpdate,
 )
+from app.services.history import Action, record
 from app.services.image_file import require_key_in_share, require_relative_path, resolve_image_path
 from app.services.thumbnail import ThumbnailService
 
@@ -62,15 +67,32 @@ def _require_usable_paths(image: ImageCreate) -> None:
         require_key_in_share(image.thumbnail_s3_key, "thumbnail_s3_key")
 
 
+async def _record(
+    connection: AsyncConnection, job: dict, user_id: UUID, action: Action, count: int
+) -> None:
+    await record(
+        connection,
+        job["_project"]["id"],
+        user_id,
+        "images",
+        action,
+        task=job["_task"],
+        job=job,
+        detail={"count": count},
+    )
+
+
 @router.post("/jobs/{job_id}/images", response_model=JsonResponse[ImageResponse, None])
 async def create_image(
     payload: ImageCreate,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Add an image to a job. Requires maintainer role."""
     _require_usable_paths(payload)
     image = await ImageRepository.create(connection, job["id"], payload.model_dump())
+    await _record(connection, job, current_user.id, "added", 1)
     return JsonResponse(
         data=ImageResponse(**image),
         message="Image created successfully",
@@ -82,6 +104,7 @@ async def create_image(
 async def create_images_bulk(
     payload: ImageBulkCreate,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Bulk add images to a job. Requires maintainer role."""
@@ -89,6 +112,8 @@ async def create_images_bulk(
         _require_usable_paths(item)
     image_dicts = [img.model_dump() for img in payload.images]
     created = await ImageRepository.create_bulk(connection, job["id"], image_dicts)
+    if created:
+        await _record(connection, job, current_user.id, "added", len(created))
     return JsonResponse(
         data=[ImageResponse(**img) for img in created],
         message=f"Created {len(created)} image(s)",
@@ -139,7 +164,8 @@ async def delete_image(
 ):
     """Delete an image."""
 
-    await ImageRepository.delete(connection, image["id"])
+    if await ImageRepository.delete(connection, image["id"]):
+        await _record(connection, image["_job"], image["_user_id"], "removed", 1)
     return JsonResponse(
         data={"deleted": True},
         message="Image deleted successfully",

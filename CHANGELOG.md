@@ -4,9 +4,22 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **History of a project:** from now on the server records who did what: tasks and jobs that are added, assigned, sent, approved or returned, labels, images, temporary sets, versions, members and imports, and how many annotations each person made, changed and deleted in a job. Nothing from before is filled in, except exports, which were recorded already. The overview of a project will show it.
+- **API:** `GET /api/v1/projects/{id}/history` reads it, the latest first. Members who are limited to some tasks or jobs get what is about those, and only maintainers see how much somebody else annotated.
+
 ### Changed
 
 - **Names of browser tabs:** each tab is named after the page that is open, such as *Explore · Street signs*, *Jobs · Batch 3* or *Job 12 · Batch 3*, instead of *AnnotateANU: auto-annotate with any vision model* on every page.
+
+### Removed
+
+- **API:** `POST /api/v1/projects/{id}/activity`. With it an annotator could write anything into the history; now only the server writes it.
+
+### Upgrading
+
+- There is one database migration, `f7a8b9c0d1e2`. It adds three columns and a table. Run `alembic upgrade head` in `apps/api-core/src` before the new `api-core` and its worker start, because saving annotations writes to that table.
 
 ## [0.11.0] - 2027-01-02
 

@@ -1,5 +1,6 @@
 """Annotation ownership, validation, and bulk synchronization."""
 
+from collections import Counter
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -22,6 +23,7 @@ from app.schemas.annotation import (
     KeypointCreate,
     SegmentationCreate,
 )
+from app.services.history import record_work
 from app.services.prediction import PredictionService
 
 READERS = {
@@ -36,6 +38,11 @@ CREATE_SCHEMAS = {
     "segmentations": SegmentationCreate,
     "keypoints": KeypointCreate,
 }
+
+
+def _count(image: dict, what: str, number: int) -> None:
+    """Keep what happened to the annotations of the image until :meth:`AnnotationService.finish`. The images of a sync share one count."""
+    image.setdefault("_work", Counter())[what] += number
 
 
 class AnnotationService:
@@ -105,6 +112,7 @@ class AnnotationService:
         items = [{**item, "created_by": image.get("_user_id")} for item in items]
         rows = await AnnotationWriteRepository.create_many(connection, kind, image["id"], items)
         await PredictionService.settle(connection, kind, rows, image.get("_user_id"))
+        _count(image, "created", len(rows))
         return rows
 
     @staticmethod
@@ -154,10 +162,13 @@ class AnnotationService:
             return []
         await AnnotationService._check_labels(connection, image, [data for _, data in changes])
         wanted = {item_id: AnnotationService._changeable(kind, data) for item_id, data in changes}
-        rows = await AnnotationWriteRepository.update_many(connection, kind, image["id"], wanted)
+        rows, different = await AnnotationWriteRepository.update_many(
+            connection, kind, image["id"], wanted
+        )
         if len(rows) != len(wanted):
             raise HTTPException(404, "Annotation not found")
         await PredictionService.settle(connection, kind, rows, image.get("_user_id"))
+        _count(image, "changed", different)
         return rows
 
     @staticmethod
@@ -166,12 +177,22 @@ class AnnotationService:
             await PredictionRepository.reject_labels(
                 connection, kind, image["id"], ids, image.get("_user_id")
             )
-        return await AnnotationWriteRepository.delete_many(connection, kind, image["id"], ids)
+        count = await AnnotationWriteRepository.delete_many(connection, kind, image["id"], ids)
+        _count(image, "deleted", count)
+        return count
 
     @staticmethod
     async def refresh_status(connection, job_id: int, image_ids: list[UUID]) -> None:
         await AnnotationWriteRepository.refresh_image_status(connection, image_ids)
         await JobRepository.refresh_annotation_counts(connection, job_id)
+
+    @staticmethod
+    async def finish(connection, image: dict) -> None:
+        """After changes to one image: bring the counts of its job up to date, and note what the user did."""
+        job_id = image["job_id"]
+        await AnnotationService.refresh_status(connection, job_id, [image["id"]])
+        work = {job_id: image.get("_work", Counter())}
+        await record_work(connection, image["_project_id"], image["_user_id"], work)
 
     @staticmethod
     def _parsed(data) -> dict[str, tuple[list[dict], list[tuple[UUID, dict]], list[UUID]]]:
@@ -197,6 +218,7 @@ class AnnotationService:
         total_ops = 0
         synced_images = []
         created_ids = {}
+        work = Counter()
         locked = await ImageRepository.lock_many(connection, payload.images)
         changes_of = {
             image_id: AnnotationService._parsed(data) for image_id, data in payload.images.items()
@@ -218,6 +240,7 @@ class AnnotationService:
             image["_project_id"] = job["_project"]["id"]
             image["_user_id"] = user_id
             image["_labels_checked"] = True
+            image["_work"] = work
             image_ops = 0
             # First and of every kind, because a suggestion accepted, opened and accepted again since the last save has its old label among these, or the box that became a polygon. Creating the new one first would find that label, and then delete it.
             for kind, (_, _, deleted) in changes_of[image_id].items():
@@ -246,6 +269,7 @@ class AnnotationService:
             total_ops += image_ops
         if synced_images:
             await AnnotationService.refresh_status(connection, job["id"], list(payload.images))
+            await record_work(connection, job["_project"]["id"], user_id, {job["id"]: work})
         return {
             "synced_images": synced_images,
             "total_operations": total_ops,
