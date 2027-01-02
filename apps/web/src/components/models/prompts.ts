@@ -28,15 +28,15 @@ const standardRules = (kind: StandardKind, way: Way): string[] => {
   const isClassifier = kind === 'classifier'
   return [
     isClassifier ? '"kind" is always "labels" for a model of this kind.' : `"kind" is always "objects" for a model of this kind, and "outlines" is ${kind === 'segmenter'}.`,
-    `"version" tells one set of weights from the next. Use the version that the ${way === 'build' ? 'model' : 'API'} has, or "1" if it has none.`,
+    `"version" tells one set of weights from the next. Use the version that the ${way === 'build' ? 'model' : 'model behind the API'} has. If you do not find it, ask me.`,
     ...(isClassifier ? [] : [POSITIONS[way]]),
     ...(kind === 'segmenter' ? ['An outline with a point for every pixel is hard to edit. Leave out the points without which the line moves by less than 1 pixel.'] : []),
     ...picturesRules(way),
     `"image" can come several times in one request, from 1 to "max_batch", which /info may name and which is 1 otherwise. ${way === 'build' ? 'Leave it at 1 if you are not sure.' : 'If the API takes one picture at a time, leave it at 1.'} "results" has one entry for each picture, in the order received, also for a single picture.`,
-    `A picture that cannot be read gets {"error": "short reason"} in its place. The others are still answered, with status 200, also when no picture could be read.${way === 'convert' ? ' So does a picture that the API refuses.' : ''}`,
+    `A picture that cannot be read gets {"error": "short reason"} in its place. The others are still answered, with status 200, also when no picture could be read.${way === 'convert' ? ' A picture that the API refuses (400, 415 or 422) gets one too. If the API answers a broken picture as if it had failed itself, check that a picture can be read before you send it on.' : ''}`,
     `A picture gets the same answer alone and among others${way === 'build' ? ', from the same code and the same weights' : ''}.`,
     ...(!isClassifier
-      ? ['"threshold" is optional, from 0 to 1. Objects with that score or a higher one are in the answer. Without it use the one of the model and name it in /info as "threshold".']
+      ? [`"threshold" is optional, from 0 to 1. Objects with that score or a higher one are in the answer. Without it use the one of the model and name it in /info as "threshold".${way === 'convert' ? ' If you do not find it, ask me, and always send one to the API, so that /info stays true.' : ''}`]
       : way === 'build'
         ? ['Apply softmax exactly once. Check whether the model does it already.']
         : ['The scores of all labels make 1, give or take 0.001. If those of the API do not, tell me. Do not stretch them.']),
