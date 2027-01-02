@@ -4,11 +4,14 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- **Temporary sets, choosing several:** each set that you may delete has its checkbox all the time, and the heads of the open sets and of the archive choose everything below them. What is chosen can be archived, brought back or deleted at once. *Delete whole archive* stands where the archive begins, or *Delete all of yours* when some of it is of other people. The list stays open afterwards. This takes the place of the link *Delete several*.
+
 ## [0.12.0] - 2027-01-02
 
 ### Changed
 
-- **Temporary sets, choosing several:** each set that you may delete has its checkbox all the time, and the heads of the open sets and of the archive choose everything below them. What is chosen can be archived, brought back or deleted at once. *Delete whole archive* stands where the archive begins, or *Delete all of yours* when some of it is of other people. The list stays open afterwards. This takes the place of the link *Delete several*.
 - **Names of browser tabs:** each tab is named after the page that is open, such as *Explore · Street signs*, *Jobs · Batch 3* or *Job 12 · Batch 3*, instead of *AnnotateANU: auto-annotate with any vision model* on every page.
 - **Explore, an image leaves the list as soon as it stops matching the filters:** with *Not reviewed* chosen, a verdict takes the image out at once, and the same goes for a tag and the filters by tags, in the gallery, the large view and the list of objects. The number of images and the counts beside them follow at once too, and nothing waits for the server. The next image takes the place, so the keys `1` and `2` go on with it. *Undo* puts the image back where it was, and so does a change that could not be saved.
 - **Explore, tags show at once** when they are added or taken off, also on many selected images.
