@@ -1,7 +1,7 @@
 /** The square in the colour of a tag or a detail. With `onChange` it is a button that opens the colour picker. */
 
-import { useState } from 'react';
 import { ColorPickerPopup } from '@/components/ui/ColorPickerPopup';
+import { useAnchor } from '@/hooks/useAnchor';
 
 interface ColorDotProps {
   /** What the colour is for: the name of the tag, the group or the detail. */
@@ -13,28 +13,18 @@ interface ColorDotProps {
 }
 
 export function ColorDot({ name, color, onChange, isFaded = false }: ColorDotProps) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const isOpen = anchor !== null;
+  const { button, anchor, isOpen, close, toggle } = useAnchor();
   const dot = <span className={`block size-2.5 shrink-0 rounded-xs ring-1 ring-inset ring-tint/25 transition-opacity ${isFaded ? 'opacity-40' : ''}`} style={{ backgroundColor: color }} />;
   if (!onChange) return dot;
 
-  const close = () => {
-    anchor?.focus();
-    setAnchor(null);
-  };
-
   return (
-    // The row below reacts to clicks as well, and clicks in the picker reach it through React
-    <span
-      className="flex shrink-0"
-      onClick={(event) => event.stopPropagation()}
-      // Escape closes the picker, and not the whole panel with it
-      onKeyDown={(event) => isOpen && event.key === 'Escape' && event.preventDefault()}
-    >
+    // The row below reacts to clicks as well
+    <span className="flex shrink-0" onClick={(event) => event.stopPropagation()}>
       {/* 24 px to press, in the room of the square */}
       <button
+        ref={button}
         type="button"
-        onClick={(event) => setAnchor(isOpen ? null : event.currentTarget)}
+        onClick={toggle}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-label={`Change the colour of ${name}`}

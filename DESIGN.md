@@ -13,7 +13,9 @@ These rules hold for every page. The comment below a rule has the date and the w
    <!-- 2027-01-01: "aku mau di sini ada grid paper background gitu sih untuk right sidebar dan left sidebar" -->
 2. **Every corner is 2 px (`rounded-xs`).** Only people and status dots are round (`rounded-full`).
    Why: one corner everywhere makes pages look related.
+   Dropdowns are square, 0 px: the button, what it opens, and everything in there. `Floating` and `triggerClass` do that by themselves, so write `rounded-xs` inside as anywhere else.
    <!-- 2026-12-31: the same words -->
+   <!-- 2027-01-02, of dropdowns: "tapi A kenapa ada roundednya? nyebelin. rigid aja" -->
 
 ## Type and colour
 
@@ -67,6 +69,11 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 - **Place:** `ProjectName` (`components/projects/ProjectPath.tsx`) puts the name of a project in a detection box, in the colour of its picture. The box is drawn when the project is opened. A page below a section of a project has `ProjectPath` in front of its title: a line leaves the box and has a point at each step, project, section, page. Never a path of words with slashes next to the box.
   <!-- 2026-12-31: "better give effect like bbox detection animations with highlight colored and give path when tasks and jobs", then of a path with slashes: "i like detection drawer in project name but with the path it is feel unnatural" -->
 - **List:** `SearchField`, `FilterMenu`, `Choice`, `Button` with the variant `open`, `ActionsMenu`. The black `Button` is for the one next step of a page.
+- **Dropdown:** one look for every list and menu. Never the `<select>` of the browser, and never a surface of your own.
+  - `Choice` for one of several, in a bar, a form (`isField`) or a narrow panel (`isSmall`). `OptionList` is the list inside, for one or for several. `ActionsMenu` for what can be done with one thing. `Floating` for any other small panel at a button; it finds its place, scrolls, closes and gives the focus back. `useAnchor` holds the button and whether it is open, `colouredOptions` makes rows of labels or tags, and `personOption` one of a person. Two have their own place and only the look: the menu of a shape, at the pointer, and the folders below a field for a path (`PathAutocomplete`).
+  - Rows are 32 px with no lines between them. What is chosen is light blue with a blue tick at the right, and where several can be chosen each row has a box at the left. A line stands only before what differs in kind, such as deleting.
+  - From 8 options on a list has a search by itself. Labels, people and tags always have one: give `search`, such as “Find a label”.
+  <!-- 2027-01-02: "i wanna standarize all dropdown we have this app to be 100x better and follow system design", then of three drawings "A. Quiet rows" and a search "From 8 options" -->
 - **State:** `StatusDot` for tasks and jobs, `StateDot` for anything else, such as a bucket or a run. `ProgressBar` and `ProgressLine` draw ticks, and `ProgressRing` does for something that has a limit. `EmptyState`, `ErrorState`.
 - **Type:** `type-title`, `type-finding`, `type-name`, `type-figure`, `type-column`, then `text-sm`, and `text-xs text-gray-600` for details. No other sizes.
 - **Colour:** `bg-white` for the sheet, `bg-band` for strips and hovered rows, `border-rule` for every line, `bg-brand-50` for what is chosen.
@@ -128,4 +135,4 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 
 ## Checks
 
-`apps/web/src/lib/design.test.ts` counts corners other than 2 px (rule 2) and status pills (rule 5), and fails when there is one.
+`apps/web/src/lib/design.test.ts` counts corners other than 2 px (rule 2), status pills (rule 5), `<select>` elements and menus with a surface of their own (Parts, Dropdown), and fails when there is one.

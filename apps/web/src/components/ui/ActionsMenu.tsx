@@ -1,94 +1,99 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { Fragment, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { MoreVertical } from '@/components/ui/icons'
-import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
 import { cn } from '@/lib/utils'
+import { Floating } from '@/components/ui/Floating'
+import { Check, MoreVertical } from '@/components/ui/icons'
+import { actionClass } from '@/components/ui/dropdown-class'
+import { useAnchor } from '@/hooks/useAnchor'
+import { onMenuKeyDown } from '@/hooks/usePopover'
 
 export interface ActionItem {
-  icon: ReactNode
+  icon?: ReactNode
   name: string
   isDanger?: boolean
+  /** Why it cannot be used now. */
+  blocked?: string
+  /** For one of several, such as the split of a task: whether it is the one. */
+  isChosen?: boolean
   onClick: () => void
 }
 
-interface ActionsMenuProps {
-  /** What it belongs to. */
-  name: string
+/** Actions that belong together, with a line around them. */
+export interface ActionGroup {
+  title?: string
   items: ActionItem[]
+}
+
+interface ActionsMenuProps {
+  /** What the button says to a screen reader, such as “Actions for job #12”. */
+  label: string
+  /** What is shown at the pointer. */
+  title?: string
+  items: readonly (ActionItem | ActionGroup)[]
   className?: string
 }
 
-/** What can be done with one thing in a list, behind three dots. */
-export function ActionsMenu({ name, items, className }: ActionsMenuProps) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+/** What can be done with one thing, behind three dots. There is no button without anything to choose. */
+export function ActionsMenu({ label, title = 'More', items, className }: ActionsMenuProps) {
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
+  if (items.length === 0) return null
   return (
     <>
-      <Button
-        ref={button}
-        variant="ghost"
-        size="icon"
-        className={className}
-        aria-label={`Actions for ${name}`}
-        title="Actions"
-        aria-haspopup="menu"
-        aria-expanded={anchor !== null}
-        onClick={() => setAnchor(anchor ? null : button.current)}
-      >
+      <Button ref={button} variant="ghost" size="icon" className={cn('rounded-none', className)} aria-label={label} title={title} aria-haspopup="menu" aria-expanded={isOpen} onClick={toggle}>
         <MoreVertical />
       </Button>
-      {anchor && <Menu name={name} items={items} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <Menu label={label} items={items} anchor={anchor} onClose={close} />}
     </>
   )
 }
 
-const ROW = 36
-
-function Menu({ name, items, anchor, onClose }: Omit<ActionsMenuProps, 'className'> & { anchor: HTMLElement; onClose: () => void }) {
-  const element = usePopover(onClose, anchor)
-  const [position] = useState(() => {
-    const { top, bottom, right } = anchor.getBoundingClientRect()
-    const hasRoomBelow = bottom + 4 + items.length * ROW + 16 < innerHeight
-    return { right: innerWidth - right, ...(hasRoomBelow ? { top: bottom + 4 } : { bottom: innerHeight - top + 4 }) }
-  })
-
-  // It stands still while the page moves, so it would end up at another card.
-  const close = useRef(onClose)
-  useEffect(() => {
-    close.current = onClose
-  })
-  useEffect(() => {
-    const onMove = () => close.current()
-    window.addEventListener('scroll', onMove, { passive: true })
-    window.addEventListener('resize', onMove)
-    return () => {
-      window.removeEventListener('scroll', onMove)
-      window.removeEventListener('resize', onMove)
+/** Loose items next to each other become a group. What cannot be undone gets one of its own at the end. */
+function groupsOf(items: ActionsMenuProps['items']): ActionGroup[] {
+  const groups: ActionGroup[] = []
+  let loose: ActionItem[] | undefined
+  for (const item of items) {
+    if ('items' in item) {
+      if (item.items.length > 0) groups.push(item)
+      loose = undefined
+      continue
     }
-  }, [])
+    if (!loose || (item.isDanger && !loose.at(-1)?.isDanger)) groups.push({ items: (loose = []) })
+    loose.push(item)
+  }
+  return groups
+}
 
-  return createPortal(
-    <div ref={element} role="menu" aria-label={`Actions for ${name}`} onKeyDown={onMenuKeyDown} style={position} className="fixed z-50 min-w-44 rounded-xs border border-rule bg-white py-1 shadow-xl">
-      {items.map(({ icon, name: action, isDanger, onClick }) => (
-        <button
-          key={action}
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onClose()
-            onClick()
-          }}
-          className={cn(
-            'flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 [&_svg]:size-4 [&_svg]:shrink-0',
-            isDanger ? 'text-red-700 hover:bg-red-50' : 'text-gray-800 hover:bg-band'
-          )}
-        >
-          {icon}
-          {action}
-        </button>
+function Menu({ label, items, anchor, onClose }: { label: string; items: ActionsMenuProps['items']; anchor: HTMLElement; onClose: () => void }) {
+  return (
+    <Floating anchor={anchor} onClose={onClose} align="end" most={480} role="menu" aria-label={label} onKeyDown={onMenuKeyDown} className="min-w-48 py-1">
+      {groupsOf(items).map(({ title, items: group }, at) => (
+        <Fragment key={at}>
+          {at > 0 && <div role="separator" className="my-1 shrink-0 border-t border-rule" />}
+          <div role="group" aria-label={title}>
+            {title && <p aria-hidden="true" className="type-column px-3 pb-1 pt-1.5 text-gray-600">{title}</p>}
+            {group.map(({ icon, name, isDanger, blocked, isChosen, onClick }) => (
+              <button
+                key={name}
+                type="button"
+                role={isChosen === undefined ? 'menuitem' : 'menuitemradio'}
+                aria-checked={isChosen}
+                aria-disabled={blocked ? true : undefined}
+                title={blocked}
+                onClick={() => {
+                  if (blocked) return
+                  onClose()
+                  onClick()
+                }}
+                className={actionClass({ isDanger, isBlocked: !!blocked, isChosen })}
+              >
+                {icon}
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                {isChosen && <Check className="text-brand-600" />}
+              </button>
+            ))}
+          </div>
+        </Fragment>
       ))}
-    </div>,
-    document.body
+    </Floating>
   )
 }

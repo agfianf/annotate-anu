@@ -1,5 +1,6 @@
-import { memo, useRef, useState, type Ref } from 'react'
+import { memo, type Ref } from 'react'
 import { ChevronDown } from '@/components/ui/icons'
+import { useAnchor } from '@/hooks/useAnchor'
 import type { Annotation, Label } from '@/types/annotations'
 import { LabelMenu } from './LabelMenu'
 
@@ -45,8 +46,7 @@ interface LabelButtonsProps {
 
 /** The label for new shapes, as buttons: the ones that have room, and a list of all of them behind the last button. */
 export function LabelButtons({ labels, selectedLabelId, shown, room, annotations, onSelect }: LabelButtonsProps) {
-  const more = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button: more, anchor, isOpen, close, toggle } = useAnchor()
   const inUse = labels.find(({ id }) => id === selectedLabelId)
   const hidden = labels.length - shown.length
   const isSingle = shown.length === 0
@@ -74,9 +74,9 @@ export function LabelButtons({ labels, selectedLabelId, shown, room, annotations
       })}
       {hidden > 0 && (
         <button
-          ref={more} type="button" aria-haspopup="listbox" aria-expanded={anchor !== null}
+          ref={more} type="button" aria-haspopup="listbox" aria-expanded={isOpen}
           aria-label={isSingle ? `${inUse?.name ?? 'No label'}, choose another label` : `${hidden} more labels`} title={isSingle ? inUse?.name : 'All labels'}
-          onClick={() => setAnchor(anchor ? null : more.current)} style={{ maxWidth: room }}
+          onClick={toggle} style={{ maxWidth: room }}
           className={`${buttonClass} ${isSingle ? chosen : 'bg-brand-50 text-brand-900 ring-brand-200 hover:bg-brand-100'}`}
         >
           {isSingle && inUse ? (
@@ -88,7 +88,7 @@ export function LabelButtons({ labels, selectedLabelId, shown, room, annotations
           ) : <MoreFace count={hidden} />}
         </button>
       )}
-      {anchor && <LabelMenu labels={labels} selectedLabelId={selectedLabelId} annotations={annotations} anchor={anchor} onSelect={onSelect} onClose={() => setAnchor(null)} />}
+      {anchor && <LabelMenu labels={labels} selectedLabelId={selectedLabelId} annotations={annotations} anchor={anchor} onSelect={onSelect} onClose={close} />}
     </div>
   )
 }

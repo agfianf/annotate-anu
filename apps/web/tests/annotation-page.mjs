@@ -4,6 +4,7 @@
 //
 // Every writing test gets its own image of the job, which it first clears and fills with known shapes, so the tests do not depend on each other and run several at a time. A test that changes the state of its job is marked `ownJob`, and one that changes the labels of the project `alone`: those run one by one at the end. --read-only runs only the tests that change nothing.
 import assert from 'node:assert/strict'
+import { choose } from './choose.mjs'
 import { AnnotationPage, Api, arg, flag, launch, until, wait } from './annotation-driver.mjs'
 import { runAll } from './parallel.mjs'
 
@@ -296,7 +297,7 @@ test('delete by key, from the list and from the menu', async ({ p, image }) => {
   await until(() => api.stored(image), s => s.length === 1 && !!byKey(s, 'fixture-3'), 'group delete stored')
   await p.click(500, 400, { button: 'right' })
   await until(() => p.text(), t => /change label/i.test(t), 'menu')
-  await p.clickButton('Delete', 'body > div.fixed')
+  await p.clickButton('Delete', '[role=menu]')
   await until(() => api.stored(image), s => s.length === 0, 'menu delete stored')
   await reloaded(p, image)
 })
@@ -353,7 +354,7 @@ test('undo a move and a delete', async ({ p, image, stored }) => {
 test('undo a label change', async ({ p, image }) => {
   await p.click(880, 400)
   await p.click(880, 400, { button: 'right' })
-  await p.clickButton(labelName(green), 'body > div.fixed')
+  await p.clickButton(labelName(green), '[role=menu]')
   await until(() => api.stored(image), s => byKey(s, 'fixture-1').labelId === green, 'label stored')
   await p.key('z', 'Control')
   const now = await until(() => api.stored(image), s => byKey(s, 'fixture-1').labelId === blue, 'old label stored')
@@ -415,7 +416,7 @@ const isListOpen = p => p.page.evaluate(() => !!document.querySelector('[role=li
 test('change the label from the menu and for a selection', async ({ p, image }) => {
   await p.click(880, 400, { button: 'right' })
   await until(() => p.text(), t => /change label/i.test(t), 'menu')
-  await p.clickButton(labelName(green), 'body > div.fixed')
+  await p.clickButton(labelName(green), '[role=menu]')
   await until(() => api.stored(image), s => byKey(s, 'fixture-1').labelId === green, 'label stored')
   await p.click(260, 250)
   await p.click(1300, 450, { shift: true })
@@ -574,10 +575,10 @@ test('the cloud says whether everything is stored, and has the rest behind it', 
   assert.ok((await p.text()).includes('1 change not stored yet'))
   await p.clickButton('Save now')
   await until(status, text => text === 'Saved', 'saved')
-  await p.page.select('select[aria-label="Auto-save interval"]', '3000')
+  await choose(p.page, '[role=combobox][aria-label="Auto-save interval"]', '3000')
   await until(() => p.page.evaluate(() => JSON.parse(localStorage.getItem('autoSaveConfig')).intervalMs), ms => ms === 3000, 'the interval')
   await p.key('Escape')
-  assert.equal(await p.page.$('select[aria-label="Auto-save interval"]'), null)
+  assert.equal(await p.page.$('[aria-label="Auto-save interval"]'), null)
   assert.equal(await width(), before)
 }, { start: { autosaveMs: 60000 } })
 

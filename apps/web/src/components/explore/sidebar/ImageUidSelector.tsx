@@ -37,7 +37,7 @@ export function ImageUidSelector({ projectId, selectedImageIds, onSelectionChang
       placeholder="Any image"
       chosenLabel={selectedImageIds.length > 0 ? plural(selectedImageIds.length, 'image') : undefined}
       isOpen={isOpen}
-      onToggleOpen={() => setIsOpen((open) => !open)}
+      onOpenChange={setIsOpen}
       search={search}
       onSearchChange={setSearch}
       searchLabel="File name or image ID"

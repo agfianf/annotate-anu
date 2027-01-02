@@ -4,6 +4,16 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-02
+
+### Changed
+
+- **Every dropdown looks and works the same:** square, with the chosen row in light blue and a tick. Lists of 8 or more options have a search, and lists of labels, people and tags always have one. The arrow keys work everywhere, and in a list without a search so do Home, End and the first letter of a name. Escape closes only the list and not the dialog behind it. A list turns to the side with room and stays at its button while the page scrolls.
+
+### Upgrading
+
+- There are no database migrations and no new settings.
+
 ## [0.14.0] - 2027-01-02
 
 ### Added
@@ -446,7 +456,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/agfianf/annotate-anu/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/agfianf/annotate-anu/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/agfianf/annotate-anu/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/agfianf/annotate-anu/compare/v0.11.0...v0.12.0

@@ -66,7 +66,7 @@ export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: Mode
         <Button variant="open" size="sm" className="min-w-22" onClick={onCheck} disabled={isChecking} aria-label={`Check ${model.name}`}>
           Check
         </Button>
-        {onDelete && <ActionsMenu name={model.name} items={[{ icon: <Trash2 />, name: 'Delete', isDanger: true, onClick: onDelete }]} />}
+        {onDelete && <ActionsMenu label={`Actions for ${model.name}`} items={[{ icon: <Trash2 />, name: 'Delete', isDanger: true, onClick: onDelete }]} />}
       </div>
       {problem && !model.is_healthy && <p className="col-span-full text-sm text-red-700 [overflow-wrap:anywhere]">{problem}</p>}
     </li>

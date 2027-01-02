@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
+import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/Modal'
 import { PasswordField, TextField } from '@/components/ui/TextField'
@@ -173,22 +174,15 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
                     hint="As the provider calls it, for OpenRouter with the maker in front: google/gemini-4-carbon. It must be able to take images."
                   />
                   <div>
-                    <label htmlFor="coordinate-format" className="mb-1.5 block text-sm font-medium text-gray-800">
-                      How it gives positions
-                    </label>
-                    <select
+                    <Choice
+                      isField
                       id="coordinate-format"
-                      value={model.endpoint_config?.coordinate_format}
-                      onChange={(event) => setEndpoint({ coordinate_format: event.target.value as CoordinateFormat })}
+                      label="How it gives positions"
+                      value={model.endpoint_config?.coordinate_format ?? ''}
+                      onChange={(format) => setEndpoint({ coordinate_format: format as CoordinateFormat })}
                       aria-describedby="coordinate-format-note"
-                      className="field"
-                    >
-                      {COORDINATE_FORMATS.map(({ value, name }) => (
-                        <option key={value} value={value}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
+                      options={COORDINATE_FORMATS}
+                    />
                     <p id="coordinate-format-note" className="mt-1.5 text-sm text-gray-600">
                       Filled in from the model name where it is known. With the wrong one, boxes end up in the wrong place, so try the model on one image first.
                     </p>

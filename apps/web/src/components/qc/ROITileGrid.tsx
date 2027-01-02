@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
+import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
 import { CheckCircle2 } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
@@ -317,16 +318,17 @@ export function ROITileGrid({ sessionId, mayOnlyLook, onJudged, again, onDone }:
               <p className="text-sm text-gray-600 max-lg:col-span-2">{selected.size === 0 ? `Click the crops that are not ${activeName}.` : `${selected.size.toLocaleString()} marked as not ${activeName}`}</p>
               {selected.size > 0 && (
                 <>
-                  <select value={reassignTo} onChange={(event) => setReassignTo(event.target.value)} aria-label="What the marked crops are instead" className="field h-9 !py-0 text-sm">
-                    <option value="">They are something else</option>
-                    {classes
-                      .filter(({ label_id }) => label_id && label_id !== activeClass)
-                      .map(({ label_id, label_name }) => (
-                        <option key={label_id} value={label_id!}>
-                          {label_name}
-                        </option>
-                      ))}
-                  </select>
+                  <Choice
+                    isWide
+                    label="What the marked crops are instead"
+                    search="Find a label"
+                    value={reassignTo}
+                    onChange={setReassignTo}
+                    options={[
+                      { value: '', name: 'They are something else' },
+                      ...classes.filter(({ label_id }) => label_id && label_id !== activeClass).map(({ label_id, label_name }) => ({ value: label_id!, name: label_name ?? 'No name' })),
+                    ]}
+                  />
                   <Button variant="outline" onClick={() => void submit('reject-selected')} disabled={isBusy || isLoading}>
                     <VerdictDot verdict="bad" />
                     Reject {plural(selected.size, 'crop')}

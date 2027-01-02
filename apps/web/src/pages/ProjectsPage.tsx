@@ -154,13 +154,8 @@ export default function ProjectsPage() {
                   void navigate({ to: '.', search: (previous) => ({ ...previous, order: next === 'changed' ? undefined : next }), replace: true, resetScroll: false });
                   toTop();
                 }}
-              >
-                {PROJECT_ORDERS.map(({ value, name }) => (
-                  <option key={value} value={value} disabled={value === 'progress' && hasNoNumbers}>
-                    {name}
-                  </option>
-                ))}
-              </Choice>
+                options={PROJECT_ORDERS.map(({ value, name }) => ({ value, name, isDisabled: value === 'progress' && hasNoNumbers }))}
+              />
             </div>
             <FilterMenu
               count={chosenTags.length + Number(includeArchived)}

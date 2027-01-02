@@ -3,6 +3,7 @@
 import { legacyCreateColumnHelper as createColumnHelper, type LegacyColumnDef } from '@tanstack/react-table/legacy';
 import { DataTable } from '@/components/table/DataTable';
 import Toggle from '@/components/Toggle';
+import { Choice } from '@/components/ui/Choice';
 import { ActionsMenu } from '@/components/ui/ActionsMenu';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/button';
@@ -53,20 +54,14 @@ export default function UsersTable({
     </div>
   );
   const role = (user: User) => (
-    <select
-      aria-label={`Role of ${nameOf(user)}`}
+    <Choice
+      label={`Role of ${nameOf(user)}`}
       value={user.role}
-      onChange={(event) => onRoleChange(user, event.target.value)}
+      onChange={(role) => onRoleChange(user, role)}
       // Taking away your own admin role would lock you out of this page.
       disabled={updatingUserId === user.id || user.id === currentUserId}
-      className="field !w-auto"
-    >
-      {USER_ROLES.map(({ id, label }) => (
-        <option key={id} value={id}>
-          {label}
-        </option>
-      ))}
-    </select>
+      options={USER_ROLES.map(({ id, label }) => ({ value: id, name: label }))}
+    />
   );
   const signIn = (user: User) =>
     isWaiting(user) ? (
@@ -84,7 +79,7 @@ export default function UsersTable({
     );
   const menu = (user: User) => (
     <ActionsMenu
-      name={nameOf(user)}
+      label={`Actions for ${nameOf(user)}`}
       className="shrink-0"
       items={[
         { icon: <Briefcase />, name: 'See work', onClick: () => onUserClick(user) },

@@ -30,7 +30,7 @@ export function FilepathFilter({ projectId, selectedPaths, onSelectionChange }: 
       placeholder="Any folder"
       chosenLabel={selectedPaths.length > 0 ? plural(selectedPaths.length, 'folder') : undefined}
       isOpen={isOpen}
-      onToggleOpen={() => setIsOpen((open) => !open)}
+      onOpenChange={setIsOpen}
       search={search}
       onSearchChange={setSearch}
       searchLabel="Search folders"

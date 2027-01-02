@@ -150,9 +150,7 @@ export function DownloadDialog({ projectId, version, canSend, onClose }: Downloa
             </div>
             {connectionId !== null && buckets.length > 0 && (
               <div className="ml-7 mt-2">
-                <Choice isField label="Connection" value={connectionId} onChange={setConnectionId}>
-                  {buckets.map(({ id, name, bucket: of }) => <option key={id} value={id}>{name} ({of})</option>)}
-                </Choice>
+                <Choice isField label="Connection" value={connectionId} onChange={setConnectionId} options={buckets.map(({ id, name, bucket: of }) => ({ value: id, name, note: of }))} />
               </div>
             )}
             {connections.isSuccess && buckets.length === 0 && (

@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import { createPortal } from 'react-dom'
+import { Floating } from '@/components/ui/Floating'
 import { X } from '@/components/ui/icons'
 import { PRESET_COLORS } from '@/lib/colors'
 
@@ -13,9 +12,6 @@ interface ColorPickerPopupProps {
   title?: string
 }
 
-const WIDTH = 220
-const HEIGHT = 290
-
 export function ColorPickerPopup({
   selectedColor,
   onColorChange,
@@ -24,57 +20,10 @@ export function ColorPickerPopup({
   anchorEl,
   title = 'Pick a colour'
 }: ColorPickerPopupProps) {
-  const pickerRef = useRef<HTMLDivElement>(null)
+  if (!isOpen || !anchorEl) return null
 
-  // Placed before the first paint, straight on the element.
-  useLayoutEffect(() => {
-    const picker = pickerRef.current
-    if (!isOpen || !anchorEl || !picker) return
-    const rect = anchorEl.getBoundingClientRect()
-    // Stay on the screen: above the button when there is no room below it.
-    const top = rect.bottom + 8 + HEIGHT > window.innerHeight ? Math.max(8, rect.top - 8 - HEIGHT) : rect.bottom + 8
-    picker.style.top = `${top}px`
-    picker.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - WIDTH - 8))}px`
-  }, [isOpen, anchorEl])
-
-  // Close on click outside
-  useEffect(() => {
-    if (!isOpen) return
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (!anchorEl?.contains(e.target as Node)) {
-        // Check if click is inside the portal picker
-        const picker = document.getElementById('color-picker-portal')
-        if (picker && !picker.contains(e.target as Node)) {
-          onClose()
-        }
-      }
-    }
-
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleEscape)
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleEscape)
-    }
-  }, [isOpen, onClose, anchorEl])
-
-  if (!isOpen) return null
-
-  return createPortal(
-    <div
-      ref={pickerRef}
-      id="color-picker-portal"
-      role="dialog"
-      aria-label={title}
-      className="fixed z-[9999] rounded-xs bg-white shadow-2xl p-3 border border-gray-200"
-      style={{ width: WIDTH, top: 0, left: 0 }}
-    >
+  return (
+    <Floating id="color-picker-portal" anchor={anchorEl} onClose={onClose} role="dialog" aria-label={title} className="w-55 p-3">
       {/* Header */}
       <div className="flex items-center justify-between mb-2">
         <h4 className="text-xs font-medium text-gray-700">{title}</h4>
@@ -99,6 +48,7 @@ export function ColorPickerPopup({
                 : 'hover:scale-105'
             }`}
             style={{ backgroundColor: color }}
+            data-start={selectedColor === color || undefined}
             title={color}
             aria-label={color}
             aria-pressed={selectedColor === color}
@@ -107,7 +57,7 @@ export function ColorPickerPopup({
       </div>
 
       {/* Custom Color Section */}
-      <div className="pt-2 border-t border-gray-200">
+      <div className="pt-2 border-t border-rule">
         <div className="flex items-center gap-2">
           <div className="relative w-7 h-7 flex-shrink-0 aspect-square rounded-xs border border-gray-300 overflow-hidden">
             <input
@@ -129,13 +79,13 @@ export function ColorPickerPopup({
               }
             }}
             placeholder="#268BEB"
-            className="flex-1 h-7 px-2 text-xs font-mono border border-gray-300 rounded-xs focus:border-brand-500 focus:outline-none"
+            className="min-w-0 flex-1 h-7 px-2 text-xs font-mono border border-(--control-line) rounded-xs focus:border-brand-500 focus:outline-none"
           />
         </div>
       </div>
 
       {/* Current Color Display */}
-      <div className="mt-2 pt-2 border-t border-gray-200 flex items-center justify-between">
+      <div className="mt-2 pt-2 border-t border-rule flex items-center justify-between">
         <span className="text-xs text-gray-600">Current:</span>
         <div className="flex items-center gap-2">
           <div
@@ -145,7 +95,6 @@ export function ColorPickerPopup({
           <span className="text-xs font-mono text-gray-900">{selectedColor}</span>
         </div>
       </div>
-    </div>,
-    document.body
+    </Floating>
   )
 }

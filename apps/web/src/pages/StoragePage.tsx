@@ -117,7 +117,7 @@ export default function StoragePage() {
                     Browse
                   </Button>
                   <ActionsMenu
-                    name={connection.name}
+                    label={`Actions for ${connection.name}`}
                     items={[
                       { icon: <RefreshCw />, name: 'Test', onClick: () => void check(connection) },
                       { icon: <Trash2 />, name: 'Disconnect', isDanger: true, onClick: () => setToRemove(connection) },

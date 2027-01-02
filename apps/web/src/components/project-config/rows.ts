@@ -12,7 +12,7 @@ export function onRowClicked(event: MouseEvent<HTMLElement>, choose: () => void)
   // Menus and dialogs opened from a row render elsewhere, yet their clicks bubble through React to here.
   if (!event.currentTarget.contains(target)) return
   const name = event.currentTarget.querySelector<HTMLElement>('[data-row]')
-  const control = target.closest('a, button, input, select, label')
+  const control = target.closest('a, button, input, label')
   if (control && control !== name) return
   if (!control && window.getSelection()?.toString()) return
   // From here on the arrow keys go to the next row.

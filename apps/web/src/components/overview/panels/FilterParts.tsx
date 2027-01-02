@@ -36,18 +36,7 @@ export function FilterChoice({ project, panel, onChange }: PanelProps & { onChan
       {filters?.length ? (
         <>
           <span aria-hidden="true">Show</span>
-          <Choice label="Which filter" value={chosen?.id ?? ''} onChange={(filter_id) => onChange({ filter_id })} className="max-w-64">
-            {!chosen && (
-              <option value="" disabled>
-                Choose a filter
-              </option>
-            )}
-            {filters.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </Choice>
+          <Choice label="Which filter" placeholder="Choose a filter" value={chosen?.id ?? ''} onChange={(filter_id) => onChange({ filter_id })} className="max-w-64" options={filters.map(({ id, name }) => ({ value: id, name }))} />
           {chosen && isMaintainer(project.user_role) && (
             <Button variant="ghost" size="icon" className="size-8 text-gray-600" aria-label={`Delete the filter ${chosen.name}`} title="Delete this filter" onClick={() => setIsAsking(true)}>
               <Trash2 />

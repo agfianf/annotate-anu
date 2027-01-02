@@ -9,7 +9,7 @@ import { daysLeftOf, madeBy } from '@/lib/annotate-set'
 import type { SetInfo as KeptSet } from '@/lib/api-client'
 import { plural } from '@/lib/plural'
 import { statusLabel } from '@/lib/status'
-import { MoreMenu, type MenuItem } from './MoreMenu'
+import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu'
 
 interface JobInfo {
   id: string
@@ -141,7 +141,7 @@ const SetTitle = ({ project, readme, name, images, jobs, leftOut, kept, isArchiv
 
 /** As high as the bar of the other pages, with the crystal in the same corner. */
 export function PageHeader({ job, set, children, exportBlocked, importBlocked, isLoading, onExport, onImport, onDelete, onManageLabels }: PageHeaderProps) {
-  const rare: MenuItem[] = []
+  const rare: ActionItem[] = []
   if (job) rare.push({ icon: <Download />, name: 'Export', blocked: exportBlocked, onClick: onExport })
   if (onDelete && !isLoading) rare.push({ icon: <Trash2 />, name: job ? 'Delete all annotations of this job' : 'Delete annotations, labels or images', isDanger: true, onClick: onDelete })
   return (
@@ -191,7 +191,7 @@ export function PageHeader({ job, set, children, exportBlocked, importBlocked, i
               <span className="max-sm:hidden">Accept</span>
             </Button>
           )}
-          {rare.length > 0 && <MoreMenu items={rare} />}
+          <ActionsMenu label="More actions" title="More actions" items={rare} />
         </div>
       </div>
     </header>

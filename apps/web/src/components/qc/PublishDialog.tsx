@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
+import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/Modal'
 import { Download } from '@/components/ui/icons'
@@ -93,19 +94,10 @@ export function PublishDialog({ session, onClose }: { session: QCSession; onClos
           Download the file, or connect a bucket first and publish from here. Your verdicts are saved.
         </EmptyState>
       ) : (
-        <>
-          <label htmlFor="publish-to" className="mb-1.5 block text-sm font-medium text-gray-800">
-            Bucket
-          </label>
-          <select id="publish-to" className="field" value={target} onChange={(event) => setChosen(event.target.value)}>
-            {connections.map((connection) => (
-              <option key={connection.id} value={connection.id}>
-                {connection.name}, s3://{connection.bucket}
-                {connection.prefix && `/${connection.prefix}`}
-              </option>
-            ))}
-          </select>
-        </>
+        <Choice
+          isField id="publish-to" label="Bucket" value={target} onChange={setChosen}
+          options={connections.map(({ id, name, bucket, prefix }) => ({ value: id, name, note: `s3://${bucket}${prefix ? `/${prefix}` : ''}` }))}
+        />
       )}
     </Modal>
   )

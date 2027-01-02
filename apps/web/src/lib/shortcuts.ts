@@ -34,10 +34,10 @@ export function shortcutFor({ key, ctrlKey, metaKey, shiftKey, altKey }: Pick<Ke
 
 const WITHOUT_TEXT = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file'])
 
-/** Whether keys belong to the focused field, because it takes text or, like a dropdown, is searched by typing. */
+/** Whether keys belong to the focused field, because it takes text. */
 export function isTyping(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement) return !WITHOUT_TEXT.has(target.type)
-  return target instanceof HTMLElement && (target.isContentEditable || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+  return target instanceof HTMLElement && (target.isContentEditable || target.tagName === 'TEXTAREA')
 }
 
 export const isDialogOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null

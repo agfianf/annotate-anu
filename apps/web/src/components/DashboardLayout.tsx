@@ -5,9 +5,10 @@
 
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { Avatar } from '@/components/ui/Avatar';
+import { actionClass } from '@/components/ui/dropdown-class';
+import { Floating } from '@/components/ui/Floating';
 import { Boxes, ClipboardCheck, Cpu, Folder, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, User, Users, X } from '@/components/ui/icons';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { VersionBadge } from '@/components/ui/VersionBadge';
@@ -15,7 +16,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useExploreView } from '@/contexts/ExploreViewContext';
 import { useMainNav } from '@/hooks/useMainNav';
 import { useNavMotion } from '@/hooks/useNavMotion';
-import { onMenuKeyDown, usePopover } from '@/hooks/usePopover';
+import { onMenuKeyDown } from '@/hooks/usePopover';
 import { useWarmUp } from '@/hooks/useWarmUp';
 import type { User as Account } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -39,35 +40,28 @@ const navItems: NavItem[] = [
 
 const nameOf = (user: Account | null) => user?.full_name || user?.username || 'You';
 
-const menuItemClass =
-  'flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 [&_svg]:size-4 [&_svg]:shrink-0';
-
 function AccountMenu({ user, anchor, onClose, onProfile, onUsers, onLogout }: { user: Account | null; anchor: HTMLElement; onClose: () => void; onProfile: () => void; /** Only for admins. */ onUsers?: () => void; onLogout: () => void }) {
-  const element = usePopover(onClose, anchor);
-  const [position] = useState(() => {
-    const { left, right, top, bottom } = anchor.getBoundingClientRect();
-    const isWide = right - left > 100;
-    return isWide ? { left, bottom: innerHeight - top + 8 } : { left: right + 26, bottom: innerHeight - bottom };
-  });
-  return createPortal(
-    <div ref={element} role="menu" aria-label="Your account" onKeyDown={onMenuKeyDown} style={position} className="fixed z-50 w-60 rounded-xs border border-rule bg-white pb-1 shadow-xl">
+  // The collapsed menu has no room above its button
+  const isWide = anchor.offsetWidth > 100;
+  return (
+    <Floating anchor={anchor} onClose={onClose} side={isWide ? 'above' : 'right'} most={480} role="menu" aria-label="Your account" onKeyDown={onMenuKeyDown} className="w-60 pb-1">
       <div className="mb-1 border-b border-rule px-3 py-2.5">
         <p className="truncate text-sm font-semibold text-gray-900">{nameOf(user)}</p>
         <p className="truncate text-xs text-gray-600">
           {user?.email} <span className="capitalize">({user?.role})</span>
         </p>
       </div>
-      <button type="button" role="menuitem" data-start className={cn(menuItemClass, 'text-gray-800 hover:bg-band')} onClick={onProfile}>
+      <button type="button" role="menuitem" data-start className={actionClass()} onClick={onProfile}>
         <User />
         Profile
       </button>
       {onUsers && (
-        <button type="button" role="menuitem" className={cn(menuItemClass, 'text-gray-800 hover:bg-band')} onClick={onUsers}>
+        <button type="button" role="menuitem" className={actionClass()} onClick={onUsers}>
           <Users />
           Users
         </button>
       )}
-      <button type="button" role="menuitem" className={cn(menuItemClass, 'text-gray-800 hover:bg-red-50 hover:text-red-700')} onClick={onLogout}>
+      <button type="button" role="menuitem" className={actionClass()} onClick={onLogout}>
         <LogOut />
         Sign out
       </button>
@@ -80,8 +74,7 @@ function AccountMenu({ user, anchor, onClose, onProfile, onUsers, onLogout }: { 
       <div className="border-t border-rule px-3 pb-1 pt-2">
         <VersionBadge />
       </div>
-    </div>,
-    document.body
+    </Floating>
   );
 }
 

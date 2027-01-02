@@ -18,10 +18,11 @@ import { cn } from '@/lib/utils'
 import { AddMemberPanel } from './AddMemberPanel'
 import { memberName, NEW, openJobsText, ownChangeText, roleName, ROLES, shownMembers } from './config-logic'
 import { RowsSkeleton } from './ConfigSkeleton'
-import { Choice, HeaderAction, ListBar, ListFrame, ListHead, RowName } from './ListParts'
+import { Choice } from '@/components/ui/Choice'
+import { HeaderAction, ListBar, ListFrame, ListHead, RowName } from './ListParts'
 import { SearchField } from '@/components/ui/SearchField'
 import { MemberPanel } from './MemberPanel'
-import { RowMenu } from './RowMenu'
+import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { focusRow, neighbourOf, onRowClicked, rowClass } from './rows'
 import type { PartProps } from './types'
 
@@ -187,13 +188,7 @@ export function MembersPart({ project, item, onChoose, onChanged }: PartProps) {
                       </span>
                       <span className="flex min-w-0 pr-2 @max-[520px]:order-3 @max-[520px]:pl-12">
                         {mayChange ? (
-                          <Choice label={`Role of ${name}`} value={member.role} onChange={(role) => changeRole(member, role)} className="w-32">
-                            {ROLES.map(({ id, label }) => (
-                              <option key={id} value={id}>
-                                {label}
-                              </option>
-                            ))}
-                          </Choice>
+                          <Choice label={`Role of ${name}`} value={member.role} onChange={(role) => changeRole(member, role)} className="w-32" options={ROLES.map(({ id, label }) => ({ value: id, name: label }))} />
                         ) : (
                           <span className={cn('text-sm text-gray-900', canManage && 'pl-[13px] @max-[520px]:pl-0')}>{roleName(isOwner(member) ? 'owner' : member.role)}</span>
                         )}
@@ -204,7 +199,8 @@ export function MembersPart({ project, item, onChoose, onChanged }: PartProps) {
                         </span>
                       )}
                       <span className="flex justify-end @max-[520px]:order-2">
-                        <RowMenu
+                        <ActionsMenu
+                          className="size-8"
                           label={`More for ${name}`}
                           items={mayChange ? [{ name: member.user_id === user?.id ? 'Leave the project' : 'Remove from project', icon: <Trash2 />, onClick: () => setToRemove({ member }), isDanger: true }] : []}
                         />

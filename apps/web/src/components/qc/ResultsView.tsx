@@ -3,7 +3,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Choice } from '@/components/project-config/ListParts'
+import { Choice } from '@/components/ui/Choice'
 import { useDetailsCover } from '@/components/tasks/details-cover'
 import { Button } from '@/components/ui/button'
 import { CheckCircle2, RotateCcw } from '@/components/ui/icons'
@@ -135,16 +135,13 @@ export function ResultsView({ sessionId, stats, total, left, thing, tab, onTab, 
             value={reason}
             disabled={!reasons?.length && !reason}
             onChange={chooseReason}
-            className="max-w-56 max-md:my-2 disabled:cursor-default disabled:text-gray-500 disabled:hover:border-(--control-line)"
-          >
-            <option value="">Any reason</option>
-            {reason && !reasons?.some(({ tag }) => tag === reason) && <option value={reason}>{reason}</option>}
-            {reasons?.map(({ tag, count }) => (
-              <option key={tag} value={tag}>
-                {tag}, {count.toLocaleString()}
-              </option>
-            ))}
-          </Choice>
+            className="max-w-56 max-md:my-2"
+            options={[
+              { value: '', name: 'Any reason' },
+              ...(reason && !reasons?.some(({ tag }) => tag === reason) ? [{ value: reason, name: reason }] : []),
+              ...(reasons ?? []).map(({ tag, count }) => ({ value: tag, name: tag, detail: count.toLocaleString() })),
+            ]}
+          />
         )}
         {chosen.length > 0 && (
           <div className="ml-auto flex items-center gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:justify-end max-lg:border-t max-lg:border-rule max-lg:bg-white max-lg:px-4 max-lg:py-2">

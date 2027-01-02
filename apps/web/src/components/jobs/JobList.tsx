@@ -117,7 +117,7 @@ function JobRow({ job, projectId, userId, canManage, onAssigneeChange, onComplet
         <span aria-hidden="true" className={cn(buttonVariants({ variant: 'open' }), 'min-w-22 group-hover:bg-brand-50')}>
           {stepOf(job, userId, canManage)}
         </span>
-        {items.length > 0 ? <ActionsMenu name={`job #${job.id}`} items={items} className={cn(ON_TOP, '-mr-2 size-8')} /> : <span className="-mr-2 w-8" />}
+        {items.length > 0 ? <ActionsMenu label={`Actions for job #${job.id}`} items={items} className={cn(ON_TOP, '-mr-2 size-8')} /> : <span className="-mr-2 w-8" />}
       </div>
     </li>
   );

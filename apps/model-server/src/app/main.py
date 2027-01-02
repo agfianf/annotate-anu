@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_MB", "500")) * 1024 * 1024
 
-app = FastAPI(title="AnnotateANU Model Server", version="0.14.0")
+app = FastAPI(title="AnnotateANU Model Server", version="0.15.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { Floating } from '@/components/ui/Floating'
 import { Palette } from '@/components/ui/icons'
-import { usePopover } from '@/hooks/usePopover'
+import { useAnchor } from '@/hooks/useAnchor'
 import { PRESETS, ownLookOf, presetOf, withLook, type AppearanceSettings, type Look } from '@/lib/appearance'
 
 interface PresetsProps {
@@ -51,31 +50,24 @@ export function AppearancePresets({ settings, onChange }: PresetsProps) {
 
 /** The presets behind one button, for the collapsed list. */
 export function PresetsButton(props: PresetsProps) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
   return (
     <>
       <button
-        ref={button} type="button" aria-label="Appearance presets" title="How the shapes look" aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={() => setAnchor(anchor ? null : button.current)}
-        className={`grid size-9 place-items-center rounded-xs transition-colors ${anchor ? 'bg-brand-50 text-gray-900' : 'text-gray-600 hover:bg-band hover:text-gray-900'}`}
+        ref={button} type="button" aria-label="Appearance presets" title="How the shapes look" aria-haspopup="dialog" aria-expanded={isOpen} onClick={toggle}
+        className={`grid size-9 place-items-center rounded-xs transition-colors ${isOpen ? 'bg-brand-50 text-gray-900' : 'text-gray-600 hover:bg-band hover:text-gray-900'}`}
       >
         <Palette className="size-5" />
       </button>
-      {anchor && <PresetsPopover {...props} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <PresetsPopover {...props} anchor={anchor} onClose={close} />}
     </>
   )
 }
 
 function PresetsPopover({ anchor, onClose, ...props }: PresetsProps & { anchor: HTMLElement; onClose: () => void }) {
-  const element = usePopover(onClose, anchor)
-  const [position] = useState(() => {
-    const { top, left } = anchor.getBoundingClientRect()
-    return { top, right: innerWidth - left + 8 }
-  })
-  return createPortal(
-    <div ref={element} role="dialog" aria-label="Appearance" style={position} className="fixed z-[9999] w-80 max-w-[calc(100vw-4rem)] rounded-xs border border-rule bg-white p-3 shadow-xl">
+  return (
+    <Floating anchor={anchor} onClose={onClose} side="left" role="dialog" aria-label="Appearance" className="w-80 p-3">
       <AppearancePresets {...props} />
-    </div>,
-    document.body,
+    </Floating>
   )
 }

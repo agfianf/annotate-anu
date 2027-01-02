@@ -2,8 +2,10 @@
 
 import { useId, useState, type ComponentType, type ReactNode, type Ref } from 'react'
 import Toggle from '@/components/Toggle'
+import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
 import { HelpCircle, Loader2, X } from '@/components/ui/icons'
+import { colouredOptions } from '@/lib/options'
 import type { Label } from '@/types/annotations'
 import type { useMaskSettings } from './panel-state'
 
@@ -108,17 +110,9 @@ export function TextField({ name, hint, disabled, field, value, onChange, onEnte
 }
 
 export function LabelField({ name, hint, disabled, labels, value, onChange }: FieldProps & { labels: Label[]; value: string; onChange: (labelId: string) => void }) {
-  const id = useId()
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-2">{name}</label>
-      <div className="flex items-center gap-2">
-        <span className="size-4 shrink-0 rounded-xs border border-gray-400/50" style={{ backgroundColor: labels.find(l => l.id === value)?.color }} />
-        <select id={id} value={value} onChange={event => onChange(event.target.value)} disabled={disabled} className="field">
-          <option value="">Select a label...</option>
-          {labels.map(label => <option key={label.id} value={label.id}>{label.name}</option>)}
-        </select>
-      </div>
+      <Choice isField label={name} search="Find a label" placeholder="Choose a label" value={value} onChange={onChange} disabled={disabled} options={colouredOptions(labels)} />
       {hint && <p className="mt-1 text-xs text-gray-600">{hint}</p>}
     </div>
   )

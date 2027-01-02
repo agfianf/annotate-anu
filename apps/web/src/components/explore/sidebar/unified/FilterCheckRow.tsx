@@ -2,7 +2,7 @@
 
 import { shareWords } from '@/lib/share';
 import { cn } from '@/lib/utils';
-import { CheckMark } from '../CheckMark';
+import { CheckMark } from '@/components/ui/CheckMark';
 import { ShareBar } from '../ShareBar';
 
 interface FilterCheckRowProps {

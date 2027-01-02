@@ -2,6 +2,7 @@
 //
 //   node tests/full-journey.mjs --base http://localhost:18712 --api http://localhost:18711 --images <folder with 3 or more .jpg that show it> [--word person] [--weights yolo11n-seg.pt] [--shots dir]
 import assert from 'node:assert/strict'
+import { choose } from './choose.mjs'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -138,8 +139,8 @@ await step('review the annotated images', async () => {
   // An empty list offers the first review in its middle, any other list at the top.
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => /^(New|Start a) review$/.test(b.innerText.trim())))
   await page.evaluate(() => [...document.querySelectorAll('button')].find(b => /^(New|Start a) review$/.test(b.innerText.trim())).click())
-  await page.waitForFunction(id => [...document.querySelectorAll('#qc-project option')].some(o => o.value === String(id)), {}, project)
-  await page.select('#qc-project', String(project))
+  await page.waitForSelector('#qc-project:enabled')
+  await choose(page, '#qc-project', project)
   await press('Start review')
   const annotated = (await Promise.all(images.map(count))).filter(n => n > 0).length
   for (let i = 0; i < annotated; i++) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-/* Holds two rules of DESIGN.md. */
+/* Holds some of the rules of DESIGN.md. */
 
 const src = new URL('../', import.meta.url)
 const files = (readdirSync(src, { recursive: true }) as string[])
@@ -29,3 +29,11 @@ test('the search for corners finds what is not 2 px, and nothing else', () => {
 test('every corner is 2 px', () => holds(places(CORNER), 'DESIGN.md, rule 2: every corner is 2 px (rounded-xs).'))
 
 test('no status is a pill', () => holds(places(/<StatusBadge\b/g), 'DESIGN.md, rule 5: a status is a dot and a word (StatusDot).'))
+
+test('every list to choose from is the one of the app', () => holds(places(/<select\b/g), 'DESIGN.md, Parts: use Choice, never the <select> of the browser.'))
+
+test('every menu and list has the same surface', () => {
+  // The menu of a shape opens at the pointer
+  const own = ['components/ui/Floating.tsx', 'components/canvas/AnnotationContextMenu.tsx']
+  holds(places(/\busePopover\(/g).filter((place) => !place.startsWith('hooks/') && !own.some((path) => place.startsWith(path))), 'DESIGN.md, Parts: what opens at a button is a Floating.')
+})

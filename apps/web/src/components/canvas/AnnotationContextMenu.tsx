@@ -1,5 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Choice } from '@/components/ui/Choice'
+import { actionClass } from '@/components/ui/dropdown-class'
 import { Check, Edit3, Pentagon, Trash2 } from '@/components/ui/icons'
 import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
 import { shortcutFor } from '@/lib/shortcuts'
@@ -24,9 +26,7 @@ interface AnnotationContextMenuProps {
   onAttributesChange: (id: string, attributes: Attributes) => void
 }
 
-const itemClass = 'w-full px-3 py-1.5 flex items-center gap-2 text-xs text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600'
-
-const Swatch = ({ color }: { color: string }) => <span className="w-3 h-3 rounded-xs shrink-0 border border-gray-400/50" style={{ backgroundColor: color }} />
+const Swatch = ({ color }: { color: string }) => <span className="size-2.5 rounded-xs shrink-0" style={{ backgroundColor: color }} />
 
 const SIMPLER: Array<[name: string, tolerance: number]> = [['Simplify', SIMPLIFY_LEVELS[0].tolerance], ['Simplify more', SIMPLIFY_LEVELS[2].tolerance]]
 
@@ -72,7 +72,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
   const definitions = label?.attributeDefinitions ?? []
   const attributeCount = Object.keys(annotation.attributes ?? {}).length
   return createPortal(
-    <div ref={element} className="fixed z-[9999] w-56 rounded-xs shadow-xl border border-rule bg-white overflow-hidden">
+    <div ref={element} className="floating w-60 overflow-hidden text-sm">
       {isEditing ? (
         <DefinedAttributes
           definitions={definitions} attributes={annotation.attributes ?? {}} onCancel={() => setIsEditing(false)}
@@ -82,7 +82,7 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
           }}
         />
       ) : (
-        <div role="menu" aria-label={`Annotation ${label?.name ?? ''}`} className="py-1"
+        <div role="menu" aria-label={`Annotation ${label?.name ?? ''}`} className="pb-1"
           onKeyDown={event => {
             const shortcut = shortcutFor(event)
             if (typeof shortcut !== 'number' && shortcut !== 'delete') return onMenuKeyDown(event)
@@ -92,54 +92,54 @@ export function AnnotationContextMenu({ annotation, label, labels, position, onC
             else if (labels[shortcut]) choose(labels[shortcut].id)
           }}
         >
-          <p className="px-3 py-1.5 flex items-center gap-2 text-xs font-medium text-gray-800 border-b border-rule">
+          <p className="mb-1 flex h-9 items-center gap-2.5 border-b border-rule px-3 font-medium text-gray-900">
             <Swatch color={label?.color || FALLBACK_COLOR} />
             <span className="truncate">{label?.name || 'Unknown'}</span>
           </p>
           {definitions.length > 0 && (
-            <button ref={editItem} role="menuitem" onClick={() => setIsEditing(true)} className={`${itemClass} text-gray-700 hover:bg-band`}>
-              <Edit3 className="w-3.5 h-3.5" />
+            <button ref={editItem} role="menuitem" onClick={() => setIsEditing(true)} className={actionClass()}>
+              <Edit3 />
               Edit Attributes
               {attributeCount > 0 && <span className="type-figure ml-auto text-gray-600">{attributeCount}</span>}
             </button>
           )}
-          <p id="change-label" className="px-3 pt-2 pb-1 text-xs text-gray-600 font-medium">Change Label</p>
+          <p id="change-label" className="type-column px-3 pb-1 pt-1.5 text-gray-600">Change Label</p>
           <div role="group" aria-labelledby="change-label" className="max-h-40 overflow-y-auto">
             {labels.map(({ id, name, color }, i) => {
               const isCurrent = id === annotation.labelId
               return (
                 <button
-                  key={id} role="menuitemradio" aria-checked={isCurrent} className={`${itemClass} ${isCurrent ? 'bg-brand-50 text-brand-800' : 'text-gray-700 hover:bg-band'}`}
+                  key={id} role="menuitemradio" aria-checked={isCurrent} className={actionClass({ isChosen: isCurrent })}
                   aria-label={name} aria-keyshortcuts={i < 9 ? `${i + 1}` : undefined} onClick={() => choose(id)}
                 >
                   <Swatch color={color} />
-                  <span className="truncate">{name}</span>
-                  <span className="ml-auto shrink-0 flex items-center gap-1.5">
-                    {isCurrent && <Check className="w-3.5 h-3.5" />}
-                    {i < 9 && <kbd className="min-w-4 text-center font-sans text-gray-600">{i + 1}</kbd>}
-                  </span>
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  {i < 9 && <kbd className="type-figure grid size-5 shrink-0 place-items-center rounded-xs border border-rule text-gray-600">{i + 1}</kbd>}
+                  {isCurrent ? <Check className="text-brand-600" /> : <span className="w-4 shrink-0" />}
                 </button>
               )
             })}
           </div>
           {simpler.length > 0 && (
-            <div className="mt-1 border-t border-rule">
+            <div className="mt-1 border-t border-rule pt-1">
               {simpler.map(({ name, points }) => (
                 <button
-                  key={name} role="menuitem" className={`${itemClass} text-gray-700 hover:bg-band`} title="Leave out points that hardly change the outline"
+                  key={name} role="menuitem" className={actionClass()} title="Leave out points that hardly change the outline"
                   onClick={() => { onUpdate([{ ...annotation, points } as PolygonAnnotation]); onClose() }}
                 >
-                  <Pentagon className="w-3.5 h-3.5" />
+                  <Pentagon />
                   {name}
-                  <span className="ml-auto text-gray-600 tabular-nums whitespace-nowrap">{(annotation as PolygonAnnotation).points.length} → {points.length} points</span>
+                  <span className="type-figure ml-auto whitespace-nowrap text-gray-600">{(annotation as PolygonAnnotation).points.length} → {points.length} points</span>
                 </button>
               ))}
             </div>
           )}
-          <button role="menuitem" onClick={remove} className={`${itemClass} mt-1 border-t border-rule text-red-700 hover:bg-red-50`}>
-            <Trash2 className="w-3.5 h-3.5" />
-            Delete
-          </button>
+          <div className="mt-1 border-t border-rule pt-1">
+            <button role="menuitem" onClick={remove} className={actionClass({ isDanger: true })}>
+              <Trash2 />
+              Delete
+            </button>
+          </div>
         </div>
       )}
     </div>,
@@ -159,10 +159,11 @@ function AttributeField({ definition: { name, type, options, min, max }, value, 
     // A value from before the options were changed stays until another is chosen
     if (text && !choices.some(([value]) => value === text)) choices.push([text, text])
     return (
-      <select value={text} onChange={({ target }) => onChange(target.value === '' ? undefined : type === 'boolean' && target.value !== text ? target.value === 'true' : target.value)} className={fieldClass}>
-        <option value="">Not set</option>
-        {choices.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-      </select>
+      <Choice
+        isSmall isWide label={name} value={text} placeholder="Not set"
+        onChange={next => onChange(next === '' ? undefined : type === 'boolean' && next !== text ? next === 'true' : next)}
+        options={[{ value: '', name: 'Not set' }, ...choices.map(([value, name]) => ({ value, name }))]}
+      />
     )
   }
   return <input type="text" value={text} placeholder={`Enter ${name}...`} onChange={event => onChange(event.target.value || undefined)} className={fieldClass} />
@@ -174,7 +175,7 @@ function DefinedAttributes({ definitions, attributes, onSave, onCancel }: { defi
   const save = () => onSave(Object.fromEntries(Object.entries(values).filter((entry): entry is [string, AttributeValue] => entry[1] !== undefined && entry[1] !== '')))
   // The menu item that opened this is gone, and without the focus here what is typed would go to the canvas
   const form = useRef<HTMLFormElement>(null)
-  useLayoutEffect(() => form.current!.querySelector<HTMLElement>('input, select, button')?.focus({ preventScroll: true }), [])
+  useLayoutEffect(() => form.current!.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true }), [])
   return (
     <form ref={form} role="dialog" aria-label="Edit Attributes" className="p-3 space-y-3" onSubmit={event => { event.preventDefault(); save() }}>
       <h3 className="text-xs font-semibold text-gray-800">Edit Attributes</h3>

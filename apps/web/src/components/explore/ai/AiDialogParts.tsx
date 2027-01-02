@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import { Choice } from '@/components/ui/Choice';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Cpu } from '@/components/ui/icons';
 import { EmptyState } from '@/components/ui/PageState';
@@ -36,18 +37,7 @@ interface ModelSelectProps {
 }
 
 export function ModelSelect({ models, value, onChange, disabled }: ModelSelectProps) {
-  return (
-    <label className="block text-sm font-medium text-gray-900">
-      Model
-      <select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} className="field mt-1.5 font-normal">
-        {models.map((model) => (
-          <option key={model.id} value={model.id}>
-            {model.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+  return <Choice isField label="Model" value={value} onChange={onChange} disabled={disabled} options={models.map(({ id, name }) => ({ value: id, name }))} />;
 }
 
 interface RunProgressProps {

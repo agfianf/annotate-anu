@@ -1,7 +1,8 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { addLayer, isTopLayer } from '@/lib/layers';
 
 const FOCUSABLE =
-  'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /** Open dialogs, innermost last: only the top one reacts to Escape and Tab. */
 const openDialogs: HTMLElement[] = [];
@@ -23,18 +24,20 @@ export function useDialog(ref: RefObject<HTMLElement | null>, isOpen: boolean, o
     if (!isOpen || !dialog) return;
     const opener = document.activeElement;
     openDialogs.push(dialog);
+    const removeLayer = addLayer(dialog);
     const visible = () =>
       [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.getClientRects().length > 0);
 
     if (!dialog.contains(document.activeElement)) {
-      const field = dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, select');
+      const field = dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, [role="combobox"]');
       (field ?? dialog).focus({ preventScroll: true });
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (openDialogs.at(-1) !== dialog || event.defaultPrevented) return;
       if (event.key === 'Escape') {
-        if (!escapeRef.current) return;
+        // A menu or a list that is open over the dialog closes first
+        if (!escapeRef.current || !isTopLayer(dialog)) return;
         event.stopPropagation();
         escapeRef.current();
       } else if (event.key === 'Tab') {
@@ -59,6 +62,7 @@ export function useDialog(ref: RefObject<HTMLElement | null>, isOpen: boolean, o
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = overflow;
       openDialogs.splice(openDialogs.indexOf(dialog), 1);
+      removeLayer();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, [isOpen, ref]);

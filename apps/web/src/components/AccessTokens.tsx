@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import { Choice } from '@/components/ui/Choice';
 import { Button } from '@/components/ui/button';
 import { Copy, Plus } from '@/components/ui/icons';
 import { Modal } from '@/components/ui/Modal';
@@ -108,18 +109,7 @@ function CreateTokenDialog({ onClose }: { onClose: () => void }) {
             setError(undefined);
           }}
         />
-        <div>
-          <label htmlFor="token-lifetime" className="mb-1.5 block text-sm font-medium text-gray-800">
-            Works for
-          </label>
-          <select id="token-lifetime" className="field" value={days} onChange={(event) => setDays(Number(event.target.value))}>
-            {LIFETIMES.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Choice isField id="token-lifetime" label="Works for" value={String(days)} onChange={(value) => setDays(Number(value))} options={LIFETIMES.map(([value, name]) => ({ value: String(value), name }))} />
         <label className="flex items-start gap-2 text-sm text-gray-800">
           <input type="checkbox" checked={isReadOnly} onChange={(event) => setIsReadOnly(event.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
           <span>

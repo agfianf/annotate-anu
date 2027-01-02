@@ -5,4 +5,3 @@ export const dialogButton = {
   confirm: buttonVariants(),
   danger: buttonVariants({ variant: 'destructive' }),
 }
-export const dialogSelect = 'field'

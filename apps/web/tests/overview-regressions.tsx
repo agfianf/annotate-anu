@@ -129,9 +129,11 @@ export async function checkOverview(passed: string[]) {
   await until(() => !!host.querySelector('[role=alert]')?.textContent?.includes('The board was not saved'))
   assert(board() === 'readme 12' && named('Save'), 'What was arranged is still there, and can be saved again')
   server.isDown = false
-  const forWhom = host.querySelector<HTMLSelectElement>('select[aria-label="Save for"]')!
-  forWhom.value = 'annotators'
-  forWhom.dispatchEvent(new Event('change', { bubbles: true }))
+  host.querySelector<HTMLButtonElement>('[role=combobox][aria-label="Save for"]')!.click()
+  const annotators = () => document.querySelector<HTMLElement>('[role=option][data-value=annotators]')
+  await until(() => !!annotators())
+  annotators()!.click()
+  await until(() => !annotators())
   press('Save')
   await until(() => !!named('Edit'))
   const [asked] = server.saved
@@ -199,14 +201,14 @@ export async function checkSavedFilters(passed: string[]) {
   const page = show(bar(true))
   await until(() => !!page.button('Save filter'))
   page.button('Save filter')!.click()
-  const field = () => page.host.querySelector<HTMLInputElement>('[role=dialog] input')
+  const field = () => document.querySelector<HTMLInputElement>('[role=dialog] input')
   await until(() => document.activeElement === field() && !!field())
   for (const key of 'Night') await window.useInput('key', key)
   await window.useInput('key', 'Enter')
-  await until(() => !!page.host.querySelector('[role=dialog] [role=alert]')?.textContent?.includes('already exists'))
+  await until(() => !!document.querySelector('[role=dialog] [role=alert]')?.textContent?.includes('already exists'))
   assert(field()!.value === 'Night' && document.activeElement === field() && saved.length === 1, 'The name that is taken stays in the field, to be changed')
   for (const key of ' 2') await window.useInput('key', key)
-  assert(!page.host.querySelector('[role=dialog] [role=alert]'), 'What was wrong with the old name is not said of the new one')
+  assert(!document.querySelector('[role=dialog] [role=alert]'), 'What was wrong with the old name is not said of the new one')
   await window.useInput('key', 'Enter')
   await until(() => !field() && page.host.textContent!.includes('“Night 2” is saved.'))
   assert(JSON.stringify(saved[1].filter_config) === JSON.stringify({ quality_max: 0.25, search: 'night' }), 'What is filtered now is saved')
@@ -215,7 +217,7 @@ export async function checkSavedFilters(passed: string[]) {
 
   const choice = (role: string) => show(<FilterChoice project={{ ...project, user_role: role } as ProjectDetail} panel={{ id: 'saved', span: 6, filter_id: 'f2' }} onChange={nothing} />)
   const annotator = choice('annotator')
-  await until(() => annotator.host.querySelector('select')?.value === 'f2')
+  await until(() => annotator.host.querySelector<HTMLElement>('[role=combobox]')?.dataset.value === 'f2')
   assert(!buttonIn(annotator.host, 'Delete the filter Night 2'), 'Only a maintainer can delete a filter')
   annotator.close()
   const maintainer = choice('maintainer')
@@ -224,7 +226,7 @@ export async function checkSavedFilters(passed: string[]) {
   await until(() => !!buttonIn(document, 'Delete the filter'))
   assert(saved.some(({ id }) => id === 'f2'), 'It asks before it deletes')
   buttonIn(document, 'Delete the filter')!.click()
-  await until(() => maintainer.host.querySelector('select')?.value === '' && !buttonIn(document, 'Delete the filter'))
+  await until(() => maintainer.host.querySelector<HTMLElement>('[role=combobox]')?.dataset.value === '' && !buttonIn(document, 'Delete the filter'))
   assert(saved.map(({ id }) => id).join() === 'f1', 'Only the chosen one is deleted')
   maintainer.close()
   apiClient.defaults.adapter = before

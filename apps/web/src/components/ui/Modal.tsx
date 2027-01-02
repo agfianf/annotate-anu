@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { X } from '@/components/ui/icons';
 import { useDialog } from '@/hooks/useDialog';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { closedByThisPress } from '@/lib/layers';
 import { EASINGS } from '@/lib/motion-config';
 
 const MAX_WIDTH = {
@@ -60,7 +61,7 @@ function ModalPanel({
     <motion.div
       className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4 dark:bg-black/60"
       onMouseDown={(event) => {
-        if (!blocking && event.target === event.currentTarget) onClose();
+        if (!blocking && event.target === event.currentTarget && !closedByThisPress()) onClose();
       }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1, transition: { duration: 0.2, ease: EASINGS.easeOut } }}

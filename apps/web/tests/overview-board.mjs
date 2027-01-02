@@ -4,6 +4,7 @@
 //
 // Every test has people of its own, so each begins with a board that nobody changed. What an earlier run gave all annotators as their start stays, so no test counts on certain panels there.
 import assert from 'node:assert/strict'
+import { choose, offered } from './choose.mjs'
 import { Api, arg, flag, launch, until } from './annotation-driver.mjs'
 import { PASSWORD, newSession, remember, runAll } from './parallel.mjs'
 
@@ -100,7 +101,7 @@ test('a maintainer gives annotators a start, which leaves boards of their own al
   await edit(maintainer.page)
   await press(maintainer.page, 'Take Needs a look off')
   const given = await panels(maintainer.page)
-  await maintainer.page.select('select[aria-label="Save for"]', 'annotators')
+  await choose(maintainer.page, '[role=combobox][aria-label="Save for"]', 'annotators')
   await save(maintainer.page)
   await has(maintainer.page, 'All annotators start with these panels now')
   await overview(fresh)
@@ -141,10 +142,9 @@ test('a filter that is saved in Explore can be a panel, until it is deleted', as
   await overview(one)
   await edit(one.page)
   await press(one.page, 'Add A filter from Explore')
-  await one.page.waitForSelector('select[aria-label="Which filter"]')
-  const id = await one.page.$$eval('select[aria-label="Which filter"] option', (options, name) => options.find(({ textContent }) => textContent === name)?.value, name)
+  const id = (await offered(one.page, '[role=combobox][aria-label="Which filter"]')).find(option => option.name === name)?.value
   assert.ok(id, 'the filter can be chosen')
-  await one.page.select('select[aria-label="Which filter"]', id)
+  await choose(one.page, '[role=combobox][aria-label="Which filter"]', id)
   await save(one.page)
   await overview(one)
   await until(() => one.page.$$eval('section[aria-labelledby="panel-saved"] image, section[aria-labelledby="panel-saved"] img', images => images.length), Boolean, 'its images')

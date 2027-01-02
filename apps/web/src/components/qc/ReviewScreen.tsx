@@ -203,7 +203,7 @@ function ImageReview({ session, mayOnlyLook }: ReviewProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement
-      if (isDialogOpen() || target.closest('input, textarea, select')) return
+      if (isDialogOpen() || target.closest('input, textarea')) return
       const key = event.key.toLowerCase()
       if (mayOnlyLook) {
         if (!isResults && (key === 'arrowright' || key === 'arrowleft')) flow.move(key === 'arrowright' ? 1 : -1)

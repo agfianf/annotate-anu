@@ -1,8 +1,10 @@
-import { useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
+import { useState, type RefObject } from 'react'
 import { Check, ChevronDown, Cpu, RefreshCw, Settings } from '@/components/ui/icons'
+import { Floating } from '@/components/ui/Floating'
+import { actionClass } from '@/components/ui/dropdown-class'
 import { Tooltip, TooltipContent } from '@/components/ui/Tooltip'
-import { onMenuKeyDown, usePopover } from '@/hooks/usePopover'
+import { useAnchor } from '@/hooks/useAnchor'
+import { onMenuKeyDown } from '@/hooks/usePopover'
 import { cn } from '@/lib/utils'
 import { kindOf, type ModelKind } from '@/lib/vision-models'
 import { MODEL_ICONS } from './models/model-icons'
@@ -22,9 +24,8 @@ interface ModelSelectorProps {
 /** Which model the AI tools ask, as a button above them: what they can do depends on it. */
 export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProps) {
   const { selectedModel, allModels } = props
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
   const [isPointed, setIsPointed] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
   const Icon = selectedModel && !isLoading ? MODEL_ICONS[kindOf(selectedModel)] : Cpu
   const isMissing = !isLoading && allModels.length === 0
   const isBlocked = isLoading || isMissing
@@ -33,10 +34,10 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
   return (
     <>
       <button
-        ref={button} type="button" aria-haspopup="menu" aria-expanded={anchor !== null} aria-disabled={isBlocked} aria-label={isBlocked ? explanation : `Select Model: ${name}`}
+        ref={button} type="button" aria-haspopup="menu" aria-expanded={isOpen} aria-disabled={isBlocked} aria-label={isBlocked ? explanation : `Select Model: ${name}`}
         onClick={() => {
           setIsPointed(isBlocked)
-          if (!isBlocked) setAnchor(open => open ? null : button.current)
+          if (!isBlocked) toggle()
         }}
         onPointerEnter={() => setIsPointed(true)} onPointerLeave={() => setIsPointed(false)}
         onFocus={event => { if (event.currentTarget.matches(':focus-visible')) setIsPointed(true) }} onBlur={() => setIsPointed(false)}
@@ -52,8 +53,8 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
         <span className="line-clamp-2 w-full break-words text-center">{name.replace(/ \(Built-in\)$/, '')}</span>
         <ChevronDown aria-hidden="true" className="absolute right-1 top-2 size-3 opacity-70" />
       </button>
-      <Tooltip show={isPointed && anchor === null} anchorRef={button as RefObject<HTMLElement>} content={<TooltipContent title={isBlocked ? 'Model' : `Model: ${name}`} description={explanation} />} />
-      {anchor && <ModelMenu {...props} anchor={anchor} onClose={() => setAnchor(null)} />}
+      <Tooltip show={isPointed && !isOpen} anchorRef={button as RefObject<HTMLElement>} content={<TooltipContent title={isBlocked ? 'Model' : `Model: ${name}`} description={explanation} />} />
+      {anchor && <ModelMenu {...props} anchor={anchor} onClose={close} />}
     </>
   )
 }
@@ -88,30 +89,19 @@ const describe = (kind: ModelKind, model: AvailableModel) => kind === 'classific
 /** The chosen one can be further down in a long list. */
 const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' })
 
-const HEIGHT = 420
-
-/** On the right of the button, and as far down as the window allows. */
-function besideAnchor(anchor: HTMLElement): CSSProperties {
-  const { top, right } = anchor.getBoundingClientRect()
-  return { left: right + 12, top: Math.max(8, Math.min(top, innerHeight - HEIGHT - 8)) }
-}
-
-const focusClass = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600'
 
 function ModelMenu({ selectedModel, allModels, onSelectModel, onOpenSettings, onRefresh, anchor, onClose }: Omit<ModelSelectorProps, 'isLoading'> & { anchor: HTMLElement; onClose: () => void }) {
-  const element = usePopover(onClose, anchor)
-  const [position] = useState(() => besideAnchor(anchor))
   const choose = (action: () => void) => () => {
     action()
     onClose()
   }
-  return createPortal(
-    <div ref={element} role="menu" aria-label="Models" onKeyDown={onMenuKeyDown} style={position} className="fixed z-[9999] w-72 max-w-[calc(100vw-5.5rem)] bg-white border border-rule rounded-xs shadow-xl overflow-hidden">
-      <div className="flex h-10 items-center justify-between border-b border-rule bg-band px-3 text-gray-600">
+  return (
+    <Floating anchor={anchor} onClose={onClose} side="right" most={420} role="menu" aria-label="Models" onKeyDown={onMenuKeyDown} className="w-72">
+      <div className="flex h-9 shrink-0 items-center justify-between border-b border-rule bg-band px-3 text-gray-600">
         <span className="type-column">Model for the AI tools</span>
-        <button role="menuitem" onClick={choose(onRefresh)} className={`p-1 hover:bg-band rounded-xs transition-colors ${focusClass}`} title="Refresh Models" aria-label="Refresh models"><RefreshCw className="w-3.5 h-3.5" /></button>
+        <button role="menuitem" onClick={choose(onRefresh)} className="rounded-xs p-1 transition-colors hover:bg-tint/5 hover:text-gray-900" title="Refresh Models" aria-label="Refresh models"><RefreshCw className="w-3.5 h-3.5" /></button>
       </div>
-      <div className="max-h-80 overflow-y-auto divide-y divide-rule">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
         {allModels.map(model => {
           const isSelected = model.id === selectedModel?.id
           const kind = kindOf(model)
@@ -119,13 +109,13 @@ function ModelMenu({ selectedModel, allModels, onSelectModel, onOpenSettings, on
           return (
             <button
               key={model.id} ref={isSelected ? reveal : undefined} role="menuitemradio" aria-checked={isSelected} onClick={choose(() => onSelectModel(model.id))}
-              className={`flex w-full gap-3 px-3 py-2.5 text-left hover:bg-band transition-colors ${focusClass} ${isSelected ? 'bg-brand-50' : ''}`}
+              className={cn(actionClass({ isChosen: isSelected }), 'items-start gap-3 py-2')}
             >
-              <Icon className={`size-6 shrink-0 ${isSelected ? 'text-brand-800' : 'text-gray-700'}`} />
+              <Icon className="size-6! shrink-0 text-gray-700" />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
-                  <span className={`min-w-0 flex-1 truncate font-medium ${isSelected ? 'text-brand-800' : 'text-gray-900'}`}>{model.name}</span>
-                  {isSelected && <Check className="w-4 h-4 shrink-0 text-brand-700" />}
+                  <span className="min-w-0 flex-1 truncate font-medium text-gray-900">{model.name}</span>
+                  {isSelected && <Check className="text-brand-600" />}
                   <Health model={model} />
                 </span>
                 {model.description && <span className="mt-0.5 block line-clamp-1 text-xs text-gray-600">{model.description}</span>}
@@ -136,14 +126,13 @@ function ModelMenu({ selectedModel, allModels, onSelectModel, onOpenSettings, on
         })}
       </div>
       {onOpenSettings && (
-        <div className="px-3 py-2 border-t border-rule">
-          <button role="menuitem" onClick={onOpenSettings} className={`w-full px-3 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-800 rounded-xs text-sm font-medium transition-colors flex items-center justify-center gap-2 ${focusClass}`}>
-            <Settings className="w-4 h-4" />
+        <div className="shrink-0 border-t border-rule py-1">
+          <button role="menuitem" onClick={onOpenSettings} className={actionClass()}>
+            <Settings />
             Manage Models
           </button>
         </div>
       )}
-    </div>,
-    document.body,
+    </Floating>
   )
 }

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import { memo, useId, useRef, useState } from 'react'
+import { memo, useId } from 'react'
+import { Floating } from '@/components/ui/Floating'
 import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu'
 import { Avatar } from '@/components/ui/Avatar'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -7,7 +8,7 @@ import { Archive, ArchiveRestore, ChevronDown, Tags, Trash2 } from '@/components
 import { ProgressLine } from '@/components/ui/ProgressBar'
 import { SoftTag } from '@/components/ui/SoftTag'
 import { StatusDot } from '@/components/ui/StatusDot'
-import { usePopover } from '@/hooks/usePopover'
+import { useAnchor } from '@/hooks/useAnchor'
 import type { Project } from '@/lib/api-client'
 import { formatDate, plural } from '@/lib/format'
 import type { ProjectOverview } from '@/lib/previews'
@@ -76,7 +77,7 @@ export const ProjectCard = memo(function ProjectCard({ project, overview, onActi
           {isArchived && <StatusDot status="Archived" className="text-gray-600" />}
           {description && <p className="line-clamp-2 text-sm text-gray-600 [overflow-wrap:anywhere]">{description}</p>}
         </div>
-        {items.length > 0 && <ActionsMenu name={name} className={cn(ON_TOP, '-mr-2.5 -mt-2 shrink-0 scroll-mt-10 lg:scroll-mt-24')} items={items} />}
+        {items.length > 0 && <ActionsMenu label={`Actions for ${name}`} className={cn(ON_TOP, '-mr-2.5 -mt-2 shrink-0 scroll-mt-10 lg:scroll-mt-24')} items={items} />}
       </div>
 
       {overview === undefined ? <NumbersLoading /> : <Numbers project={project} overview={overview} onTag={onTag} />}
@@ -145,8 +146,7 @@ function Numbers({ project: { name, tags = [], is_archived: isArchived }, overvi
 
 /** How many labels there are. A press shows them above the card, which keeps its height. */
 function Labels({ name, labels }: { name: string; labels: ProjectOverview['labels'] }) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
   const listId = useId()
   if (labels.length === 0) return <span className="shrink-0 text-sm text-gray-600">No labels yet</span>
   return (
@@ -154,31 +154,23 @@ function Labels({ name, labels }: { name: string; labels: ProjectOverview['label
       <button
         ref={button}
         type="button"
-        aria-expanded={anchor !== null}
-        aria-controls={listId}
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? listId : undefined}
         aria-label={`${plural(labels.length, 'label')} of ${name}`}
-        onClick={() => setAnchor(anchor ? null : button.current)}
-        className={cn(ON_TOP, '-ml-2 flex h-7 shrink-0 items-center gap-1 rounded-xs px-2 text-sm text-gray-700 transition-colors hover:bg-band hover:text-gray-900', anchor && 'bg-band text-gray-900')}
+        onClick={toggle}
+        className={cn(ON_TOP, '-ml-2 flex h-7 shrink-0 items-center gap-1 rounded-xs px-2 text-sm text-gray-700 transition-colors hover:bg-band hover:text-gray-900', isOpen && 'bg-band text-gray-900')}
       >
         {plural(labels.length, 'label')}
-        <ChevronDown className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', anchor && 'rotate-180')} />
+        <ChevronDown className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-180')} />
       </button>
-      {anchor && <LabelList id={listId} name={name} labels={labels} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <LabelList id={listId} name={name} labels={labels} anchor={anchor} onClose={close} />}
     </>
   )
 }
 
-/** The highest it gets, for the choice between below and above. */
-const LIST_HEIGHT = 208
-
 function LabelList({ id, name, labels, anchor, onClose }: { id: string; name: string; labels: ProjectOverview['labels']; anchor: HTMLElement; onClose: () => void }) {
-  const element = usePopover(onClose, anchor)
-  const [isAbove] = useState(() => {
-    const { top, bottom } = anchor.getBoundingClientRect()
-    return bottom + LIST_HEIGHT > innerHeight && top > LIST_HEIGHT
-  })
   return (
-    <div ref={element} id={id} className={cn('absolute -inset-x-3 z-10 max-h-[200px] overflow-y-auto overscroll-contain rounded-xs border border-rule bg-white p-3 shadow-xl', isAbove ? 'bottom-full mb-1' : 'top-full mt-1')}>
+    <Floating id={id} anchor={anchor} onClose={onClose} most={200} className="w-80 p-3">
       <ul aria-label={`Labels of ${name}`} className="flex flex-wrap gap-1.5">
         {labels.slice(0, MOST_LABELS).map(({ id: labelId, name: label, color }) => (
           <li key={labelId} className="flex max-w-full">
@@ -187,7 +179,7 @@ function LabelList({ id, name, labels, anchor, onClose }: { id: string; name: st
         ))}
         {labels.length > MOST_LABELS && <li className="text-xs leading-6 text-gray-600">{labels.length - MOST_LABELS} more</li>}
       </ul>
-    </div>
+    </Floating>
   )
 }
 

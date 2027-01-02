@@ -2,6 +2,7 @@
 //
 //   node tests/page-journeys.mjs --base http://localhost:28743 --api http://localhost:28753 [--only "part of a name"] [--workers 8]
 import { readFileSync } from 'node:fs'
+import { choose, offered } from './choose.mjs'
 import { arg, launch, wait } from './annotation-driver.mjs'
 import { PASSWORD, newSession, remember, runAll } from './parallel.mjs'
 
@@ -384,7 +385,7 @@ check('how dark the rest gets is chosen at the highlight button, and turns it on
   await page.waitForSelector('[role="dialog"]')
   await darkness('[role="dialog"]', 0.2)
   await page.evaluate(() => document.querySelector('[role="dialog"] [aria-label="How dark the rest is"]').click())
-  await page.evaluate(() => document.querySelector('[role="dialog"] [aria-label="Strong"]').click())
+  await page.evaluate(() => document.querySelector('[data-popover] [aria-label="Strong"]').click())
   await darkness('[role="dialog"]', 0.7)
   // Escape closes the levels first, and not the large view with them
   await page.keyboard.press('Escape')
@@ -1169,7 +1170,7 @@ check('the assignee picker leads to the members, but a filter does not', ADMIN, 
   await text(page, 'Add member')
   await page.goto(`${base}/dashboard/projects/1/tasks/1`)
   await click(page, 'Filter')
-  await page.waitForSelector('[role=dialog][aria-label=Filter] select')
+  await page.waitForSelector('[role=dialog][aria-label=Filter] [role=combobox]')
   assert(!(await page.evaluate(() => document.body.innerText.includes('Add someone to the project'))), 'A filter offers to add members')
 })
 
@@ -1195,7 +1196,7 @@ check('a task opens its jobs, and its menu opens the details', ADMIN, async page
 check('a card on the board opens its jobs, but not after a drag', ADMIN, async page => {
   await page.goto(`${base}/dashboard/projects/1?tab=tasks`)
   await page.waitForSelector('a[data-task="1"]')
-  await page.select('select[aria-label=View]', 'kanban')
+  await choose(page, '[role=combobox][aria-label=View]', 'kanban')
   const card = await page.waitForSelector('[data-split] a[data-task="1"]')
   const { x, y, width } = await card.boundingBox()
   await page.mouse.move(x + width / 2, y + 5)
@@ -1469,7 +1470,8 @@ check('a link and the export keep the choice of a chart', ADMIN, async page => {
   await until(page, () => location.search.includes('view='), 'The link does not have the filter')
   await click(page, 'Export')
   await page.waitForSelector('[role=dialog]')
-  await until(page, () => [...document.querySelectorAll('[role=dialog] option')].some(option => option.textContent.includes('match the filters (aspect ratio)')), 'The export does not offer the images of the bar')
+  const scopes = await offered(page, '[role=dialog] [role=combobox]')
+  assert(scopes.some(({ name }) => name.includes('match the filters (aspect ratio)')), `The export offers ${scopes.map(({ name }) => name).join(', ')}`)
   await until(page, count => document.querySelector('[role=dialog]').innerText.includes(count), `The export does not have the ${count} images of the bar`, count)
   await page.goto(page.url())
   await finds(page, count, 'the link')

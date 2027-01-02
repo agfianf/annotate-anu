@@ -1,5 +1,5 @@
 import { RowName } from '@/components/project-config/ListParts'
-import { RowMenu, type RowMenuItem } from '@/components/project-config/RowMenu'
+import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu'
 import { onRowClicked, rowClass } from '@/components/project-config/rows'
 import { Button } from '@/components/ui/button'
 import { Compare, ShieldCheck, Trash2, X } from '@/components/ui/icons'
@@ -32,7 +32,7 @@ export function VersionRow({ version, isChosen, canManage, isBusy, onChoose, onC
   const { number, note, state, changes, files_done, files_total } = version
   const name = `Version ${number}`
   const isFrozen = state === 'frozen'
-  const items: RowMenuItem[] = isFrozen
+  const items: ActionItem[] = isFrozen
     ? [
         ...(onCompare ? [{ name: 'Compare', icon: <Compare />, onClick: onCompare }] : []),
         ...(canManage && !version.is_checking ? [{ name: 'Check the files', icon: <ShieldCheck />, onClick: onCheck }] : []),
@@ -87,7 +87,7 @@ export function VersionRow({ version, isChosen, canManage, isBusy, onChoose, onC
         </Button>
       </span>
       <span className="@max-[760px]:absolute @max-[760px]:right-2 @max-[760px]:top-3">
-        <RowMenu label={`More for version ${number}`} items={items} />
+        <ActionsMenu className="size-8" label={`More for version ${number}`} items={items} />
       </span>
     </li>
   )

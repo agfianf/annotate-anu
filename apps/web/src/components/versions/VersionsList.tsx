@@ -9,6 +9,7 @@ import { HeaderAction, ListBar, ListFrame, ListHead } from '@/components/project
 import { focusRow } from '@/components/project-config/rows'
 import { Button } from '@/components/ui/button'
 import { Choice } from '@/components/ui/Choice'
+import { personOption } from '@/components/ui/person-option'
 import { FilterMenu } from '@/components/ui/FilterMenu'
 import { Layers, Plus, Search } from '@/components/ui/icons'
 import { Count, ListGroup } from '@/components/ui/ListGroup'
@@ -119,15 +120,12 @@ export function VersionsList({ project, canManage, chosenId, isExports, onChoose
           {!isExports && (first?.total || isFiltered) ? (
             <span className="ml-auto flex items-center gap-2 @max-[720px]:mt-2 @max-[720px]:w-full">
               <SearchField label="Find a version" value={filter.search} onChange={(search) => setFilter({ ...filter, search })} className="@max-[720px]:flex-1 @min-[720px]:w-60" />
-              {/* It is at the right edge here, so its menu opens to the left */}
-              <span className="shrink-0 [&_[role=dialog]]:left-auto [&_[role=dialog]]:right-0">
+              <span className="shrink-0">
                 <FilterMenu count={filter.person ? 1 : 0} onClear={() => setFilter({ ...filter, person: '' })}>
-                  <Choice isField label="Made by" value={filter.person} onChange={(person) => setFilter({ ...filter, person })}>
-                    <option value="">Anyone</option>
-                    {first?.people.map(({ id, name }) => (
-                      <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
-                    ))}
-                  </Choice>
+                  <Choice
+                    isField label="Made by" search="Find a person" value={filter.person} onChange={(person) => setFilter({ ...filter, person })}
+                    options={[{ value: '', name: 'Anyone' }, ...(first?.people ?? []).map(({ id, name }) => personOption(id, name, user?.id))]}
+                  />
                 </FilterMenu>
               </span>
               <span className="sr-only" aria-live="polite">{isFiltered && first && plural(first.total, 'version')}</span>
