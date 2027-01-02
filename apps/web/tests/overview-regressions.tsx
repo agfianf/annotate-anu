@@ -1,9 +1,13 @@
 /** Checks of the board of a project while it is arranged, with real pointers and keys, and with the API replaced by answers given here. */
 
 import { PROJECT_ACTIONS_ID } from '../src/components/projectActions'
+import { FilterBar } from '../src/components/explore/toolbar/FilterBar'
 import OverviewTab from '../src/components/overview/OverviewTab'
+import { FilterChoice } from '../src/components/overview/panels/FilterParts'
 import apiClient, { type ProjectDetail } from '../src/lib/api-client'
+import { DEFAULT_FILTERS } from '../src/lib/explore-filter-contract'
 import type { Board, BoardPanel, SaveFor } from '../src/lib/overview-client'
+import type { SavedFilter } from '../src/lib/saved-filters'
 import { assert, until } from './regression-tools'
 import { show } from './review-regressions'
 
@@ -156,4 +160,71 @@ export async function checkOverview(passed: string[]) {
   viewer.close()
   passed.push('a viewer who may not see the versions is still greeted, without a failure')
   stop()
+}
+
+/** A filter of Explore gets a name, is refused one that is taken, and is deleted where a panel chooses it. */
+export async function checkSavedFilters(passed: string[]) {
+  const nothing = () => {}
+  const filters = { search: 'night', quality_max: 0.25 }
+  let saved: SavedFilter[] = [{ id: 'f1', name: 'Night', description: null, filter_config: {} }]
+  const before = apiClient.defaults.adapter
+  apiClient.defaults.adapter = async (config) => {
+    const answer = (data: unknown, status = 200) => ({ data: status === 200 ? { data } : data, status, statusText: '', headers: {}, config })
+    if (config.method === 'post') {
+      const asked = JSON.parse(config.data as string) as SavedFilter
+      if (saved.some(({ name }) => name === asked.name)) throw Object.assign(new Error('409'), { isAxiosError: true, config, response: answer({ message: `Saved filter with name '${asked.name}' already exists` }, 409) })
+      saved = [...saved, { ...asked, id: `f${saved.length + 1}` }]
+      return answer(saved.at(-1))
+    }
+    if (config.method === 'delete') saved = saved.filter(({ id }) => !config.url!.endsWith(`/${id}`))
+    return answer(config.method === 'get' ? saved : null)
+  }
+  const buttonIn = (place: ParentNode, name: string) => [...place.querySelectorAll('button')].find((button) => (button.getAttribute('aria-label') ?? button.textContent!.trim()) === name)
+  const bar = (isFiltered: boolean, maySave = true) => (
+    <FilterBar
+      results={{ matching: 3, loaded: 3, isLoading: false, isPending: false, isRefreshing: false }} chips={isFiltered ? [{ key: 'search', label: 'Name', value: 'night' }] : []} filters={DEFAULT_FILTERS} allTags={[]} labels={[]}
+      onRemoveFilter={nothing} onRemoveTag={nothing} onRemoveLabel={nothing} onClearAll={nothing} selectedCount={0} isAllMatchingSelected={false} onSelectLoaded={nothing} onSelectAllMatching={nothing} onClearSelection={nothing}
+      onCopyViewLink={nothing} onRefresh={nothing} isFullView={false} onToggleFullView={nothing} isReviewing={false} saving={maySave ? { projectId: '1', filters } : undefined}
+    />
+  )
+  for (const without of [bar(false), bar(true, false)]) {
+    const page = show(without)
+    await until(() => page.host.textContent!.includes('3 images'))
+    assert(!page.button('Save filter'), 'Without a filter, or for a viewer, there is nothing to save')
+    page.close()
+  }
+
+  const page = show(bar(true))
+  await until(() => !!page.button('Save filter'))
+  page.button('Save filter')!.click()
+  const field = () => page.host.querySelector<HTMLInputElement>('[role=dialog] input')
+  await until(() => document.activeElement === field() && !!field())
+  for (const key of 'Night') await window.useInput('key', key)
+  await window.useInput('key', 'Enter')
+  await until(() => !!page.host.querySelector('[role=dialog] [role=alert]')?.textContent?.includes('already exists'))
+  assert(field()!.value === 'Night' && document.activeElement === field() && saved.length === 1, 'The name that is taken stays in the field, to be changed')
+  for (const key of ' 2') await window.useInput('key', key)
+  assert(!page.host.querySelector('[role=dialog] [role=alert]'), 'What was wrong with the old name is not said of the new one')
+  await window.useInput('key', 'Enter')
+  await until(() => !field() && page.host.textContent!.includes('“Night 2” is saved.'))
+  assert(JSON.stringify(saved[1].filter_config) === JSON.stringify({ quality_max: 0.25, search: 'night' }), 'What is filtered now is saved')
+  page.close()
+  passed.push('a filter is saved under a free name, and a name that is taken is said at the field')
+
+  const choice = (role: string) => show(<FilterChoice project={{ ...project, user_role: role } as ProjectDetail} panel={{ id: 'saved', span: 6, filter_id: 'f2' }} onChange={nothing} />)
+  const annotator = choice('annotator')
+  await until(() => annotator.host.querySelector('select')?.value === 'f2')
+  assert(!buttonIn(annotator.host, 'Delete the filter Night 2'), 'Only a maintainer can delete a filter')
+  annotator.close()
+  const maintainer = choice('maintainer')
+  await until(() => !!buttonIn(maintainer.host, 'Delete the filter Night 2'))
+  buttonIn(maintainer.host, 'Delete the filter Night 2')!.click()
+  await until(() => !!buttonIn(document, 'Delete the filter'))
+  assert(saved.some(({ id }) => id === 'f2'), 'It asks before it deletes')
+  buttonIn(document, 'Delete the filter')!.click()
+  await until(() => maintainer.host.querySelector('select')?.value === '' && !buttonIn(document, 'Delete the filter'))
+  assert(saved.map(({ id }) => id).join() === 'f1', 'Only the chosen one is deleted')
+  maintainer.close()
+  apiClient.defaults.adapter = before
+  passed.push('a maintainer deletes a saved filter after a question, and others cannot')
 }
