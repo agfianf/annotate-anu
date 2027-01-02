@@ -410,3 +410,28 @@ async def test_trying_says_what_went_wrong(client, server):
         "/api/v1/models/try", data={"model": "{}"}, files={"image": picture()}
     )
     assert wrong.status_code == 422 and "endpoint_url" in wrong.json()["message"]
+
+
+async def test_another_sam3_service_is_asked_at_its_own_addresses(client, server):
+    """The paths are those of apps/api-inference, which has one for each kind of prompt."""
+    server.answer = {
+        "data": {"num_objects": 1, "boxes": [[1, 2, 3, 4]], "scores": [0.9], "masks": []}
+    }
+    sent = {
+        "name": "SAM3 elsewhere",
+        "endpoint_url": BASE,
+        "capabilities": {"supports_text_prompt": True, "supports_bbox_prompt": True},
+        "endpoint_config": {"api_format": "sam3"},
+    }
+    made = await client.post("/api/v1/models", json=sent)
+    assert made.json()["data"]["is_healthy"], made.text
+    assert server.requests[-1].url.path == "/m/health"
+    model = made.json()["data"]
+    for path, data in [
+        ("text", {"text_prompt": "car"}),
+        ("bbox", {"bounding_boxes": "[[1, 2, 3, 4, 1]]"}),
+    ]:
+        answer = await ask(client, path, model, **data)
+        assert answer.json()["data"]["boxes"] == [[1, 2, 3, 4]], answer.text
+        assert server.requests[-1].url.path == f"/m/inference/{path}"
+        assert b'name="mode"' not in server.body()

@@ -24,7 +24,7 @@ const EMPTY = { curl: '', address: '', token: '', name: '', description: '', mod
 /** What the app adds to the address of a model. */
 const PATHS: Record<'standard' | 'sam3' | 'visionLlm', string[]> = {
   standard: ['/predict', '/info'],
-  sam3: ['/inference', '/health'],
+  sam3: ['/inference/text', '/inference/bbox', '/health'],
   visionLlm: ['/chat/completions', '/models'],
 }
 const pathsOf = (kind: KindId) => PATHS[isStandard(kind) ? 'standard' : kind]
@@ -153,17 +153,23 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
 
   const needs = !address ? 'Enter the address first.' : isVisionLlm && !form.modelName.trim() ? 'Enter the model name first.' : !isStandard(kind) && !form.prompt.trim() ? 'Say what to look for first.' : null
 
+  /** What was typed stays for the next time, but not a command that may show a key. */
+  const close = () => {
+    set({ curl: '' })
+    onClose()
+  }
+
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={close}
       title="Register a model"
       description="A model that runs on a server of yours or of a provider."
       blocking={registering.isPending}
       maxWidth="5xl"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={registering.isPending}>
+          <Button variant="ghost" onClick={close} disabled={registering.isPending}>
             Cancel
           </Button>
           <Button type="submit" form={`${id}-form`} isLoading={registering.isPending} disabled={trying.isPending}>
@@ -220,7 +226,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
               hint={
                 isLocal(address) ? 'For the server of this app, localhost is that server itself. Use the address of the machine the model runs on.'
                   : isVisionLlm ? 'From the documentation of the provider. Most end in /v1. For OpenRouter it is https://openrouter.ai/api/v1.'
-                  : `Without ${pathsOf(kind).join(' or ')} at the end. The server of this app must be able to reach it.`
+                  : `Without ${isStandard(kind) ? '/predict or /info' : '/inference/text'} at the end. The server of this app must be able to reach it.`
               }
             />
             {isVisionLlm && (

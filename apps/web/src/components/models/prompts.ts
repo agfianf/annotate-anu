@@ -15,7 +15,7 @@ const routes = (kind: KindId) => exchangesOf(kind, { address: '{address}', hasTo
 const COMMON_RULES = [
   'Positions are in pixels of the picture as it was received, from its top left corner, not of the model\'s input. Undo every resize and padding.',
   'Pictures are JPEG or PNG, arrive upright and without a note on how to turn them. Do not turn them.',
-  'They come in their original size. Accept at least 50 MB and 100 megapixels for one picture, and answer within 2 minutes.',
+  'They come in their original size. Accept at least 50 MB for one picture, and answer within 2 minutes.',
 ]
 
 const rulesOf = (kind: KindId): string[] => {

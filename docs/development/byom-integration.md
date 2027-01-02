@@ -19,7 +19,7 @@ An admin opens Models and presses "Register model". There are five kinds:
 | Kind | What the server has to follow |
 | --- | --- |
 | Image classifier, Detector, Instance segmentation | [The standard](#the-standard) below. The kind you choose has to be the one the model names at `/info`. |
-| SAM3 | The form of SAM3 under [Required endpoint behavior](#required-endpoint-behavior), at `/inference` and `/health`. Only for a SAM3 server of your own: the app has one already. |
+| SAM3 | The routes of `apps/api-inference`: `/inference/text`, `/inference/bbox` and `/health` under its address, which for that service ends in `/api/v1/sam3`. Only for another SAM3 server: the app has one already. In the API this is `"api_format": "sam3"`. |
 | Vision LLM | The OpenAI chat completions format, see [Vision LLMs](#vision-llms). |
 
 Beside the form stand the requests that the app will send, as curl commands with the address you typed, and the answer it expects. Three things save work:

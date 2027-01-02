@@ -6,7 +6,7 @@ export type OutputType = 'bbox' | 'polygon' | 'mask'
 export type ModelType = 'detection' | 'segmentation' | 'hybrid'
 export type ModelProvider = 'sam3' | 'byom' | 'moondream' | 'vision-llm'
 /** How api-core talks to a model: by the standard of this app, by posting a form and mapping the answer, or in the chat completions format of OpenAI that vision LLMs speak. */
-export type ApiFormat = 'standard' | 'multipart' | 'openai_chat'
+export type ApiFormat = 'standard' | 'sam3' | 'multipart' | 'openai_chat'
 /** How a vision LLM gives the corners of a box: their order, and what they are measured in. */
 export type CoordinateFormat = 'xyxy_1000' | 'yxyx_1000' | 'xyxy_1' | 'xyxy_pixels'
 

@@ -312,6 +312,16 @@ async function checkRegister(passed: string[]) {
   assert(asked.at(-1) === 'http://b:1 abc' && sent[0].endpoint_url === 'http://b:1' && sent[0].endpoint_config?.api_format === 'standard' && !sent[0].capabilities, 'It is registered by the standard')
   await until(() => field('Access token').value === '')
 
+  choose('sam3')
+  await until(() => says('text_prompt=car'))
+  type('Address', 'http://s:1/api/v1/sam3')
+  type('Name', 'SAM3 two')
+  await until(() => says("http://s:1/api/v1/sam3/inference/bbox"))
+  press('Register model')
+  await until(() => sent.length === 2)
+  assert(sent[1].endpoint_config?.api_format === 'sam3' && sent[1].capabilities?.supports_bbox_prompt, 'SAM3 is asked the way this app asks its own')
+  await until(() => field('Name').value === '')
+
   choose('visionLlm')
   await until(() => says('Model name'))
   type('Curl command', `curl http://c:1/v1/chat/completions -H "Authorization: Bearer $KEY" -d '{"model": "gemini-4"}'`)
@@ -319,9 +329,9 @@ async function checkRegister(passed: string[]) {
   type('Name', 'Gemini')
   await until(() => field('Name').value === 'Gemini')
   press('Register model')
-  await until(() => sent.length === 2)
-  const { api_format, model_name, coordinate_format } = sent[1].endpoint_config!
-  assert(api_format === 'openai_chat' && model_name === 'gemini-4' && coordinate_format === 'yxyx_1000' && !sent[1].auth_token, 'A vision LLM is read from a command too, and a placeholder is no token')
+  await until(() => sent.length === 3)
+  const { api_format, model_name, coordinate_format } = sent[2].endpoint_config!
+  assert(api_format === 'openai_chat' && model_name === 'gemini-4' && coordinate_format === 'yxyx_1000' && !sent[2].auth_token, 'A vision LLM is read from a command too, and a placeholder is no token')
   page.close()
   passed.push('a model is registered from a curl command, and only as the kind that it is')
 }

@@ -24,7 +24,7 @@ test('what the dialog shows can be pasted back into it', () => {
     for (const { curl } of exchangesOf(id, { address: 'http://a:1/b/', hasToken: true, modelName: "it's" })) {
       const read = readCurl(curl)!
       assert.equal(read.token, undefined)
-      assert.equal(addressIn(read.url, ['/info', '/predict', '/health', '/inference', '/models', '/chat/completions']), 'http://a:1/b')
+      assert.equal(addressIn(read.url, ['/info', '/predict', '/health', '/inference/text', '/inference/bbox', '/models', '/chat/completions']), 'http://a:1/b')
     }
   }
 })

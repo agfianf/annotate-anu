@@ -65,7 +65,7 @@ export function ServerGuide({ kind, address, hasToken, modelName, otherApi, part
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${part}`} className="space-y-6 px-6 py-5">
         {part === 'contract' ? (
           <>
-            {kind === 'sam3' && <p className="text-sm text-gray-700">This app has SAM3 already. Register one only if it runs on a server of your own.</p>}
+            {kind === 'sam3' && <p className="text-sm text-gray-700">This app has SAM3 already. Register one only if it runs on another server. For the SAM3 service of another AnnotateANU, the address ends in /api/v1/sam3.</p>}
             {exchangesOf(kind, { address, hasToken, modelName }).map(({ title, curl, answer, notes }, i) => (
               <div key={title} className="space-y-2">
                 <h3 className="type-name text-gray-900">{i + 1}. {title}</h3>

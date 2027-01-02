@@ -11,7 +11,7 @@ const hasMoondreamAbility = (can: RegisteredModel['capabilities']) => !!can && M
 export function detectProvider(model: Pick<RegisteredModel, 'endpoint_url' | 'capabilities' | 'api_format'>): ModelProvider {
   // First, because a server of any kind can have the word moondream in its address
   if (model.api_format === 'openai_chat') return 'vision-llm'
-  if (model.api_format === 'standard') return 'byom'
+  if (model.api_format === 'standard' || model.api_format === 'sam3') return 'byom'
   if (model.endpoint_url.includes('moondream')) return 'moondream'
   return hasMoondreamAbility(model.capabilities) ? 'moondream' : 'byom'
 }

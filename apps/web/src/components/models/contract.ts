@@ -21,7 +21,7 @@ export const EXAMPLE_ADDRESS: Record<KindId, string> = {
   classifier: 'https://models.example.com/weather',
   detector: 'https://models.example.com/traffic',
   segmenter: 'https://models.example.com/traffic',
-  sam3: 'https://sam3.example.com',
+  sam3: 'https://sam3.example.com/api/v1/sam3',
   visionLlm: 'https://api.openai.com/v1',
 }
 
@@ -111,7 +111,7 @@ export function exchangesOf(kind: KindId, { address, hasToken, modelName }: Aske
   }
   if (kind === 'sam3') {
     const settings = [`-F 'threshold=0.5'`, `-F 'mask_threshold=0.5'`, `-F 'simplify_tolerance=1.5'`, `-F 'return_visualization=false'`]
-    const ask = (mode: string, prompt: string) => curl('POST', at(base, '/inference'), hasToken, [`-F 'image=@photo.jpg'`, `-F 'mode=${mode}'`, `-F '${prompt}'`, ...settings])
+    const ask = (mode: string, prompt: string) => curl('POST', at(base, `/inference/${mode}`), hasToken, [`-F 'image=@photo.jpg'`, `-F '${prompt}'`, ...settings])
     return [
       { title: 'Is ready', curl: curl('GET', at(base, '/health'), hasToken), answer: `{ "status": "healthy" }`, notes: [] },
       {

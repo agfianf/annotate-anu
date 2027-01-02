@@ -15,7 +15,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Changed
 
-- **Registering a model has five kinds:** image classifier, detector, instance segmentation, SAM3 and vision LLM. The first three follow the new standard and need an address, and a token if there is one. Moondream, models with made-up results and servers with other field names can be registered through the API only. Those you have keep working.
+- **Registering a model has five kinds:** image classifier, detector, instance segmentation, SAM3 and vision LLM. The first three follow the new standard and need an address, and a token if there is one. SAM3 now takes the address of another SAM3 service of this project, which did not work before. Moondream, models with made-up results and servers with other field names can be registered through the API only. Those you have keep working.
 - **The annotation page no longer asks for the settings of a model.** Choose a model and run it: one line says what the project decided, with a link for those who may change it. Images outside a project keep the settings beside the tool.
 - **Auto-label starts from the settings of the project.** Labels and how sure the model must be can still be changed for one run. The shape and the outline follow the project.
 - **Auto-Detect leaves out classes that have no label.** When no class has one, it says so instead of running.

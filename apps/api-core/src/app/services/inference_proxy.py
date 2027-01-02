@@ -857,6 +857,9 @@ class InferenceProxyService:
             # or if explicitly configured
             if model.endpoint_config.get("health_path", "/health") != "/health":
                 send_mode_field = False
+            if model.endpoint_config.get("api_format") == "sam3":
+                # Each kind of prompt has an address of its own there
+                inference_path, send_mode_field = f"/inference/{mode}", False
 
         url = f"{model.endpoint_url.rstrip('/')}{inference_path}"
 

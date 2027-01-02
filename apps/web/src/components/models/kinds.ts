@@ -51,7 +51,7 @@ const VISION_LLM_ABILITIES: ModelCapabilities = {
 
 /** How API Core has to talk to it. A model that follows the standard tells its own abilities. */
 export function setupOf(kind: KindId, llm: { modelName: string; coordinates: CoordinateFormat }): { capabilities?: ModelCapabilities; endpoint_config: EndpointConfig } {
-  if (kind === 'sam3') return { capabilities: SAM3_ABILITIES, endpoint_config: { inference_path: '/inference' } }
+  if (kind === 'sam3') return { capabilities: SAM3_ABILITIES, endpoint_config: { api_format: 'sam3' } }
   if (kind === 'visionLlm') return { capabilities: VISION_LLM_ABILITIES, endpoint_config: { api_format: 'openai_chat', model_name: llm.modelName.trim(), coordinate_format: llm.coordinates } }
   return { endpoint_config: { api_format: 'standard' } }
 }

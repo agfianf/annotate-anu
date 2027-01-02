@@ -8,7 +8,7 @@ from app.schemas.models.base import ModelCapabilities
 from app.schemas.models.standard import ModelInfo
 
 #: How to talk to a model: `standard` is for servers that follow `schemas/models/standard.py`, `multipart` posts the image as a form and maps the answer, `openai_chat` asks a vision LLM through the OpenAI chat completions format
-ApiFormat = Literal["standard", "multipart", "openai_chat"]
+ApiFormat = Literal["standard", "sam3", "multipart", "openai_chat"]
 
 #: How a vision LLM gives the corners of a box: their order, and what they are measured in
 CoordinateFormat = Literal["xyxy_1000", "yxyx_1000", "xyxy_1", "xyxy_pixels"]
@@ -150,7 +150,7 @@ class EndpointConfig(BaseModel):
     # --- vision LLMs ---
     api_format: ApiFormat = Field(
         default="multipart",
-        description="'standard' is for models that follow the standard of this app and needs nothing else; 'multipart' posts the image as a form; 'openai_chat' is for vision LLMs that speak the OpenAI chat completions format",
+        description="'standard' is for models that follow the standard of this app and needs nothing else; 'sam3' for another SAM3 service like the one of this app, with /inference/text, /inference/bbox and /health under its address; 'multipart' posts the image as a form; 'openai_chat' is for vision LLMs that speak the OpenAI chat completions format",
     )
     model_name: str | None = Field(
         default=None,
@@ -173,6 +173,8 @@ class EndpointConfig(BaseModel):
     def _paths_of_the_format(cls, data: Any) -> Any:
         if isinstance(data, dict) and data.get("api_format") == "standard":
             return data | {"inference_path": "/predict", "health_path": "/info"}
+        if isinstance(data, dict) and data.get("api_format") == "sam3":
+            return data | {"inference_path": "/inference", "health_path": "/health"}
         if isinstance(data, dict) and data.get("api_format") == "openai_chat":
             return {"inference_path": "/chat/completions", "health_path": "/models"} | data
         return data
