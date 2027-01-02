@@ -17,7 +17,7 @@ services:
     container_name: anu-backend-inference-dev
     command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:
-      - "18710:8000"
+      - "${ANU_SAM3_PORT:-18710}:8000"
     volumes:
       - huggingface_cache:/root/.cache/huggingface
     env_file:
@@ -70,7 +70,7 @@ services:
       dockerfile: Dockerfile
     container_name: anu-api-core-dev
     ports:
-      - "18711:8001"
+      - "${ANU_API_PORT:-18711}:8001"
     volumes:
       - api-core-data:/app/data
       - share-data:/data/share
@@ -130,7 +130,7 @@ services:
     container_name: anu-mcp-server-dev
     ports:
       # Only this machine. It has no account of its own: every request brings the token of its user, so put TLS in front before opening it to a network, and name the host in ANNOTATEANU_ALLOWED_HOSTS
-      - "127.0.0.1:18714:18714"
+      - "${ANU_MCP_PORT:-127.0.0.1:18714}:18714"
     environment:
       - ANNOTATEANU_CORE_URL=http://api-core:8001
       - ANNOTATEANU_SAM3_URL=http://backend:8000
@@ -162,7 +162,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
     ports:
       # Only this machine: the password above is public in this repository. From elsewhere, use an SSH tunnel.
-      - "127.0.0.1:5432:5432"
+      - "${ANU_POSTGRES_PORT:-127.0.0.1:5432}:5432"
     networks:
       - anu-network
     restart: unless-stopped
@@ -222,7 +222,7 @@ services:
         - VITE_ENV=production
     container_name: anu-frontend-prod
     ports:
-      - "3000:80"
+      - "${ANU_WEB_PORT:-3000}:80"
     depends_on:
       - backend
       - api-core

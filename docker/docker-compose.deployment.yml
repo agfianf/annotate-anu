@@ -1,0 +1,94 @@
+# A deployment: the app from images of one version, with names, ports and data of its own, so that several can run on one machine and no command for another copy of the code reaches it.
+#
+# Only tools/deployment.py uses this file, on top of docker-compose.yml, and gives it all ANU_* values. See "Deployments" in docker/README.md.
+#
+# Every volume is external: no compose command can delete one, and nothing starts with an empty one because of a wrong name. They replace those of docker-compose.yml, as compose merges volumes by their path in the container.
+
+services:
+  backend:
+    image: ${ANU_PROJECT:?}/backend:${ANU_VERSION:?}
+    pull_policy: never
+    container_name: ${ANU_PROJECT:?}-backend
+    volumes:
+      - deployment-huggingface:/root/.cache/huggingface
+    environment:
+      - SAM3_MOCK=${ANU_SAM3_MOCK:?}
+
+  model-server:
+    image: ${ANU_PROJECT:?}/model-server:${ANU_VERSION:?}
+    pull_policy: never
+    container_name: ${ANU_PROJECT:?}-model-server
+    volumes:
+      - deployment-models:/code/models
+
+  api-core: &core
+    image: ${ANU_PROJECT:?}/api-core:${ANU_VERSION:?}
+    container_name: ${ANU_PROJECT:?}-api-core
+    env_file:
+      - ${ANU_FOLDER:?}/api-core.env
+    environment: &core-environment
+      # Debug mode writes every query to the log, lets every website call the API, and makes missing tables by itself, over which the next migration then fails
+      API_CORE_DEBUG: "false"
+      CORS_ORIGINS: ${ANU_CORS_ORIGINS:?}
+    volumes: &core-volumes
+      - deployment-core:/app/data
+      - deployment-share:/data/share
+      - deployment-thumbnails:/data/cache/thumbnails
+      - deployment-exports:/data/exports
+
+  api-core-worker:
+    <<: *core
+    container_name: ${ANU_PROJECT:?}-worker
+    # 0 is one process for each core
+    command: uv run celery -A app.tasks.main worker --loglevel=info --concurrency=${ANU_WORKER_PROCESSES:?}
+
+  mcp-server:
+    image: ${ANU_PROJECT:?}/mcp-server:${ANU_VERSION:?}
+    pull_policy: never
+    container_name: ${ANU_PROJECT:?}-mcp-server
+    environment:
+      - ANNOTATEANU_WEB_URL=${ANU_WEB_URL:?}
+
+  postgres:
+    container_name: ${ANU_PROJECT:?}-postgres
+    volumes:
+      - deployment-postgres:/var/lib/postgresql/data
+
+  redis:
+    container_name: ${ANU_PROJECT:?}-redis
+    volumes:
+      - deployment-redis:/data
+
+  frontend-prod:
+    image: ${ANU_PROJECT:?}/web:${ANU_VERSION:?}
+    pull_policy: never
+    container_name: ${ANU_PROJECT:?}-web
+    build:
+      args:
+        - VITE_DEPLOYMENT_LABEL=${ANU_LABEL-}
+
+volumes:
+  deployment-postgres:
+    name: ${ANU_PROJECT:?}_postgres
+    external: true
+  deployment-redis:
+    name: ${ANU_PROJECT:?}_redis
+    external: true
+  deployment-core:
+    name: ${ANU_PROJECT:?}_core
+    external: true
+  deployment-share:
+    name: ${ANU_PROJECT:?}_share
+    external: true
+  deployment-thumbnails:
+    name: ${ANU_PROJECT:?}_thumbnails
+    external: true
+  deployment-exports:
+    name: ${ANU_PROJECT:?}_exports
+    external: true
+  deployment-models:
+    name: ${ANU_PROJECT:?}_models
+    external: true
+  deployment-huggingface:
+    name: ${ANU_HUGGINGFACE_VOLUME:?}
+    external: true

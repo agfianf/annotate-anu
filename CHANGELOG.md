@@ -4,6 +4,19 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.14.0] - 2027-01-02
+
+### Added
+
+- **Separate deployments on one machine:** `make production-deploy version=1.2.3` runs a release with its own data, keys and ports. It makes a backup, updates the database and checks that everything answers, and goes back by itself when the update fails. `make production-rollback` starts the version from before. `make dev-deploy` puts the code you work on in a second deployment beside it, which cannot reach the data of the first, and `make dev-refresh` gives that one a copy of the data without sign-ins and stored passwords. The section "Deployments" in `docker/README.md` says how to set them up and how to move a running stack.
+- **A label for a copy of the app:** with `VITE_DEPLOYMENT_LABEL=DEV` in the build of the web app, or `ANU_LABEL` in a deployment, the menu and the browser tab say DEV and a line runs across the top of every page.
+- **Ports of the compose file as settings:** `ANU_WEB_PORT`, `ANU_API_PORT`, `ANU_SAM3_PORT`, `ANU_MCP_PORT` and `ANU_POSTGRES_PORT`. Without them nothing changes.
+
+### Upgrading
+
+- There are no database migrations, and `make docker-up` works as before.
+- Deployments are optional. A protected deployment, such as `production`, takes only releases from this one on.
+
 ## [0.13.0] - 2027-01-02
 
 ### Added
@@ -433,7 +446,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/agfianf/annotate-anu/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/agfianf/annotate-anu/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/agfianf/annotate-anu/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/agfianf/annotate-anu/compare/v0.10.0...v0.11.0
