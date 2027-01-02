@@ -51,7 +51,9 @@ def _archived_at(row: dict) -> datetime | None:
 
 
 def _can_manage(project: dict, row: dict) -> bool:
-    return row["created_by"] == project["_user_id"] or has_role(project["_user_role"], "maintainer")
+    """Who made it may have become a viewer since, who can change nothing."""
+    role = "annotator" if row["created_by"] == project["_user_id"] else "maintainer"
+    return has_role(project["_user_role"], role)
 
 
 def _info(project: dict, row: dict) -> SetInfo:

@@ -14,6 +14,7 @@ from app.models.image_set import (
     image_set_opened,
     image_sets,
 )
+from app.models.project import project_members
 from app.models.task import tasks
 from app.models.user import users
 from app.schemas import image_set as limits
@@ -111,6 +112,20 @@ async def test_who_may_do_what(client, world):
     assert (await world.done(client, "PATCH", path, "maintainer", is_archived=True))["archived_at"]
     await world.done(client, "DELETE", path)
     assert (await world.call(client, "GET", path)).status_code == 404
+
+
+async def test_who_made_it_and_is_a_viewer_now_cannot_manage_it(client, world):
+    made = await world.made(client, world.a_1)
+    assert made["can_manage"]
+    world.execute(
+        update(project_members)
+        .where(project_members.c.user_id == world.people["annotator"]["id"])
+        .values(role="viewer")
+    )
+    path = f"/{made['id']}"
+    seen = await world.done(client, "GET", f"{path}/info")
+    assert seen["is_mine"] and not seen["can_manage"]
+    assert (await world.call(client, "PATCH", path, is_archived=True)).status_code == 403
 
 
 async def test_strangers_restricted_members_and_other_projects(client, world):
