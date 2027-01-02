@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { AvailableModel, ModelCapabilities } from '../types/byom'
-import { classesText, classesToStore, classLabelsOf, isSettable, settable, shapeOf, startText } from './model-settings.ts'
+import { classesText, classesToStore, classLabelsOf, isSettable, maskStartText, settable, shapeOf, startText } from './model-settings.ts'
 
 const labels = ['Ripe', 'Leaf'].map((name, i) => ({ id: `l${i}`, name, color: '#000000' }))
 const CLASSES = ['ripe', 'unripe', 'leaf']
@@ -46,6 +46,7 @@ test('a model that gives only boxes draws boxes, whatever was set', () => {
 
 test('in words', () => {
   assert.equal(startText(SAM3), '25% for words, 50% for boxes and 80% for auto-label')
+  assert.equal(maskStartText(SAM3), '25% for words, 50% for boxes and 50% for auto-label')
   assert.equal(startText(model({ supports_auto_detect: true })), '50% on the annotation page and 80% for auto-label')
   assert.equal(classesText(CLASSES, { ripe: 'l0' }), '1 of 3 classes has a label')
   assert.equal(classesText(CLASSES, {}), 'No class has a label yet')

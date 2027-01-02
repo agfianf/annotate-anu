@@ -33,6 +33,10 @@ export const WORDS_PERCENT = 25
 export const BOXES_PERCENT = 50
 export const DETECT_PERCENT = 50
 
+/** How auto-label draws where the project says nothing, as `model_finder.py` has it. */
+export const AUTO_LABEL_MASK_PERCENT = 50
+export const AUTO_LABEL_TOLERANCE = 1.5
+
 /** What can be set for a model. Nothing for one that sorts whole images, and for one that does not say how sure it is. */
 export function settable({ provider, capabilities: can }: Model) {
   const isAsked = can.supports_text_prompt || can.supports_bbox_prompt
@@ -67,14 +71,23 @@ export function classesToStore(classes: readonly string[], labels: readonly Labe
 export const startOf = ({ capabilities: can }: Model) => can.supports_text_prompt ? WORDS_PERCENT : can.supports_bbox_prompt ? BOXES_PERCENT : DETECT_PERCENT
 
 /** Where the tools start as long as `percent` was never set: they differ. */
-export function startText({ capabilities: can }: Model): string {
-  const starts = [
-    can.supports_text_prompt && `${WORDS_PERCENT}% for words`,
-    can.supports_bbox_prompt && `${BOXES_PERCENT}% for boxes`,
-    can.supports_auto_detect && `${DETECT_PERCENT}% on the annotation page`,
-    (can.supports_auto_detect || can.supports_text_prompt) && `${START_PERCENT}% for auto-label`,
-  ].filter(part => part !== false)
-  return starts.length > 1 ? `${starts.slice(0, -1).join(', ')} and ${starts.at(-1)}` : starts.join('')
+export const startText = ({ capabilities: can }: Model) => listed([
+  can.supports_text_prompt && `${WORDS_PERCENT}% for words`,
+  can.supports_bbox_prompt && `${BOXES_PERCENT}% for boxes`,
+  can.supports_auto_detect && `${DETECT_PERCENT}% on the annotation page`,
+  (can.supports_auto_detect || can.supports_text_prompt) && `${START_PERCENT}% for auto-label`,
+])
+
+/** The same for `mask_percent`, which only tools that are asked for something send. */
+export const maskStartText = ({ capabilities: can }: Model) => listed([
+  can.supports_text_prompt && `${WORDS_PERCENT}% for words`,
+  can.supports_bbox_prompt && `${BOXES_PERCENT}% for boxes`,
+  can.supports_text_prompt && `${AUTO_LABEL_MASK_PERCENT}% for auto-label`,
+])
+
+function listed(parts: (string | false)[]): string {
+  const all = parts.filter(part => part !== false)
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all.join('')
 }
 
 /** “2 of 3 classes have a label” */

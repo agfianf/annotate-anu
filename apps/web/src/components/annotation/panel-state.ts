@@ -29,7 +29,7 @@ export function useModelSettings(model: AvailableModel, ofProject: ModelSettings
     change: (change: ModelSettings) => setOwn(now => ({ ...now, ...change })),
     percent,
     kind: shapeOf(model, settings),
-    parameters: { threshold: percent / 100, mask_threshold: (settings.mask_percent ?? percent) / 100, simplify_tolerance: settings.tolerance ?? 0, return_visualization: false },
+    parameters: { threshold: percent / 100, mask_threshold: (settings.mask_percent ?? start) / 100, simplify_tolerance: settings.tolerance ?? 0, return_visualization: false },
   }
 }
 
