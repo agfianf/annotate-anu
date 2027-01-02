@@ -24,9 +24,6 @@ import { router } from './router'
 import { useAuth } from './contexts/AuthContext'
 import { AuthProvider } from './contexts/AuthProvider'
 
-// React Grab (copy a UI element's source location for a coding agent) is a development aid only.
-if (import.meta.env.DEV) void import('react-grab')
-
 startTheme()
 
 // Create a client for TanStack Query

@@ -71,7 +71,6 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
     "puppeteer": "^26.2.0",
-    "react-grab": "^0.2.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
