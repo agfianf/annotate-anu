@@ -9,6 +9,10 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **History of a project:** from now on the server records who did what: tasks and jobs that are added, assigned, sent, approved or returned, labels, images, temporary sets, versions, members and imports, and how many annotations each person made, changed and deleted in a job. Nothing from before is filled in, except exports, which were recorded already. The overview of a project will show it.
 - **API:** `GET /api/v1/projects/{id}/history` reads it, the latest first. Members who are limited to some tasks or jobs get what is about those, and only maintainers see how much somebody else annotated.
 
+### Changed
+
+- **Temporary sets, choosing several:** each set that you may delete has its checkbox all the time, and the heads of the open sets and of the archive choose everything below them. What is chosen can be archived, brought back or deleted at once. *Delete whole archive* stands where the archive begins, or *Delete all of yours* when some of it is of other people. The list stays open afterwards. This takes the place of the link *Delete several*.
+
 ### Removed
 
 - **API:** `POST /api/v1/projects/{id}/activity`. With it an annotator could write anything into the history; now only the server writes it.
