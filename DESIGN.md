@@ -82,6 +82,10 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 
 - **The upper half of an image selects it and starts a drag, the lower half opens it.** The same as in Files. Only the half below the pointer gets a tint, blue above and dark below, with a half transparent icon and no words.
   <!-- 2027-01-01: "ketika dihover baru ada color fade gitu. untuk atas bawah beda [...] icon aja dan semi transparent, soalnya mengganggu!" -->
+- **A selected image has a thin edge with square corners,** 1.5 px, in the colour of its verdict: blue while it has none, green for good, red for needs a fix. Its checkbox has the same colour. Objects have no verdict, so theirs is blue.
+  <!-- 2027-01-02: "improve selected image to be thin and minimalist rigid (also the color can change to blue (gray?), green, red, orange) based on situations review status!" -->
+- **No file name lies on an image by default.** It comes with the pointer as a tooltip, and can be shown from the filters on the left.
+  <!-- 2027-01-02: "by default no need to show image/filename!" -->
 - **What met a filter about objects stands out on the images:** it is drawn in front with a second outline, the other shapes step back, and the corner says how many of how many.
   <!-- 2027-01-01: "untuk yang terfilter object/images harusnya terhighlight" -->
 - **Filters are on the left, Analytics on the right,** each behind a folded strip at its edge. Width, height, channels and file size are in Analytics only.
@@ -94,6 +98,8 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
   <!-- 2027-01-02: "enable auto-process but i still like to confirm set is okay [...] it will open new tabs! and its clear like temporary sets!" -->
   <!-- 2027-01-01: "Harus ada temporary annotate page yang bisa nampung hasil filter, atau selected images/objects [...] meskipun beda task/jobs!" -->
 - **A review happens in the grid or in the large view, with the same two verdicts and the same keys.** In the grid only the bad images are marked; the rest is approved at once, and only what was on the screen counts as seen.
+- **What stops matching the filters leaves at once,** before the server answers, without a motion, and the numbers go down with it. The next image takes its place, also below the pointer. Undo and a failed save put it back where it was.
+  <!-- 2027-01-02: "when tag or label it as good/need-fix it will instantly disappear becauase not-reviewed anymore... i think this is should be instantly change in explore when others filtering and changes conditions!" -->
 - **A verdict is a small square with a tick or an exclamation mark,** so that it is not told by its colour alone. During a review it stands where the checkbox is.
 - **Shapes have a thin dark edge around their colour,** so that they stay visible on any picture. Names never cover each other; the larger shape keeps its name.
 - **The bar over the images stands out from them:** a light ground, a strong edge, and a head in the colour of the chosen images. Verdicts are green and red, tags blue, models violet.

@@ -9,10 +9,6 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **History of a project:** from now on the server records who did what: tasks and jobs that are added, assigned, sent, approved or returned, labels, images, temporary sets, versions, members and imports, and how many annotations each person made, changed and deleted in a job. Nothing from before is filled in, except exports, which were recorded already. The overview of a project will show it.
 - **API:** `GET /api/v1/projects/{id}/history` reads it, the latest first. Members who are limited to some tasks or jobs get what is about those, and only maintainers see how much somebody else annotated.
 
-### Changed
-
-- **Names of browser tabs:** each tab is named after the page that is open, such as *Explore · Street signs*, *Jobs · Batch 3* or *Job 12 · Batch 3*, instead of *AnnotateANU: auto-annotate with any vision model* on every page.
-
 ### Removed
 
 - **API:** `POST /api/v1/projects/{id}/activity`. With it an annotator could write anything into the history; now only the server writes it.
@@ -20,6 +16,17 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Upgrading
 
 - There is one database migration, `f7a8b9c0d1e2`. It adds three columns and a table. Run `alembic upgrade head` in `apps/api-core/src` before the new `api-core` and its worker start, because saving annotations writes to that table.
+
+## [0.12.0] - 2027-01-02
+
+### Changed
+
+- **Names of browser tabs:** each tab is named after the page that is open, such as *Explore · Street signs*, *Jobs · Batch 3* or *Job 12 · Batch 3*, instead of *AnnotateANU: auto-annotate with any vision model* on every page.
+- **Explore, an image leaves the list as soon as it stops matching the filters:** with *Not reviewed* chosen, a verdict takes the image out at once, and the same goes for a tag and the filters by tags, in the gallery, the large view and the list of objects. The number of images and the counts beside them follow at once too, and nothing waits for the server. The next image takes the place, so the keys `1` and `2` go on with it. *Undo* puts the image back where it was, and so does a change that could not be saved.
+- **Explore, tags show at once** when they are added or taken off, also on many selected images.
+- **Explore, scrolling on after a verdict** reads only the next images, and not all the ones before them again.
+- **Explore, a selected image** has a thin edge with square corners in the colour of its review: blue while it is not reviewed, green when it is good and red when it needs a fix.
+- **Explore, no file names on the images by default.** Hold the pointer over an image to read its name, or show the names again with *File name* in the filters. They are hidden once for everybody, also where they were shown before.
 
 ## [0.11.0] - 2027-01-02
 
@@ -412,7 +419,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/agfianf/annotate-anu/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/agfianf/annotate-anu/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/agfianf/annotate-anu/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/agfianf/annotate-anu/compare/v0.8.0...v0.9.0
