@@ -467,7 +467,9 @@ async def test_a_bar_of_the_pixels_finds_what_it_counts(engine, world, base):
     async with asgi_client(engine, world) as client, engine.connect() as connection:
         gallery = Gallery(connection, world)
         found = await board(client, world, "objects", {**filters, "pixels": True})
-        assert (found["check"]["objects"], found["total"]) == await list_objects(connection, filters)
+        assert (found["check"]["objects"], found["total"]) == await list_objects(
+            connection, filters
+        )
         assert found["pixels"]["total"] == found["check"]["measured"] == sum(found["strongest"])
         listed = await ObjectCropRepository.page(
             connection, world.project_id, ImageFilterParams(**filters), page=1, page_size=5000
