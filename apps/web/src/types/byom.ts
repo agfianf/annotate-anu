@@ -93,6 +93,15 @@ export interface ModelHealthResponse {
   checked_at: string
 }
 
+/** What a model that need not be registered made of one photo. */
+export interface ModelTryResult {
+  found: InferenceResult | null
+  classified: ClassificationResult | null
+  /** Why there is no answer, for the user. */
+  problem: string | null
+  took_ms: number
+}
+
 export interface ModelListResponse {
   models: RegisteredModel[]
   total: number

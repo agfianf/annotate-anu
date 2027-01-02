@@ -7,12 +7,15 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 ### Added
 
 - **Models are set up once per project:** the configuration of a project has a new part, Models. An owner or maintainer ticks which models people may use, and chooses for each one which class becomes which label, how sure it must be, and whether it draws boxes or outlines. Classes with the name of a label get that label by themselves, and the others are left out until they have one.
-- **A standard for registered models:** a server that answers at `/info` and `/predict` is registered with its address and token alone. It says itself what it finds, and the health check takes over new labels and versions. When an answer does not follow the standard, the message says what is wrong with it. The guide to your own models (`docs/development/byom-integration.md`) describes it. So far it is chosen through the API, with `"api_format": "standard"`.
+- **A standard for registered models:** a server that answers at `/info` and `/predict` is registered with its address and token alone. It says itself what it finds, and the health check takes over new labels and versions. When an answer does not follow the standard, the message says what is wrong with it. The guide to your own models (`docs/development/byom-integration.md`) describes it.
+- **Registering a model shows what its server must do:** beside the form stand the requests the app will send, as curl commands, and the answer it expects for the kind you chose. Paste a curl command of your own and the address and token are filled in. A prompt to copy lets an AI add the endpoint to your code, or make a small server that translates for an API you already have.
+- **Try a model before you register it:** choose a photo, and see the boxes, outlines or classes on it, or what is wrong with the answer.
 - **API:** admins can ask a model about itself (`POST /api/v1/models/look`) and let it answer for one picture (`POST /api/v1/models/try`) before it is registered.
 - **Auto-label** keeps with each run which version of the model made it, if the model says so.
 
 ### Changed
 
+- **Registering a model has five kinds:** image classifier, detector, instance segmentation, SAM3 and vision LLM. The first three follow the new standard and need an address, and a token if there is one. Moondream, models with made-up results and servers with other field names can be registered through the API only. Those you have keep working.
 - **The annotation page no longer asks for the settings of a model.** Choose a model and run it: one line says what the project decided, with a link for those who may change it. Images outside a project keep the settings beside the tool.
 - **Auto-label starts from the settings of the project.** Labels and how sure the model must be can still be changed for one run. The shape and the outline follow the project.
 - **Auto-Detect leaves out classes that have no label.** When no class has one, it says so instead of running.

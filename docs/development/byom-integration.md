@@ -12,9 +12,27 @@ The web UI uses the registry and sends all prompts through the inference proxy.
 
 Hosted and self-hosted vision LLMs that speak the OpenAI chat completions format need no server of yours and no response mapping: see [Vision LLMs](#vision-llms). Neither does Moondream, which has an API of its own: see [Moondream](#moondream). The next section is about models with an endpoint of their own.
 
+## Register One in the App
+
+An admin opens Models and presses "Register model". There are five kinds:
+
+| Kind | What the server has to follow |
+| --- | --- |
+| Image classifier, Detector, Instance segmentation | [The standard](#the-standard) below. The kind you choose has to be the one the model names at `/info`. |
+| SAM3 | The form of SAM3 under [Required endpoint behavior](#required-endpoint-behavior), at `/inference` and `/health`. Only for a SAM3 server of your own: the app has one already. |
+| Vision LLM | The OpenAI chat completions format, see [Vision LLMs](#vision-llms). |
+
+Beside the form stand the requests that the app will send, as curl commands with the address you typed, and the answer it expects. Three things save work:
+
+- **Paste a curl command** that works, and address and token are filled in from it. It is read in the browser and not sent anywhere.
+- **Make it with AI** gives a prompt to copy. One form of it adds the endpoint to the code of your model. The other makes a small server in front of an API you already have, which translates between the two. A curl command that you pasted for that API goes into the prompt without its secrets, but read it before you pass it on.
+- **Try it before you register it** sends one photo and shows what the model made of it, or says what is wrong with the answer.
+
+Moondream, servers with other field names and models with made-up results are registered through the API only, as described below. Those that are registered already keep working.
+
 ## The Standard
 
-The simplest way to add a model of your own is a server with two paths. Then an address, a token if it needs one and `"endpoint_config": {"api_format": "standard"}` are all it takes to register it: labels and abilities come from the model. The code of the contract is `apps/api-core/src/app/schemas/models/standard.py`, and `apps/model-server` is an example that follows it.
+The simplest way to add a model of your own is a server with two paths. Then an address, a token if it needs one and `"endpoint_config": {"api_format": "standard"}` are all it takes to register it: labels and abilities come from the model. The code of the contract is `apps/api-core/src/app/schemas/models/standard.py`, the examples in the app and its prompts are in `apps/web/src/components/models/contract.ts` and `prompts.ts`, and `apps/model-server` is an example that follows it.
 
 `GET {address}/info` says what the model is. It is the health check too: answer 200 when this model can answer and 503 when it is not loaded.
 
@@ -58,7 +76,7 @@ The app sends one picture at a time for now.
 
 To see what a model says and answers before it is registered, an admin sends its address to `POST /api/v1/models/look`, and the same together with a picture to `POST /api/v1/models/try`.
 
-The rest of this page is about servers that do not follow the standard.
+The rest of this page is about servers that do not follow the standard. A small server that translates is often less work than a mapping, and the app has a prompt for it.
 
 ## Required Endpoint Behavior
 
@@ -78,7 +96,7 @@ The endpoint receives the picture upright. Photos that phones store on their sid
 Only admins can add, change or delete registered models, because all projects share them and images are sent to their address. Everybody who is signed in can use and check them.
 
 ```bash
-curl -X POST http://localhost:8001/api/v1/models \
+curl -X POST http://localhost:18711/api/v1/models \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <admin token>" \
   -d '{
@@ -110,7 +128,7 @@ The stored token belongs to the address it was entered for. When `PATCH /api/v1/
 ## Health Checks
 
 ```bash
-curl -X POST http://localhost:8001/api/v1/models/<model_id>/health \
+curl -X POST http://localhost:18711/api/v1/models/<model_id>/health \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -277,7 +295,7 @@ Moondream is a small vision language model with an API of its own, in the cloud 
 
 ### Register one
 
-An admin opens Models, presses "Register model", chooses "Moondream" and fills in the address and, for the cloud, a key from [console.moondream.ai](https://console.moondream.ai). The same through the API:
+An admin registers it through the API, for the cloud with a key from [console.moondream.ai](https://console.moondream.ai):
 
 ```bash
 curl -X POST http://localhost:18711/api/v1/models \

@@ -1,6 +1,7 @@
 /** Client for registered models: the registry itself, and inference through API Core. */
 
 import axios from 'axios'
+import type { ModelInfo } from '../components/models/kinds'
 import type {
   APIResponse,
   AutoDetectParams,
@@ -11,6 +12,7 @@ import type {
   ModelHealthResponse,
   ModelListResponse,
   ModelRegistrationRequest,
+  ModelTryResult,
   ModelUpdateRequest,
   MoondreamDetectResult,
   MoondreamOcrMode,
@@ -60,6 +62,18 @@ export const byomClient = {
     request<ModelListResponse>('get', 'models', undefined, { include_inactive: includeInactive }),
 
   registerModel: (model: ModelRegistrationRequest) => request<RegisteredModel>('post', 'models', model),
+
+  /** What a model that follows the standard says about itself, before it is registered. */
+  look: (endpoint_url: string, auth_token?: string) => request<ModelInfo>('post', 'models/look', { endpoint_url, auth_token }),
+
+  /** Ask a model about one photo before it is registered. Nothing is kept. */
+  tryModel(model: ModelRegistrationRequest, photo: File, text_prompt: string) {
+    const data = new FormData()
+    data.append('image', photo)
+    data.append('model', JSON.stringify(model))
+    if (text_prompt.trim()) data.append('text_prompt', text_prompt.trim())
+    return request<ModelTryResult>('post', 'models/try', data)
+  },
 
   getModel: (modelId: string) => request<RegisteredModel>('get', `models/${modelId}`),
 

@@ -9,6 +9,7 @@ import { useAnnotateSet } from '../src/components/explore/gallery/useAnnotateSet
 import { SetsButton } from '../src/components/explore/toolbar/SetsButton'
 import { NoModel } from '../src/components/explore/ai/AiDialogParts'
 import { ModelFiles } from '../src/components/models/ModelFiles'
+import { RegisterModelDialog } from '../src/components/models/RegisterModelDialog'
 import { ReviewScreen } from '../src/components/qc/ReviewScreen'
 import { ROITileGrid } from '../src/components/qc/ROITileGrid'
 import { AuthContext } from '../src/contexts/AuthContext'
@@ -252,6 +253,79 @@ async function checkModelFiles(passed: string[]) {
   passed.push('people who are not admins see and check the models, but are not offered to add or delete them')
 }
 
+async function checkRegister(passed: string[]) {
+  const sent: ModelRegistrationRequest[] = []
+  const asked: string[] = []
+  const done: string[] = []
+  const info = { name: 'street', kind: 'objects' as const, labels: ['car'], outlines: true }
+  byomClient.look = async (address, token) => { asked.push(`${address} ${token}`); return info }
+  byomClient.registerModel = async (request) => { sent.push(request); return { id: 'm', name: request.name } as RegisteredModel }
+  byomClient.tryModel = async () => ({ found: { num_objects: 1, boxes: [[1, 1, 5, 5]], scores: [0.9], masks: [], labels: ['car'], processing_time_ms: 1 }, classified: null, problem: null, took_ms: 12 })
+
+  const page = show(<RegisterModelDialog isOpen onClose={() => {}} onRegistered={({ id }) => done.push(id)} />)
+  await until(() => !!document.querySelector('[role=dialog]'))
+  const dialog = document.querySelector<HTMLElement>('[role=dialog]')!
+  const says = (text: string) => dialog.textContent!.includes(text)
+  const press = (text: string) => [...dialog.querySelectorAll('button')].find((button) => button.textContent!.includes(text))!.click()
+  const field = (label: string) => [...dialog.querySelectorAll('label')].find((candidate) => candidate.textContent!.startsWith(label))!.control as HTMLInputElement
+  const type = (label: string, value: string) => {
+    const input = field(label)
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const choose = (kind: string) => dialog.querySelector<HTMLInputElement>(`input[value=${kind}]`)!.click()
+  assert(dialog.querySelectorAll('input[type=radio][name=model-kind]').length === 5, 'There are five kinds of models')
+  await until(() => document.activeElement === dialog.querySelector('input[value=detector]'))
+
+  type('Curl command', "curl -X POST 'http://old:1/v2/detect' -H 'X-API-Key: hush' -F 'file=@a.jpg'")
+  await until(() => says('needs a small server in between'))
+  assert(field('Address').value === '' && says('http://old:1/v2/detect') && !dialog.querySelector('pre')!.textContent!.includes('hush'), 'A command for another API goes into the prompt, without its key')
+
+  type('Curl command', "curl 'http://a:1/street/predict' -H 'Authorization: Bearer abc' -F 'image=@a.jpg'")
+  await until(() => field('Address').value === 'http://a:1/street')
+  assert(field('Access token').value === 'abc', 'Address and token are filled in from a command')
+  await until(() => says("curl -X POST 'http://a:1/street/predict'"))
+  const shown = [...dialog.querySelectorAll('pre')].map((block) => block.textContent).join()
+  assert(shown.includes('Bearer $TOKEN') && !shown.includes('abc') && !shown.includes('"polygon"'), 'The command that is shown has the address but not the token')
+
+  press('Register model')
+  await until(() => says('another kind: Instance segmentation'))
+  assert(sent.length === 0, 'A model of another kind is not registered')
+  press('Choose Instance segmentation')
+  await until(() => says('"polygon"') && !says('another kind'))
+
+  const canvas = Object.assign(document.createElement('canvas'), { width: 8, height: 8 })
+  const photo = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!)))
+  const files = new DataTransfer()
+  files.items.add(new File([photo], 'a.png', { type: 'image/png' }))
+  const input = dialog.querySelector<HTMLInputElement>('input[type=file]')!
+  input.files = files.files
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  await until(() => says('Found 1 car.'))
+  assert(!!dialog.querySelector('svg rect') && field('Name').value === 'street', 'What it found is drawn, and the model names itself')
+  type('Address', 'http://b:1')
+  await until(() => !says('Found 1 car.'))
+  passed.push('a model is tried before it is registered, and the answer of one address is not shown for another')
+
+  press('Register model')
+  await until(() => done.length === 1)
+  assert(asked.at(-1) === 'http://b:1 abc' && sent[0].endpoint_url === 'http://b:1' && sent[0].endpoint_config?.api_format === 'standard' && !sent[0].capabilities, 'It is registered by the standard')
+  await until(() => field('Access token').value === '')
+
+  choose('visionLlm')
+  await until(() => says('Model name'))
+  type('Curl command', `curl http://c:1/v1/chat/completions -H "Authorization: Bearer $KEY" -d '{"model": "gemini-4"}'`)
+  await until(() => field('Model name').value === 'gemini-4' && field('Address').value === 'http://c:1/v1')
+  type('Name', 'Gemini')
+  await until(() => field('Name').value === 'Gemini')
+  press('Register model')
+  await until(() => sent.length === 2)
+  const { api_format, model_name, coordinate_format } = sent[1].endpoint_config!
+  assert(api_format === 'openai_chat' && model_name === 'gemini-4' && coordinate_format === 'yxyx_1000' && !sent[1].auth_token, 'A vision LLM is read from a command too, and a placeholder is no token')
+  page.close()
+  passed.push('a model is registered from a curl command, and only as the kind that it is')
+}
+
 async function checkSets(passed: string[]) {
   function Sets() {
     const set = useAnnotateSet({ projectId: '1', wanted: { request: { job_image_ids: [] }, origin: { name: '', why: '' } }, buildShareUrl: () => location.href })
@@ -343,4 +417,5 @@ export async function checkSlowAndFailing(passed: string[]) {
   await checkCrops(passed)
   await checkQueue(passed)
   await checkModelFiles(passed)
+  await checkRegister(passed)
 }
