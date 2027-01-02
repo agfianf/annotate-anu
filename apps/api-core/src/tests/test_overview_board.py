@@ -170,36 +170,19 @@ async def test_the_largest_board_and_unknown_panels_are_kept(client, team):
     assert (await save(client, team, "owner", panels))["panels"] == panels
 
 
-async def test_a_filter_has_to_be_of_the_project_when_it_is_saved(client, world, team):
-    def saved_filter(project: dict) -> str:
-        made = world.insert(
-            saved_filters, project_id=project["id"], name=uuid4().hex, filter_config={}
-        )
-        return str(made["id"])
-
-    def panels(*filter_ids: str) -> list[dict]:
-        return [
-            {"id": f"filter-{filter_id}", "span": 4, "filter_id": filter_id}
-            for filter_id in filter_ids
-        ] + board("jobs")
-
-    mine, second = saved_filter(team["project"]), saved_filter(team["project"])
-    foreign = saved_filter(world.project(team["owner"]))
-    for filter_id in (foreign, str(uuid4())):
-        for save_for in ("me", "everybody"):
-            response = await send(
-                client, "PUT", team, "owner", panels=panels(mine, filter_id), save_for=save_for
-            )
-            assert response.status_code == 422, response.text
+async def test_a_board_with_a_deleted_filter_can_still_be_saved(client, world, team):
+    """A maintainer can delete a filter that is on the boards of others, which must not stop them from changing theirs."""
+    made = world.insert(
+        saved_filters, project_id=team["project"]["id"], name=uuid4().hex, filter_config={}
+    )
     # Without a filter the key is not there at all
-    wanted = {"panels": panels(mine, second), "is_own": True}
-    assert await save(client, team, "owner", wanted["panels"]) == wanted
+    panels = [{"id": "saved", "span": 4, "filter_id": str(made["id"])}, *board("jobs")]
+    wanted = {"panels": panels, "is_own": True}
+    assert await save(client, team, "annotator", panels) == wanted
 
-    world.execute(delete(saved_filters).where(saved_filters.c.id == mine))
-    assert await read(client, team, "owner") == wanted
-    response = await send(client, "PUT", team, "owner", panels=wanted["panels"])
-    assert response.status_code == 422
-    assert "filter" in response.json()["message"]
+    world.execute(delete(saved_filters).where(saved_filters.c.id == made["id"]))
+    assert await read(client, team, "annotator") == wanted
+    assert await save(client, team, "annotator", panels) == wanted
 
 
 async def test_tabs_that_save_at_once_do_not_fail(client, world, team):

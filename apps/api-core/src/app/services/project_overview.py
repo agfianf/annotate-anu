@@ -17,7 +17,6 @@ from app.repositories.project_overview import BoardRepository, NoteRepository, W
 from app.repositories.task import TaskRepository
 from app.schemas.project_overview import (
     Board,
-    BoardPanel,
     BoardSave,
     Note,
     ObjectsByDay,
@@ -71,7 +70,6 @@ class BoardService:
         """Save the board of the user, or where everybody with a role starts. The second changes no board of a person, the user's own included."""
         if payload.save_for != "me":
             BoardService._require_say_over_others(project)
-        await BoardService._require_filters(connection, project["id"], payload.panels)
         panels = [panel.model_dump(mode="json") for panel in payload.panels]
         place = (connection, project["id"])
         if payload.save_for == "me":
@@ -90,19 +88,6 @@ class BoardService:
             )
         if is_restricted(project.get("_membership")):
             raise HTTPException(status.HTTP_403_FORBIDDEN, LIMITED_ACCESS)
-
-    @staticmethod
-    async def _require_filters(
-        connection: AsyncConnection, project_id: int, panels: list[BoardPanel]
-    ) -> None:
-        wanted = {panel.filter_id for panel in panels if panel.filter_id}
-        if wanted and await BoardRepository.count_filters(connection, project_id, wanted) < len(
-            wanted
-        ):
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT,
-                "A saved filter on this board is not in the project any more. Take its panel off first",
-            )
 
     @staticmethod
     async def reset(connection: AsyncConnection, project: dict) -> Board:

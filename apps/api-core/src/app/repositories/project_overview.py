@@ -26,7 +26,6 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.models.activity import annotation_work
 from app.models.annotation import detections, image_tags, keypoints, segmentations
-from app.models.export import saved_filters
 from app.models.image import images
 from app.models.job import jobs
 from app.models.overview import project_boards, project_notes
@@ -118,18 +117,6 @@ class BoardRepository:
                 project_boards.c.project_id == project_id, project_boards.c.user_id == user_id
             )
         )
-
-    @staticmethod
-    async def count_filters(
-        connection: AsyncConnection, project_id: int, filter_ids: Collection[UUID]
-    ) -> int:
-        """How many of these are saved filters of the project."""
-        stmt = (
-            select(func.count())
-            .select_from(saved_filters)
-            .where(saved_filters.c.project_id == project_id, saved_filters.c.id.in_(filter_ids))
-        )
-        return await connection.scalar(stmt) or 0
 
 
 class NoteRepository:
