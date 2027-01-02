@@ -99,7 +99,7 @@ function Settings({ onClose, projectId, selectedImageIds, availableModels, onSta
   if (!model) {
     return (
       <Modal isOpen onClose={onClose} title="Classify images" maxWidth="xl">
-        <NoModel title="No model can classify images">Register a classification model first, or a classifier with made-up results to try this out.</NoModel>
+        <NoModel title="No model can classify images">Register an image classifier first.</NoModel>
       </Modal>
     );
   }

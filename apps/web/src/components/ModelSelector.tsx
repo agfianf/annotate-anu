@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent } from '@/components/ui/Tooltip'
 import { useAnchor } from '@/hooks/useAnchor'
 import { onMenuKeyDown } from '@/hooks/usePopover'
 import { cn } from '@/lib/utils'
-import { kindOf, type ModelKind } from '@/lib/vision-models'
+import { KIND_NAMES, kindOf, type ModelKind } from '@/lib/vision-models'
 import { MODEL_ICONS } from './models/model-icons'
 import type { AvailableModel } from '../types/byom'
 
@@ -73,18 +73,10 @@ const CAPABILITIES = [
   ['supports_classification', 'classifies images'],
 ] as const
 
-/** Nothing for SAM3, whose name says what it is. */
-const KINDS: Record<ModelKind, string> = {
-  sam3: '',
-  'vision-llm': 'Vision LLM',
-  segmentation: 'Segmentation',
-  detection: 'Detection',
-  classification: 'Image classifier',
-}
-
+/** SAM3 that is built in has its kind as its name. */
 const describe = (kind: ModelKind, model: AvailableModel) => kind === 'classification'
-  ? KINDS[kind]
-  : [KINDS[kind], ...CAPABILITIES.map(([capability, name]) => model.capabilities[capability] && name)].filter(Boolean).join(', ')
+  ? KIND_NAMES[kind]
+  : [kind !== 'sam3' && KIND_NAMES[kind], ...CAPABILITIES.map(([capability, name]) => model.capabilities[capability] && name)].filter(Boolean).join(', ')
 
 /** The chosen one can be further down in a long list. */
 const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' })

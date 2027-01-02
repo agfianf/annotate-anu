@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ModelCapabilities, RegisteredModel } from '../types/byom.ts'
-import { PRESETS } from '../components/models/presets.ts'
+import { setupOf } from '../components/models/kinds.ts'
 import { COORDINATE_FORMATS, answersQuestions, coordinatesAfter, coordinatesOf, detectProvider, givesOnlyBoxes, kindOf } from './vision-models.ts'
 
 const NOTHING: ModelCapabilities = { supports_text_prompt: false, supports_bbox_prompt: false, supports_auto_detect: false, supports_class_filter: false, supports_classification: false, output_types: ['bbox'] }
 const model = (change: Partial<RegisteredModel>) => ({ endpoint_url: 'https://models.example.com', capabilities: NOTHING, ...change })
 
+const VISION_LLM = setupOf('visionLlm', { modelName: 'm', coordinates: 'xyxy_1000' }).capabilities!
+const MOONDREAM: ModelCapabilities = { ...NOTHING, supports_query: true, supports_detect: true, supports_segment: true, supports_ocr: true }
+
 test('a vision LLM is never taken for Moondream, which has another API', () => {
-  const capabilities = PRESETS.visionLlm.capabilities
+  const capabilities = VISION_LLM
   assert.equal(detectProvider(model({ api_format: 'openai_chat', capabilities })), 'vision-llm')
   assert.equal(detectProvider(model({ api_format: 'openai_chat', capabilities, endpoint_url: 'http://moondream-on-vllm:8000/v1' })), 'vision-llm')
 })
@@ -22,17 +25,17 @@ test('other models are told apart as before', () => {
 })
 
 test('only models that answer questions are offered for tagging', () => {
-  assert.equal(answersQuestions({ provider: 'vision-llm', capabilities: PRESETS.visionLlm.capabilities }), true)
-  assert.equal(answersQuestions({ provider: 'vision-llm', capabilities: { ...PRESETS.visionLlm.capabilities, supports_query: false } }), false)
-  assert.equal(answersQuestions({ provider: 'moondream', capabilities: PRESETS.moondream.capabilities }), true)
+  assert.equal(answersQuestions({ provider: 'vision-llm', capabilities: VISION_LLM }), true)
+  assert.equal(answersQuestions({ provider: 'vision-llm', capabilities: { ...VISION_LLM, supports_query: false } }), false)
+  assert.equal(answersQuestions({ provider: 'moondream', capabilities: MOONDREAM }), true)
   assert.equal(answersQuestions({ provider: 'moondream', capabilities: { ...NOTHING, supports_detect: true } }), false)
   // Registered before its abilities were stored
   assert.equal(answersQuestions({ provider: 'moondream', capabilities: NOTHING }), true)
-  assert.equal(answersQuestions({ provider: 'byom', capabilities: PRESETS.yolov8.capabilities as ModelCapabilities }), false)
+  assert.equal(answersQuestions({ provider: 'byom', capabilities: { ...NOTHING, supports_auto_detect: true } }), false)
 })
 
 test('a model without outlines is asked for boxes', () => {
-  assert.equal(givesOnlyBoxes({ capabilities: PRESETS.visionLlm.capabilities }), true)
+  assert.equal(givesOnlyBoxes({ capabilities: VISION_LLM }), true)
   assert.equal(givesOnlyBoxes({ capabilities: { ...NOTHING, output_types: ['polygon'] } }), false)
   assert.equal(givesOnlyBoxes({ capabilities: { ...NOTHING, output_types: ['bbox', 'mask'] } }), false)
 })
@@ -46,7 +49,7 @@ test('the way to give positions follows from the name of a known model', () => {
     ['google/gemini-4-carbon', 'yxyx_1000'], ['anthropic/claude-opus-5.6', 'xyxy_pixels'], ['openai/gpt-6.2-sol', 'xyxy_1000'], ['qwen/qwen2.5-vl-72b-instruct', 'xyxy_pixels'],
     ['llava', undefined], ['', undefined],
   ] as const) assert.equal(coordinatesOf(name), format, name)
-  assert.ok(COORDINATE_FORMATS.some(({ value }) => value === PRESETS.visionLlm.endpoint_config.coordinate_format))
+  assert.ok(COORDINATE_FORMATS.some(({ value }) => value === coordinatesAfter('', '')))
 })
 
 test('the setting of one family does not stay for a model of another', () => {
@@ -70,6 +73,8 @@ test('the kind of a model follows from what it finds, and for SAM3 and vision LL
   assert.equal(kind({ supports_classification: true }), 'classification')
   assert.equal(kind({ supports_classification: true, supports_auto_detect: true }), 'detection')
   assert.equal(kind({ supports_text_prompt: true, output_types: ['polygon'] }, 'sam3'), 'sam3')
+  // SAM3 on another server is asked like any registered model, and is SAM3 all the same
+  assert.equal(kindOf({ provider: 'byom', api_format: 'sam3', capabilities: { ...NOTHING, supports_text_prompt: true, output_types: ['polygon'] } }), 'sam3')
   assert.equal(kind({ supports_text_prompt: true }, 'vision-llm'), 'vision-llm')
   assert.equal(kind({ supports_segment: true }, 'moondream'), 'vision-llm')
 })

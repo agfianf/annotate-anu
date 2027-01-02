@@ -17,7 +17,7 @@ from app.schemas.models import (
     ModelCreatePayload,
     ModelUpdatePayload,
 )
-from app.schemas.models.payload import EndpointConfig, ModelTryPayload
+from app.schemas.models.payload import EndpointConfig, ModelAddress, ModelTryPayload
 from app.schemas.models.response import ModelHealthResponse, ModelResponse, ModelTryResponse
 from app.schemas.models.standard import ModelInfo
 from app.services.health_checker import HealthChecker
@@ -30,12 +30,21 @@ from app.services.vision_llm import VisionLlmError, speaks_chat
 FIRST_ANSWER_SECONDS = 60.0
 
 
+#: Part of the keys in the cache, which outlives an update of the app. Raise it when `ModelResponse` gets a field that must not be missing
+CACHED_FORM = 2
+
+
 def _as_stored(info: ModelInfo, config: dict | None) -> dict:
     """What is kept of a model that follows the standard. What it can do follows from what it says, so nobody has to fill it in."""
     return {
         "endpoint_config": (config or {}) | {"info": info.model_dump()},
         "capabilities": info.capabilities().model_dump(),
     }
+
+
+def _same_address(one: str, other: str) -> bool:
+    """Whether a token that was given for the one may be sent to the other."""
+    return one.rstrip("/") == other.rstrip("/")
 
 
 def _said_by(response: httpx.Response) -> str:
@@ -78,7 +87,7 @@ class ModelService:
         str
             Cache key
         """
-        return f"model:id:{model_id}"
+        return f"model:id:{CACHED_FORM}:{model_id}"
 
     def _invalidate_model_cache(self, model_id: str):
         """Invalidate cache for specific model.
@@ -107,8 +116,13 @@ class ModelService:
             Public model response
         """
         api_format = (model.endpoint_config or {}).get("api_format", "multipart")
+        config = {k: v for k, v in (model.endpoint_config or {}).items() if k != "info"}
         return ModelResponse(
-            **model.model_dump(exclude={"auth_token"}), api_format=api_format, info=info_of(model)
+            **model.model_dump(exclude={"auth_token", "endpoint_config"}),
+            api_format=api_format,
+            info=info_of(model),
+            endpoint_config=config or None,
+            has_token=bool(model.auth_token),
         )
 
     async def get_all(
@@ -129,7 +143,7 @@ class ModelService:
             List of models
         """
         # Check cache
-        cache_key = f"models:list:{include_inactive}"
+        cache_key = f"models:list:{CACHED_FORM}:{include_inactive}"
         cached = self.redis.get_data(cache_key)
         if cached:
             logger.info("Models list retrieved from cache")
@@ -263,7 +277,7 @@ class ModelService:
         token_removed = False
         if "endpoint_url" in data and "auth_token" not in data:
             stored = await self.repo.get_by_id(connection, model_id)
-            if data["endpoint_url"].rstrip("/") != stored.endpoint_url.rstrip("/"):
+            if not _same_address(data["endpoint_url"], stored.endpoint_url):
                 data["auth_token"] = None
                 token_removed = bool(stored.auth_token)
 
@@ -315,6 +329,13 @@ class ModelService:
 
         return result
 
+    async def token_for(self, connection: AsyncConnection, asked: ModelAddress) -> str | None:
+        """The token to ask with: the one that was typed, or the stored one of a model that is being changed, if it was given for this address."""
+        if asked.auth_token or asked.model_id is None:
+            return asked.auth_token
+        stored = await self.repo.get_by_id(connection, asked.model_id)
+        return stored.auth_token if _same_address(asked.endpoint_url, stored.endpoint_url) else None
+
     async def look(self, endpoint_url: str, auth_token: str | None) -> ModelInfo:
         """What a model says about itself. Answers 422 with the reason when that gives nothing."""
         try:
@@ -334,7 +355,7 @@ class ModelService:
         text_prompt: str,
     ) -> ModelTryResponse:
         """Ask a model about one picture before it is registered. Nothing is kept, and what goes wrong is part of the answer."""
-        data = payload.model_dump(exclude={"capabilities"})
+        data = payload.model_dump(exclude={"capabilities", "model_id"})
         model = ModelBase.model_construct(
             **data, id="", description=None, capabilities=payload.capabilities
         )

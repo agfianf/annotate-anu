@@ -20,7 +20,8 @@ import { cn } from '@/lib/utils'
 import type { RegisteredModel } from '@/types/byom'
 import { columns, lastCell, middleCell } from './columns'
 import { StateDot } from '@/components/ui/StateDot'
-import { describeFile, describeTask, isOwnDescription } from './model-words'
+import { KindCell, NameCell } from './KindCells'
+import { describeFile, describeTask, isOwnDescription, kindOfTask } from './model-words'
 
 type FileInfo = Pick<ServerModel, 'name' | 'task' | 'classes'>
 
@@ -139,11 +140,10 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
             <ul className="border-b border-rule">
               {files.data.map((file) => (
                 <li key={file.name} className={cn(rowClass, columns)}>
-                  <h3 className="type-name min-w-0 text-gray-900 [overflow-wrap:anywhere]">{file.name}</h3>
-                  <div className={middleCell}>
-                    {file.task && <p className="text-sm text-gray-900">{describeTask(file.task)}</p>}
-                    <p className="type-figure text-gray-600">{[file.classes && plural(file.classes.length, 'class', 'classes'), formatFileSize(file.size_bytes)].filter(Boolean).join(', ')}</p>
-                  </div>
+                  <NameCell kind={file.task ? kindOfTask(file.task) : undefined} name={file.name} />
+                  <KindCell kind={file.task ? kindOfTask(file.task) : undefined}>
+                    {[file.task && describeTask(file.task), file.classes && plural(file.classes.length, 'class', 'classes'), formatFileSize(file.size_bytes)].filter(Boolean).join(', ')}
+                  </KindCell>
                   <div className={middleCell}>{isInUse(file.name) ? <StateDot tone="good">Ready to use</StateDot> : <StateDot tone="quiet">Not in use</StateDot>}</div>
                   {isAdmin && (
                     <div className={lastCell}>

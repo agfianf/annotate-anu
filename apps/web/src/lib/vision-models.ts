@@ -11,7 +11,7 @@ const hasMoondreamAbility = (can: RegisteredModel['capabilities']) => !!can && M
 export function detectProvider(model: Pick<RegisteredModel, 'endpoint_url' | 'capabilities' | 'api_format'>): ModelProvider {
   // First, because a server of any kind can have the word moondream in its address
   if (model.api_format === 'openai_chat') return 'vision-llm'
-  if (model.api_format === 'standard') return 'byom'
+  if (model.api_format === 'standard' || model.api_format === 'sam3') return 'byom'
   if (model.endpoint_url.includes('moondream')) return 'moondream'
   return hasMoondreamAbility(model.capabilities) ? 'moondream' : 'byom'
 }
@@ -23,8 +23,17 @@ export const answersQuestions = ({ provider, capabilities }: Pick<AvailableModel
 /** What somebody would call it: by how it is asked for SAM3 and vision LLMs, by what it finds for all others. */
 export type ModelKind = 'sam3' | 'vision-llm' | 'segmentation' | 'detection' | 'classification'
 
-export function kindOf({ provider, capabilities }: Pick<AvailableModel, 'provider' | 'capabilities'>): ModelKind {
-  if (provider === 'sam3') return 'sam3'
+/** The same words wherever a kind is named: the registration form, the list of models and the menu of the annotation page. */
+export const KIND_NAMES: Record<ModelKind, string> = {
+  classification: 'Image classifier',
+  detection: 'Detector',
+  segmentation: 'Instance segmentation',
+  sam3: 'SAM3',
+  'vision-llm': 'Vision LLM',
+}
+
+export function kindOf({ provider, capabilities, api_format }: Pick<AvailableModel, 'provider' | 'capabilities' | 'api_format'>): ModelKind {
+  if (provider === 'sam3' || api_format === 'sam3') return 'sam3'
   if (provider === 'vision-llm' || provider === 'moondream') return 'vision-llm'
   const findsObjects = capabilities.supports_auto_detect || capabilities.supports_text_prompt || capabilities.supports_bbox_prompt
   if (capabilities.supports_classification && !findsObjects) return 'classification'
