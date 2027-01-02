@@ -117,15 +117,6 @@ export function useSetWork({ setId, storage: { set: { set, projectId, explore, l
     else say()
   }, [isOther, latest?.changed_at, saveNow, pendingEdits])
 
-  // Its tab is told apart from the others by this
-  const count = images.length
-  useEffect(() => {
-    if (!set || count === 0) return
-    const before = document.title
-    document.title = `Temporary set (${count.toLocaleString()}) · ${before}`
-    return () => { document.title = before }
-  }, [set, count])
-
   const [question, setQuestion] = useState<SetQuestion | null>(null)
   const askToFinish = (atEnd: boolean) => {
     const waiting = images.filter(({ id }) => !opened.current.has(id))

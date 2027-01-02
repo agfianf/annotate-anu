@@ -11,11 +11,13 @@ import { SignInForm } from '@/components/cvat-import/SignInForm'
 import { BackLink } from '@/components/ui/BackLink'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { cvatImportApi, type CvatImportDetails, type CvatProject, type CvatSignIn } from '@/lib/cvat-import-client'
 import { plural } from '@/lib/plural'
 
 export default function CvatImportPage() {
+  usePageTitle('Import from CVAT')
   const navigate = useNavigate()
   const { id } = useSearch({ strict: false }) as { id?: string }
   // Only in memory: nobody finds the password in the browser later

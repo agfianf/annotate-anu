@@ -54,6 +54,7 @@ import { usePreparedImage } from '../hooks/usePreparedImage'
 import { useSetWork } from '../hooks/useSetWork'
 import { useSuggestions } from '../hooks/useSuggestions'
 import { canUse, useTools } from '../hooks/useTools'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { leftOutWords } from '../lib/annotate-set'
 import { DEFAULT_APPEARANCE } from '../lib/appearance'
 import { copyText } from '../lib/clipboard'
@@ -148,6 +149,7 @@ function AnnotationApp() {
     return outcome
   }
   const setWork = useSetWork({ setId, storage, view, select })
+  usePageTitle(...(setId ? [images.length > 0 ? `Temporary set (${images.length.toLocaleString()})` : 'Temporary set', setWork.project?.name] : jobId ? [`Job ${jobId}`, work.taskName] : ['Annotate']))
   const leaving = useLeaveGuard({ pendingEdits, saveNow, discardUnsaved, goBack: setId === null ? work.goBack : setWork.goBack })
   const drawnByModels = useMemo(() => [...currentAnnotations, ...suggestions.onImage], [currentAnnotations, suggestions.onImage])
 

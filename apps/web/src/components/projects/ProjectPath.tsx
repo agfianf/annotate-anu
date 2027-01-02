@@ -2,7 +2,7 @@
 
 import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { ProjectTabId } from '@/components/ProjectTabs';
+import type { ProjectTabId } from '@/lib/project-tabs';
 import { cn } from '@/lib/utils';
 import './project-path.css';
 import { colorsOf } from './shape';

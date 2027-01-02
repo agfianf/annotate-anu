@@ -4,6 +4,10 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- **Names of browser tabs:** each tab is named after the page that is open, such as *Explore · Street signs*, *Jobs · Batch 3* or *Job 12 · Batch 3*, instead of *AnnotateANU: auto-annotate with any vision model* on every page.
+
 ## [0.11.0] - 2027-01-02
 
 ### Added

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PasswordField, TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { authApi } from '@/lib/api-client';
 import { describeError } from '@/lib/api-error';
 import { formatDate } from '@/lib/format';
@@ -163,6 +164,7 @@ function Password() {
 }
 
 export default function ProfilePage() {
+  usePageTitle('Profile');
   const { user } = useAuth();
   if (!user) return null;
   const facts = [

@@ -8,6 +8,7 @@ import type { DetectionHandle } from '@/components/auth/Detection';
 import { Button } from '@/components/ui/button';
 import { PasswordField, TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { describeError } from '@/lib/api-error';
 import { unsavedEdits } from '@/lib/job-savers';
 import { safeRedirect } from '@/lib/navigation';
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { unsavedVerdicts } from '@/lib/verdict-savers';
 
 export default function LoginPage() {
+  usePageTitle('Sign in');
   const router = useRouter();
   const search = useSearch({ strict: false }) as { redirect?: string };
   const auth = useAuth();

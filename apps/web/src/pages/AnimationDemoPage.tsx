@@ -14,8 +14,10 @@ import {
 } from '@/components/ui/animate';
 import { Button } from '@/components/ui/button';
 import { Folder, Check, Tag, Lightbulb } from '@/components/ui/icons';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 export default function AnimationDemoPage() {
+  usePageTitle('Animations');
   const [showParticles, setShowParticles] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [isValid, setIsValid] = useState(false);

@@ -2,7 +2,7 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 import { lazyRouteComponent } from '@tanstack/react-router';
-import type { ProjectTabId } from '@/components/ProjectTabs';
+import type { ProjectTabId } from '@/lib/project-tabs';
 import { prefetchExplore } from '@/lib/explore-queries';
 
 export const ProjectReadmeTab = lazyRouteComponent(() => import('@/components/ProjectReadmeTab'));

@@ -19,6 +19,7 @@ import { SearchField } from '@/components/ui/SearchField'
 import { useAuth } from '@/contexts/AuthContext'
 import { useProjectRoles } from '@/hooks/useProjectRoles'
 import { useWarmUp } from '@/hooks/useWarmUp'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { plural } from '@/lib/format'
 import { PREVIEW_IDS } from '@/lib/previews'
@@ -50,6 +51,7 @@ const NO_REVIEWS: QCSession[] = []
 const totalsOf = (results: { data: { total: number } | undefined }[]) => results.map(({ data }) => data?.total)
 
 export function ReviewList() {
+  usePageTitle('Quality')
   const navigate = useNavigate()
   const router = useRouter()
   const queryClient = useQueryClient()

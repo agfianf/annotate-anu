@@ -26,6 +26,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useJobChange } from '@/hooks/useJobChange';
 import { useSearchKey } from '@/hooks/useSearchKey';
 import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { jobsApi, type Job } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { nextStep, openJobs } from '@/lib/my-work';
@@ -57,6 +58,7 @@ export default function JobsPage() {
   const jobList = useQuery({ ...jobsQuery(taskId, includeArchived), placeholderData: keepPreviousData });
   const projectId = params.projectId ?? (task.data ? String(task.data.project_id) : '');
   const project = useQuery({ ...projectQuery(projectId), enabled: !!projectId });
+  usePageTitle('Jobs', task.data?.name);
   const { change, accept, returnJob } = useJobChange(taskId, projectId);
 
   const role = project.data?.user_role;

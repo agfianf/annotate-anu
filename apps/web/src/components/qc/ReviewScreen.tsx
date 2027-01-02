@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { getStoredUser } from '@/lib/api-client'
 import { isDialogOpen } from '@/hooks/useDialog'
 import { useProjectRoles } from '@/hooks/useProjectRoles'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { qcClient, type QCSession, type QCStats, type Verdict } from '@/lib/qc-client'
 import { LAST_JUDGED, ReviewFlow } from '@/lib/review-flow'
@@ -56,6 +57,7 @@ const Frame = ({ children }: { children: ReactNode }) => <div className="flex h-
 
 export function ReviewScreen({ sessionId }: { sessionId: string }) {
   const { data: session, error, isFetching, refetch } = useQuery(reviewQuery(sessionId))
+  usePageTitle('Quality', session?.name)
   const role = useProjectRoles(session ? [session.project_id] : []).get(session?.project_id ?? 0)
 
   if (session) {
