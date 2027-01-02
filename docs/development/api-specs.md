@@ -194,6 +194,10 @@ A version is a frozen copy of the images and labels of a project, made by the Ce
 - `GET /projects/{project_id}/explore/crops`
 - `GET /projects/{project_id}/explore/sidebar`
 - `POST /projects/{project_id}/sets/resolve` - Only reads. The job images, from any task and job, for a `scope` of filters, for `object_ids` or for `job_image_ids`, up to 2,000, with their jobs, labels and the objects that met the filters
+- `GET /projects/{project_id}/sets` - The sets of the project, the newest first, with those in the archive, and how many it can have
+- `POST /projects/{project_id}/sets` - Makes one. 409 when the project is full
+- `PUT /projects/{project_id}/sets/limit` - Maintainers and above. From 1 to 1,000, with those in the archive
+- `POST /projects/{project_id}/sets/delete` - Deletes the lists in `set_ids`, all or none. Maintainers can delete any, annotators those they made
 - `POST /projects/{project_id}/annotations/batch` - Only reads. The annotations and open suggestions of up to 100 job images of any job of the project. Saving goes through the job of each image
 - `POST /projects/{project_id}/polygons/simplify/preview` - Only reads. How many points the polygons have and would have with each of up to five `tolerances` (a share of the diagonal of the shape), with examples. At most one of `task_ids`, `job_ids` and `job_image_ids`; without any, the whole project
 - `POST /projects/{project_id}/polygons/simplify` - Does up to 200 images or 2,000 polygons. Repeat it with the same `run_id`, a UUID of your own, and `next` as `after` until `next` is null. Approved jobs need `include_approved` and the role maintainer. The stored area and the measures of the objects are dropped
