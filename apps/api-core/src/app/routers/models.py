@@ -5,14 +5,22 @@ All projects share the registered models, and images are sent to the address of 
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_admin_user, get_current_active_user
 from app.dependencies.database import TransactionConn, get_async_conn
 from app.helpers.response_api import JsonResponse
 from app.schemas.models import ModelCreatePayload, ModelUpdatePayload
-from app.schemas.models.response import ModelHealthResponse, ModelListResponse, ModelResponse
+from app.schemas.models.payload import ModelAddress, ModelTryPayload
+from app.schemas.models.response import (
+    ModelHealthResponse,
+    ModelListResponse,
+    ModelResponse,
+    ModelTryResponse,
+)
+from app.schemas.models.standard import ModelInfo
 from app.services.models import ModelService
 
 router = APIRouter(
@@ -91,6 +99,61 @@ async def create_model(
         data=model,
         message=f"Model '{model.name}' registered successfully",
         status_code=status.HTTP_201_CREATED,
+    )
+
+
+@router.post(
+    "/look",
+    response_model=JsonResponse[ModelInfo, None],
+    dependencies=[Depends(get_admin_user)],
+)
+async def look_at_model(request: Request, payload: ModelAddress):
+    """Ask a model that follows the standard what it says about itself, before it is registered. Admins only."""
+    service: ModelService = request.state.model_service
+    info = await service.look(payload.endpoint_url, payload.auth_token)
+    return JsonResponse(data=info, message=f"{info.name} answers", status_code=status.HTTP_200_OK)
+
+
+@router.post(
+    "/try",
+    response_model=JsonResponse[ModelTryResponse, None],
+    dependencies=[Depends(get_admin_user)],
+)
+async def try_model(
+    request: Request,
+    image: UploadFile = File(...),
+    model: str = Form(..., description="The model as it would be registered, as JSON"),
+    threshold: float | None = Form(None, ge=0.0, le=1.0),
+    text_prompt: str = Form("", max_length=2000, description="For models that are asked by name"),
+    connection: Annotated[AsyncConnection, Depends(get_async_conn)] = None,
+):
+    """Ask a model about one picture before it is registered. Admins only.
+
+    Nothing is stored. A model that fails is no error here: `problem` says what went wrong.
+    """
+    try:
+        payload = ModelTryPayload.model_validate_json(model)
+    except ValidationError as error:
+        first = error.errors(include_url=False, include_context=False, include_input=False)[0]
+        place = ".".join(str(part) for part in first["loc"])
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"{place}: {first['msg'].removeprefix('Value error, ')}",
+        ) from None
+    picture = await image.read()
+    # A model can take its time, and nothing here needs the database meanwhile
+    await connection.close()
+    service: ModelService = request.state.model_service
+    answer = await service.try_out(
+        request.state.inference_proxy,
+        payload,
+        picture,
+        image.content_type or "image/jpeg",
+        threshold,
+        text_prompt,
+    )
+    return JsonResponse(
+        data=answer, message=answer.problem or "It answered", status_code=status.HTTP_200_OK
     )
 
 

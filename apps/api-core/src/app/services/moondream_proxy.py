@@ -25,6 +25,7 @@ from app.schemas.inference.moondream import (
 from app.schemas.inference.response import QueryResponse
 from app.schemas.models.base import ModelBase
 from app.schemas.models.payload import EndpointConfig
+from app.services.standard_model import speaks_standard
 from app.services.vision_llm import (
     VisionLlmError,
     post_patiently,
@@ -69,7 +70,7 @@ def _abilities(model: ModelBase) -> set[str]:
 
 def speaks_moondream(model: ModelBase) -> bool:
     """Whether the model has the API of Moondream. `detectProvider` in the web app goes by the same signs."""
-    if speaks_chat(model):
+    if speaks_chat(model) or speaks_standard(model):
         return False
     return "moondream" in model.endpoint_url or bool(_abilities(model))
 

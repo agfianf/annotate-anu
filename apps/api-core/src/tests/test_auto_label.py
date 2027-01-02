@@ -13,16 +13,18 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.config import settings
 from app.models.annotation import detections
 from app.models.auto_label import auto_label_images, auto_label_runs
+from app.models.byom import registered_models
 from app.models.data_management import project_images, shared_images
 from app.models.image import images
 from app.models.job import jobs
-from app.models.prediction import predictions
+from app.models.prediction import prediction_runs, predictions
 from app.models.project import labels, projects
 from app.models.user import users
 from app.schemas.inference.response import InferenceResponse, MaskPolygon
 from app.services import auto_label_worker, model_finder
 from app.services.auto_label_worker import work
 from app.services.builtin_models import builtin_model
+from app.services.inference_proxy import InferenceProxyService
 from app.tasks.auto_label import work_on_auto_label
 from tests.router_support import World, app
 
@@ -735,3 +737,71 @@ async def test_a_model_is_told_what_kind_of_picture_it_gets(street):
     await street.start()
     await street.work(proxy)
     assert proxy.file == ("image.png", "image/png")
+
+
+# --- a model that follows the standard ----------------------------------------------------------
+
+
+@pytest.fixture
+async def standard(street):
+    """One that is registered, with a server behind it that gives the prepared entries in turn and the last one for ever."""
+    entries = []
+
+    def reply(_request):
+        entry = entries.pop(0) if len(entries) > 1 else entries[0]
+        return httpx.Response(200, json={"results": [entry]})
+
+    info = {"name": "cars", "kind": "objects", "labels": ["Car", "Fruit"]}
+    model = street.world.insert(
+        registered_models,
+        name=f"Cars {uuid.uuid4().hex[:8]}",
+        endpoint_url="http://model.test",
+        capabilities={"supports_auto_detect": True, "supports_class_filter": True},
+        endpoint_config={
+            "api_format": "standard",
+            "info": info | {"version": "7", "weights_sha256": "abc"},
+        },
+    )
+    proxy = InferenceProxyService("http://sam3.test")
+    proxy._client = httpx.AsyncClient(transport=httpx.MockTransport(reply))
+    yield str(model["id"]), entries, proxy
+    await proxy.aclose()
+
+
+FOUND = {"objects": [{"label": "Car", "score": 0.9, "box": list(CAR)}]}
+
+
+async def test_a_run_with_a_model_that_follows_the_standard(street, standard):
+    model, entries, proxy = standard
+    entries[:] = [FOUND, {"error": "too dark"}, {"objects": []}]
+    run = await street.start(model=model)
+    row = street.world.row(prediction_runs, uuid.UUID(run["id"]))
+    assert row["settings"]["model"] == {"version": "7", "weights_sha256": "abc"}
+    await street.work(proxy)
+    done = await street.run(run)
+    assert (done["status"], done["suggested"]) == ("done", 1)
+    assert street.states(run) == ["done", "failed", "done"]
+    assert "too dark" in (await street.details(run))["failures"][0]["error"]
+
+
+async def test_pictures_that_a_model_refuses_do_not_end_the_run(street, standard):
+    model, entries, proxy = standard
+    for i in range(3, 7):
+        street.picture(street.job, i)
+    entries[:] = [{"error": "too dark"}]
+    run = await street.start(model=model)
+    await street.work(proxy)
+    assert (await street.run(run))["status"] == "done"
+    assert street.states(run) == ["failed"] * 7
+
+
+async def test_answers_that_do_not_follow_the_standard_end_the_run(street, standard):
+    model, entries, proxy = standard
+    for i in range(3, 7):
+        street.picture(street.job, i)
+    entries[:] = [{"objects": [FOUND["objects"][0] | {"label": "Bus"}]}]
+    run = await street.start(model=model)
+    await street.work(proxy)
+    ended = await street.run(run)
+    assert ended["status"] == "failed" and "the label 'Bus' is not in its list" in ended["error"]
+    assert street.states(run) == ["waiting"] * 7

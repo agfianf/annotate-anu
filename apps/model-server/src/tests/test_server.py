@@ -161,3 +161,87 @@ def test_a_photo_stored_on_its_side_is_read_upright():
     shown = inference._open_upright(content.getvalue())
     assert shown.size == (30, 40)
     assert (shown.getpixel((15, 5)), shown.getpixel((15, 35))) == ((0, 0, 0), (255, 255, 255))
+
+
+# --- the standard for registered models ---------------------------------------------------------
+
+
+def png(width=50, height=50):
+    content = io.BytesIO()
+    Image.new("RGB", (width, height)).save(content, "PNG")
+    return content.getvalue()
+
+
+@pytest.fixture
+def serve(client, monkeypatch):
+    """Make a made-up model answer as `mine`, and see which pictures it gets together."""
+
+    def start(task, answer, names=("car", "truck")):
+        together = []
+
+        def predict(source, **_options):
+            together.append([image.size for image in source])
+            return [answer(image) for image in source]
+
+        loaded = registry.LoadedModel("mine", None, SimpleNamespace(predict=predict), task, list(names), "abc")
+        monkeypatch.setitem(registry._loaded, "mine", loaded)
+        return together
+
+    return start
+
+
+def send(client, *pictures, **data):
+    return client.post("/models/mine/predict", files=[("image", ("a.png", it)) for it in pictures], data=data)
+
+
+def whole_picture(image):
+    return SimpleNamespace(boxes=found([[0, 0, *image.size]]), masks=None)
+
+
+def test_a_model_says_what_it_is(client, serve):
+    serve("segment", whole_picture)
+    info = client.get("/models/mine/info").json()
+    assert (info["kind"], info["labels"], info["outlines"]) == ("objects", ["car", "truck"], True)
+    assert (info["weights_sha256"], info["max_batch"]) == ("abc", 8)
+    # The page with the files reads these
+    assert (info["name"], info["task"], info["classes"]) == ("mine", "segment", ["car", "truck"])
+    serve("classify", None)
+    info = client.get("/models/mine/info").json()
+    assert (info["kind"], info["threshold"], info["input"]["size"]) == ("labels", None, [224, 224])
+
+
+def test_only_pictures_of_one_size_go_together_and_the_order_stays(client, serve):
+    together = serve("detect", whole_picture)
+    answer = send(client, png(40, 30), b"no picture", png(20, 20), png(40, 30))
+    assert answer.status_code == 200
+    first, broken, second, third = answer.json()["results"]
+    assert "error" in broken
+    assert [it["objects"][0]["box"] for it in (first, second, third)] == [
+        [0, 0, 40, 30],
+        [0, 0, 20, 20],
+        [0, 0, 40, 30],
+    ]
+    assert first["objects"][0] == {"label": "car", "score": 0.9, "box": [0, 0, 40, 30]}
+    assert sorted(together) == [[(20, 20)], [(40, 30), (40, 30)]]
+
+
+def test_an_outline_comes_with_its_object(client, serve):
+    outline = Values([[0, 0], [9, 0], [9, 9]])
+    result = SimpleNamespace(boxes=found([[0, 0, 9, 9], [1, 1, 2, 2]]), masks=SimpleNamespace(xy=[outline, Values()]))
+    serve("segment", lambda _image: result)
+    first, second = send(client, png()).json()["results"][0]["objects"]
+    assert first["polygon"] == [[0, 0], [9, 0], [9, 9]] and "polygon" not in second
+
+
+def test_a_classifier_gives_every_label_a_score(client, serve):
+    serve("classify", lambda _image: SimpleNamespace(probs=SimpleNamespace(data=Values([0.25, 0.5, 0.25]))), "aba")
+    assert send(client, png()).json() == {"results": [{"scores": {"a": 0.5, "b": 0.5}}]}
+
+
+def test_what_is_wrong_with_a_request_is_in_the_message(client, serve):
+    serve("detect", whole_picture)
+    assert "At most 8" in send(client, *[png()] * 9).json()["message"]
+    wrong = send(client, png(), threshold="2")
+    assert wrong.status_code == 422 and "threshold" in wrong.json()["message"]
+    unknown = client.get("/models/nope/info")
+    assert unknown.status_code == 404 and unknown.json()["message"] == unknown.json()["detail"]

@@ -4,8 +4,10 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.schemas.inference.response import ClassificationResponse, InferenceResponse
 from app.schemas.models.base import ModelCapabilities
 from app.schemas.models.payload import ApiFormat
+from app.schemas.models.standard import ModelInfo, ModelKind
 
 
 class ModelResponse(BaseModel):
@@ -17,6 +19,9 @@ class ModelResponse(BaseModel):
     api_format: ApiFormat = Field(
         default="multipart",
         description="How the model is talked to; 'openai_chat' for a vision LLM",
+    )
+    info: ModelInfo | None = Field(
+        default=None, description="What a model that follows the standard said about itself"
     )
     capabilities: ModelCapabilities | None = Field(default=None, description="Model capabilities")
     description: str | None = Field(default=None, description="Model description")
@@ -48,6 +53,21 @@ class ModelHealthResponse(BaseModel):
         default=None, description="Response time in milliseconds"
     )
     checked_at: datetime = Field(..., description="When health check was performed")
+
+
+class ModelTryResponse(BaseModel):
+    """What a model that need not be registered made of one picture."""
+
+    kind: ModelKind | None = Field(
+        default=None,
+        description="Which of the two answers was asked for; none when the model did not say",
+    )
+    found: InferenceResponse | None = None
+    classified: ClassificationResponse | None = None
+    problem: str | None = Field(
+        default=None, description="Why there is no answer, in a sentence for the user"
+    )
+    took_ms: float = Field(..., description="From question to answer, in milliseconds")
 
 
 class ExternalHealthResponse(BaseModel):

@@ -37,6 +37,7 @@ from app.services.model_finder import (
     finds_classes,
 )
 from app.services.project_image import thumbnail_url
+from app.services.standard_model import info_of
 from app.services.task_queue import commit_and_queue
 
 SAMPLES = 5
@@ -82,6 +83,14 @@ async def read_picture(key: str) -> bytes:
         raise UnreadableImageError("The file is missing") from None
     except Image.DecompressionBombError:
         raise UnreadableImageError("The picture has too many pixels") from None
+
+
+def _exact_model(model: ModelBase) -> dict:
+    """Which version of itself the model says it is, to be kept with the run."""
+    info = info_of(model)
+    if not info or not (info.version or info.weights_sha256):
+        return {}
+    return {"model": info.model_dump(include={"version", "weights_sha256"}, exclude_none=True)}
 
 
 def _thin(points: list) -> list[list[float]]:
@@ -215,6 +224,7 @@ class AutoLabelService:
                 "names": [item.model_dump(mode="json") for item in payload.names],
                 "percent": payload.percent,
                 "images": payload.images.model_dump(mode="json", exclude_unset=True),
+                **_exact_model(model),
             },
             choice=_values(payload.images),
         )

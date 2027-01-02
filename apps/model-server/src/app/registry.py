@@ -1,5 +1,6 @@
 """Discovery and cached loading of local Ultralytics weights."""
 
+import hashlib
 import logging
 import os
 import threading
@@ -25,6 +26,8 @@ class LoadedModel:
     model: object
     task: str
     class_names: list[str]
+    #: Says exactly which file this is
+    sha256: str | None = None
 
 
 def _resolve_device() -> str:
@@ -79,6 +82,8 @@ def load(name: str) -> LoadedModel:
             raise ValueError(
                 f"'{name}.pt' could not be opened. Only models made with Ultralytics are supported, without custom classes."
             ) from exc
+        with path.open("rb") as file:
+            sha256 = hashlib.file_digest(file, "sha256").hexdigest()
         model.to(_resolve_device())
 
         names = model.names
@@ -90,6 +95,7 @@ def load(name: str) -> LoadedModel:
             model=model,
             task=getattr(model, "task", "detect"),
             class_names=class_names,
+            sha256=sha256,
         )
         _loaded[name] = loaded
         return loaded

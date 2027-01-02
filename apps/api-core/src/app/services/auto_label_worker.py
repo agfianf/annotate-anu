@@ -26,6 +26,7 @@ from app.services.auto_label import (
 from app.services.inference_proxy import InferenceProxyService, UnsupportedByModelError
 from app.services.model_finder import UnreadableImageError, find_objects, without_doubles
 from app.services.prediction import ImageGoneError, PredictionService
+from app.services.standard_model import PictureRefusedError
 
 #: How long one task works before it hands over to the next. Celery gives a task that takes more than an hour to a second worker, and exports and other jobs want their turn.
 SLICE_SECONDS = 120
@@ -125,7 +126,7 @@ class _Work:
             return await self._fail(image, message)
         try:
             shapes, _ = await _ask(self, content)
-        except UnreadableImageError as error:
+        except (UnreadableImageError, PictureRefusedError) as error:
             return await self._fail(image, str(error))
         except (ModelIsOutError, UnsupportedByModelError):
             raise
