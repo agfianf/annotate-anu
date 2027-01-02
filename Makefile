@@ -7,6 +7,7 @@
         mcp-install mcp-login mcp-test mcp-format mcp-lint \
         frontend-install frontend-dev frontend-build frontend-lint frontend-typecheck frontend-test frontend-clear-cache \
         docker-up docker-up-lite docker-down docker-logs docker-build docker-rebuild docker-restart docker-shell \
+        production-deploy production-rollback production-backup production-status dev-deploy dev-refresh dev-status test-deployment \
         docker-rebuild-service docker-clean gpu-lock gpu-lock-check \
         docker-up-solo docker-down-solo docker-up-team docker-down-team \
         docker-up-prod docker-down-prod docker-rebuild-prod \
@@ -90,6 +91,16 @@ help:
 	@echo "  docker-clean     - Remove images of AnnotateANU that a rebuild replaced"
 	@echo "  docker-restart   - Restart services (usage: make docker-restart service=backend|api-core|frontend)"
 	@echo "  docker-shell     - Open shell in container (usage: make docker-shell service=backend|api-core|frontend)"
+	@echo ""
+	@echo "Deployments, each with its own version, data and ports (docker/README.md):"
+	@echo "  production-deploy version=1.2.3 - Back up, update to a release and check it"
+	@echo "  production-rollback - Start the version from before"
+	@echo "  production-backup - Back up the database and the images"
+	@echo "  production-status - What runs, and the newest backup"
+	@echo "  dev-deploy       - Put the code as it is here on the deployment for trying things"
+	@echo "  dev-refresh      - The same, with a fresh copy of the data of production"
+	@echo "  dev-status       - What runs there"
+	@echo "  test-deployment  - Try these commands on deployments with made-up data (some minutes)"
 
 # Development
 # docker-compose.override.yml holds machine-specific settings (host address, ports,
@@ -477,3 +488,29 @@ endif
 frontend-clear-cache:
 	rm -rf apps/web/node_modules/.vite
 	$(COMPOSE_ALL) restart frontend
+
+# Deployments
+
+production-deploy:
+	@tools/deployment.py production deploy $(version)
+
+production-rollback:
+	@tools/deployment.py production rollback
+
+production-backup:
+	@tools/deployment.py production backup --files
+
+production-status:
+	@tools/deployment.py production status
+
+dev-deploy:
+	@tools/deployment.py dev deploy
+
+dev-refresh:
+	@tools/deployment.py dev deploy --copy-from annotateanu-production
+
+dev-status:
+	@tools/deployment.py dev status
+
+test-deployment:
+	@tools/test-deployment.py

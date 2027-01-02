@@ -62,6 +62,7 @@ A chart of numbers in Explore has counts at the side, real values below, a range
 
 ## Parts
 
+- **A copy of the app that is not the real one** says so with an amber line across the top of every page, and its label, such as DEV, beside the version and in front of the title of the tab. The real one shows none of it.
 Use these before you write your own. They are in `apps/web/src/components/ui/` unless a path is given.
 
 - **Page:** `PageHeader`, `Panel` and `PanelStrip` (a strip with a name, and rows below it), `Toolbar` above a list, `tabClass` for tabs, `SidePanel`, `Modal`. Everything starts 24 px from the left, in line with the title.
