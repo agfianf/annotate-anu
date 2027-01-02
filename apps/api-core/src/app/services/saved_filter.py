@@ -27,7 +27,7 @@ class SavedFilterService:
         if existing and existing["id"] != own_id:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Saved filter with name '{name}' already exists",
+                detail=f"There is already a filter called “{name}”. Choose another name",
             )
 
     @staticmethod
