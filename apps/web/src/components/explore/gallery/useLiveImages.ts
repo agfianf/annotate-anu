@@ -4,8 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { refreshBoards } from '@/lib/board-queries';
 import type { SharedImage } from '@/lib/data-management-client';
-import { COUNTS_QUERY_KEY, EXPLORE_QUERY_KEY, OBJECTS_QUERY_KEY, outdateImages, outdateObjects, type ChangedField } from '@/lib/explore-cache';
-import { withImages, type SelectionStore } from '@/lib/image-selection';
+import { COUNTS_QUERY_KEY, EXPLORE_QUERY_KEY, OBJECTS_QUERY_KEY, outdateImages, outdateObjects, shownLists, type ChangedField } from '@/lib/explore-cache';
+import type { SelectionStore } from '@/lib/image-selection';
 import { findImages, whichLeft, writeImages, type ImageChanges } from '@/lib/live-images';
 
 /** Somebody who goes from image to image with the keys does not make the charts and the counts load after each of them. */
@@ -34,6 +34,8 @@ export function useLiveImages({ projectId, selection, refetch, fetchNextPage, on
     /** What to read once they have arrived. */
     wants: 'nothing' as 'nothing' | 'page' | 'all',
     fields: new Set<ChangedField>(),
+    /** The lists that were on the screen with every change since. */
+    kept: null as Set<string> | null,
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
     isShown: false,
   });
@@ -48,8 +50,10 @@ export function useLiveImages({ projectId, selection, refetch, fetchNextPage, on
   const settle = useCallback(() => {
     const now = state.current;
     void queryClient.invalidateQueries({ queryKey: [COUNTS_QUERY_KEY, projectId] });
+    const kept = now.kept ?? shownLists(queryClient, projectId);
+    now.kept = null;
     for (const field of now.fields) {
-      outdateImages(queryClient, projectId, field);
+      void outdateImages(queryClient, projectId, field, kept);
       outdateObjects(queryClient, projectId, field);
     }
     // The charts show how many images have each tag, and a verdict only through their filters
@@ -60,8 +64,7 @@ export function useLiveImages({ projectId, selection, refetch, fetchNextPage, on
     now.fields.clear();
 
     const { mode, selected } = selection.settled();
-    const gone = mode === 'loaded' && selected.size > 0 ? whichLeft(queryClient, projectId, selected) : new Set<string>();
-    if (gone.size > 0) selection.set(withImages(selection.settled(), gone, false));
+    if (mode === 'loaded' && selected.size > 0) selection.leave(whichLeft(queryClient, projectId, selected));
 
     const wantsAll = now.wants === 'all';
     now.wants = 'nothing';
@@ -75,6 +78,8 @@ export function useLiveImages({ projectId, selection, refetch, fetchNextPage, on
     (changes: ImageChanges) => {
       // The answer on its way may be from before this change or from after it. Nobody can tell, so its places are not to be trusted
       const isReading = queryClient.isFetching({ queryKey: [EXPLORE_QUERY_KEY, projectId], type: 'active' }) > 0;
+      const lists = shownLists(queryClient, projectId);
+      state.current.kept = new Set([...(state.current.kept ?? lists)].filter((list) => lists.has(list)));
       const { after, isUnsure } = writeImages(queryClient, projectId, changes);
       if (isUnsure || (isReading && after.size > 0)) state.current.wants = 'all';
       if (after.size > 0) current.current.onChanged(after);

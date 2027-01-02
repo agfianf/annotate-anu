@@ -186,10 +186,15 @@ export function findImages(client: QueryClient, projectId: string, ids: Iterable
   return found
 }
 
-/** Which of these images are in no list on the screen because they left it. */
+/** Which of these images are not in the list on the screen because they left it. One that came back with an answer of the server is there again. */
 export function whichLeft(client: QueryClient, projectId: string, ids: Iterable<string>): Set<string> {
   const gone = new Set<string>()
-  for (const query of galleries(client, projectId)) if (query.isActive()) for (const id of ids) if (leftFrom(query).has(id)) gone.add(id)
+  for (const query of galleries(client, projectId)) {
+    if (!query.isActive()) continue
+    const left = leftFrom(query)
+    for (const id of ids) if (left.has(id)) gone.add(id)
+    for (const { images } of query.state.data?.pages ?? []) for (const { id } of images) gone.delete(id)
+  }
   return gone
 }
 
@@ -222,10 +227,12 @@ export function writeImages(client: QueryClient, projectId: string, changes: Ima
     client.setQueryData<SidebarAggregationResponse>(queryKey, (counts) => counts && withChangedCounts(counts, filtersOf(queryKey), pairs))
   }
 
-  for (const { queryKey } of client.getQueryCache().findAll({ queryKey: [OBJECTS_QUERY_KEY, projectId] })) {
+  for (const query of client.getQueryCache().findAll({ queryKey: [OBJECTS_QUERY_KEY, projectId] })) {
+    const { queryKey } = query
     const filters = filtersOf(queryKey)
     const gone = new Set([...pairs].filter(([, { after }]) => !stillMatches(filters, after)).map(([id]) => id))
-    isUnsure ||= [...pairs.values()].some(({ before, after }) => !stillMatches(filters, before) && stillMatches(filters, after))
+    // One that nobody looks at is read again when somebody does
+    if (query.isActive()) isUnsure ||= [...pairs.values()].some(({ before, after }) => !stillMatches(filters, before) && stillMatches(filters, after))
     const data = client.getQueryData<InfiniteData<ExploreObjects>>(queryKey)
     const next = data && withoutObjectsOf(data, gone)
     if (next === data) continue
@@ -266,6 +273,11 @@ export function dropNews(projectId: string, field: Field, which: Iterable<string
   const held = newsOf(projectId, field)
   if ('upTo' in which) for (const [id, { at }] of held) { if (at <= which.upTo) held.delete(id) }
   else for (const id of which) held.delete(id)
+}
+
+/** Annotations or verdicts were stored somewhere else, in a set for example, and may be newer than what was saved here. Only what is still on its way stays. */
+export function dropSavedNews(): void {
+  for (const held of news.values()) for (const [id, { until }] of held) if (until !== Infinity) held.delete(id)
 }
 
 function currentNews(projectId: string): Map<string, ImageChange> {

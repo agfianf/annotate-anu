@@ -61,7 +61,8 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
   const queryClient = useQueryClient();
   const [seen] = useState(createSeen);
   const [marks] = useState(createSelectionStore);
-  const [undoable, setUndoable] = useState<Verdicts[]>([]);
+  /** What each step gave, and what the images had before it. */
+  const [undoable, setUndoable] = useState<{ before: Verdicts; given: Verdicts }[]>([]);
   /** Grows when the gallery should go back to its first row. */
   const [topKey, setTopKey] = useState(0);
 
@@ -86,10 +87,10 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
     [projectId, write, live]
   );
 
+  /** `known` is what the images had as far as the caller can tell, for those that no list on the screen has. */
   const change = useCallback(
-    (verdicts: Verdicts) => {
-      const known = live.find(verdicts.keys());
-      const before = new Map([...known].map(([id, { review_state }]) => [id, review_state ?? null]));
+    (verdicts: Verdicts, known: Verdicts) => {
+      const before = new Map([...known, ...[...live.find(verdicts.keys())].map(([id, { review_state }]) => [id, review_state ?? null] as const)]);
       const changed = new Map([...verdicts].filter(([id, verdict]) => before.get(id) !== verdict));
       if (changed.size === 0) return null;
       if (!queue.isSending()) live.begin('review');
@@ -103,20 +104,24 @@ export function useReview({ projectId, images, isReviewing, committedFilterKey, 
 
   /** Gives these images a verdict. All of them come back with one undo. */
   const give = useCallback(
-    (verdicts: Verdicts) => {
-      const before = change(verdicts);
-      if (before) setUndoable((steps) => [...steps.slice(1 - MOST_UNDO), before]);
+    (verdicts: Verdicts, known: Verdicts = new Map()) => {
+      const before = change(verdicts, known);
+      if (before) setUndoable((steps) => [...steps.slice(1 - MOST_UNDO), { before, given: verdicts }]);
     },
     [change]
   );
 
-  const giveOne = useCallback((image: SharedImage, verdict: ReviewVerdict | null) => give(new Map([[image.id, verdict]])), [give]);
+  /** The large view of the objects still shows an image while the next one loads, and no list has it then. */
+  const giveOne = useCallback(
+    ({ id, review_state }: SharedImage, verdict: ReviewVerdict | null) => give(new Map([[id, verdict]]), new Map([[id, review_state ?? null]])),
+    [give]
+  );
 
   const undo = useCallback(() => {
     const last = undoable.at(-1);
     if (!last) return;
     setUndoable(undoable.slice(0, -1));
-    change(last);
+    change(last.before, last.given);
   }, [undoable, change]);
 
   /** The images that were looked at and have no verdict. */

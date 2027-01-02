@@ -211,14 +211,16 @@ export interface ImageDetailDialogProps {
   object?: DrawnShape;
   /** What opened it. The focus goes back there. */
   restoreFocusTo?: HTMLElement | null;
+  /** Where the focus goes when that has left the list. */
+  placeSelector?: string;
 }
 
 export function ImageDetailDialog({
   image, images, index, matchingTotal, onClose, onShow, onPrevious, onNext, hasPrevious, hasNext, isAdvancing = false, allTags, tagCategories, onAddTags, onRemoveTag,
-  isAddTagPending = false, isRemoveTagPending = false, display, onToggleOverlays, onToggleHighlight, onDimLevel, shouldShowAnnotation, onAnnotate, onVerdict, onUndoVerdict, object, restoreFocusTo,
+  isAddTagPending = false, isRemoveTagPending = false, display, onToggleOverlays, onToggleHighlight, onDimLevel, shouldShowAnnotation, onAnnotate, onVerdict, onUndoVerdict, object, restoreFocusTo, placeSelector,
 }: ImageDetailDialogProps) {
   const element = useRef<HTMLDivElement>(null);
-  const handleDialogKey = useViewerDialog(element, { imageId: image.id, restoreFocusTo, onClose });
+  const handleDialogKey = useViewerDialog(element, { imageId: image.id, restoreFocusTo, placeSelector, onClose });
 
   const { showBboxes, showPolygons } = display;
   const areDrawn = showBboxes || showPolygons;

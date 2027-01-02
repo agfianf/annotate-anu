@@ -34,11 +34,18 @@ export function outdateObjects(queryClient: QueryClient, projectId: string, fiel
   }
 }
 
-/** The same for the lists of images that nobody looks at. The one on the screen is kept true by `writeImages`. */
-export function outdateImages(queryClient: QueryClient, projectId: string, field: ChangedField): void {
-  void queryClient.invalidateQueries({
-    queryKey: [EXPLORE_QUERY_KEY, projectId],
-    predicate: (query) => asksFor(query.queryKey, field) && !query.isActive(),
-    refetchType: 'none',
-  });
+/** The lists of images on the screen, by the hash of their key. */
+export const shownLists = (queryClient: QueryClient, projectId: string): Set<string> =>
+  new Set(queryClient.getQueryCache().findAll({ queryKey: [EXPLORE_QUERY_KEY, projectId], type: 'active' }).map(({ queryHash }) => queryHash));
+
+/**
+ * The same for the lists of images. `kept` are those that were on the screen with every change, which `writeImages` keeps true. Somebody can go to another list before the changes are saved: that one is read again at once.
+ */
+export async function outdateImages(queryClient: QueryClient, projectId: string, field: ChangedField, kept: ReadonlySet<string>): Promise<void> {
+  const queryKey = [EXPLORE_QUERY_KEY, projectId];
+  const isDue = (query: { queryKey: readonly unknown[]; queryHash: string; isActive: () => boolean }) => asksFor(query.queryKey, field) && !(query.isActive() && kept.has(query.queryHash));
+  const due = new Set(queryClient.getQueryCache().findAll({ queryKey, predicate: isDue }).map(({ queryHash }) => queryHash));
+  // A first answer on its way may be from before the changes, and would count as new
+  await queryClient.cancelQueries({ queryKey, predicate: ({ queryHash, state }) => due.has(queryHash) && state.data === undefined && state.fetchStatus !== 'idle' });
+  await queryClient.invalidateQueries({ queryKey, predicate: ({ queryHash }) => due.has(queryHash) });
 }

@@ -29,7 +29,7 @@ interface VirtualizedImageGridProps extends Omit<TileLook, 'store'> {
   nextPageError?: Error | null;
   /** Called with the rows that were on screen long enough to be looked at. */
   onSeen?: (images: readonly SharedImage[]) => void;
-  /** The image that is open in the large view. Its row stays in the page, so that one comes back to it. */
+  /** The image that is open in the large view, or the one that took its place. Its row stays in the page, so that one comes back to it. */
   openImageId?: string | null;
 }
 

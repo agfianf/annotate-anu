@@ -407,7 +407,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
                 choosing={isReviewing ? review.sweeping : selection.choosing}
                 isReviewing={isReviewing}
                 onSeen={isReviewing && !viewerImage && !isPending ? seen.add : undefined}
-                openImageId={viewer.viewerImageId}
+                openImageId={viewer.placeImageId}
                 onOpen={openImageViewer}
                 targetRowHeight={gridConfig.targetRowHeight}
                 hasNextPage={!!hasNextPage}
@@ -538,6 +538,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
                   hasNext: viewer.hasNext,
                   isAdvancing: viewer.isAdvancingViewer,
                   restoreFocusTo: viewer.viewerOpener,
+                  placeSelector: viewer.placeImageId ? `[data-image-id="${viewer.placeImageId}"] [data-tile-control="open"]` : undefined,
                 })}
             allTags={allTags}
             tagCategories={tagCategories}

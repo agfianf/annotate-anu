@@ -394,7 +394,7 @@ check('how dark the rest gets is chosen at the highlight button, and turns it on
 /** A gallery that keeps verdicts and removed tags like the server does. `beforeReview` and `beforeUntag` can hold an answer back or make it fail. */
 async function keepVerdicts(page, count, verdictOf = () => null) {
   const gallery = {
-    sent: [], reads: 0, beforeReview: async () => 200, beforeUntag: async () => 200,
+    sent: [], reads: 0, beforeReview: async () => 200, beforeRead: async () => {}, beforeUntag: async () => 200,
     images: Array.from({ length: count }, (_, index) => ({
       id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, filename: `frame_${index}.jpg`, file_path: `frame_${index}.jpg`, width: 400, height: 300, file_size_bytes: 1, mime_type: 'image/jpeg', thumbnail_url: null, tags: [], review_state: verdictOf(index),
     })),
@@ -410,6 +410,7 @@ async function keepVerdicts(page, count, verdictOf = () => null) {
       const found = gallery.images.filter(({ id, review_state, tags }) =>
         (wanted.length === 0 || wanted.includes(review_state ?? 'unreviewed')) && (tagIds.length === 0 || tags.some(tag => tagIds.includes(tag.id))) && (ids.length === 0 || ids.includes(id)))
       gallery.reads++
+      await gallery.beforeRead(ids)
       return respond(200, { images: found.slice((number - 1) * size, number * size), total: found.length, page: number, page_size: size, filters_applied: {} })
     }
     if (request.method() === 'PUT' && url.pathname.endsWith('/images/review')) {
@@ -567,6 +568,66 @@ check('an image leaves the list with its verdict at once, before the server answ
   await isGone(page, first)
   await wait(200)
   assert(await focused() === second, 'The focus did not go to the image that took the place')
+})
+
+check('the large view gives the focus to the next image when its own has left the list', ADMIN, async page => {
+  await keepVerdicts(page, 30)
+  await page.goto(inExplore({ review: ['unreviewed'] }))
+  await page.waitForSelector('[data-index="6"]')
+  await mayReview(page)
+  await page.focus('[data-index="3"] [data-tile-control="open"]')
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('[role="dialog"]')
+  await page.keyboard.press('1')
+  await text(page, '29 images match')
+  await page.keyboard.press('Escape')
+  await until(page, () => !document.querySelector('[role="dialog"]'), 'The large view stayed open')
+  await until(page, wanted => document.activeElement.closest('[data-image-id]')?.dataset.imageId === wanted, 'The focus is not on the image that took the place', idOf(4))
+})
+
+check('undo gives an image its old verdict back while the next object is loading', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 2, () => 'needs_fix')
+  await page.goto(`${EXPLORE}&show=objects`)
+  await page.waitForSelector('[data-object-id]')
+  await mayReview(page)
+  const [index, ...ids] = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll('[data-object-id]')]
+    const at = tiles.findIndex((tile, place) => tiles[place + 1] && tiles[place + 1].dataset.onImage !== tile.dataset.onImage)
+    return [at, tiles[at]?.dataset.onImage, tiles[at + 1]?.dataset.onImage]
+  })
+  assert(index >= 0, 'All objects are on one image')
+  ids.forEach((id, place) => { gallery.images[place].id = id })
+  gallery.beforeRead = asked => (asked.includes(ids[1]) ? new Promise(() => {}) : undefined)
+  await page.click(`[data-object="${index}"]`)
+  await page.waitForSelector('[role="dialog"]')
+  await page.keyboard.press('ArrowRight')
+  await wait(200)
+  await page.keyboard.press('1')
+  await holds(() => gallery.sent.length === 1, 'The verdict was not sent')
+  await wait(200)
+  await page.keyboard.press('z')
+  await holds(() => gallery.sent.length === 2, 'The undo was not sent')
+  assert(gallery.sent[0].shared_image_ids[0] === ids[0] && gallery.sent[1].state === 'needs_fix', `Undo sent ${JSON.stringify(gallery.sent[1])}`)
+})
+
+check('a filter that is changed right after a verdict shows the image in its new list', ADMIN, async page => {
+  const gallery = await keepVerdicts(page, 30, index => (index === 0 ? 'good' : null))
+  const go = async (state, count) => {
+    await page.evaluate(address => { history.pushState(null, '', address) }, inExplore({ review: [state] }))
+    await text(page, count)
+  }
+  await page.goto(inExplore({ review: ['good'] }))
+  await text(page, '1 image matches')
+  await mayReview(page)
+  await go('unreviewed', '29 images match')
+  await page.waitForSelector('[data-index="6"]')
+  gallery.beforeReview = async () => { await wait(600); return 200 }
+  await page.mouse.move(...await half(page, 2, 'upper'))
+  await page.keyboard.press('1')
+  await text(page, '28 images match')
+  await go('good', '1 image matches')
+  await text(page, '2 images match')
+  await until(page, wanted => document.querySelector(`[data-image-id="${wanted}"]`), 'The image is missing from the list of good ones', idOf(3))
 })
 
 check('an image whose verdict cannot be saved comes back to its place in the list', ADMIN, async page => {

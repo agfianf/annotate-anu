@@ -56,6 +56,8 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetching, nex
     return images.filter(({ id }) => before.has(id)).length;
   }, [currentImageIndex, viewerImageId, lastPlace, images]);
   const nextIndex = currentImageIndex >= 0 ? currentImageIndex + 1 : gap;
+  /** The open image, or the one that took its place in the list. */
+  const placeImageId = !viewerImageId || currentImageIndex >= 0 ? viewerImageId : ((images[gap] ?? images.at(-1))?.id ?? null);
 
   /**
    * The control the viewer was opened from, so focus can return to it on close (G06). It is captured
@@ -173,6 +175,7 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetching, nex
     viewerImageId,
     viewerImage,
     currentImageIndex,
+    placeImageId,
     hasPrevious: gap > 0,
     hasNext: nextIndex < images.length || hasNextPage,
     isAdvancingViewer: isAdvancing,

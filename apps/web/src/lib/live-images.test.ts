@@ -4,7 +4,7 @@ import { InfiniteQueryObserver, QueryClient, QueryObserver, type InfiniteData } 
 import type { ExploreResponse, ReviewVerdict, SharedImage, SidebarAggregationResponse, Tag } from './data-management-client.ts'
 import { COUNTS_QUERY_KEY, EXPLORE_QUERY_KEY, OBJECTS_QUERY_KEY } from './explore-cache.ts'
 import { filterContractKey, type ImageFilterContract } from './explore-filter-contract.ts'
-import { dropNews, findImages, holdNews, mergePages, nextPage, settleNews, stillMatches, withAddedTags, withChanges, withoutObjectsOf, writeImages, type ImageChange } from './live-images.ts'
+import { dropNews, dropSavedNews, findImages, holdNews, mergePages, nextPage, settleNews, stillMatches, whichLeft, withAddedTags, withChanges, withoutObjectsOf, writeImages, type ImageChange } from './live-images.ts'
 
 const tag = (id: string, category_id: string | null = null) => ({ id, name: id, category_id }) as Tag
 const image = (id: string, review_state: ReviewVerdict | null = null, ...tags: string[]) => ({ id, review_state, tags: tags.map((name) => tag(name)) }) as SharedImage
@@ -110,6 +110,31 @@ test('an old answer does not bring back an image that got its verdict meanwhile'
   assert.deepEqual(ids(mergePages('news', unseen, undefined, answer())), ['ab'])
 })
 
+test('what was saved here gives way once something was stored elsewhere, and what is on its way does not', () => {
+  const answer = () => loaded(page([image('a', 'good'), image('b', 'good')], 2))
+  const verdicts = () => mergePages('stored', {}, undefined, answer()).pages[0].images.map(({ review_state }) => review_state)
+  holdNews('stored', 'review_state', change(['a', { review_state: 'needs_fix' }]))
+  settleNews('stored', 'review_state')
+  holdNews('stored', 'review_state', change(['b', { review_state: 'needs_fix' }]))
+  assert.deepEqual(verdicts(), ['needs_fix', 'needs_fix'])
+  dropSavedNews()
+  assert.deepEqual(verdicts(), ['good', 'needs_fix'])
+  dropNews('stored', 'review_state', ['b'])
+})
+
+test('an image that came back with an answer of the server did not leave', () => {
+  const client = new QueryClient()
+  const queryKey = [EXPLORE_QUERY_KEY, '1', filterContractKey(unseen)]
+  client.setQueryData(queryKey, loaded(page([image('a'), image('b')], 2)))
+  const stop = new InfiniteQueryObserver(client, { queryKey, queryFn: () => new Promise<never>(() => {}), staleTime: Infinity, initialPageParam: 1, getNextPageParam: () => undefined }).subscribe(() => {})
+  writeImages(client, '1', change(['a', { review_state: 'good' }], ['b', { review_state: 'good' }]))
+  assert.deepEqual([...whichLeft(client, '1', ['a', 'b', 'c'])], ['a', 'b'])
+  client.setQueryData(queryKey, loaded(page([image('a')], 1)))
+  assert.deepEqual([...whichLeft(client, '1', ['a', 'b', 'c'])], ['b'])
+  stop()
+  client.clear()
+})
+
 test('the objects of an image that left go with it', () => {
   const objects = (...of: string[]) => of.map((image_id, index) => ({ id: `${image_id}${index}`, image_id }))
   const data = { pages: [{ objects: objects('a', 'a', 'b'), total: 9, image_total: 4, page: 1, page_size: 3 }], pageParams: [1] } as never
@@ -148,6 +173,10 @@ test('one change reaches the list on the screen, the counts and the objects, and
   assert.equal(client.getQueryData<{ pages: { objects: unknown[] }[] }>(key(OBJECTS_QUERY_KEY, unseen))!.pages[0].objects.length, 0)
   assert.equal(findImages(client, '1', ['a']).get('a')!.review_state, 'good')
 
+  const objectsKey = key(OBJECTS_QUERY_KEY, unseen)
+  assert.equal(writeImages(client, '1', change(['a', { review_state: null }])).isUnsure, false, 'Nobody looks at the objects')
+  writeImages(client, '1', change(['a', { review_state: 'good' }]))
+  stops.push(new InfiniteQueryObserver(client, { ...still, queryKey: objectsKey, initialPageParam: 1, getNextPageParam: () => undefined }).subscribe(() => {}))
   const back = writeImages(client, '1', change(['a', { review_state: null }]))
   assert.deepEqual(ids(client.getQueryData(shown)), ['ab'])
   assert.deepEqual(numbers(), [2, 2, 0, 1])
