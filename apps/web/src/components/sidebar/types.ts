@@ -2,6 +2,7 @@
  * Type definitions for the Annotations Sidebar
  */
 
+import type { ImageClasses } from '@/hooks/useImageClasses';
 import type { Suggestions } from '@/hooks/useSuggestions';
 import type { LoadStatus } from '@/lib/annotation-loader';
 import type { AppearanceSettings, TinyThresholdSettings } from '@/lib/appearance';
@@ -40,6 +41,8 @@ export interface AnnotationsSidebarProps {
 
   /** What models suggest, in a job. */
   suggestions?: Suggestions;
+  /** The classes of the whole image, in a job. */
+  imageClasses?: ImageClasses;
   filterMode: FilterMode;
   onFilterChange: (mode: FilterMode) => void;
   onDecideOnJob: () => void;

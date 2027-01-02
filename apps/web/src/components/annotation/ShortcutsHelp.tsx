@@ -20,7 +20,7 @@ const GROUPS: Array<{ title: string; keys: Array<[keys: string, action: string]>
     ['Shift + Click', 'Add to the selection, or take out'], ['Escape', 'Clear the selection'], ['Arrow keys', 'Move by 1 pixel, with Shift by 10'], ['Alt + Arrow keys', 'Resize boxes'],
     ['Command + C', 'Copy all that are selected'], ['Command + V', 'Paste at the pointer, or at the same place on another image'], ['Command + D', 'Duplicate'], ['Delete / Backspace', 'Delete'], ['Right-click', 'Change the label or attributes'],
   ] },
-  { title: 'Suggestions of a model', keys: [['A', 'Accept, and go to the next one'], ['X', 'Reject, and go to the next one'], ['1 – 9', 'Accept with this label']] },
+  { title: 'Suggestions of a model', keys: [['A', 'Accept, and go to the next one'], ['X', 'Reject, and go to the next one'], ['1 – 9', 'Accept with this label'], ['A / X', 'Without shapes to decide about: accept or reject the class of the image']] },
   { title: 'Points of a selected polygon', keys: [['Click / Drag', 'On an edge: add a point there'], ['Command + Drag', 'Choose the points in the frame'], ['Command + Click', 'Choose a point or take it out; beside the outline, add one'], ['Command + Shift + Drag', 'Take the points in the frame out'], ['Drag / Arrow keys', 'Move all chosen points'], ['Delete / Backspace', 'Remove all chosen points'], ['Double-click', 'Remove a point']] },
   { title: 'History', keys: [['Command + Z', 'Undo'], ['Command + Shift + Z / Command + Y', 'Redo']] },
   { title: 'View', keys: [

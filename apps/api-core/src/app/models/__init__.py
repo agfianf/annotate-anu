@@ -12,6 +12,7 @@ from app.models.annotation import (
 from app.models.attribute import attribute_schemas, image_attributes
 from app.models.auto_label import auto_label_images, auto_label_runs
 from app.models.byom import registered_models
+from app.models.class_suggestion import class_suggestions
 from app.models.cvat_import import cvat_import_projects, cvat_imports
 from app.models.data_management import (
     project_images,
@@ -73,6 +74,7 @@ __all__ = [
     # Suggestions of models
     "prediction_runs",
     "predictions",
+    "class_suggestions",
     # Models that look at many images
     "auto_label_runs",
     "auto_label_images",

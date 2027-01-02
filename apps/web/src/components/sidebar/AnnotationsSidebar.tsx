@@ -11,6 +11,7 @@ import { DuplicatesModal } from './DuplicatesModal'
 import { FilterTabs } from './FilterTabs'
 import { DimLevels, HighlightToggle } from './HighlightControl'
 import { ListSearch } from './ListSearch'
+import { ImageClassesSection } from './ImageClassesSection'
 import { JobSuggestionsLine, SuggestionControls } from './SuggestionControls'
 import { isBelowConfidence, matchingRows, soloChanges, toTableRows } from './table-rows'
 import { SIDEBAR_SECTIONS_KEY, type AnnotationTableRow, type AnnotationsSidebarProps, type FilterMode } from './types'
@@ -21,9 +22,9 @@ import { cn } from '@/lib/utils'
 const DEFAULT_CONFIDENCE = 0.5
 const NO_ROWS: AnnotationTableRow[] = []
 
-/** Whether the details of the appearance are closed. */
-function savedSections(): { appearance: boolean } {
-  const closed = { appearance: true }
+/** What is folded: the details of the appearance, and the classes of the image. */
+function savedSections(): { appearance: boolean; classes: boolean } {
+  const closed = { appearance: true, classes: false }
   try {
     return { ...closed, ...JSON.parse(localStorage.getItem(SIDEBAR_SECTIONS_KEY) ?? '{}') }
   } catch {
@@ -46,7 +47,7 @@ function QuickAction({ title, onClick, isOn, children }: { title: string; onClic
 }
 
 export function AnnotationsSidebar({
-  annotations, suggestions, filterMode, onFilterChange, onDecideOnJob, status, labels, loadAllAnnotations, isReadOnly, selectedAnnotations, onSelectAnnotations, onDeleteAnnotation, onBulkDeleteAnnotations,
+  annotations, suggestions, imageClasses, filterMode, onFilterChange, onDecideOnJob, status, labels, loadAllAnnotations, isReadOnly, selectedAnnotations, onSelectAnnotations, onDeleteAnnotation, onBulkDeleteAnnotations,
   isShowingOverlaps, onToggleOverlaps, onSimplify, onDeleteAnnotationsAnywhere, onBulkChangeLabel, onToggleAnnotationVisibility, onBulkToggleVisibility, onZoomTo, onUpdateAnnotationAttributes,
   isCollapsed, onToggleCollapse, imageWidth, imageHeight, appearanceSettings, onAppearanceChange, appearanceDefaults,
 }: AnnotationsSidebarProps) {
@@ -131,6 +132,8 @@ export function AnnotationsSidebar({
 
         <DimLevels settings={appearanceSettings} onChange={onAppearanceChange} />
 
+        {imageClasses && <ImageClassesSection classes={imageClasses} isReadOnly={isReadOnly} isFolded={closed.classes} onToggle={() => setClosed(now => ({ ...now, classes: !now.classes }))} />}
+
         <section className="flex-1 min-h-0 flex flex-col">
               {(annotations.length > 0 || hasSuggestions || suggestions?.lastDecision) && (
                 <div className="shrink-0 border-b border-rule">
@@ -186,7 +189,7 @@ export function AnnotationsSidebar({
           defaults={appearanceDefaults}
           onChange={onAppearanceChange}
           isExpanded={!closed.appearance}
-          onToggle={() => setClosed({ appearance: !closed.appearance })}
+          onToggle={() => setClosed(now => ({ ...now, appearance: !now.appearance }))}
         />
       </aside>
 

@@ -613,7 +613,8 @@ async def test_people_change_the_settings_of_a_model_side_by_side(api, world):
     assert (await change({"mine": first})).status_code == 200
     assert (await change({"mine": {"shape": "bbox"}, "sam3": {"tolerance": 1.5}})).is_success
     # A setting that was never made is null here, and no setting at all where it is used
-    nothing = dict.fromkeys(("percent", "shape", "mask_percent", "tolerance", "classes"))
+    fields = ("percent", "shape", "mask_percent", "tolerance", "classes", "question", "answers")
+    nothing = dict.fromkeys(fields)
     both = {"mine": {**nothing, **first, "shape": "bbox"}, "sam3": {**nothing, "tolerance": 1.5}}
     assert await seen() == both
     assert await seen(f"/api/v1/jobs/{job['id']}") == both

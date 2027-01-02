@@ -52,6 +52,7 @@ import { usePreview } from '../hooks/usePreview'
 import { useNewShapeLabel } from '../hooks/useNewShapeLabel'
 import { usePreparedImage } from '../hooks/usePreparedImage'
 import { useSetWork } from '../hooks/useSetWork'
+import { useImageClasses } from '../hooks/useImageClasses'
 import { useSuggestions } from '../hooks/useSuggestions'
 import { canUse, useTools } from '../hooks/useTools'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -134,6 +135,9 @@ function AnnotationApp() {
   }, [selection, currentImageId, currentAnnotations])
   const deselect = useCallback(() => setSelection({ imageId: null, ids: [] }), [])
   const suggestions = useSuggestions(storage, actions, isReadOnly, deselect)
+  const imageClasses = useImageClasses(isOnServer ? currentImage?.jobImageId : undefined, isReadOnly)
+  /** The keys decide about the shapes first, which lie on the image, then about the class of the image. */
+  const hasShapesToDecide = suggestions.onImage.length > 0
   const { choose } = suggestions
   const select = useCallback((ids: string[], isGiven = false) => {
     setSelection({ imageId: currentImageId, ids, isGiven })
@@ -348,8 +352,8 @@ function AnnotationApp() {
         if (suggestions.chosen.length > 0) suggestions.rejectThese(suggestions.chosen)
         else if (selectedIds.length > 0) actions.removeMany(selectedIds)
       },
-      accept: suggestions.acceptChosen,
-      reject: suggestions.rejectChosen,
+      accept: () => hasShapesToDecide ? suggestions.acceptChosen() : imageClasses.acceptFirst(),
+      reject: () => hasShapesToDecide ? suggestions.rejectChosen() : imageClasses.rejectFirst(),
       undo: actions.undo,
       redo: actions.redo,
       label: position => {
@@ -485,7 +489,7 @@ function AnnotationApp() {
 
         <AnnotationsSidebar
           isReadOnly={isReadOnly}
-          suggestions={isOnServer ? suggestions : undefined} filterMode={listMode}
+          suggestions={isOnServer ? suggestions : undefined} imageClasses={isOnServer ? imageClasses : undefined} filterMode={listMode}
           onFilterChange={mode => {
             if (mode === 'suggested') deselect()
             else choose([])

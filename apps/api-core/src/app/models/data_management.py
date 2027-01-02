@@ -305,6 +305,13 @@ shared_image_tags = Table(
         comment="User who added this tag",
     ),
     Column(
+        "suggestion_id",
+        UUID(as_uuid=True),
+        ForeignKey("class_suggestions.id", ondelete="SET NULL"),
+        nullable=True,
+        comment="The suggestion of a model that somebody accepted",
+    ),
+    Column(
         "created_at",
         DateTime(timezone=True),
         nullable=False,
@@ -317,6 +324,11 @@ shared_image_tags = Table(
     Index("ix_shared_image_tags_unique", "project_id", "shared_image_id", "tag_id", unique=True),
     # Composite index for efficient 1-per-label conflict detection
     Index("ix_shared_image_tags_category_lookup", "project_id", "shared_image_id", "category_id"),
+    Index(
+        "ix_shared_image_tags_suggestion",
+        "suggestion_id",
+        postgresql_where=text("suggestion_id IS NOT NULL"),
+    ),
 )
 
 

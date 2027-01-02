@@ -144,6 +144,20 @@ class ModelSettings(BaseModel):
         None,
         description="The label of a class of the model; null leaves the class out. One that is not named here gets the label of the same name, if there is one",
     )
+    question: UUID | None = Field(
+        None,
+        description="For a model that sorts whole images: the tag category it answers. Without one its answers are shown and not kept",
+    )
+    answers: (
+        Annotated[
+            dict[Annotated[str, Field(min_length=1, max_length=200)], UUID | None],
+            Field(max_length=10_000),
+        ]
+        | None
+    ) = Field(
+        None,
+        description="The tag of a class, one of the category in `question`; null leaves the class out. One that is not named here gets the tag of the same name, if there is one",
+    )
 
 
 ModelId = Annotated[str, Field(min_length=1, max_length=64)]

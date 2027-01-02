@@ -5,6 +5,7 @@
 
 import type { SavePayload } from './annotation-payload';
 import type { ImageFilterContract } from './explore-filter-contract';
+import type { ClassificationOutcome, ClassQuestion } from './image-classes';
 import type { MyWork } from './my-work';
 import type { PredictionItem, PredictionRow } from './suggestions';
 import type { ModelSettings, ProjectModelSettings } from './model-settings';
@@ -1131,6 +1132,31 @@ export const suggestionsApi = {
       for (const id of response.data.data.image_ids) images.add(id);
     }
     return { ids: opened, image_ids: [...images] };
+  },
+};
+
+/** The classes of a whole image. Every answer has all questions of the image as they are afterwards. */
+export const imageClassesApi = {
+  async list(imageId: string, signal?: AbortSignal): Promise<ClassQuestion[]> {
+    const response = await apiClient.get<ApiResponse<ClassQuestion[]>>(`/api/v1/images/${imageId}/classes`, { signal });
+    return response.data.data;
+  },
+
+  /** Null takes the answer away. */
+  async answer(imageId: string, questionId: string, tagId: string | null): Promise<ClassQuestion[]> {
+    const response = await apiClient.put<ApiResponse<ClassQuestion[]>>(`/api/v1/images/${imageId}/classes/${questionId}`, { tag_id: tagId });
+    return response.data.data;
+  },
+
+  /** Keeps what a model said as a suggestion, if the project has said what the model answers. */
+  async suggest(imageId: string, body: { run: PredictionsCreate['run']; predicted_class: string; confidence: number | null }): Promise<ClassificationOutcome> {
+    const response = await apiClient.post<ApiResponse<ClassificationOutcome>>(`/api/v1/images/${imageId}/class-suggestions`, body);
+    return response.data.data;
+  },
+
+  async decide(imageId: string, suggestionId: string, action: 'accept' | 'reject'): Promise<ClassQuestion[]> {
+    const response = await apiClient.post<ApiResponse<ClassQuestion[]>>(`/api/v1/images/${imageId}/class-suggestions/${suggestionId}`, { action });
+    return response.data.data;
   },
 };
 

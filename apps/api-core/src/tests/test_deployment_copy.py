@@ -18,6 +18,7 @@ STATE = {"status", "state"}
 #: Of things that no worker takes up again by itself
 AT_REST = {
     "auto_label_images.state",  # Waits for its run, which is stopped
+    "class_suggestions.state",
     "image_quality_metrics.status",  # Waits for a job, which is cancelled
     "jobs.status",
     "predictions.state",

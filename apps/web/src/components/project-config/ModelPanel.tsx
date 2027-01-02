@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { ClassList } from '@/components/auto-label/ClassList'
@@ -7,11 +7,14 @@ import { Button } from '@/components/ui/button'
 import { projectsApi, type ProjectDetail } from '@/lib/api-client'
 import { describeError } from '@/lib/api-error'
 import { FEW_CLASSES, type ClassLabels } from '@/lib/auto-label'
+import { tagCategoriesQuery } from '@/lib/explore-queries'
+import { questionsOf } from '@/lib/image-classes'
 import { classesToStore, classLabelsOf, isSettable, settable, startOf, type ModelSettings } from '@/lib/model-settings'
 import { projectQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import type { AvailableModel } from '@/types/byom'
 import { ConfigPanel } from './ConfigPanel'
+import { QuestionFields } from './QuestionFields'
 import type { Draft } from './types'
 import { useEdits } from './useEdits'
 
@@ -33,7 +36,7 @@ export function ModelPanel({ project, model, name: title, canChange, onDraft, on
   const queryClient = useQueryClient()
   const formId = useId()
   // Only what was changed here, so that a change by somebody else is not taken for one.
-  const { edits, setEdits, isSaving, running, send } = useEdits<Omit<ModelSettings, 'classes'> & { chosen?: ClassLabels }>()
+  const { edits, setEdits, isSaving, running, send } = useEdits<Omit<ModelSettings, 'classes' | 'answers'> & { chosen?: ClassLabels; chosenTags?: ClassLabels }>()
   const [error, setError] = useState<string | null>(null)
   /** The list of classes sorts itself when it appears, so it starts anew after everything was reset. */
   const [resets, setResets] = useState(0)
@@ -42,12 +45,22 @@ export function ModelPanel({ project, model, name: title, canChange, onDraft, on
   const stored: ModelSettings = project.model_settings[model.id] ?? {}
   const can = settable(model)
   const classes = can.classes ? model.capabilities.classes ?? NO_CLASSES : NO_CLASSES
-  const { chosen: edited, ...fields } = edits
+  const { chosen: edited, chosenTags, ...fields } = edits
   const saved = classLabelsOf(classes, labels, stored)
   const chosen = edited ?? saved
   const isSame = classes.every((name) => chosen[name] === saved[name])
-  const changed = Object.entries(fields).filter(([field, value]) => value !== (stored[field as keyof ModelSettings] ?? undefined))
-  const changeCount = changed.length + (isSame ? 0 : 1)
+  const changed = Object.entries(fields).filter(([field, value]) => (value ?? null) !== (stored[field as keyof ModelSettings] ?? null))
+
+  const allClasses = model.capabilities.classes ?? NO_CLASSES
+  const categories = useQuery({ ...tagCategoriesQuery(String(project.id)), enabled: can.question })
+  const question = (fields.question === undefined ? stored.question : fields.question) ?? null
+  const tags = questionsOf(categories.data ?? []).find(({ id }) => id === question)?.tags ?? []
+  // To another question the earlier pairs mean nothing
+  const answers = question === (stored.question ?? null) ? stored.answers : null
+  const savedTags = classLabelsOf(allClasses, tags, { classes: answers })
+  const isSameTags = !chosenTags || allClasses.every((name) => chosenTags[name] === savedTags[name])
+
+  const changeCount = changed.length + (isSame ? 0 : 1) + (isSameTags ? 0 : 1)
   const isSet = Object.values(stored).some((value) => value != null)
 
   const edit = (change: typeof edits) => {
@@ -71,8 +84,13 @@ export function ModelPanel({ project, model, name: title, canChange, onDraft, on
       setError(`Choose a label for ${unlabelled}, or untick it.`)
       return false
     }
+    const untagged = question && chosenTags && allClasses.find((name) => chosenTags[name] === '')
+    if (untagged) {
+      setError(`Choose a tag for ${untagged}, or untick it.`)
+      return false
+    }
     setError(null)
-    return send(store({ ...Object.fromEntries(changed), ...(!isSame && { classes: classesToStore(classes, labels, chosen) }) }, `${title} is set up`), fail)
+    return send(store({ ...Object.fromEntries(changed), ...(!isSame && { classes: classesToStore(classes, labels, chosen) }), ...(!isSameTags && chosenTags && { answers: classesToStore(allClasses, tags, chosenTags) }) }, `${title} is set up`), fail)
   }
 
   const reset = async () => {
@@ -113,9 +131,10 @@ export function ModelPanel({ project, model, name: title, canChange, onDraft, on
       {isSettable(model) ? (
         <form id={formId} onSubmit={submit} noValidate>
           {/* First, because the classes can be hundreds */}
-          <div className={cn('px-4 py-5 sm:px-6', classes.length > 0 && 'border-b border-rule')}>
+          {can.question && <QuestionFields projectId={project.id} classes={allClasses} question={question} answers={answers} chosen={chosenTags} disabled={!canChange} onChange={edit} />}
+          {can.percent && <div className={cn('px-4 py-5 sm:px-6', classes.length > 0 && 'border-b border-rule')}>
             <ModelSettingsFields isShared model={model} settings={{ ...stored, ...fields }} start={startOf(model)} disabled={!canChange} onChange={edit} />
-          </div>
+          </div>}
           {classes.length > 0 && (labels.length > 0 ? (
             <fieldset disabled={!canChange} className="min-w-0">
               <ClassList key={resets} classes={classes} chosen={chosen} labels={labels} isCompact={classes.length > FEW_CLASSES} onChange={(chosen) => edit({ chosen })} />
@@ -125,7 +144,7 @@ export function ModelPanel({ project, model, name: title, canChange, onDraft, on
           ))}
         </form>
       ) : (
-        <p className="px-4 py-5 text-sm text-gray-700 sm:px-6">There is nothing to set for this model. It does not draw by itself, or does not say how sure it is.</p>
+        <p className="px-4 py-5 text-sm text-gray-700 sm:px-6">There is nothing to set for this model. It does not say how sure it is.</p>
       )}
     </ConfigPanel>
   )

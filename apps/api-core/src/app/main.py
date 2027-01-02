@@ -28,6 +28,7 @@ from app.routers import cvat_imports as cvat_imports_router
 from app.routers import dataset_versions as dataset_versions_router
 from app.routers import exports as exports_router
 from app.routers import history as history_router
+from app.routers import image_classes as image_classes_router
 from app.routers import image_sets as image_sets_router
 from app.routers import images as images_router
 from app.routers import inference as inference_router
@@ -261,6 +262,7 @@ app.include_router(jobs_router.router)
 app.include_router(images_router.router)
 app.include_router(annotations_router.router)
 app.include_router(predictions_router.router)
+app.include_router(image_classes_router.router)
 app.include_router(auto_label_router.router)
 app.include_router(models_router.router)
 app.include_router(model_server_router.router)
