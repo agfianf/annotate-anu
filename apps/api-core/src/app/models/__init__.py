@@ -34,6 +34,7 @@ from app.models.image_set import (
 )
 from app.models.job import jobs
 from app.models.object_measures import detection_measures, segmentation_measures
+from app.models.overview import look_findings, look_runs, project_boards, project_notes
 from app.models.prediction import prediction_runs, predictions
 from app.models.project import labels, project_members, projects
 from app.models.qc import qc_consolidated, qc_sessions, qc_verdicts
@@ -87,6 +88,11 @@ __all__ = [
     # Activity
     "project_activity",
     "annotation_work",
+    # Overview of a project
+    "project_boards",
+    "project_notes",
+    "look_runs",
+    "look_findings",
     # Data Management
     "shared_images",
     "tag_categories",
