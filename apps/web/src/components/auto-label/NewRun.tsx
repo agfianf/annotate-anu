@@ -7,8 +7,9 @@ import { Boxes } from '@/components/ui/icons'
 import { EmptyState } from '@/components/ui/PageState'
 import type { ProjectDetail } from '@/lib/api-client'
 import { getApiErrorMessage } from '@/lib/api-error'
-import { durationText, FEW_CLASSES, LEAST_PERCENT, matchingClasses, namedLabels, repeated, rowsFor, runModels, START_PERCENT, type ClassLabels, type NameRow, type NewRunStart } from '@/lib/auto-label'
+import { durationText, FEW_CLASSES, LEAST_PERCENT, namedLabels, repeated, rowsFor, runModels, START_PERCENT, type ClassLabels, type NameRow, type NewRunStart } from '@/lib/auto-label'
 import { autoLabelApi, runsKey, selectionQuery, trialQuery, trialsKey, type ImageChoice } from '@/lib/auto-label-client'
+import { classLabelsOf, NO_SETTINGS } from '@/lib/model-settings'
 import { modelsQuery } from '@/lib/queries'
 import { plural } from '@/lib/format'
 import { Remark } from '@/components/versions/Remark'
@@ -44,7 +45,8 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
   /** Per model, once it was changed by hand. */
   const [classLabels, setClassLabels] = useState<Record<string, ClassLabels>>(() => (again ? { [again.model_id]: Object.fromEntries(again.names.filter(({ label_id }) => labels.some(({ id }) => id === label_id)).map(({ name, label_id }) => [name, label_id])) } : {}))
   const [images, setImages] = useState<ImageChoice>(again?.images ?? start?.images ?? { which: 'unlabelled' })
-  const [percent, setPercent] = useState(Math.max(LEAST_PERCENT, again?.percent ?? START_PERCENT))
+  /** Once it was moved by hand. */
+  const [movedTo, setPercent] = useState(again?.percent)
   const [seed, setSeed] = useState('')
   const [shownAt, setShownAt] = useState(0)
   /** With many classes these two are one line each until somebody wants to change them. */
@@ -55,7 +57,10 @@ export function NewRun({ project, start, onCancel, onStarted }: NewRunProps) {
   // Nobody has to choose: the first that answers, which is SAM3 unless the project leaves it out
   const model = models.find(({ id }) => id === modelId) ?? models.find(({ isReady }) => isReady)
   const classes = model?.classes ?? null
-  const chosenClasses = useMemo(() => (model && classes ? (classLabels[model.id] ?? matchingClasses(classes, labels)) : {}), [model, classes, classLabels, labels])
+  // The form starts as the project uses the model, and what is changed here is for this run only
+  const settings = (model && project.model_settings[model.id]) ?? NO_SETTINGS
+  const percent = Math.max(LEAST_PERCENT, movedTo ?? settings.percent ?? START_PERCENT)
+  const chosenClasses = useMemo(() => (model && classes ? (classLabels[model.id] ?? classLabelsOf(classes, labels, settings)) : {}), [model, classes, classLabels, labels, settings])
   const names = useMemo(
     () => namedLabels(classes ? classes.filter((name) => name in chosenClasses).map((name) => ({ name, labelId: chosenClasses[name] })) : rows),
     [classes, chosenClasses, rows]

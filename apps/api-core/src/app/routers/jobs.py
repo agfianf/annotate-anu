@@ -170,6 +170,7 @@ async def get_job(
     project_id = None
     labels = []
     allowed_model_ids = None
+    model_settings = {}
 
     task = await TaskRepository.get_by_id(connection, job["task_id"])
     if task:
@@ -177,10 +178,11 @@ async def get_job(
         project_labels = await LabelRepository.list_for_project(connection, project_id)
         labels = [LabelResponse(**lb) for lb in project_labels]
 
-        # Fetch project to get allowed_model_ids
+        # What the project says about models
         project = await ProjectRepository.get_by_id(connection, project_id)
         if project:
             allowed_model_ids = project.get("allowed_model_ids")
+            model_settings = project["model_settings"]
 
     response = JobDetailResponse(
         **{k: v for k, v in job.items() if not k.startswith("_")},
@@ -188,6 +190,7 @@ async def get_job(
         project_id=project_id,
         labels=labels,
         allowed_model_ids=allowed_model_ids,
+        model_settings=model_settings,
     )
 
     return JsonResponse(

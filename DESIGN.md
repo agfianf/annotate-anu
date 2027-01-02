@@ -97,6 +97,8 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 - **A look for the shapes is chosen from pictures.** The sliders are behind *Details*.
 - **The label of a shape is chosen at the tool that draws it.**
 - **The model stands on the left, at the head of the AI tools that ask it.**
+- **How a model is used is set in the project, never here.** The panel of a tool holds what belongs to this image, such as words and example boxes, and says the rest in one line. Only images without a project have the settings beside the tool.
+  <!-- 2027-01-02: "ribet deh klo settingsnya itu di page annotation [...] better di level project dan juga level model page" -->
 - **As long as nothing is wrong, saving is a cloud without words.**
   <!-- 2027-01-01: "annotations/objects table details i think no need to change", "appearence need add some preset to select [...] easy to grab", "label can select when selct rect/polygon like CVAT method/way", "models can move to left sidebar", "upda to date can be more compact" -->
 

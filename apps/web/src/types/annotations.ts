@@ -187,11 +187,3 @@ export interface APIResponse<T> {
 }
 
 export type SAM3Response = APIResponse<InferenceResult>
-
-// Auto-detect label mapping types
-export interface DetectionLabelMapping {
-  action: 'map' | 'skip'
-  projectLabelId?: string // required when action='map'
-}
-
-export type DetectionLabelMappingConfig = Record<string, DetectionLabelMapping>

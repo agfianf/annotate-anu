@@ -286,7 +286,7 @@ const tests = {
   async 'auto-detect: labels follow the classes of the model'(p) {
     const requests = await withPictures(p, { '/inference/auto': { ...FOUND, num_objects: 2, boxes: [[10, 20, 60, 80], [100, 100, 200, 150]], scores: [0.8, 0.7], masks: [], labels: ['dog', 'car'] } })
     await p.clickButton('Auto-Detect')
-    await p.page.evaluate(() => [...document.querySelectorAll('section[aria-label="Auto-Detect"] label')].find(l => l.innerText.includes('Bounding Box')).click())
+    await p.page.evaluate(() => [...document.querySelectorAll('section[aria-label="Auto-Detect"] label')].find(l => l.innerText.trim() === 'Boxes').click())
     await p.clickButton('Run Auto-Detect')
     const list = await until(() => kept(p), list => list.length === 2, 'both boxes')
     const groups = await p.page.evaluate(() => [...document.querySelectorAll('aside table tr, aside [role=row]')].map(r => r.innerText.replace(/\s+/g, ' ')))
@@ -296,6 +296,43 @@ const tests = {
     assert.deepEqual(list.map(boxOf).sort((a, b) => a[0] - b[0]), [[10, 20, 50, 60], [100, 100, 100, 50]])
     assert.ok(requests.to('/inference/auto')[0].hasImage)
     await shot(p, 'auto-detect')
+  },
+  async 'auto-detect: in a job it does what the project says'(p) {
+    const { project_id: project, labels } = await api.call(`/jobs/${job}`)
+    const say = settings => api.call(`/projects/${project}`, { method: 'PATCH', body: JSON.stringify({ model_settings: { [MODEL.id]: settings } }) })
+    const sent = []
+    const requests = await fake(p, {
+      '/api/v1/models': { models: [MODEL], total: 1 },
+      '/inference/auto': { ...FOUND, num_objects: 2, boxes: [[10, 20, 60, 80], [100, 100, 200, 150]], scores: [0.8, 0.7], masks: [], labels: ['dog', 'car'] },
+      [`/images/${images[1].id}/predictions`]: ({ body }) => { sent.push(...JSON.parse(body).items); return { predictions: [], known: 1, rejected_before: 0 } },
+    })
+    const panel = () => p.page.$eval('section[aria-label="Auto-Detect"]', section => section.innerText.replace(/\s+/g, ' '))
+    const open = async () => {
+      await p.open(job, images[1])
+      await p.clickButton('Select Model')
+      await p.page.evaluate(() => [...document.querySelectorAll('[role=menuitemradio]')].find(b => b.innerText.includes('Fake model')).click())
+      await p.clickButton('Auto-Detect')
+      await p.page.waitForSelector('section[aria-label="Auto-Detect"] a')
+    }
+    try {
+      await say({ classes: { car: labels[0].id, dog: null }, percent: 70, shape: 'bbox' })
+      await open()
+      const said = await panel()
+      assert.ok(said.includes('1 of 2 classes has a label. From 70% sure, drawn as boxes.') && said.includes(labels[0].name), said)
+      assert.equal(await p.page.$$eval('section[aria-label="Auto-Detect"] input[type=range], section[aria-label="Auto-Detect"] [role=combobox]', all => all.length), 0, 'nothing is set here')
+      await shot(p, 'auto-detect-in-a-job')
+      await p.clickButton('Run Auto-Detect')
+      await until(() => sent.length, count => count > 0, 'the suggestion')
+      assert.equal(requests.to('/inference/auto')[0].field('threshold'), '0.7')
+      assert.deepEqual(sent.map(item => [item.label_id, item.polygon ?? null]), [[labels[0].id, null]], 'the dog is left out')
+
+      await say({ classes: { car: null, dog: null } })
+      await open()
+      assert.ok((await panel()).includes('None of its classes has a label'), await panel())
+      assert.ok(await p.page.$$eval('section[aria-label="Auto-Detect"] button', all => all.find(b => b.innerText.includes('Run Auto-Detect')).disabled))
+    } finally {
+      await say(null)
+    }
   },
   async 'classify: shows the prediction for this image only'(p) {
     await withPictures(p, { '/inference/classify': { predicted_class: 'harbour', confidence: 0.75, top_k_predictions: [{ class_name: 'harbour', probability: 0.75 }, { class_name: 'street', probability: 0.25 }], processing_time_ms: 4, model_id: MODEL.id } })

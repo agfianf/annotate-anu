@@ -88,6 +88,13 @@ projects = Table(
         comment="Allowed BYOM model IDs (null = all models)",
     ),
     Column(
+        "model_settings",
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'"),
+        comment="By model id: how sure it must be, what it draws, and the label of each class",
+    ),
+    Column(
         "tags",
         ARRAY(String(40)),
         nullable=False,

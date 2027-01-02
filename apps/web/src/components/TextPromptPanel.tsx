@@ -7,11 +7,14 @@ import { describeOutcome, type Outcome } from '@/lib/detections'
 import { inferenceClient } from '@/lib/inference-client'
 import { askForNames, labelNamed, namesIn } from '@/lib/text-prompt'
 import { generateUUID } from '@/lib/utils'
+import { WORDS_PERCENT } from '@/lib/model-settings'
 import { givesOnlyBoxes } from '@/lib/vision-models'
 import type { Annotation, ImageData, PromptMode } from '@/types/annotations'
-import { Choices, LabelField, MaskSettings, Panel, RunButton, TextField } from './annotation/PanelParts'
+import { Choices, LabelField, Panel, RunButton, TextField } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
-import { SHAPE_KINDS, announce, failure, useDetectionLabel, useMaskSettings, usePromptField, type ShapeKind } from './annotation/panel-state'
+import { announce, failure, howText, useDetectionLabel, useModelSettings, usePromptField } from './annotation/panel-state'
+import { ModelSettingsFields } from './model-settings/ModelSettingsFields'
+import { ProjectSettingsLine } from './model-settings/ProjectSettingsLine'
 import { BatchProgressModal, type BatchProgressItem } from './ui/BatchProgressModal'
 import { ImageSelectorModal } from './ui/ImageSelectorModal'
 
@@ -34,18 +37,16 @@ export interface TextPromptPanelProps extends PanelProps {
 
 export function TextPromptPanel({
   labels, selectedLabelId, currentImage, images, promptMode, setPromptMode, onAnnotationsCreated, onClose,
-  currentAnnotations, annotationsReady, onLoadingChange, onTextPromptChange, selectedModel,
+  currentAnnotations, annotationsReady, onLoadingChange, onTextPromptChange, selectedModel, settings: ofProject, projectId,
 }: TextPromptPanelProps) {
   const [text, setText] = useState(() => localStorage.getItem('textPrompt') ?? '')
   const [labelId, setLabelId] = useDetectionLabel(labels, selectedLabelId)
   /** The label that the text named, and the one it took the place of. */
   const named = useRef<{ id: string; insteadOf: string } | null>(null)
-  const [chosenKind, setKind] = useState<ShapeKind>('polygon')
   const onlyBoxes = givesOnlyBoxes(selectedModel)
-  const kind = onlyBoxes ? 'bbox' : chosenKind
-  // It does not say how sure it is, so there is no threshold to set
+  // It does not say how sure it is, so there is nothing to set
   const isVisionLlm = selectedModel.provider === 'vision-llm'
-  const mask = useMaskSettings(0.25)
+  const { settings, change, percent, kind, parameters } = useModelSettings(selectedModel, ofProject, WORDS_PERCENT)
   const { field, selectAgain } = usePromptField()
   const [isRunning, setIsRunning] = useState(false)
   const [isChoosing, setIsChoosing] = useState(false)
@@ -74,10 +75,10 @@ export function TextPromptPanel({
   const detect = async (image: ImageData, runId?: string): Promise<Outcome> => {
     const { boxes, masks, scores, labelIds } = await askForNames(text, {
       labels, labelId, isOneByOne: !isVisionLlm,
-      ask: async text_prompt => inferenceClient.textPrompt(selectedModel, { ...await promptImage(image, 'boxes'), text_prompt, ...mask.parameters }),
+      ask: async text_prompt => inferenceClient.textPrompt(selectedModel, { ...await promptImage(image, 'boxes'), text_prompt, ...parameters }),
     })
     if (boxes.length === 0) return { found: 0, added: 0 }
-    return onAnnotationsCreated({ boxes, masks, scores, annotationType: kind, labelId, labelIds, imageId: image.id, modelId: selectedModel.id, modelName: selectedModel.name, runId, settings: { prompt: text, ...(isVisionLlm ? {} : mask.parameters) } })
+    return onAnnotationsCreated({ boxes, masks, scores, annotationType: kind, labelId, labelIds, imageId: image.id, modelId: selectedModel.id, modelName: selectedModel.name, runId, settings: { prompt: text, ...(isVisionLlm ? {} : parameters) } })
   }
 
   const run = async () => {
@@ -86,7 +87,7 @@ export function TextPromptPanel({
     try {
       const outcome = await detect(currentImage)
       if (outcome.found === 0) {
-        toast.error(`Nothing found for "${text}". Try other words${isVisionLlm ? '' : ' or a lower detection threshold'}.`)
+        toast.error(`Nothing found for "${text}". Try other words${isVisionLlm || ofProject ? '' : ', or let the model be less sure'}.`)
         return
       }
       announce(outcome)
@@ -198,9 +199,12 @@ export function TextPromptPanel({
       >
         <TextField {...common} field={field} name="Text Prompt" placeholder="e.g., person, car, truck plate" value={text} onChange={changeText} onEnter={start} />
         <LabelField {...common} name="Assign Label" hint={labelHint} labels={labels} value={labelId} onChange={setLabelId} />
-        <Choices {...common} name="Annotation Type" options={SHAPE_KINDS.filter(({ value }) => value === 'bbox' || !onlyBoxes)} value={kind} onChange={setKind} />
         <Choices {...common} name="Apply Mode" options={MODES} value={promptMode} onChange={changeMode} />
-        {!isVisionLlm && <MaskSettings {...common} {...mask} />}
+        {isVisionLlm ? null : ofProject && projectId !== null ? (
+          <ProjectSettingsLine projectId={projectId} modelId={selectedModel.id}>{howText(percent, kind)}</ProjectSettingsLine>
+        ) : (
+          <ModelSettingsFields {...common} model={selectedModel} settings={settings} start={WORDS_PERCENT} onChange={change} />
+        )}
       </Panel>
       <ImageSelectorModal isOpen={isChoosing} onClose={() => setIsChoosing(false)} images={images} onConfirm={ids => void runBatch(ids)} />
       <BatchProgressModal

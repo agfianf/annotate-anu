@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.image import ImageResponse
 from app.schemas.image_filters import FilterScope
-from app.schemas.project import LabelResponse
+from app.schemas.project import LabelResponse, ModelSettings
 
 #: Images in one set, at most
 MAX_SET_IMAGES = 2000
@@ -98,6 +98,7 @@ class ResolvedSet(BaseModel):
     jobs: list[SetJob]
     labels: list[LabelResponse]
     allowed_model_ids: list[str] | None = None
+    model_settings: dict[str, ModelSettings] = {}
     total: int = Field(..., description="Job images that were found, also those above `limit`")
     skipped: SetSkipped
 

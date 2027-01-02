@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Label, LabelAttributeDefinition, ProjectMember } from '../../lib/api-client'
 import type { LabelOverview } from '../../lib/project-config'
-import { attributeDetail, cleanAttributes, colorName, cutRound, deletionText, inProjectOrder, isLimited, isSameAttributes, limitText, openJobsText, partOf, repeatedName, shownLabels, shownMembers, thumbnailFor, unusedText, withoutSent } from './config-logic.ts'
+import { allowedAfter, attributeDetail, cleanAttributes, colorName, cutRound, deletionText, inProjectOrder, isLimited, isSameAttributes, limitText, openJobsText, partOf, repeatedName, shownLabels, shownMembers, thumbnailFor, unusedText, withoutSent } from './config-logic.ts'
 
 const label = (name: string, second: number): Label => ({ id: name, name, color: '#000000', project_id: 1, created_at: `2026-12-20T10:00:${String(second).padStart(2, '0')}Z` })
 const numbers = (entries: Record<string, [number, number]>) => new Map(Object.entries(entries).map(([label_id, [image_count, annotation_count]]): [string, LabelOverview] => [label_id, { label_id, image_count, annotation_count, examples: [] }]))
@@ -150,4 +150,12 @@ test('what was typed during a save is still to be saved', () => {
 test('a member of some tasks is not told that nobody uses a label', () => {
   assert.equal(unusedText(true), 'Not used in the tasks you can open')
   assert.equal(unusedText(false), 'No boxes or outlines yet')
+})
+
+test('all models are allowed, and new ones too, as long as every one of them is ticked', () => {
+  const there = ['sam3', 'a', 'b']
+  assert.deepEqual(allowedAfter(there, 'a', there), ['sam3', 'b'])
+  assert.equal(allowedAfter(['sam3', 'b'], 'a', there), null)
+  // One that was removed can only be unticked
+  assert.deepEqual(allowedAfter(['sam3', 'gone'], 'gone', there), ['sam3'])
 })

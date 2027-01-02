@@ -1,73 +1,57 @@
 import { Button } from '@/components/ui/button'
 import { ProgressBar } from '@/components/ui/ProgressBar'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Images, Scan } from '@/components/ui/icons'
 import type { Outcome } from '@/lib/detections'
 import { imageFile } from '@/lib/image-file'
 import { inferenceClient } from '@/lib/inference-client'
-import { buildDefaultMapping, filterSkippedDetections, getLabelMappingStorageKey, loadLabelMapping, resolveAllLabels, saveLabelMapping } from '@/lib/label-mapping-utils'
-import type { Annotation, DetectionLabelMappingConfig, ImageData, Label } from '@/types/annotations'
-import { LabelMappingSection } from './LabelMappingSection'
-import { Choices, Panel, RunButton, Slider, Switch } from './annotation/PanelParts'
+import { FEW_CLASSES } from '@/lib/auto-label'
+import { classesText, classesToStore, classLabelsOf, DETECT_PERCENT } from '@/lib/model-settings'
+import type { Annotation, ImageData } from '@/types/annotations'
+import { ClassList } from './auto-label/ClassList'
+import { ModelSettingsFields } from './model-settings/ModelSettingsFields'
+import { ProjectSettingsLine } from './model-settings/ProjectSettingsLine'
+import { Panel, RunButton, Switch } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
-import { SHAPE_KINDS, announce, failure, type ShapeKind } from './annotation/panel-state'
+import { announce, failure, howText, useModelSettings } from './annotation/panel-state'
 import { plural } from '@/lib/plural'
 import { generateUUID } from '@/lib/utils'
 
 const NO_CLASSES: string[] = []
 
-/** What was saved for the classes the model still has and labels that still exist, the default for the rest. */
-function readMapping(key: string, classes: string[], labels: Label[]): DetectionLabelMappingConfig {
-  const mapping = buildDefaultMapping(classes, labels)
-  const saved = loadLabelMapping(key) ?? {}
-  for (const name of classes) {
-    const entry = saved[name]
-    if (entry && (entry.action !== 'map' || !entry.projectLabelId || labels.some(l => l.id === entry.projectLabelId))) mapping[name] = entry
-  }
-  return mapping
-}
+/** Labels that are named before the rest is only counted. */
+const NAMED = 8
 
-export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images, loadAllAnnotations, onAnnotationsCreated, onClose, selectedModel }: PanelProps & { loadAllAnnotations: () => Promise<Annotation[]> }) {
-  const { output_types: outputs, supports_class_filter: canFilter } = selectedModel.capabilities
+export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images, loadAllAnnotations, onAnnotationsCreated, onClose, selectedModel, settings: ofProject, projectId }: PanelProps & { loadAllAnnotations: () => Promise<Annotation[]> }) {
   const classes = selectedModel.capabilities.classes ?? NO_CLASSES
-  const [threshold, setThreshold] = useState(0.5)
-  const [filter, setFilter] = useState<string[]>([])
-  const [kind, setKind] = useState<ShapeKind>(outputs.includes('polygon') ? 'polygon' : 'bbox')
+  const { settings, change, percent, kind, parameters: { threshold } } = useModelSettings(selectedModel, ofProject, DETECT_PERCENT)
+  const labelOf = classLabelsOf(classes, labels, settings)
   const [isRunning, setIsRunning] = useState(false)
   const [isBatch, setIsBatch] = useState(false)
   const [progress, setProgress] = useState<{ current: number; total: number; skipped: number } | null>(null)
   const isCancelled = useRef(false)
   useEffect(() => () => { isCancelled.current = true }, [])
 
-  const mappingKey = getLabelMappingStorageKey(selectedModel.id, currentImage?.jobId?.toString() || 'local')
-  const savedMapping = useMemo(() => readMapping(mappingKey, classes, labels), [mappingKey, classes, labels])
-  const [edited, setEdited] = useState<{ key: string; mapping: DetectionLabelMappingConfig } | null>(null)
-  const mapping = edited?.key === mappingKey ? edited.mapping : savedMapping
-  const changeMapping = (mapping: DetectionLabelMappingConfig) => {
-    setEdited({ key: mappingKey, mapping })
-    saveLabelMapping(mappingKey, mapping)
-  }
-
   const detect = async (image: ImageData, runId?: string): Promise<Outcome> => {
     const nothing = { found: 0, added: 0 }
-    const found = await inferenceClient.autoDetect(selectedModel, { image: await imageFile(image), threshold, class_filter: filter.length > 0 ? filter : undefined })
+    const found = await inferenceClient.autoDetect(selectedModel, { image: await imageFile(image), threshold })
     if (found.num_objects === 0) return nothing
-    const resolved = resolveAllLabels(found.labels, mapping, selectedLabelId, found.num_objects)
-    const { filtered: boxes, labelIds } = filterSkippedDetections(found.boxes, resolved)
-    if (boxes.length === 0) return nothing
+    // A model that lists no classes finds one kind of thing, which gets the label for new shapes. A class without a label is left out
+    const labelAt = (i: number) => classes.length > 0 && found.labels?.length ? labelOf[found.labels[i]] : selectedLabelId
+    const kept = found.boxes.flatMap((_, i) => labelAt(i) ? [i] : [])
+    if (kept.length === 0) return nothing
+    const of = <T,>(items: T[]) => items.length > 0 ? kept.map(i => items[i]) : []
     return onAnnotationsCreated({
-      boxes, labelIds, annotationType: kind, imageId: image.id, modelId: selectedModel.id, modelName: selectedModel.name, runId,
-      settings: { threshold, ...(filter.length > 0 ? { classes: filter } : {}) },
-      masks: filterSkippedDetections(found.masks, resolved).filtered,
-      scores: filterSkippedDetections(found.scores, resolved).filtered,
+      boxes: of(found.boxes), masks: of(found.masks), scores: of(found.scores), labelIds: kept.map(i => labelAt(i)!), annotationType: kind, imageId: image.id, modelId: selectedModel.id, modelName: selectedModel.name, runId,
+      settings: { threshold },
     })
   }
 
   const run = async () => {
     if (!currentImage) return
     const outcome = await detect(currentImage)
-    if (outcome.found === 0) toast.error('Nothing found, or only what the label mapping skips')
+    if (outcome.found === 0) toast.error('Nothing found, or only classes without a label')
     else announce(outcome)
   }
 
@@ -116,6 +100,8 @@ export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images,
   }
 
   const common = { disabled: isRunning } as const
+  const used = new Set(Object.values(labelOf))
+  const given = labels.filter(({ id }) => used.has(id))
   const share = progress && Math.round((progress.current / progress.total) * 100)
 
   return (
@@ -130,38 +116,36 @@ export function AutoDetectPanel({ labels, selectedLabelId, currentImage, images,
           <Button variant="outline" className="w-full" onClick={() => { isCancelled.current = true }}>Cancel</Button>
         </div>
       ) : (
-        <RunButton icon={isBatch ? Images : Scan} busy={isRunning && 'Detecting...'} blocked={!isBatch && !currentImage && 'There is no image to work on'} onClick={() => void start()}>
+        <RunButton icon={isBatch ? Images : Scan} busy={isRunning && 'Detecting...'} blocked={classes.length > 0 && given.length === 0 ? 'None of its classes has a label' : !isBatch && !currentImage && 'There is no image to work on'} onClick={() => void start()}>
           {isBatch ? `Run on All ${images.length} Images` : 'Run Auto-Detect'}
         </RunButton>
       )}
     >
-      {canFilter && classes.length > 0 && (
+      {ofProject && classes.length > 0 && (given.length > 0 ? (
         <div>
-          <h3 className="text-sm font-medium text-gray-700">Filter Classes (optional)</h3>
-          <p className="text-xs text-gray-600 mt-1 mb-2">Select specific classes to detect. Leave empty to detect all.</p>
-          <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-0.5">
-            {classes.map(name => {
-              const isOn = filter.includes(name)
-              return (
-                <button
-                  key={name} aria-pressed={isOn} onClick={() => setFilter(isOn ? filter.filter(c => c !== name) : [...filter, name])}
-                  className={`px-2 py-1 text-xs rounded-xs border transition-colors ${isOn ? 'border-primary bg-primary text-primary-foreground' : 'border-(--control-line) bg-white text-gray-700 hover:bg-band'}`}
-                >
-                  {name}
-                </button>
-              )
-            })}
-          </div>
-          {filter.length > 0 && <button onClick={() => setFilter([])} className="mt-2 text-xs font-medium text-brand-700 hover:text-brand-900">Clear selection</button>}
+          <h3 className="mb-2 text-sm font-medium text-gray-700">Labels it can give</h3>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-gray-900">
+            {given.slice(0, NAMED).map(({ id, name, color }) => (
+              <li key={id} className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} /><span title={name} className="truncate">{name}</span></li>
+            ))}
+            {given.length > NAMED && <li className="text-gray-600">and {(given.length - NAMED).toLocaleString()} more</li>}
+          </ul>
         </div>
-      )}
-      {classes.length > 0 && labels.length > 0 && (
-        <LabelMappingSection modelClasses={classes} projectLabels={labels} mapping={mapping} onMappingChange={changeMapping} onReset={() => changeMapping(buildDefaultMapping(classes, labels))} />
-      )}
-      <Slider {...common} name={`Confidence Threshold: ${(threshold * 100).toFixed(0)}%`} hint="Higher values = fewer, more confident detections" value={threshold} onChange={setThreshold} />
-      <Choices {...common} name="Output Type" options={SHAPE_KINDS.filter(({ value }) => outputs.includes(value))} value={kind} onChange={setKind} />
+      ) : <p className="text-sm text-gray-700">None of its classes has a label in this project yet, so nothing it finds could be kept.</p>)}
       {classes.length === 0 && labels.length > 0 && (
         <p className="text-sm text-gray-700">Everything found gets the label <strong className="font-medium">{labels.find(l => l.id === selectedLabelId)?.name ?? '(none selected)'}</strong>.</p>
+      )}
+      {ofProject && projectId !== null ? (
+        <ProjectSettingsLine projectId={projectId} modelId={selectedModel.id}>{classes.length > 0 ? `${classesText(classes, labelOf)}. ${howText(percent, kind)}` : howText(percent, kind)}</ProjectSettingsLine>
+      ) : (
+        <>
+          {classes.length > 0 && labels.length > 0 && (
+            <div className="-mx-4 border-t border-rule">
+              <ClassList key={selectedModel.id} classes={classes} chosen={labelOf} labels={labels} isCompact={classes.length > FEW_CLASSES} onChange={chosen => change({ classes: classesToStore(classes, labels, chosen) })} />
+            </div>
+          )}
+          <ModelSettingsFields {...common} model={selectedModel} settings={settings} start={DETECT_PERCENT} onChange={change} />
+        </>
       )}
       {images.length > 1 && (
         <div className="border-t border-rule pt-4">

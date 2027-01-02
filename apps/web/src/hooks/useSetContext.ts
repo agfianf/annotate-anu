@@ -43,6 +43,7 @@ export function useSetContext(setId: string | null) {
     opened: data?.opened,
     labels: labels?.setId === setId ? labels.labels : data?.labels,
     allowedModelIds: data?.allowed_model_ids ?? null,
+    modelSettings: data?.model_settings,
     /** Images that were in the set and are not in the project any more. */
     gone: data?.skipped.gone ?? 0,
     loading: setId !== null && !data && !isError,

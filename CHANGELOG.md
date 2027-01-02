@@ -6,12 +6,17 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Added
 
+- **Models are set up once per project:** the configuration of a project has a new part, Models. An owner or maintainer ticks which models people may use, and chooses for each one which class becomes which label, how sure it must be, and whether it draws boxes or outlines. Classes with the name of a label get that label by themselves, and the others are left out until they have one.
 - **A standard for registered models:** a server that answers at `/info` and `/predict` is registered with its address and token alone. It says itself what it finds, and the health check takes over new labels and versions. When an answer does not follow the standard, the message says what is wrong with it. The guide to your own models (`docs/development/byom-integration.md`) describes it. So far it is chosen through the API, with `"api_format": "standard"`.
 - **API:** admins can ask a model about itself (`POST /api/v1/models/look`) and let it answer for one picture (`POST /api/v1/models/try`) before it is registered.
 - **Auto-label** keeps with each run which version of the model made it, if the model says so.
 
 ### Changed
 
+- **The annotation page no longer asks for the settings of a model.** Choose a model and run it: one line says what the project decided, with a link for those who may change it. Images outside a project keep the settings beside the tool.
+- **Auto-label starts from the settings of the project.** Labels and how sure the model must be can still be changed for one run. The shape and the outline follow the project.
+- **Auto-Detect leaves out classes that have no label.** When no class has one, it says so instead of running.
+- Classify always shows the five surest classes.
 - **Photos on their side** are turned upright before any registered model gets them, so that the positions fit what you see. Auto-label did that already, the annotation page did not.
 - `.pt` files that you upload or replace are registered by the new standard. Those from before keep working.
 
@@ -21,7 +26,9 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Upgrading
 
-- There are no database migrations and no new settings. Rebuild `model-server` together with `api-core`: new `.pt` files need both.
+- One database migration adds the settings of the models to the projects. There are no new settings in the `.env` files.
+- Which class becomes which label was kept in each browser and is not carried over. Set it once per project, under Configuration, Models.
+- Rebuild `model-server` together with `api-core`: new `.pt` files need both.
 
 ## [0.15.0] - 2027-01-02
 

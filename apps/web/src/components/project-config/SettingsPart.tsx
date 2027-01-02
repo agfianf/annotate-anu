@@ -1,48 +1,12 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
 import { projectsApi } from '@/lib/api-client'
 import { describeError } from '@/lib/api-error'
-import { modelsQuery, projectQuery } from '@/lib/queries'
-import { cn } from '@/lib/utils'
+import { projectQuery } from '@/lib/queries'
 import type { PartProps } from './types'
 import { useEdits } from './useEdits'
-
-const isSameSet = (a: string[], b: string[]) => a.length === b.length && a.every((item) => b.includes(item))
-const toggled = (list: string[], id: string) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id])
-
-const STATES = {
-  off: { text: 'Switched off', dot: 'bg-gray-400' },
-  ready: { text: 'Ready', dot: 'bg-success-600' },
-  silent: { text: 'Does not answer', dot: 'bg-red-600' },
-  gone: { text: 'Removed', dot: 'bg-gray-400' },
-}
-
-/** The model that comes with the app has no state. */
-function ModelRow({ checked, onChange, name, detail, state }: { checked: boolean; onChange: () => void; name: string; detail?: string | null; state?: keyof typeof STATES }) {
-  return (
-    <label className="flex min-h-[61px] cursor-pointer items-center gap-3 border-b border-rule py-2.5 transition-colors last:border-b-0 has-enabled:hover:bg-band has-disabled:cursor-default">
-      <input type="checkbox" checked={checked} onChange={onChange} className="size-4 shrink-0 accent-brand-600" />
-      <span className="min-w-0 flex-1">
-        <span title={name} className="block truncate text-sm font-medium leading-5 text-gray-900">
-          {name}
-        </span>
-        {detail && (
-          <span title={detail} className="line-clamp-2 text-xs text-gray-600">
-            {detail}
-          </span>
-        )}
-      </span>
-      {state && (
-        <span className="flex shrink-0 items-center gap-2 text-sm text-gray-900">
-          <span aria-hidden="true" className={cn('size-2 rounded-full', STATES[state].dot)} />
-          {STATES[state].text}
-        </span>
-      )}
-    </label>
-  )
-}
 
 /** A part of the form: its name on the left and its fields next to it, or below it where there is no room. */
 function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
@@ -63,19 +27,15 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
   const queryClient = useQueryClient()
   const canEdit = project.user_role === 'owner' || project.user_role === 'maintainer'
   // Only what was changed here, so that a change by somebody else is not taken for one.
-  const { edits, setEdits, isSaving, running, send } = useEdits<{ name?: string; description?: string; models?: string[] }>()
+  const { edits, setEdits, isSaving, running, send } = useEdits<{ name?: string; description?: string }>()
   const [error, setError] = useState<string | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
-  const registered = useQuery(modelsQuery)
 
-  const saved = { name: project.name, description: project.description ?? '', models: project.allowed_model_ids ?? [] }
-  const { name, description, models } = { ...saved, ...edits }
-  const isChanged = { name: name.trim() !== saved.name, description: description.trim() !== saved.description, models: !isSameSet(models, saved.models) }
+  const saved = { name: project.name, description: project.description ?? '' }
+  const { name, description } = { ...saved, ...edits }
+  const isChanged = { name: name.trim() !== saved.name, description: description.trim() !== saved.description }
   const changeCount = Object.values(isChanged).filter(Boolean).length
-  // A model that was switched off stays listed while the project names it, so that it can be unticked. The same goes for one that was removed.
-  const listed = registered.data?.filter((model) => model.is_active || models.includes(model.id) || saved.models.includes(model.id))
-  const goneIds = registered.data ? saved.models.filter((id) => id !== 'sam3' && !registered.data.some((model) => model.id === id)) : []
 
   const edit = (change: typeof edits) => {
     setEdits((before) => ({ ...before, ...change }))
@@ -85,7 +45,6 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
   const leaveBar = () => {
     if (bar.current?.contains(document.activeElement)) page.current?.focus({ preventScroll: true })
   }
-  const toggle = (id: string) => () => edit({ models: toggled(models, id) })
 
   const save = async (): Promise<boolean> => {
     if (running.current) return running.current
@@ -96,7 +55,7 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
     }
     setError(null)
     // Only what was changed here: somebody else can have changed the rest since this page was loaded.
-    const values = { ...(isChanged.name && { name: name.trim() }), ...(isChanged.description && { description: description.trim() }), ...(isChanged.models && { allowed_model_ids: models.length > 0 ? models : null }) }
+    const values = { ...(isChanged.name && { name: name.trim() }), ...(isChanged.description && { description: description.trim() }) }
     const store = async () => {
       await projectsApi.update(String(project.id), values)
       queryClient.setQueryData(projectQuery(project.id).queryKey, (old) => old && { ...old, ...values })
@@ -147,35 +106,6 @@ export function SettingsPart({ project, onDraft, onChanged }: PartProps) {
               Description
             </label>
             <textarea id="project-description" className="field block min-h-[84px] resize-none leading-5 [field-sizing:content]" rows={3} value={description} onChange={(event) => edit({ description: event.target.value })} />
-          </Section>
-          <Section
-            id="settings-models"
-            title="Models people may use"
-            note={canEdit ? 'Only the ticked models show up while annotating. Tick none to allow all of them.' : models.length === 0 ? 'None is ticked, so every model may be used.' : 'Only the ticked models show up while annotating.'}
-          >
-            <div className="-mt-2.5">
-              <ModelRow checked={models.includes('sam3')} onChange={toggle('sam3')} name="SAM3" detail="Built in. Finds and outlines anything you describe" />
-              {listed?.map((model) => (
-                <ModelRow key={model.id} checked={models.includes(model.id)} onChange={toggle(model.id)} name={model.name} detail={model.description} state={!model.is_active ? 'off' : model.is_healthy ? 'ready' : 'silent'} />
-              ))}
-              {goneIds.map((id) => (
-                <ModelRow key={id} checked={models.includes(id)} onChange={toggle(id)} name="A model that is no longer there" detail={id} state="gone" />
-              ))}
-              {registered.isPending && (
-                <div role="status" aria-label="Loading your own models" className="flex h-[61px] items-center gap-3">
-                  <span className="skeleton size-4" />
-                  <span className="skeleton h-4 w-40" />
-                </div>
-              )}
-            </div>
-            {registered.isError && (
-              <p className="mt-2 text-sm text-amber-800">
-                Your own models could not be loaded.{' '}
-                <button type="button" className="font-medium underline" onClick={() => void registered.refetch()}>
-                  Try again
-                </button>
-              </p>
-            )}
           </Section>
         </fieldset>
       </div>

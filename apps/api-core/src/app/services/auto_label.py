@@ -45,6 +45,8 @@ JOBS_SHOWN = 50
 FAILURES_SHOWN = 50
 #: A model that is asked for one name at a time looks at every image that often
 MOST_PROMPTS = 50
+#: What the form of a run does not ask for and takes from the settings of the project
+DRAWN_AS = ("shape", "mask_percent", "tolerance")
 #: Drawn on a small picture of a list
 SHAPES_SHOWN = 24
 POINTS_SHOWN = 24
@@ -171,12 +173,13 @@ class AutoLabelService:
         image = await AnnotationService.get_image(connection, payload.image_id)
         if not await AutoLabelRepository.is_in_project(connection, image["id"], project_id):
             raise HTTPException(404, "Image not found")
+        settings = await AutoLabelRepository.model_settings(connection, project_id, model.id)
         # A model can take its time, and nothing here needs the database meanwhile
         await connection.commit()
         try:
             content = await read_picture(image["s3_key"])
             shapes, took_ms = await find_objects(
-                proxy, model, content, names, payload.percent, authorization
+                proxy, model, content, names, payload.percent, authorization, settings
             )
         except (RefusalError, UnsupportedByModelError) as error:
             raise HTTPException(422, str(error)) from error
@@ -213,6 +216,7 @@ class AutoLabelService:
             connection, project_id, [item.model_dump() for item in payload.names]
         )
         name = ", ".join(item.name for item in payload.names)
+        settings = await AutoLabelRepository.model_settings(connection, project_id, model.id)
         run_id, count = await AutoLabelRepository.create(
             connection,
             project_id=project_id,
@@ -224,6 +228,8 @@ class AutoLabelService:
                 "names": [item.model_dump(mode="json") for item in payload.names],
                 "percent": payload.percent,
                 "images": payload.images.model_dump(mode="json", exclude_unset=True),
+                # As they are now, so that one run does not change halfway
+                **{key: settings[key] for key in DRAWN_AS if key in settings},
                 **_exact_model(model),
             },
             choice=_values(payload.images),

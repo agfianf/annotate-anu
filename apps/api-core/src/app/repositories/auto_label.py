@@ -457,6 +457,12 @@ class AutoLabelRepository:
         stmt = select(projects.c.allowed_model_ids).where(projects.c.id == project_id)
         return (await connection.execute(stmt)).scalar() or None
 
+    @staticmethod
+    async def model_settings(connection: AsyncConnection, project_id: int, model_id: str) -> dict:
+        """What the project says about one model."""
+        stmt = select(projects.c.model_settings[model_id]).where(projects.c.id == project_id)
+        return (await connection.execute(stmt)).scalar() or {}
+
     # ------------------------------------------------------------ what came of it
 
     @staticmethod

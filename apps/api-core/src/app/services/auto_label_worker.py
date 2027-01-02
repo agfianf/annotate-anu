@@ -64,6 +64,7 @@ async def _ask(work: "_Work", content: bytes):
                 work.names,
                 work.settings["percent"],
                 work.authorization,
+                work.settings,
             )
         except httpx.HTTPError as error:
             is_about_image = (

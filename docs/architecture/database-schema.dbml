@@ -78,6 +78,7 @@ Table projects {
   storage_prefix varchar(512) [note: 'S3/MinIO prefix for this project']
   is_archived boolean [not null, default: false, note: 'Whether project is archived']
   allowed_model_ids "varchar(64)[]" [note: 'Allowed BYOM model IDs (null = all models)']
+  model_settings jsonb [not null, default: `{}`, note: 'How the project uses each model, by the id of the model']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 

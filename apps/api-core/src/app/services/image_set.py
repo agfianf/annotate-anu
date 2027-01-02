@@ -117,6 +117,7 @@ class ImageSetService:
             ],
             "labels": [LabelResponse(**label) for label in labels],
             "allowed_model_ids": project.get("allowed_model_ids"),
+            "model_settings": project["model_settings"],
             "total": total,
             "skipped": skipped,
         }

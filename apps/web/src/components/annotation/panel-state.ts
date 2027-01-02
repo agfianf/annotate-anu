@@ -3,14 +3,13 @@ import toast from 'react-hot-toast'
 import { describeServiceError } from '@/lib/api-error'
 import { describeOutcome, type Outcome } from '@/lib/detections'
 import { isBuiltinSam3 } from '@/lib/inference-client'
+import { shapeOf, type ModelSettings, type ShapeKind } from '@/lib/model-settings'
 import type { ImageData, Label } from '@/types/annotations'
 import type { AvailableModel } from '@/types/byom'
 
-export type ShapeKind = 'bbox' | 'polygon'
-
 export const SHAPE_KINDS = [
-  { value: 'polygon', name: 'Polygon / Mask', description: 'Precise segmentation masks following object contours' },
-  { value: 'bbox', name: 'Bounding Box', description: 'Rectangular boxes around detected objects' },
+  { value: 'polygon', name: 'Outlines', description: 'Polygons that follow the edge of each object' },
+  { value: 'bbox', name: 'Boxes', description: 'A rectangle around each object' },
 ] as const satisfies ReadonlyArray<{ value: ShapeKind; name: string; description: string }>
 
 /** The label of what a tool finds: the one for new shapes, until another is chosen in the panel. */
@@ -20,15 +19,22 @@ export function useDetectionLabel(labels: Label[], selectedLabelId: string | nul
   return [labels.some(l => l.id === labelId) ? labelId : '', (id: string) => setChosen({ labelId: id, insteadOf: selectedLabelId })] as const
 }
 
-/** How sure SAM3 has to be, and how detailed its outlines are. */
-export function useMaskSettings(threshold: number) {
-  const [settings, setSettings] = useState({ threshold, maskThreshold: threshold, isSimplified: false, tolerance: 1.5 })
+/** What a tool goes by: the settings of the project, or those made here when there is none. `start` is how sure the model must be as long as nobody said. */
+export function useModelSettings(model: AvailableModel, ofProject: ModelSettings | null, start: number) {
+  const [own, setOwn] = useState<ModelSettings>({})
+  const settings = ofProject ?? own
+  const percent = settings.percent ?? start
   return {
     settings,
-    change: (patch: Partial<typeof settings>) => setSettings(now => ({ ...now, ...patch })),
-    parameters: { threshold: settings.threshold, mask_threshold: settings.maskThreshold, simplify_tolerance: settings.isSimplified ? settings.tolerance : 0, return_visualization: false },
+    change: (change: ModelSettings) => setOwn(now => ({ ...now, ...change })),
+    percent,
+    kind: shapeOf(model, settings),
+    parameters: { threshold: percent / 100, mask_threshold: (settings.mask_percent ?? start) / 100, simplify_tolerance: settings.tolerance ?? 0, return_visualization: false },
   }
 }
+
+/** “From 65% sure, drawn as outlines.” */
+export const howText = (percent: number, kind: ShapeKind) => `From ${percent}% sure, drawn as ${kind === 'bbox' ? 'boxes' : 'outlines'}.`
 
 /** Something found on an image, which is gone when another image is shown: it must never end up there. */
 export function useResultFor<T>(image: ImageData | null) {

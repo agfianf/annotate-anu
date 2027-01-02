@@ -19,7 +19,7 @@ const API_URL = import.meta.env.VITE_SAM3_API_URL !== undefined
 /**
  * SAM3 built-in model definition
  */
-const SAM3_BUILTIN: AvailableModel = {
+export const SAM3_BUILTIN: AvailableModel = {
   id: 'sam3',
   name: 'SAM3 (Built-in)',
   type: 'builtin',
@@ -41,6 +41,25 @@ const SAM3_BUILTIN: AvailableModel = {
 // Note: Mock Classifier is no longer built-in. Users must register it via Model Configuration
 // with custom classes. This allows more flexibility in defining classification categories.
 
+/** A registered model as the tools take it. */
+export const asAvailable = (model: RegisteredModel): AvailableModel => ({
+  id: model.id,
+  name: model.name,
+  type: 'byom',
+  provider: detectProvider(model),
+  endpoint_url: model.endpoint_url,
+  capabilities: model.capabilities || {
+    supports_text_prompt: false,
+    supports_bbox_prompt: false,
+    supports_auto_detect: true,
+    supports_class_filter: false,
+    supports_classification: false,
+    output_types: ['bbox'],
+  },
+  is_healthy: model.is_healthy,
+  description: model.description || undefined,
+})
+
 /**
  * @param allowedModelIds - Models the project is limited to; none named means that every model may be used, as the project's settings say
  * @param enabled - Defer fetching registered models until a caller actually needs them
@@ -55,28 +74,7 @@ export function useModelRegistry(allowedModelIds?: string[] | null, enabled = tr
    * Compute all available models (SAM3 + BYOM + Moondream), filtered by project if applicable
    */
   const allModels: AvailableModel[] = useMemo(() => {
-    const externalModels: AvailableModel[] = registeredModels
-      .filter((m) => m.is_active)
-      .map((m) => {
-        const provider = detectProvider(m)
-        return {
-          id: m.id,
-          name: m.name,
-          type: 'byom' as const,
-          provider,
-          endpoint_url: m.endpoint_url,
-          capabilities: m.capabilities || {
-            supports_text_prompt: false,
-            supports_bbox_prompt: false,
-            supports_auto_detect: true,
-            supports_class_filter: false,
-            supports_classification: false,
-            output_types: ['bbox'],
-          },
-          is_healthy: m.is_healthy,
-          description: m.description || undefined,
-        }
-      })
+    const externalModels = registeredModels.filter((m) => m.is_active).map(asAvailable)
 
     // Combine SAM3 + external models (BYOM and Moondream)
     const allAvailable = [SAM3_BUILTIN, ...externalModels]

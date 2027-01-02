@@ -1,10 +1,10 @@
 """Pydantic schemas for Projects, Labels, and Project Members."""
 
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 
 # ============================================================================
@@ -116,6 +116,39 @@ def _tidy_tags(tags: list[str]) -> list[str]:
 ProjectTags = Annotated[list[str], AfterValidator(_tidy_tags)]
 
 
+class ModelSettings(BaseModel):
+    """How one model is used in a project, by everybody in it. What is not there was never set, and each tool has a start of its own for it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    percent: Annotated[int, Field(ge=1, le=100)] | None = Field(
+        None, description="How sure the model must be, in whole percent"
+    )
+    shape: Literal["polygon", "bbox"] | None = Field(
+        None, description="What becomes of an object. A model that gives only boxes draws boxes"
+    )
+    mask_percent: Annotated[int, Field(ge=0, le=100)] | None = Field(
+        None, description="For outlines: which pixels belong to the object"
+    )
+    tolerance: Annotated[float, Field(ge=0, le=10)] | None = Field(
+        None,
+        description="For outlines: how many pixels a line may move to save points. 0 keeps all",
+    )
+    classes: (
+        Annotated[
+            dict[Annotated[str, Field(min_length=1, max_length=200)], UUID | None],
+            Field(max_length=10_000),
+        ]
+        | None
+    ) = Field(
+        None,
+        description="The label of a class of the model; null leaves the class out. One that is not named here gets the label of the same name, if there is one",
+    )
+
+
+ModelId = Annotated[str, Field(min_length=1, max_length=64)]
+
+
 class ProjectCreate(BaseModel):
     """Schema for creating a project."""
 
@@ -145,6 +178,12 @@ class ProjectUpdate(BaseModel):
     annotation_types: list[str] | None = None
     is_archived: bool | None = None
     allowed_model_ids: list[str] | None = None
+    model_settings: Annotated[dict[ModelId, ModelSettings | None], Field(max_length=500)] | None = (
+        Field(
+            None,
+            description="Only what is given changes: null clears one setting, or everything about a model",
+        )
+    )
     tags: ProjectTags | None = None
 
 
@@ -277,6 +316,7 @@ class MemberOverview(BaseModel):
 class ProjectDetailResponse(ProjectResponse):
     """Project response with labels and member count."""
 
+    model_settings: dict[str, ModelSettings] = {}
     labels: list[LabelResponse] = []
     member_count: int = 0
     task_count: int = 0
