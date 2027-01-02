@@ -6,6 +6,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Changed
 
+- **Temporary sets, choosing several:** each set that you may delete has its checkbox all the time, and the heads of the open sets and of the archive choose everything below them. What is chosen can be archived, brought back or deleted at once. *Delete whole archive* stands where the archive begins, or *Delete all of yours* when some of it is of other people. The list stays open afterwards. This takes the place of the link *Delete several*.
 - **Names of browser tabs:** each tab is named after the page that is open, such as *Explore · Street signs*, *Jobs · Batch 3* or *Job 12 · Batch 3*, instead of *AnnotateANU: auto-annotate with any vision model* on every page.
 
 ## [0.11.0] - 2027-01-02

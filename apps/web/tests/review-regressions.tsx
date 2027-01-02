@@ -5,13 +5,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 import type { ReactNode } from 'react'
 import { Toaster } from 'react-hot-toast'
+import { useAnnotateSet } from '../src/components/explore/gallery/useAnnotateSet'
+import { SetsButton } from '../src/components/explore/toolbar/SetsButton'
 import { NoModel } from '../src/components/explore/ai/AiDialogParts'
 import { ModelFiles } from '../src/components/models/ModelFiles'
 import { ReviewScreen } from '../src/components/qc/ReviewScreen'
 import { ROITileGrid } from '../src/components/qc/ROITileGrid'
 import { AuthContext } from '../src/contexts/AuthContext'
 import { shareApi, uploadImages } from '../src/features/file-explorer'
-import { projectsApi } from '../src/lib/api-client'
+import { projectsApi, setsApi, type SetInfo } from '../src/lib/api-client'
 import { byomClient } from '../src/lib/byom-client'
 import { modelEndpointUrl, modelServerClient } from '../src/lib/model-server-client'
 import { qcClient, type QCItem, type QCStats, type ROITile } from '../src/lib/qc-client'
@@ -240,7 +242,89 @@ async function checkModelFiles(passed: string[]) {
   passed.push('people who are not admins see and check the models, but are not offered to add or delete them')
 }
 
+async function checkSets(passed: string[]) {
+  function Sets() {
+    const set = useAnnotateSet({ projectId: '1', wanted: { request: { job_image_ids: [] }, origin: { name: '', why: '' } }, buildShareUrl: () => location.href })
+    return <SetsButton set={set} canAnnotate />
+  }
+  const before = '2027-01-01T00:00:00Z'
+  const made = (name: string, isOpen: boolean, can_manage: boolean): SetInfo => ({
+    id: name, project_id: 1, name, image_count: 2, added_count: 0, opened_count: 0, made_by: 'Ana', is_mine: can_manage, can_manage,
+    created_at: before, changed_at: before, kept_until: isOpen ? new Date(Date.now() + 1e9).toISOString() : null, archived_at: isOpen ? null : before,
+  })
+  let sets: SetInfo[] = []
+  const deleted: string[][] = []
+  let answer = () => {}
+  setsApi.list = async () => ({ sets, limit: 200, can_change_limit: false })
+  setsApi.deleteSeveral = async (_project, ids) => {
+    deleted.push(ids)
+    await new Promise<void>((resolve) => { answer = resolve })
+    sets = sets.filter(({ id }) => !ids.includes(id))
+  }
+  setsApi.archive = async (_project, id) => {
+    if (id === 'gone') throw { response: { status: 404, data: { message: 'This set is not there any more.' } } }
+    sets = sets.map((set) => (set.id === id ? { ...set, archived_at: before, kept_until: null } : set))
+    return sets.find((set) => set.id === id)!
+  }
+  const open = async (theirs: SetInfo[]) => {
+    sets = theirs
+    const page = show(<Sets />)
+    const toggle = () => page.host.querySelector<HTMLButtonElement>('[aria-label="All temporary sets"], [aria-label="Archived sets"]')
+    await until(() => !!toggle())
+    toggle()!.click()
+    await until(() => !!page.host.querySelector('[aria-label="Temporary sets"]'))
+    const box = (name: string) => page.host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)
+    return { ...page, box, menu: () => page.host.querySelector('[aria-label="Temporary sets"]'), status: () => page.host.querySelector('[role=status]')?.textContent }
+  }
+  const question = () => document.querySelector<HTMLElement>('[aria-modal=true]')
+  const pressDown = (element: Element) => element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+
+  // The whole archive, and a slow answer
+  const all = await open([made('open', true, true), made('a', false, true), made('b', false, true)])
+  all.box('Choose the whole archive')!.click()
+  await until(() => all.status() === '2 chosen')
+  assert(all.box('Choose a')!.checked && !all.box('Choose open')!.checked, 'The head of the archive chooses what is in it, and nothing else')
+  all.button('Delete whole archive')!.click()
+  await until(() => !!question())
+  assert(deleted.length === 0, 'Nothing is deleted before somebody confirms it')
+  pressDown(question()!)
+  await settle()
+  assert(!!all.menu() && !!question(), 'A press in the question leaves the list and the question open')
+  const confirm = [...question()!.querySelectorAll('button')].find(({ textContent }) => textContent === 'Delete 2 lists')!
+  confirm.click()
+  await until(() => confirm.disabled)
+  assert(deleted.join() === 'a,b' && !!all.box('Choose a'), 'They stay in the list until the server has deleted them')
+  answer()
+  await until(() => !all.box('Choose a') && !question())
+  assert(!!all.menu() && !all.status() && !!all.box('Choose open'), 'The list stays open with what is left, and nothing is chosen')
+  all.close()
+
+  // Only their own
+  const some = await open([made('a', false, true), made('of others', false, false)])
+  assert(some.box('Choose of others')!.disabled && !!some.box('Choose of others')!.title, 'What belongs to others cannot be chosen, and says why')
+  some.button('Delete all of yours')!.click()
+  await until(() => !!question())
+  assert(question()!.textContent!.includes('Delete this set?'), 'Only the one that is theirs is asked about')
+  some.close()
+  await until(() => !question())
+  const none = await open([made('open', true, false), made('of others', false, false)])
+  assert(!none.host.querySelector('input') && !none.button('Delete'), 'Who may delete nothing is offered nothing')
+  none.close()
+
+  // Several go to the archive, and one of them cannot
+  const failing = await open([made('gone', true, true), made('open', true, true)])
+  failing.box('Choose all open sets')!.click()
+  await until(() => failing.status() === '2 chosen')
+  failing.button('Archive')!.click()
+  await until(() => failing.host.textContent!.includes('1 of the 2 sets is not archived. This set is not there any more.'))
+  await until(() => failing.status() === '1 chosen')
+  assert(failing.box('Choose gone')!.checked && !!failing.host.querySelector('[aria-label="Bring open back"]'), 'The other one is in the archive, and the one that failed stays chosen')
+  failing.close()
+  passed.push('the whole archive of sets is chosen and deleted after a question, and what could not be archived is told')
+}
+
 export async function checkSlowAndFailing(passed: string[]) {
+  await checkSets(passed)
   await checkUpload(passed)
   await checkCrops(passed)
   await checkQueue(passed)
