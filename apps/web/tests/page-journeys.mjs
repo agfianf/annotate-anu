@@ -392,6 +392,7 @@ check('how dark the rest gets is chosen at the highlight button, and turns it on
 })
 
 /** A gallery that keeps verdicts and removed tags like the server does. `beforeReview` and `beforeUntag` can hold an answer back or make it fail. */
+const OBJECTS = /\/projects\/1\/explore\/objects/
 async function keepVerdicts(page, count, verdictOf = () => null) {
   const gallery = {
     sent: [], reads: 0, beforeReview: async () => 200, beforeRead: async () => {}, beforeUntag: async () => 200,
@@ -413,6 +414,7 @@ async function keepVerdicts(page, count, verdictOf = () => null) {
       await gallery.beforeRead(ids)
       return respond(200, { images: found.slice((number - 1) * size, number * size), total: found.length, page: number, page_size: size, filters_applied: {} })
     }
+    if (gallery.objects && request.method() === 'GET' && OBJECTS.test(url.href)) return respond(200, gallery.objects)
     if (request.method() === 'PUT' && url.pathname.endsWith('/images/review')) {
       const wish = JSON.parse(request.postData())
       gallery.sent.push(wish)
@@ -570,35 +572,36 @@ check('an image leaves the list with its verdict at once, before the server answ
   assert(await focused() === second, 'The focus did not go to the image that took the place')
 })
 
-check('the large view gives the focus to the next image when its own has left the list', ADMIN, async page => {
-  await keepVerdicts(page, 30)
+check('the large view gives the focus to the image that took the place when its own has left the list', ADMIN, async page => {
+  await keepVerdicts(page, 7)
   await page.goto(inExplore({ review: ['unreviewed'] }))
   await page.waitForSelector('[data-index="6"]')
   await mayReview(page)
-  await page.focus('[data-index="3"] [data-tile-control="open"]')
+  // After the last one there is no next image to go to, so the large view stays on it
+  await page.focus('[data-index="6"] [data-tile-control="open"]')
   await page.keyboard.press('Enter')
   await page.waitForSelector('[role="dialog"]')
   await page.keyboard.press('1')
-  await text(page, '29 images match')
+  await text(page, '6 images match')
   await page.keyboard.press('Escape')
   await until(page, () => !document.querySelector('[role="dialog"]'), 'The large view stayed open')
-  await until(page, wanted => document.activeElement.closest('[data-image-id]')?.dataset.imageId === wanted, 'The focus is not on the image that took the place', idOf(4))
+  await until(page, wanted => document.activeElement.closest('[data-image-id]')?.dataset.imageId === wanted, 'The focus is not on the image that took the place', idOf(5))
 })
 
 check('undo gives an image its old verdict back while the next object is loading', ADMIN, async page => {
   const gallery = await keepVerdicts(page, 2, () => 'needs_fix')
+  // The objects of the sample data, with each on an image of its own
+  const answer = page.waitForResponse(response => response.request().method() === 'GET' && OBJECTS.test(response.url()) && response.ok())
   await page.goto(`${EXPLORE}&show=objects`)
-  await page.waitForSelector('[data-object-id]')
+  const { data } = await (await answer).json()
+  const objects = data.objects.slice(0, 2).map((object, place) => ({ ...object, image_id: idOf(place) }))
+  gallery.objects = { ...data, objects, total: 2, image_total: 2 }
+  await page.reload()
+  await until(page, () => document.querySelectorAll('[data-object-id]').length === 2, 'The two objects are not there')
   await mayReview(page)
-  const [index, ...ids] = await page.evaluate(() => {
-    const tiles = [...document.querySelectorAll('[data-object-id]')]
-    const at = tiles.findIndex((tile, place) => tiles[place + 1] && tiles[place + 1].dataset.onImage !== tile.dataset.onImage)
-    return [at, tiles[at]?.dataset.onImage, tiles[at + 1]?.dataset.onImage]
-  })
-  assert(index >= 0, 'All objects are on one image')
-  ids.forEach((id, place) => { gallery.images[place].id = id })
+  const ids = [idOf(0), idOf(1)]
   gallery.beforeRead = asked => (asked.includes(ids[1]) ? new Promise(() => {}) : undefined)
-  await page.click(`[data-object="${index}"]`)
+  await page.click('[data-object="0"]')
   await page.waitForSelector('[role="dialog"]')
   await page.keyboard.press('ArrowRight')
   await wait(200)
@@ -621,12 +624,15 @@ check('a filter that is changed right after a verdict shows the image in its new
   await mayReview(page)
   await go('unreviewed', '29 images match')
   await page.waitForSelector('[data-index="6"]')
-  gallery.beforeReview = async () => { await wait(600); return 200 }
+  // Long enough that the other list is on the screen before the verdict is saved
+  let save
+  gallery.beforeReview = () => new Promise(resolve => { save = () => resolve(200) })
   await page.mouse.move(...await half(page, 2, 'upper'))
   await page.keyboard.press('1')
   await text(page, '28 images match')
   await go('good', '1 image matches')
-  await text(page, '2 images match')
+  await until(page, wanted => document.querySelectorAll('[data-image-id]').length === 1 && document.querySelector(`[data-image-id="${wanted}"]`), 'The list of good ones is not there', idOf(0))
+  save()
   await until(page, wanted => document.querySelector(`[data-image-id="${wanted}"]`), 'The image is missing from the list of good ones', idOf(3))
 })
 
