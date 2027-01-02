@@ -40,6 +40,7 @@ import { useAnnotateSet, type Wanted } from './explore/gallery/useAnnotateSet';
 import { useExploreFilterState } from './explore/gallery/useExploreFilterState';
 import { useImageSelection } from './explore/gallery/useImageSelection';
 import { useImageViewer } from './explore/gallery/useImageViewer';
+import { useLiveImages } from './explore/gallery/useLiveImages';
 import { useReview } from './explore/gallery/useReview';
 import { useSavedView } from './explore/gallery/useSavedView';
 import { useTagActions } from './explore/gallery/useTagActions';
@@ -145,6 +146,19 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
   // A picture can be in several tasks, and only those on screen are meant
   const chosenScope = selectionMode === 'loaded' && selectedCount > 0 ? { filters: { image_uids: selectedImageIds, task_ids: filters.task_ids, job_id: filters.job_id } } : { filters, excluded_image_ids: [...excludedImageIds] };
 
+  const [viewerImageSnapshot, setViewerImageSnapshot] = useState<SharedImage | null>(null);
+  const live = useLiveImages({
+    projectId, selection: selection.store, refetch, fetchNextPage,
+    // For when the open image does not match the filters any more and leaves the list
+    onChanged: (changed) => setViewerImageSnapshot((image) => (image && changed.get(image.id)) ?? image),
+  });
+  const { fetchMore } = live;
+  // Every loaded image has left, and there are others that match
+  const isRefilling = !isObjects && !isLoading && images.length === 0 && hasNextPage && !nextPageError;
+  useEffect(() => {
+    if (isRefilling && !isFetching) fetchMore();
+  }, [isRefilling, isFetching, fetchMore]);
+
   const clearObjects = objectSelection.clearSelection;
   const toggleReview = useCallback(() => {
     clearSelection();
@@ -157,23 +171,23 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
     objects.close();
     void navigate({ to: '.', search: ((before: Record<string, unknown>) => ({ ...before, show: isOn ? 'objects' : undefined, mode: undefined })) as never, replace: true });
   };
-  const review = useReview({ projectId, images, isReviewing, committedFilterKey, isFilteredByVerdict: !!sidebarFilters.review?.length, refetch, fetchNextPage });
-  const { give, giveOne, undo, seen, fetchMore } = review;
+  const review = useReview({ projectId, images, isReviewing, committedFilterKey, isFilteredByVerdict: !!sidebarFilters.review?.length, live });
+  const { give, giveOne, undo, seen } = review;
   const autoLabel = () => {
     const newRun: NewRunStart = { images: { which: 'chosen', scope: chosenScope } };
     // Too much for the address, and nobody shares it
     void navigate({ to: '/dashboard/projects/$projectId', params: { projectId }, search: { tab: 'auto-label', run: 'new' }, state: { newRun } as never });
   };
 
-  const tagActions = useTagActions({ projectId, images, allTags, selection, onTagged: closeDialog });
+  const tagActions = useTagActions({ projectId, images, allTags, tagCategories, live, selection, onTagged: closeDialog });
   const { getTagsFromSelectedImages } = tagActions;
   const selectedTags = useMemo(
     () => (hasSelection ? getTagsFromSelectedImages() : []),
     [hasSelection, getTagsFromSelectedImages]
   );
 
-  const viewer = useImageViewer({ projectId, images, hasNextPage: !!hasNextPage, isFetching, nextPageError, fetchNextPage: fetchMore });
-  const { viewerImage, currentImageIndex, openImageViewer, resumeImage, dismissResume, setViewerImageSnapshot } = viewer;
+  const viewer = useImageViewer({ projectId, images, hasNextPage: !!hasNextPage, isFetching, nextPageError, fetchNextPage: fetchMore, snapshot: viewerImageSnapshot, setSnapshot: setViewerImageSnapshot });
+  const { viewerImage, currentImageIndex, openImageViewer, resumeImage, dismissResume } = viewer;
 
   const giveToSelection = (verdict: ReviewVerdict) => {
     if (selection.selectionScope) void review.giveAll(selection.selectionScope, verdict).then((isSaved) => isSaved && clearSelection());
@@ -181,11 +195,6 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
       give(new Map(selectedImageIds.map((id) => [id, verdict])));
       clearSelection();
     }
-  };
-  const giveToOpen = (image: SharedImage, verdict: ReviewVerdict | null) => {
-    giveOne(image, verdict);
-    // For when it does not match the filters any more and leaves the loaded pages
-    setViewerImageSnapshot({ ...image, review_state: verdict });
   };
   // What is shown large is looked at as well
   useEffect(() => {
@@ -386,7 +395,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
             ) : (
               <GalleryBody
                 projectId={projectId}
-                isLoading={isLoading}
+                isLoading={isLoading || isRefilling}
                 error={error}
                 onRetry={() => refetch()}
                 isRetrying={isFetching}
@@ -398,7 +407,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
                 choosing={isReviewing ? review.sweeping : selection.choosing}
                 isReviewing={isReviewing}
                 onSeen={isReviewing && !viewerImage && !isPending ? seen.add : undefined}
-                openImageId={viewer.viewerImageId}
+                openImageId={viewer.placeImageId}
                 onOpen={openImageViewer}
                 targetRowHeight={gridConfig.targetRowHeight}
                 hasNextPage={!!hasNextPage}
@@ -525,10 +534,11 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
                   onShow: viewer.showImage,
                   onPrevious: viewer.handlePreviousImage,
                   onNext: viewer.handleNextImage,
-                  hasPrevious: currentImageIndex > 0,
-                  hasNext: currentImageIndex >= 0 && (currentImageIndex < images.length - 1 || !!hasNextPage),
+                  hasPrevious: viewer.hasPrevious,
+                  hasNext: viewer.hasNext,
                   isAdvancing: viewer.isAdvancingViewer,
                   restoreFocusTo: viewer.viewerOpener,
+                  placeSelector: viewer.placeImageId ? `[data-image-id="${viewer.placeImageId}"] [data-tile-control="open"]` : undefined,
                 })}
             allTags={allTags}
             tagCategories={tagCategories}
@@ -542,7 +552,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
             onDimLevel={visibilityState.setDimLevel}
             shouldShowAnnotation={drawnAnnotations.shouldShowAnnotation}
             onAnnotate={viewer.handleAnnotate}
-            onVerdict={canReview ? giveToOpen : undefined}
+            onVerdict={canReview ? giveOne : undefined}
             onUndoVerdict={canReview ? undo : undefined}
           />
         )}

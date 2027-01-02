@@ -29,7 +29,7 @@ interface VirtualizedImageGridProps extends Omit<TileLook, 'store'> {
   nextPageError?: Error | null;
   /** Called with the rows that were on screen long enough to be looked at. */
   onSeen?: (images: readonly SharedImage[]) => void;
-  /** The image that is open in the large view. Its row stays in the page, so that one comes back to it. */
+  /** The image that is open in the large view, or the one that took its place. Its row stays in the page, so that one comes back to it. */
   openImageId?: string | null;
 }
 
@@ -166,6 +166,8 @@ export function VirtualizedImageGrid({
   const [activeImageId, setActiveImageId] = useState<string | null>(null);
   /** Tile whose control last held focus, so focus can be recovered after the virtualizer unmounts it. */
   const focusedImageIdRef = useRef<string | null>(null);
+  /** Its place in the list and which of its controls it was, for when the image leaves the list. */
+  const focusedPlaceRef = useRef<{ index: number; control: TileControl }>({ index: 0, control: 'open' });
   const focusRequestRef = useRef<{ imageId: string; control: TileControl } | null>(null);
 
   /** Row/column of every laid-out image, so arrow keys can move by geometry rather than DOM order. */
@@ -271,6 +273,8 @@ export function VirtualizedImageGrid({
     const imageId = tile?.getAttribute('data-image-id');
     if (!imageId) return;
     focusedImageIdRef.current = imageId;
+    const control = (event.target as HTMLElement).closest('[data-tile-control]')?.getAttribute('data-tile-control');
+    focusedPlaceRef.current = { index: Number((tile as HTMLElement).dataset.index), control: control === 'select' ? 'select' : 'open' };
     setActiveImageId((current) => (current === imageId ? current : imageId));
   }, []);
 
@@ -304,11 +308,19 @@ export function VirtualizedImageGrid({
     }
 
     const trackedId = focusedImageIdRef.current;
-    if (!trackedId || document.activeElement !== document.body) return;
+    if (!trackedId) return;
+    const place = positionById.get(trackedId);
+    if (place) focusedPlaceRef.current.index = places.firsts[place.row] + place.column;
+    if (document.activeElement !== document.body) return;
     const stillMounted = container.querySelector(`[data-image-id="${CSS.escape(trackedId)}"]`);
     if (stillMounted) return;
-    container.focus({ preventScroll: true });
-  }, [virtualItems, effectiveActiveId]);
+    // It stopped matching the filters: the image that took its place goes on, so that the keys work for one after the other
+    const { index, control } = focusedPlaceRef.current;
+    const successor = place ? undefined : images[Math.min(index, images.length - 1)];
+    const element = successor && container.querySelector<HTMLElement>(`[data-image-id="${CSS.escape(successor.id)}"] [data-tile-control="${control}"]`);
+    if (element) element.focus({ preventScroll: true });
+    else container.focus({ preventScroll: true });
+  }, [virtualItems, effectiveActiveId, positionById, places, images]);
 
   const skeletonCount = Math.ceil(containerWidth / (targetRowHeight * 1.5));
 

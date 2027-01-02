@@ -32,6 +32,22 @@ test('during a drag the page keeps the selection from before it', () => {
   assert.equal(told, 2)
 })
 
+test('images that left the list are taken out without an end to a drag', () => {
+  const store = createSelectionStore()
+  store.set(withImages(store.live(), ['a', 'b'], true))
+  store.leave(['a'])
+  assert.deepEqual([...store.settled().selected], ['b'])
+  assert.equal(store.live(), store.settled())
+  store.set(withImages(store.live(), ['c'], true), true)
+  store.leave(['b'])
+  assert.deepEqual([...store.settled().selected], [])
+  assert.deepEqual([...store.live().selected], ['c'])
+  let told = 0
+  store.subscribe(() => told++)
+  store.leave(['elsewhere'])
+  assert.equal(told, 0)
+})
+
 test('images that join during a drag count as selected before it', () => {
   const store = createSelectionStore()
   store.set(withImages(store.live(), ['a'], true), true)

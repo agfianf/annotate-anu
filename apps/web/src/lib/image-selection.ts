@@ -34,6 +34,8 @@ export interface SelectionStore {
   settle: () => void
   /** Selects images that came in the middle of a drag, as if they had been selected before it. */
   join: (ids: Iterable<string>) => void
+  /** Takes images out that left the list, also in the middle of a drag. */
+  leave: (ids: Iterable<string>) => void
   subscribe: (listener: () => void) => () => void
 }
 
@@ -59,6 +61,14 @@ export function createSelectionStore(): SelectionStore {
       const added = [...ids]
       settled = withImages(settled, added, true)
       live = withImages(live, added, true)
+      tell()
+    },
+    leave: (ids) => {
+      const gone = [...ids]
+      if (live.mode === 'matching' || !gone.some((id) => settled.selected.has(id) || live.selected.has(id))) return
+      const isDragging = live !== settled
+      settled = withImages(settled, gone, false)
+      live = isDragging ? withImages(live, gone, false) : settled
       tell()
     },
     subscribe: (listener) => {
