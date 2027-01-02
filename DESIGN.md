@@ -82,6 +82,10 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 
 - **The upper half of an image selects it and starts a drag, the lower half opens it.** The same as in Files. Only the half below the pointer gets a tint, blue above and dark below, with a half transparent icon and no words.
   <!-- 2027-01-01: "ketika dihover baru ada color fade gitu. untuk atas bawah beda [...] icon aja dan semi transparent, soalnya mengganggu!" -->
+- **A selected image has a thin edge with square corners,** 1.5 px, in the colour of its verdict: blue while it has none, green for good, red for needs a fix. Its checkbox has the same colour. Objects have no verdict, so theirs is blue.
+  <!-- 2027-01-02: "improve selected image to be thin and minimalist rigid (also the color can change to blue (gray?), green, red, orange) based on situations review status!" -->
+- **No file name lies on an image by default.** It comes with the pointer as a tooltip, and can be shown from the filters on the left.
+  <!-- 2027-01-02: "by default no need to show image/filename!" -->
 - **What met a filter about objects stands out on the images:** it is drawn in front with a second outline, the other shapes step back, and the corner says how many of how many.
   <!-- 2027-01-01: "untuk yang terfilter object/images harusnya terhighlight" -->
 - **Filters are on the left, Analytics on the right,** each behind a folded strip at its edge. Width, height, channels and file size are in Analytics only.

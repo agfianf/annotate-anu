@@ -10,6 +10,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **Explore, an image leaves the list as soon as it stops matching the filters:** with *Not reviewed* chosen, a verdict takes the image out at once, and the same goes for a tag and the filters by tags, in the gallery, the large view and the list of objects. The number of images and the counts beside them follow at once too, and nothing waits for the server. The next image takes the place, so the keys `1` and `2` go on with it. *Undo* puts the image back where it was, and so does a change that could not be saved.
 - **Explore, tags show at once** when they are added or taken off, also on many selected images.
 - **Explore, scrolling on after a verdict** reads only the next images, and not all the ones before them again.
+- **Explore, a selected image** has a thin edge with square corners in the colour of its review: blue while it is not reviewed, green when it is good and red when it needs a fix.
+- **Explore, no file names on the images by default.** Hold the pointer over an image to read its name, or show the names again with *File name* in the filters. They are hidden once for everybody, also where they were shown before.
 
 ## [0.11.0] - 2027-01-02
 

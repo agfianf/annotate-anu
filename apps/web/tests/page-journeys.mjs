@@ -222,13 +222,19 @@ for (const width of [1280, 1440]) {
 }
 
 check('file names on the tiles stay clear of the checkbox', ADMIN, async page => {
+  await page.evaluate(() => localStorage.setItem('explore-visibility-1', JSON.stringify({ version: 3, metadata: { filename: { visible: true } } })))
   await page.goto(EXPLORE)
-  await page.waitForSelector('[data-image-id] [title*="."]')
-  const covered = await page.$$eval('[data-image-id]', tiles => tiles.filter(tile => {
-    const name = tile.querySelector('[title*="."]')?.getBoundingClientRect()
-    const box = tile.querySelector('[data-tile-control=select] ~ span[aria-hidden]')?.getBoundingClientRect()
-    return name && box && name.left < box.right && name.right > box.left && name.top < box.bottom && name.bottom > box.top
-  }).length)
+  // The two halves say the name too, as a tooltip
+  await page.waitForSelector('[data-image-id] [title*="."]:not([data-tile-control])')
+  const { names, covered } = await page.$$eval('[data-image-id]', tiles => {
+    const pairs = tiles.flatMap(tile => {
+      const name = tile.querySelector('[title*="."]:not([data-tile-control])')?.getBoundingClientRect()
+      const box = tile.querySelector('[data-tile-control=select] ~ span[aria-hidden]')?.getBoundingClientRect()
+      return name && box ? [{ name, box }] : []
+    })
+    return { names: pairs.length, covered: pairs.filter(({ name, box }) => name.left < box.right && name.right > box.left && name.top < box.bottom && name.bottom > box.top).length }
+  })
+  assert(names > 0, 'No tile shows a name beside a checkbox')
   assert(covered === 0, `${covered} names are covered`)
 })
 
@@ -613,6 +619,31 @@ check('the large view goes on over the end of the loaded images while each verdi
   await text(page, 'Does not match the filters any more')
   assert(await name() === 'frame_103.jpg', 'The last image did not stay open')
   await holds(() => gallery.images.every(({ review_state }, index) => review_state === (index % 2 ? 'good' : 'needs_fix')), 'Some verdicts are missing or on another image')
+})
+
+check('a selected image has a thin edge in the colour of its verdict, and no file name lies on it', ADMIN, async page => {
+  await keepVerdicts(page, 8, index => [null, 'good', 'needs_fix'][index] ?? null)
+  await page.goto(EXPLORE)
+  await page.waitForSelector('[data-index="6"]')
+  await mayReview(page)
+  for (const index of [0, 1, 2]) await page.mouse.click(...await half(page, index, 'upper'))
+  await page.mouse.move(5, 5)
+  await text(page, '3 images selected')
+  const edges = await page.evaluate(() => [0, 1, 2, 3].map(index => {
+    const tile = document.querySelector(`[data-index="${index}"]`)
+    const colorOf = name => {
+      const probe = Object.assign(document.createElement('i'), { style: `color: var(--color-${name})` })
+      document.body.append(probe)
+      const { color } = getComputedStyle(probe)
+      probe.remove()
+      return color
+    }
+    const { boxShadow, borderRadius } = getComputedStyle(tile)
+    return { width: Math.max(...[...boxShadow.matchAll(/0px 0px 0px ([\d.]+)px/g)].map(([, width]) => Number(width))), corner: borderRadius, color: ['brand-500', 'success-600', 'red-600'].find(name => boxShadow.includes(colorOf(name))) ?? null }
+  }))
+  assert(edges.map(({ color }) => color).join() === 'brand-500,success-600,red-600,', `The edges are ${JSON.stringify(edges)}`)
+  assert(edges.slice(0, 3).every(({ width, corner }) => width <= 1.5 && corner === '0px'), `The edges are not thin and square: ${JSON.stringify(edges)}`)
+  assert(!await page.$eval('[aria-label="Image gallery"]', gallery => gallery.innerText.includes('frame_')), 'A file name lies on an image')
 })
 
 check('an image leaves a list by tags as soon as its tag is taken off, and comes back when that fails', ADMIN, async page => {
