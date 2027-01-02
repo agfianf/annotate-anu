@@ -20,6 +20,7 @@ celery_app = Celery(
         "app.tasks.object_crop",
         "app.tasks.object_measures",
         "app.tasks.image_channels",
+        "app.tasks.project_look",
     ],
 )
 
