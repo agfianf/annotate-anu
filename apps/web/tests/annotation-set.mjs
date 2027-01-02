@@ -80,6 +80,8 @@ const openSet = (p, images) => p.page.waitForSelector(`[aria-label="Open set (${
 /** The sets of this test in the open list, those in the archive marked. */
 const rowsOf = (p, { name }) => p.page.$$eval('[aria-label="Temporary sets"] li', (items, name) => items.map(item => `${item.closest('section') ? 'archive: ' : ''}${item.querySelector('p').innerText}`).filter(row => row.includes(name)), name)
 const openList = async p => {
+  // A question stays open until the server has answered
+  await p.page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 15000 })
   await (await p.page.waitForSelector('[aria-label="All temporary sets"], [aria-label="Archived sets"]')).click()
   return p.page.waitForSelector('[role=dialog][aria-label="Temporary sets"]')
 }
@@ -704,6 +706,70 @@ test('a set that is gone says so and leads back', async ({ p }) => {
   await press(p, 'Back to Explore')
   await until(() => address(p).pathname, path => path === `/dashboard/projects/${PROJECT}`, 'Explore')
 }, { noFixture: true })
+
+/** The circle in the list: ticks that are filled, and the words beside it. */
+const roomOf = p => p.page.$eval('[aria-label="Temporary sets"] [title^="Temporary sets of this project"]', room => ({ ticks: room.querySelectorAll('line:not(.text-track)').length, words: room.innerText.replace(/\s+/g, ' ').trim() }))
+const setsNow = () => api.call(`/projects/${PROJECT}/sets`)
+
+// Every other test makes sets too, so nobody may be stopped by a low limit
+test('the list says how full it is, and a maintainer changes the limit and deletes several', async ({ p, fixture }) => {
+  const make = (name, image) => post(`/projects/${PROJECT}/sets`, { name: `${name} ${fixture.name}`, request: { job_image_ids: [image.id] } })
+  const sets = []
+  for (const name of ['first', 'second', 'third']) sets.push(await make(name, fixture.one))
+  await api.call(`/projects/${PROJECT}/sets/${sets[0].id}`, { method: 'PATCH', body: JSON.stringify({ is_archived: true }) })
+  const count = (await setsNow()).sets.length
+  const type = async words => {
+    await p.page.$eval('[aria-label="Temporary sets"] form input', field => { field.focus(); field.select() })
+    await p.page.keyboard.type(words)
+  }
+  try {
+    await explore(p)
+    await openList(p)
+    await until(() => roomOf(p), ({ ticks, words }) => words === `${count} / 200` && ticks === Math.max(1, Math.floor(count / 200 * 24)), 'the circle with the numbers')
+    await shot(p, 'sets-room')
+
+    await press(p, 'Change the limit')
+    await type('1001')
+    await has(p, 'Enter a number from 1 to 1,000')
+    await type('600')
+    await has(p, 'with 600 sets 3 times as much as with 200')
+    await shot(p, 'sets-limit-high')
+    await type(String(count))
+    await has(p, `until there are fewer than ${count}`)
+    await shot(p, 'sets-limit-low')
+    await press(p, 'Save')
+    await until(() => roomOf(p), ({ ticks, words }) => ticks === 24 && words === `${count} / ${count} Full`, 'the full circle')
+    await shot(p, 'sets-full')
+    await assert.rejects(make('one more', fixture.two), /full/)
+
+    await press(p, 'Delete several')
+    const tick = name => p.page.evaluate(name => document.querySelector(`[aria-label="Choose ${name}"]`).click(), name)
+    await tick(`first ${fixture.name}`)
+    await tick(`second ${fixture.name}`)
+    await has(p, '2 chosen')
+    await shot(p, 'sets-choose')
+    await p.page.evaluate(() => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(({ innerText }) => innerText.trim() === 'Delete').click())
+    await has(p, '1 of them is not in the archive')
+    await has(p, '2 were made by other people')
+    await shot(p, 'sets-delete-several')
+    await press(p, 'Delete 2 lists')
+    await until(setsNow, ({ sets }) => sets.length === count - 2, 'two fewer')
+    await openList(p)
+    assert.deepEqual(await rowsOf(p, fixture), [`third ${fixture.name}`])
+    // There is room again
+    sets.push(await make('one more', fixture.two))
+
+    const other = await colleague(p, 'annotator')
+    await explore(other)
+    await openList(other)
+    await until(() => rowsOf(other, fixture), rows => rows.length === 2, 'the list of an annotator')
+    const text = await other.text()
+    assert.ok(!text.includes('Change the limit') && !text.includes('Delete several'), 'nothing of theirs to delete, and no limit to change')
+  } finally {
+    await api.call(`/projects/${PROJECT}/sets/limit`, { method: 'PUT', body: JSON.stringify({ limit: 200 }) })
+    await post(`/projects/${PROJECT}/sets/delete`, { set_ids: sets.map(({ id }) => id) })
+  }
+}, { alone: true })
 
 async function run({ name, run, start, noFixture }, browser) {
   const p = new AnnotationPage(browser, base, api)
