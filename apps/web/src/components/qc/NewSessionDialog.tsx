@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/Modal'
 import { TextField } from '@/components/ui/TextField'
@@ -7,7 +8,7 @@ import { describeError } from '@/lib/api-error'
 import { useProjectRoles } from '@/hooks/useProjectRoles'
 import { jobsQuery, projectsQuery, tasksQuery } from '@/lib/queries'
 import { hasProjectRole } from '@/lib/roles'
-import { statusLabel } from '@/lib/status'
+import { statusDot, statusLabel } from '@/lib/status'
 import { qcClient, type QCSession } from '@/lib/qc-client'
 import { cn } from '@/lib/utils'
 
@@ -86,29 +87,21 @@ export function NewSessionDialog({ projectId: initialProjectId, onClose, onCreat
     >
       <form id="new-session" onSubmit={create} className="-m-6 divide-y divide-rule *:px-6 *:py-5" noValidate>
         <div>
-          <label htmlFor="qc-project" className={label}>
-            Project
-          </label>
-          <select
+          <Choice
+            isField
+            autoFocus
             id="qc-project"
-            className="field"
-            value={projectId ?? ''}
-            onChange={(event) => {
-              setChosenProject(Number(event.target.value))
+            label="Project"
+            value={String(projectId ?? '')}
+            placeholder={projects.error ? 'Could not load the projects' : !projects.data ? 'Loading' : projects.data.length === 0 ? 'You have no projects yet' : 'Choose a project'}
+            onChange={(id) => {
+              setChosenProject(Number(id))
               setTaskId('')
               setJobId('')
             }}
             aria-describedby={mayOnlyLook ? 'qc-project-note' : undefined}
-            autoFocus
-          >
-            {projects.data?.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-            {!projects.data && <option value="">{projects.error ? 'Could not load the projects' : 'Loading'}</option>}
-            {projects.data?.length === 0 && <option value="">You have no projects yet</option>}
-          </select>
+            options={(projects.data ?? []).map(({ id, name }) => ({ value: String(id), name }))}
+          />
           {mayOnlyLook && (
             <p id="qc-project-note" role="status" className="mt-1.5 text-sm text-amber-800">
               You are a viewer in this project, so you cannot start a review here. A maintainer can make you an annotator.
@@ -117,48 +110,39 @@ export function NewSessionDialog({ projectId: initialProjectId, onClose, onCreat
         </div>
         <div className={cn('grid gap-4', taskId && 'sm:grid-cols-2')}>
           <div>
-            <label htmlFor="qc-task" className={label}>
-              Images
-            </label>
-            <select
+            <Choice
+              isField
               id="qc-task"
-              className="field"
+              label="Images"
               value={taskId}
-              onChange={(event) => {
-                setTaskId(event.target.value)
+              onChange={(id) => {
+                setTaskId(id)
                 setJobId('')
                 setError(null)
               }}
-            >
-              <option value="">Everything in the project</option>
-              {tasks.data?.map((task) => (
-                <option key={task.id} value={task.id}>
-                  One job of {task.name}
-                </option>
-              ))}
-            </select>
+              options={[{ value: '', name: 'Everything in the project' }, ...(tasks.data ?? []).map(({ id, name }) => ({ value: String(id), name: `One job of ${name}` }))]}
+            />
           </div>
           {taskId && (
             <div>
-              <label htmlFor="qc-job" className={label}>
-                Job
-              </label>
-              <select
+              <Choice
+                isField
                 id="qc-job"
-                className="field"
+                label="Job"
+                placeholder={jobs.data ? 'Choose a job' : 'Loading'}
+                empty={jobs.data ? 'This task has no jobs' : 'Loading'}
                 value={jobId}
-                onChange={(event) => {
-                  setJobId(event.target.value)
+                onChange={(id) => {
+                  setJobId(id)
                   setError(null)
                 }}
-              >
-                <option value="">{jobs.data ? 'Choose a job' : 'Loading'}</option>
-                {jobs.data?.map((job) => (
-                  <option key={job.id} value={job.id}>
-                    #{job.id}, {statusLabel(job.status).toLowerCase()}, {job.annotated_images} of {job.total_images} images
-                  </option>
-                ))}
-              </select>
+                options={(jobs.data ?? []).map((job) => ({
+                  value: String(job.id),
+                  name: `#${job.id}, ${statusLabel(job.status).toLowerCase()}`,
+                  detail: `${job.annotated_images} of ${job.total_images}`,
+                  mark: <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', statusDot(job.status))} />,
+                }))}
+              />
             </div>
           )}
         </div>

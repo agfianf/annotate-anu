@@ -11,6 +11,7 @@ import { ReturnJobDialog } from '@/components/ReturnJobDialog';
 import { TableSkeleton } from '@/components/table/DataTable';
 import { NOBODY, personName } from '@/components/tasks/task-list';
 import Toggle from '@/components/Toggle';
+import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/button';
 import { BackLink } from '@/components/ui/BackLink';
 import { Choice } from '@/components/ui/Choice';
@@ -216,22 +217,25 @@ export default function JobsPage() {
                 </div>
               </div>
             )}
-            <Choice isField label="Assigned to" value={search.assignee ?? ''} onChange={(assignee) => void setFilter({ assignee: assignee || undefined })}>
-              <option value="">Anyone</option>
-              <option value={NOBODY}>Nobody yet</option>
-              {[...people].sort(([a, one], [b, other]) => Number(b === user?.id) - Number(a === user?.id) || one.localeCompare(other)).map(([id, name]) => (
-                <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
-              ))}
-            </Choice>
+            <Choice
+              isField
+              label="Assigned to"
+              search="Find a person"
+              value={search.assignee ?? ''}
+              onChange={(assignee) => void setFilter({ assignee: assignee || undefined })}
+              options={[
+                { value: '', name: 'Anyone' },
+                { value: NOBODY, name: 'Nobody yet' },
+                ...[...people]
+                  .sort(([a, one], [b, other]) => Number(b === user?.id) - Number(a === user?.id) || one.localeCompare(other))
+                  .map(([id, name]) => ({ value: id, name: id === user?.id ? `${name} (you)` : name, mark: <Avatar name={name} /> })),
+              ]}
+            />
             <Toggle checked={includeArchived} onChange={setIncludeArchived} label="Show archived" size="sm" />
           </FilterMenu>
           <span className="sr-only" aria-live="polite">{isFiltered && shown && jobs && `${shown.length} of ${plural(jobs.length, 'job')}`}</span>
           <div className="ml-auto">
-            <Choice label="Sort by" value={order} onChange={(value) => setOrder(value as JobOrder)}>
-              {JOB_ORDERS.map(({ value, name }) => (
-                <option key={value} value={value}>{name}</option>
-              ))}
-            </Choice>
+            <Choice label="Sort by" value={order} onChange={(value) => setOrder(value as JobOrder)} options={JOB_ORDERS} />
           </div>
         </Toolbar>
 

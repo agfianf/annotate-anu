@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { Floating } from '@/components/ui/Floating'
 import { Palette } from '@/components/ui/icons'
-import { usePopover } from '@/hooks/usePopover'
 import { PRESETS, ownLookOf, presetOf, withLook, type AppearanceSettings, type Look } from '@/lib/appearance'
 
 interface PresetsProps {
@@ -67,15 +66,9 @@ export function PresetsButton(props: PresetsProps) {
 }
 
 function PresetsPopover({ anchor, onClose, ...props }: PresetsProps & { anchor: HTMLElement; onClose: () => void }) {
-  const element = usePopover(onClose, anchor)
-  const [position] = useState(() => {
-    const { top, left } = anchor.getBoundingClientRect()
-    return { top, right: innerWidth - left + 8 }
-  })
-  return createPortal(
-    <div ref={element} role="dialog" aria-label="Appearance" style={position} className="fixed z-[9999] w-80 max-w-[calc(100vw-4rem)] rounded-xs border border-rule bg-white p-3 shadow-xl">
+  return (
+    <Floating anchor={anchor} onClose={onClose} side="left" role="dialog" aria-label="Appearance" className="w-80 p-3">
       <AppearancePresets {...props} />
-    </div>,
-    document.body,
+    </Floating>
   )
 }

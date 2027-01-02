@@ -3,7 +3,6 @@
 import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PROJECT_ACTIONS_ID } from '@/components/projectActions'
-import { ChevronDown } from '@/components/ui/icons'
 import { cn } from '@/lib/utils'
 import { listBarClass, onRowArrow, PANEL_TITLE_ID } from './rows'
 
@@ -45,32 +44,6 @@ export const ListBar = ({ children, hint, hintTitle }: { children: ReactNode; hi
     )}
   </div>
 )
-
-interface ChoiceProps {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  children: ReactNode
-  disabled?: boolean
-  className?: string
-}
-
-export function Choice({ label, value, onChange, children, disabled, className }: ChoiceProps) {
-  return (
-    <span className="relative inline-flex max-w-full">
-      <select
-        aria-label={label}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn('h-9 max-w-full cursor-pointer appearance-none truncate rounded-xs border border-(--control-line) bg-white pl-3 pr-8 text-sm text-gray-900 transition-colors [field-sizing:content] hover:border-brand-300', className)}
-      >
-        {children}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-gray-600" />
-    </span>
-  )
-}
 
 /** The names of the columns. Each row says its own values in words, so a screen reader gets none of these. */
 export const ListHead = ({ columns, className }: { columns: ReactNode; className: string }) => (

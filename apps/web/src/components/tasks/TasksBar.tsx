@@ -1,10 +1,12 @@
+import { Avatar } from '@/components/ui/Avatar'
 import { Choice } from '@/components/ui/Choice'
 import { FilterMenu } from '@/components/ui/FilterMenu'
 import { SearchField } from '@/components/ui/SearchField'
 import { Toolbar } from '@/components/ui/Toolbar'
 import Toggle from '@/components/Toggle'
 import type { MemberUserInfo, Task } from '@/lib/api-client'
-import { JOB_STATUSES, statusLabel } from '@/lib/status'
+import { cn } from '@/lib/utils'
+import { JOB_STATUSES, statusDot, statusLabel } from '@/lib/status'
 import { NO_FILTER, NOBODY, peopleOf, personName, SORTS, sortKey, type TaskFilter, type TaskSort } from './task-list'
 
 export type TasksView = 'table' | 'kanban'
@@ -48,33 +50,32 @@ export function TasksBar({ tasks, shown, userId, filter, onFilterChange, sort, o
           onIncludeArchivedChange(false)
         }}
       >
-        <Choice isField label="Status" value={filter.status} onChange={(status) => onFilterChange({ ...filter, status })}>
-          <option value="">Any status</option>
-          {statuses.map((status) => (
-            <option key={status} value={status}>{statusLabel(status)}</option>
-          ))}
-        </Choice>
-        <Choice isField label="Assigned to" value={filter.person} onChange={(person) => onFilterChange({ ...filter, person })}>
-          <option value="">Anyone</option>
-          <option value={NOBODY}>Nobody yet</option>
-          {named.map((person) => (
-            <option key={person.id} value={person.id}>{personName(person)}{person.id === userId && ' (you)'}</option>
-          ))}
-        </Choice>
+        <Choice
+          isField
+          label="Status"
+          value={filter.status}
+          onChange={(status) => onFilterChange({ ...filter, status })}
+          options={[{ value: '', name: 'Any status' }, ...statuses.map((status) => ({ value: status, name: statusLabel(status), mark: <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', statusDot(status))} /> }))]}
+        />
+        <Choice
+          isField
+          label="Assigned to"
+          search="Find a person"
+          value={filter.person}
+          onChange={(person) => onFilterChange({ ...filter, person })}
+          options={[
+            { value: '', name: 'Anyone' },
+            { value: NOBODY, name: 'Nobody yet' },
+            ...named.map((person) => ({ value: person.id, name: person.id === userId ? `${personName(person)} (you)` : personName(person), mark: <Avatar name={personName(person)} /> })),
+          ]}
+        />
         <Toggle checked={includeArchived} onChange={onIncludeArchivedChange} label="Show archived" size="sm" />
       </FilterMenu>
       <span className="sr-only" aria-live="polite">{isFiltered && `${shown.toLocaleString()} of ${tasks.length.toLocaleString()} tasks`}</span>
 
       <div className="ml-auto flex items-center gap-2 @max-[480px]:ml-0">
-        <Choice label="View" value={view} onChange={(next) => onViewChange(next as TasksView)}>
-          <option value="table">List</option>
-          <option value="kanban">Board</option>
-        </Choice>
-        <Choice label="Sort by" value={sortKey(sort)} onChange={(key) => onSortChange(SORTS.find((other) => sortKey(other) === key)!)}>
-          {SORTS.map((option) => (
-            <option key={sortKey(option)} value={sortKey(option)}>{option.name}</option>
-          ))}
-        </Choice>
+        <Choice label="View" value={view} onChange={(next) => onViewChange(next as TasksView)} options={[{ value: 'table', name: 'List' }, { value: 'kanban', name: 'Board' }]} />
+        <Choice label="Sort by" value={sortKey(sort)} onChange={(key) => onSortChange(SORTS.find((other) => sortKey(other) === key)!)} options={SORTS.map((option) => ({ value: sortKey(option), name: option.name }))} />
       </div>
     </Toolbar>
   )

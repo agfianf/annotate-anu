@@ -272,9 +272,12 @@ async function checkSets(passed: string[]) {
     const toggle = () => page.host.querySelector<HTMLButtonElement>('[aria-label="All temporary sets"], [aria-label="Archived sets"]')
     await until(() => !!toggle())
     toggle()!.click()
-    await until(() => !!page.host.querySelector('[aria-label="Temporary sets"]'))
-    const box = (name: string) => page.host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)
-    return { ...page, box, menu: () => page.host.querySelector('[aria-label="Temporary sets"]'), status: () => page.host.querySelector('[role=status]')?.textContent }
+    // It lies at the end of the page, not in the bar of its button
+    const menu = () => document.querySelector<HTMLElement>('[role=dialog][aria-label="Temporary sets"]')
+    await until(() => !!menu())
+    const box = (name: string) => menu()?.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)
+    const button = (name: string) => [...(menu()?.querySelectorAll('button') ?? [])].find(({ textContent }) => textContent?.includes(name))
+    return { ...page, box, button, menu, status: () => menu()?.querySelector('[role=status]')?.textContent }
   }
   const question = () => document.querySelector<HTMLElement>('[aria-modal=true]')
   const pressDown = (element: Element) => element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -308,7 +311,7 @@ async function checkSets(passed: string[]) {
   some.close()
   await until(() => !question())
   const none = await open([made('open', true, false), made('of others', false, false)])
-  assert(!none.host.querySelector('input') && !none.button('Delete'), 'Who may delete nothing is offered nothing')
+  assert(!none.menu()!.querySelector('input') && !none.button('Delete'), 'Who may delete nothing is offered nothing')
   none.close()
 
   // Several go to the archive, and one of them cannot
@@ -318,7 +321,7 @@ async function checkSets(passed: string[]) {
   failing.button('Archive')!.click()
   await until(() => failing.host.textContent!.includes('1 of the 2 sets is not archived. This set is not there any more.'))
   await until(() => failing.status() === '1 chosen')
-  await until(() => !!failing.host.querySelector('[aria-label="Bring open back"]'))
+  await until(() => !!failing.menu()!.querySelector('[aria-label="Bring open back"]'))
   assert(failing.box('Choose gone')!.checked, 'The one that failed stays chosen')
   failing.close()
   passed.push('the whole archive of sets is chosen and deleted after a question, and what could not be archived is told')

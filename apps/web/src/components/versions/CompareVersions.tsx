@@ -73,17 +73,14 @@ export function CompareVersions({ projectId, afterId, from, onChoose }: CompareV
     }
   }
 
-  const options = (other: string) =>
-    versions.map(({ id, number }) => (
-      <option key={id} value={id} disabled={id === other}>Version {number}</option>
-    ))
+  const options = (other: string) => versions.map(({ id, number }) => ({ value: id, name: `Version ${number}`, isDisabled: id === other }))
   return (
     <>
       <HeaderPlace id={PROJECT_PLACE_ID}>
         <span className="flex items-center gap-2 lg:h-[68px]">
-          <Choice label="Compare from" value={before.id} onChange={(id) => onChoose(id, after.id)}>{options(after.id)}</Choice>
+          <Choice label="Compare from" value={before.id} onChange={(id) => onChoose(id, after.id)} options={options(after.id)} />
           <ArrowRight className="size-4 shrink-0 text-gray-600" />
-          <Choice label="Compare to" value={after.id} onChange={(id) => onChoose(before.id, id)}>{options(before.id)}</Choice>
+          <Choice label="Compare to" value={after.id} onChange={(id) => onChoose(before.id, id)} options={options(before.id)} />
         </span>
       </HeaderPlace>
       <HeaderAction>
@@ -277,10 +274,7 @@ function Images({ projectId, before, after, group, kind, kinds, onKind, colours,
                 Fade what is the same
               </label>
               {kinds.length > 1 && (
-                <Choice label="Kind of change" value={kind} onChange={(value) => onKind(value as ChangeKind | '')}>
-                  <option value="">Any change</option>
-                  {kinds.map((one) => <option key={one.kind} value={one.kind}>{one.name}</option>)}
-                </Choice>
+                <Choice label="Kind of change" value={kind} onChange={(value) => onKind(value as ChangeKind | '')} options={[{ value: '', name: 'Any change' }, ...kinds.map((one) => ({ value: one.kind, name: one.name }))]} />
               )}
             </>
           )}

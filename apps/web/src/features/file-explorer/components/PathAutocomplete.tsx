@@ -1,5 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
+import { rowClass } from '@/components/ui/dropdown-class'
 import { Folder } from '@/components/ui/icons'
+import { cn } from '@/lib/utils'
 import { useDirectoryContents } from '../hooks/useFileTree'
 import type { FileItem } from '../types'
 
@@ -142,7 +144,7 @@ export function PathAutocomplete({
       {showDropdown && shouldFetchSuggestions && (
         <div
           ref={dropdownRef}
-          className="absolute z-10 mt-1 w-full rounded-xs border border-rule bg-white py-1 shadow-xl max-h-60 overflow-auto"
+          className="absolute z-10 mt-1 w-full rounded-none border border-rule bg-white py-1 shadow-xl max-h-60 overflow-auto"
         >
           {isLoading ? (
             <div className="px-3 py-2 text-sm text-gray-600">
@@ -158,13 +160,9 @@ export function PathAutocomplete({
                 key={folder.path}
                 type="button"
                 onClick={() => selectFolder(folder)}
-                className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 text-gray-900 transition-colors ${
-                  index === selectedIndex
-                    ? 'bg-brand-50'
-                    : 'hover:bg-band'
-                }`}
+                className={cn(rowClass, 'text-gray-900 hover:bg-band', index === selectedIndex && 'bg-band')}
               >
-                <Folder className="size-4 shrink-0 text-gray-600" />
+                <Folder className="text-gray-600" />
                 <span className="truncate">{folder.name}</span>
               </button>
             ))

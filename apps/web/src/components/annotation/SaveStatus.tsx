@@ -1,9 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
 import { Cloud, CloudAlert, CloudCheck, CloudOff, Loader2 } from '@/components/ui/icons'
 import type { AutoSaveConfig, SaveState } from '@/hooks/useAutoSave'
-import { usePopover } from '@/hooks/usePopover'
+import { Floating } from '@/components/ui/Floating'
 import type { LoadStatus } from '@/lib/annotation-loader'
 import { plural } from '@/lib/plural'
 import { cn } from '@/lib/utils'
@@ -67,13 +67,8 @@ export function SaveStatus(props: SaveStatusProps) {
 }
 
 function SaveDetails({ saveState: { phase, pending, error, lastSavedAt }, isOnline, config, onConfigChange, onSaveNow, anchor, onClose }: SaveStatusProps & { anchor: HTMLElement; onClose: () => void }) {
-  const element = usePopover(onClose, anchor)
-  const [position] = useState(() => {
-    const { bottom, right } = anchor.getBoundingClientRect()
-    return { top: bottom + 4, right: Math.max(8, innerWidth - right) }
-  })
-  return createPortal(
-    <div ref={element} role="dialog" aria-label="Saving" style={position} className="fixed z-[9999] w-72 max-w-[calc(100vw-1rem)] rounded-xs border border-rule bg-white text-sm text-gray-700 shadow-xl">
+  return (
+    <Floating anchor={anchor} onClose={onClose} align="end" role="dialog" aria-label="Saving" className="w-72 text-gray-700">
       <div className="space-y-1 border-b border-rule px-4 py-3">
         <p className="font-medium text-gray-900">{pending > 0 ? `${plural(pending, 'change')} not stored yet` : 'Everything is stored'}</p>
         {error && <p className="text-xs text-red-700">{error}</p>}
@@ -83,13 +78,10 @@ function SaveDetails({ saveState: { phase, pending, error, lastSavedAt }, isOnli
       <div className="space-y-3 px-4 py-3">
         <label className="flex items-center justify-between gap-3">
           Save after
-          <select data-start value={config.intervalMs} onChange={event => onConfigChange({ ...config, intervalMs: +event.target.value })} aria-label="Auto-save interval" className="field w-36">
-            {INTERVALS.map(([ms, name]) => <option key={ms} value={ms}>{name}</option>)}
-          </select>
+          <Choice data-start label="Auto-save interval" value={String(config.intervalMs)} onChange={intervalMs => onConfigChange({ ...config, intervalMs: +intervalMs })} className="w-36" options={INTERVALS.map(([ms, name]) => ({ value: String(ms), name }))} />
         </label>
         <Button size="sm" variant="outline" className="w-full" disabled={pending === 0 || phase === 'saving'} onClick={onSaveNow}>Save now</Button>
       </div>
-    </div>,
-    document.body,
+    </Floating>
   )
 }

@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Edit3, ExternalLink, Loader2, Plus } from '@/components/ui/icons';
-import { onMenuKeyDown, usePopover } from '@/hooks/usePopover';
+import { Floating } from '@/components/ui/Floating';
+import { actionClass } from '@/components/ui/dropdown-class';
+import { onMenuKeyDown } from '@/hooks/usePopover';
 import { madeBy, MOST_IMAGES_IN_SET, nameOf } from '@/lib/annotate-set';
 import type { SetInfo } from '@/lib/api-client';
 import { plural } from '@/lib/format';
@@ -51,9 +53,8 @@ export function SetButtons({ set: { current, working, busy, prepare, annotate, a
 
 /** Which set the selection goes to. */
 function Targets({ anchor, sets, chosen, onChoose, onClose }: { anchor: HTMLElement; sets: readonly SetInfo[]; chosen: string; onChoose: (setId: string) => void; onClose: () => void }) {
-  const element = usePopover(onClose, anchor);
   return (
-    <div ref={element} role="menu" aria-label="Add to which set" onKeyDown={onMenuKeyDown} className="absolute bottom-full left-0 z-40 mb-2 max-h-72 w-72 overflow-y-auto rounded-xs border border-rule bg-white py-1 shadow-xl">
+    <Floating anchor={anchor} onClose={onClose} side="above" most={288} role="menu" aria-label="Add to which set" onKeyDown={onMenuKeyDown} className="w-72 overflow-y-auto py-1">
       {sets.map((set) => {
         const isFull = set.image_count >= MOST_IMAGES_IN_SET;
         return (
@@ -63,7 +64,7 @@ function Targets({ anchor, sets, chosen, onChoose, onClose }: { anchor: HTMLElem
               onClose();
               onChoose(set.id);
             }}
-            className="flex w-full items-baseline gap-3 px-3 py-2 text-left text-sm text-gray-900 transition-colors hover:bg-band focus-visible:-outline-offset-2"
+            className={actionClass()}
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate">{nameOf(set)}</span>
@@ -73,6 +74,6 @@ function Targets({ anchor, sets, chosen, onChoose, onClose }: { anchor: HTMLElem
           </button>
         );
       })}
-    </div>
+    </Floating>
   );
 }

@@ -1,3 +1,4 @@
+import { Choice } from '@/components/ui/Choice'
 import { RotateCcw } from '@/components/ui/icons'
 import type { Label, DetectionLabelMappingConfig } from '@/types/annotations'
 
@@ -63,27 +64,16 @@ export function LabelMappingSection({
                 {cls}
               </span>
               <span className="text-gray-400 text-xs">&rarr;</span>
-              <select
+              <Choice
+                isSmall
+                isWide
+                label={`Label for ${cls}`}
+                search="Find a label"
                 value={selectedValue}
-                onChange={(e) => handleChange(cls, e.target.value)}
-                className="field [--field-min:1.75rem] [--field-pad:0.25rem] [--field-size:0.75rem] min-w-0 flex-1"
-              >
-                <option value="__skip__">Skip (ignore)</option>
-                {projectLabels.map((label) => (
-                  <option key={label.id} value={label.id}>
-                    {label.name}
-                  </option>
-                ))}
-              </select>
-              {selectedValue !== '__skip__' && (
-                <div
-                  className="w-3 h-3 shrink-0 rounded-xs border border-gray-400/50"
-                  style={{
-                    backgroundColor:
-                      projectLabels.find((l) => l.id === selectedValue)?.color || '#ccc',
-                  }}
-                />
-              )}
+                onChange={(labelId) => handleChange(cls, labelId)}
+                className="flex-1"
+                options={[{ value: '__skip__', name: 'Skip (ignore)' }, ...projectLabels.map(({ id, name, color }) => ({ value: id, name, color }))]}
+              />
             </div>
           )
         })}

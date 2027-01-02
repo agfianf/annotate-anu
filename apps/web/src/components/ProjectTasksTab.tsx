@@ -203,7 +203,7 @@ export default function ProjectTasksTab({ project }: { project: ProjectDetail })
                 New task
               </Button>
             )}
-            {!!tasks?.length && <ActionsMenu name={project.name} items={[{ icon: <Pentagon />, name: 'Simplify polygons', onClick: () => setSimplifying('project') }]} className="-mr-2" />}
+            {!!tasks?.length && <ActionsMenu label={`Actions for ${project.name}`} items={[{ icon: <Pentagon />, name: 'Simplify polygons', onClick: () => setSimplifying('project') }]} className="-mr-2" />}
           </>,
           actionsElement
         )}

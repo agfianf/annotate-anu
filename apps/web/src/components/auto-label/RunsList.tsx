@@ -4,6 +4,7 @@ import ConfirmationModal from '@/components/ConfirmationModal'
 import { RowsSkeleton } from '@/components/project-config/ConfigSkeleton'
 import { HeaderAction, ListBar, ListFrame, ListHead } from '@/components/project-config/ListParts'
 import { focusRow } from '@/components/project-config/rows'
+import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/button'
 import { Choice } from '@/components/ui/Choice'
 import { FilterMenu } from '@/components/ui/FilterMenu'
@@ -123,20 +124,13 @@ export function RunsList({ project, canManage, chosenId, onChoose, onNew }: Runs
           <>
             <ListBar>
               <SearchField label="Find a run" value={filter.search} onChange={(search) => setFilter({ ...filter, search })} className="min-w-0 @max-[520px]:flex-1 @min-[520px]:w-80" />
-              <span className="@max-[520px]:[&_[role=dialog]]:left-auto @max-[520px]:[&_[role=dialog]]:right-0">
+              <span className="">
                 <FilterMenu count={[filter.model, filter.person].filter(Boolean).length} onClear={() => setFilter({ ...filter, model: '', person: '' })}>
-                  <Choice isField label="Model" value={filter.model} onChange={(model) => setFilter({ ...filter, model })}>
-                    <option value="">Any model</option>
-                    {first?.models.map((name) => (
-                      <option key={name} value={name}>{name}</option>
-                    ))}
-                  </Choice>
-                  <Choice isField label="Started by" value={filter.person} onChange={(person) => setFilter({ ...filter, person })}>
-                    <option value="">Anyone</option>
-                    {first?.people.map(({ id, name }) => (
-                      <option key={id} value={id}>{name}{id === user?.id && ' (you)'}</option>
-                    ))}
-                  </Choice>
+                  <Choice isField label="Model" value={filter.model} onChange={(model) => setFilter({ ...filter, model })} options={[{ value: '', name: 'Any model' }, ...(first?.models ?? []).map((name) => ({ value: name, name }))]} />
+                  <Choice
+                    isField label="Started by" search="Find a person" value={filter.person} onChange={(person) => setFilter({ ...filter, person })}
+                    options={[{ value: '', name: 'Anyone' }, ...(first?.people ?? []).map(({ id, name }) => ({ value: id, name: id === user?.id ? `${name} (you)` : name, mark: <Avatar name={name} /> }))]}
+                  />
                 </FilterMenu>
               </span>
               <span className="sr-only" aria-live="polite">{isFiltered && first && plural(active.length + first.total_earlier, 'run')}</span>

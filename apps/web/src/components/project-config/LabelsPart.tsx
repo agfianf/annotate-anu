@@ -20,9 +20,10 @@ import { RowsSkeleton } from './ConfigSkeleton'
 import { LabelCrop } from './LabelCrop'
 import { LabelPanel } from './LabelPanel'
 import { LabelTag } from './LabelTag'
-import { Choice, HeaderAction, ListBar, ListFrame, ListHead, RowName } from './ListParts'
+import { Choice } from '@/components/ui/Choice'
+import { HeaderAction, ListBar, ListFrame, ListHead, RowName } from './ListParts'
 import { SearchField } from '@/components/ui/SearchField'
-import { RowMenu } from './RowMenu'
+import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { focusRow, neighbourOf, onRowClicked, rowClass } from './rows'
 import type { PartProps } from './types'
 import { useIsNear } from './useIsNear'
@@ -155,10 +156,8 @@ export function LabelsPart({ project, item, onChoose, onDraft, onChanged }: Part
                     setSort(next as LabelSort)
                     localStorage.setItem(SORT_KEY, next)
                   }}
-                >
-                  <option value="used">Most used first</option>
-                  <option value="project">Project order</option>
-                </Choice>
+                  options={[{ value: 'used', name: 'Most used first' }, { value: 'project', name: 'Project order' }]}
+                />
               )}
               {isLong && unusedCount > 0 && (
                 <Button variant="outline" size="sm" aria-pressed={isFilteringUnused} onClick={() => setIsUnusedOnly(!isUnusedOnly)} className={cn(isFilteringUnused && 'border-brand-500 bg-brand-50 text-brand-800')}>
@@ -339,7 +338,8 @@ const LabelRow = memo(function LabelRow({ label, digit, layout, overview, isCoun
         </span>
       )}
       <span className="flex justify-end">
-        <RowMenu
+        <ActionsMenu
+          className="size-8"
           label={`More for ${label.name}`}
           items={[
             ...(isUnused(overview) ? [] : [{ name: 'See its images in Explore', icon: <Image />, onClick: () => onExplore(label) }]),

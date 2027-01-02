@@ -4,7 +4,7 @@ import { ChevronRight, Plus, Settings } from '@/components/ui/icons';
 import { VisibilityToggleButton } from '@/components/ui/VisibilityToggleButton';
 import { shareWords } from '@/lib/share';
 import { cn } from '@/lib/utils';
-import { CheckMark, type CheckState } from '../CheckMark';
+import { CheckMark, type CheckState } from '@/components/ui/CheckMark';
 import { ColorDot } from '../ColorDot';
 import { ON_HOVER } from '../on-hover';
 import { ShareBar } from '../ShareBar';
@@ -122,7 +122,7 @@ export function UnifiedSidebarRow({
                     <Settings className="size-3.5" />
                   </button>
                 )}
-                {actions.length > 0 && <ActionsMenu name={name} items={actions} className="size-6" />}
+                {actions.length > 0 && <ActionsMenu label={`Actions for ${name}`} items={actions} className="size-6" />}
               </span>
             </span>
             {/* Whatever is hidden on the images says so all the time */}

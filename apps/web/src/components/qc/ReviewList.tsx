@@ -183,14 +183,7 @@ export function ReviewList() {
               <ListBar>
                 <SearchField label="Find a review" value={text} onChange={setText} className="flex-1 @min-[520px]:max-w-80" />
                 <FilterMenu count={projectId === undefined ? 0 : 1} onClear={() => chooseProject('')}>
-                  <Choice isField label="Project" value={projectId === undefined ? '' : String(projectId)} onChange={chooseProject}>
-                    <option value="">Any project</option>
-                    {withReviews.map(({ id, name }) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ))}
-                  </Choice>
+                  <Choice isField label="Project" value={projectId === undefined ? '' : String(projectId)} onChange={chooseProject} options={[{ value: '', name: 'Any project' }, ...withReviews.map(({ id, name }) => ({ value: String(id), name }))]} />
                 </FilterMenu>
                 <span className="sr-only" aria-live="polite">
                   {(appliedText || projectId !== undefined) && `${shown.length.toLocaleString()} of ${plural(reviews.length, 'review')}`}

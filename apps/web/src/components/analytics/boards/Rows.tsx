@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { CheckMark } from '@/components/explore/sidebar/CheckMark';
+import { CheckMark } from '@/components/ui/CheckMark';
 import { cn } from '@/lib/utils';
 import { ClearButton } from './ClearButton';
 

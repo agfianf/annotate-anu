@@ -24,6 +24,18 @@ import { ExportTimelineView } from './ExportTimelineView';
 
 type ViewMode = 'list' | 'timeline';
 const VIEW_KEY = 'exportHistoryViewMode';
+const ORDERS = [
+  { value: 'created_at-desc', name: 'Newest first' },
+  { value: 'created_at-asc', name: 'Oldest first' },
+  { value: 'version_number-desc', name: 'Highest number first' },
+  { value: 'version_number-asc', name: 'Lowest number first' },
+];
+const KINDS = [
+  { value: 'all', name: 'All kinds' },
+  { value: 'detection', name: 'Detection' },
+  { value: 'segmentation', name: 'Segmentation' },
+  { value: 'classification', name: 'Classification' },
+];
 const isRunning = ({ status }: Export) => status === 'pending' || status === 'processing';
 const byAge = (a: Export, b: Export) => Date.parse(a.created_at) - Date.parse(b.created_at);
 
@@ -134,27 +146,14 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
                 Compare two
               </Button>
             )}
-            <Choice label="View" value={view} onChange={(value) => changeView(value as ViewMode)}>
-              <option value="list">List</option>
-              <option value="timeline">Timeline</option>
-            </Choice>
+            <Choice label="View" value={view} onChange={(value) => changeView(value as ViewMode)} options={[{ value: 'list', name: 'List' }, { value: 'timeline', name: 'Timeline' }]} />
             {view === 'list' && (
-              <Choice label="Order" value={sort} onChange={setSort}>
-                <option value="created_at-desc">Newest first</option>
-                <option value="created_at-asc">Oldest first</option>
-                <option value="version_number-desc">Highest number first</option>
-                <option value="version_number-asc">Lowest number first</option>
-              </Choice>
+              <Choice label="Order" value={sort} onChange={setSort} options={ORDERS} />
             )}
             {/* It is at the right edge here, so its menu opens to the left */}
-            <span className="[&_[role=dialog]]:left-auto [&_[role=dialog]]:right-0">
+            <span className="">
               <FilterMenu count={mode === 'all' ? 0 : 1} onClear={() => setMode('all')}>
-                <Choice isField label="Kind of export" value={mode} onChange={(value) => setMode(value as ExportMode | 'all')}>
-                  <option value="all">All kinds</option>
-                  <option value="detection">Detection</option>
-                  <option value="segmentation">Segmentation</option>
-                  <option value="classification">Classification</option>
-                </Choice>
+                <Choice isField label="Kind of export" value={mode} onChange={(value) => setMode(value as ExportMode | 'all')} options={KINDS} />
               </FilterMenu>
             </span>
           </>

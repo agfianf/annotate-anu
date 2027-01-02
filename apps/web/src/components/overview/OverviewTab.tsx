@@ -168,13 +168,7 @@ export default function OverviewTab({ project }: { project: ProjectDetail }) {
             {isMaintainer(role) && (
               <div className="flex items-center gap-2.5 text-sm text-gray-900">
                 <span aria-hidden="true">Save for</span>
-                <Choice label="Save for" value={saveFor} onChange={(value) => setSaveFor(value as SaveFor)} className="max-w-none">
-                  {SAVE_FOR.map(({ id, label }) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </Choice>
+                <Choice label="Save for" value={saveFor} onChange={(value) => setSaveFor(value as SaveFor)} className="max-w-none" options={SAVE_FOR.map(({ id, label }) => ({ value: id, name: label }))} />
               </div>
             )}
             <Button size="sm" variant="open" className="xl:hidden" onClick={() => setIsPicking(true)}>

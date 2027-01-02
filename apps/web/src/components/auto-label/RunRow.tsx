@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { RowName } from '@/components/project-config/ListParts'
-import { RowMenu, type RowMenuItem } from '@/components/project-config/RowMenu'
+import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu'
 import { onRowClicked, rowClass } from '@/components/project-config/rows'
 import { Button } from '@/components/ui/button'
 import { RefreshCw, Trash2, X } from '@/components/ui/icons'
@@ -54,7 +54,7 @@ export function RunRow({ projectId, run, picture, isChosen, canManage, actions, 
       : run.suggested > 0
         ? { name: 'Review', onClick: () => void actions.review(run) }
         : open
-  const items: RowMenuItem[] = canManage
+  const items: ActionItem[] = canManage
     ? [
         ...(isActive(run) && !isBusy ? [{ name: run.status === 'waiting' ? 'Cancel' : 'Stop', icon: <X />, onClick: () => void actions.stop(run) }] : []),
         { name: 'Run again', icon: <RefreshCw />, onClick: () => void again() },
@@ -93,7 +93,7 @@ export function RunRow({ projectId, run, picture, isChosen, canManage, actions, 
         </Button>
       </span>
       <span className="@max-[760px]:absolute @max-[760px]:right-2 @max-[760px]:top-3">
-        <RowMenu label={`More for ${run.name}`} items={items} />
+        <ActionsMenu className="size-8" label={`More for ${run.name}`} items={items} />
       </span>
     </li>
   )

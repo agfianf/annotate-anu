@@ -1,3 +1,4 @@
+import { Choice } from '@/components/ui/Choice';
 import type { Split } from './types';
 
 interface SplitSelectProps {
@@ -7,19 +8,15 @@ interface SplitSelectProps {
   label: string;
 }
 
+const SPLITS = [
+  { value: '', name: 'No split' },
+  { value: 'train', name: 'Train' },
+  { value: 'val', name: 'Validation' },
+  { value: 'test', name: 'Test' },
+];
+
 export default function SplitSelect({ value, onChange, disabled, label }: SplitSelectProps) {
   return (
-    <select
-      aria-label={label}
-      className="field !w-auto !py-1.5 text-sm"
-      value={value ?? ''}
-      disabled={disabled}
-      onChange={(event) => onChange((event.target.value || null) as Split)}
-    >
-      <option value="">No split</option>
-      <option value="train">Train</option>
-      <option value="val">Validation</option>
-      <option value="test">Test</option>
-    </select>
+    <Choice label={label} value={value ?? ''} disabled={disabled} onChange={(split) => onChange((split || null) as Split)} options={SPLITS} />
   );
 }

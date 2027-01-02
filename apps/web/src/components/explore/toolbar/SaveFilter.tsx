@@ -4,15 +4,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
+import { Floating } from '@/components/ui/Floating';
 import { TextField } from '@/components/ui/TextField';
-import { usePopover } from '@/hooks/usePopover';
 import { describeError } from '@/lib/api-error';
 import type { ImageFilterContract } from '@/lib/explore-filter-contract';
 import { LONGEST_FILTER_NAME, saveFilter, savedFiltersKey } from '@/lib/saved-filters';
-
-/** Of the popover, and what stays free beside it. */
-const WIDTH = 320;
-const MARGIN = 16;
 
 interface SaveFilterProps {
   projectId: string;
@@ -39,10 +35,6 @@ function NameForm({ projectId, filters, anchor, onClose }: Omit<SaveFilterProps,
   const [name, setName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string>();
-  // While it is saved, it stays for the answer
-  const element = usePopover(() => { if (!isSaving) onClose(); }, anchor);
-  // The button wraps with the filters and can be at the right edge of the window
-  const [left] = useState(() => Math.min(0, window.innerWidth - MARGIN - WIDTH - anchor.getBoundingClientRect().left));
   const wanted = name.trim();
 
   const save = async () => {
@@ -61,7 +53,8 @@ function NameForm({ projectId, filters, anchor, onClose }: Omit<SaveFilterProps,
   };
 
   return (
-    <div ref={element} role="dialog" aria-label="Save filter" style={{ left, width: WIDTH }} className="absolute top-full z-40 mt-1.5 rounded-xs border border-rule bg-white p-4 text-left shadow-xl">
+    // While it is saved, it stays for the answer
+    <Floating anchor={anchor} onClose={() => { if (!isSaving) onClose(); }} role="dialog" aria-label="Save filter" className="w-80 p-4">
       <form
         noValidate
         onSubmit={(event) => {
@@ -81,6 +74,6 @@ function NameForm({ projectId, filters, anchor, onClose }: Omit<SaveFilterProps,
           <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={onClose}>Cancel</Button>
         </div>
       </form>
-    </div>
+    </Floating>
   );
 }

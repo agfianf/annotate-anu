@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { Floating } from '@/components/ui/Floating'
 import { Filter } from '@/components/ui/icons'
-import { usePopover } from '@/hooks/usePopover'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -17,8 +17,9 @@ interface FilterMenuProps {
 export function FilterMenu({ count, onClear, children }: FilterMenuProps) {
   const button = useRef<HTMLButtonElement>(null)
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const close = () => setAnchor(null)
   return (
-    <span className="relative">
+    <>
       <Button
         ref={button}
         variant="outline"
@@ -27,14 +28,14 @@ export function FilterMenu({ count, onClear, children }: FilterMenuProps) {
         aria-expanded={anchor !== null}
         aria-label={count > 0 ? `Filter, ${plural(count, 'filter')} on` : 'Filter'}
         onClick={() => setAnchor(anchor ? null : button.current)}
-        className={cn(count > 0 && 'border-brand-600 text-brand-700')}
+        className={cn('rounded-none', count > 0 && 'border-brand-600 text-brand-700')}
       >
         <Filter />
         Filter
         {count > 0 && <span className="type-figure text-brand-700">{count}</span>}
       </Button>
       {anchor && (
-        <Panel anchor={anchor} onClose={() => setAnchor(null)}>
+        <Floating anchor={anchor} onClose={close} most={560} role="dialog" aria-label="Filter" className="w-72 gap-4 overflow-y-auto p-4">
           {children}
           {count > 0 && (
             <Button
@@ -43,23 +44,14 @@ export function FilterMenu({ count, onClear, children }: FilterMenuProps) {
               className="-mb-1 w-full text-brand-700"
               onClick={() => {
                 onClear()
-                setAnchor(null)
+                close()
               }}
             >
               Clear the filters
             </Button>
           )}
-        </Panel>
+        </Floating>
       )}
-    </span>
-  )
-}
-
-function Panel({ anchor, onClose, children }: { anchor: HTMLElement; onClose: () => void; children: ReactNode }) {
-  const element = usePopover(onClose, anchor)
-  return (
-    <div ref={element} role="dialog" aria-label="Filter" className="absolute left-0 top-full z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] space-y-4 rounded-xs border border-rule bg-white p-4 shadow-xl">
-      {children}
-    </div>
+    </>
   )
 }

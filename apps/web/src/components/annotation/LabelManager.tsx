@@ -1,5 +1,6 @@
-import { useId, useMemo, useRef, useState, useSyncExternalStore, type SubmitEvent } from 'react'
+import { useMemo, useRef, useState, useSyncExternalStore, type SubmitEvent } from 'react'
 import toast from 'react-hot-toast'
+import { Choice } from '@/components/ui/Choice'
 import { ColorPickerPopup } from '@/components/ui/ColorPickerPopup'
 import { Edit3, Trash2 } from '@/components/ui/icons'
 import { Modal } from '@/components/ui/Modal'
@@ -8,7 +9,7 @@ import { getApiErrorMessage } from '@/lib/api-error'
 import { PRESET_COLORS } from '@/lib/colors'
 import { plural } from '@/lib/plural'
 import type { Annotation, Label } from '@/types/annotations'
-import { dialogButton, dialogSelect } from './dialog-styles'
+import { dialogButton } from './dialog-styles'
 
 /** The palette goes round the colour wheel, so labels made one after another take every seventh colour. */
 const DISTINCT_COLORS = PRESET_COLORS.map((_, i) => PRESET_COLORS[i * 7 % PRESET_COLORS.length])
@@ -157,18 +158,12 @@ function DeleteLabelDialog({ label, count, others, onClose, onConfirm }: {
   onConfirm: (target: string | null) => Promise<void>
 }) {
   const [target, setTarget] = useState<string | null>(others[0]?.id ?? null)
-  const selectId = useId()
   return (
     <Modal isOpen onClose={onClose} title={`Delete label "${label.name}"`} maxWidth="lg">
       <div className="space-y-4 text-sm">
         <p className="text-gray-800">This label has {plural(count, 'annotation')}. A deleted label cannot be brought back.</p>
         {target && (
-          <div>
-            <label htmlFor={selectId} className="mb-1.5 block font-medium text-gray-900">Move the annotations to</label>
-            <select id={selectId} value={target} onChange={event => setTarget(event.target.value)} className={dialogSelect}>
-              {others.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </div>
+          <Choice isField label="Move the annotations to" search="Find a label" value={target} onChange={setTarget} options={others.map(({ id, name, color }) => ({ value: id, name, color }))} />
         )}
         <div className="flex flex-wrap justify-end gap-3 pt-2">
           <button onClick={onClose} className={dialogButton.cancel}>Cancel</button>

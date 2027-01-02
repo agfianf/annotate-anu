@@ -188,7 +188,6 @@
 
   --shadow: 240 7% 6%;               /* under what floats */
   --field: #ffffff;
-  --field-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a5565' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   /* Labels and tags, see softColors() in lib/colors.ts */
   /* On the two halves of a tile, in both themes: white with a dark edge, as no picture hides that */
@@ -232,7 +231,6 @@
   --input: 240 6% 28%;
   --shadow: 0 0% 0%;
   --field: #1d1d21;
-  --field-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9a9b4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --readme-raw: #1d1d21;
 
   --tint: #ffffff;
@@ -407,6 +405,25 @@ body {
 }
 
 /* A number that changed because of something at the other end of the page */
+/* What floats: menus, lists, small panels. Over dialogs, because a dialog has lists too. Use it through `Floating`. */
+@utility floating {
+  position: fixed;
+  /* The same as a dialog. Both lie at the end of the page, so what was opened last is on top: a list in a dialog, and a question asked from a menu */
+  z-index: 50;
+  border: 1px solid var(--rule);
+  /* Square, with everything in it: DESIGN.md, rule 2 */
+  --radius-xs: 0px;
+  border-radius: 0;
+  background: hsl(var(--background));
+  box-shadow: 0 12px 28px -6px hsl(var(--shadow) / 0.18), 0 2px 6px hsl(var(--shadow) / 0.06);
+}
+@utility floating-in {
+  animation: anu-floating-in 120ms cubic-bezier(0.2, 0, 0, 1);
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 @utility count-changed {
   animation: anu-count-changed 2.4s ease-out;
   @media (prefers-reduced-motion: reduce) {
@@ -492,20 +509,11 @@ body {
     min-height: 2.25rem;
     padding: 0.4375rem 0.75rem;
     border: 1px solid var(--control-line);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     font-size: 0.875rem;
     background: var(--field);
     color: var(--text-1, var(--color-gray-900));
     transition: border-color 150ms, box-shadow 150ms;
-  }
-  /* The arrow of every list to choose from, instead of the one of the browser. Those with an arrow of their own set `appearance-none`. */
-  select.field:not(.appearance-none):not([multiple]) {
-    appearance: none;
-    padding-right: 2rem;
-    background-image: var(--field-arrow);
-    background-position: right 0.625rem center;
-    background-size: 0.875rem;
-    background-repeat: no-repeat;
   }
   .field::placeholder {
     color: var(--text-4, #667080);
@@ -540,6 +548,9 @@ body {
   }
 }
 
+@keyframes anu-floating-in {
+  from { opacity: 0; translate: 0 var(--from, -4px); }
+}
 @keyframes anu-count-changed {
   0%, 40% { background-color: var(--color-brand-600); color: #fff; }
 }

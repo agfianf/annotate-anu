@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
+import { Choice } from '@/components/ui/Choice'
 import { Square, Trash2 } from '@/components/ui/icons'
 import { promptImage } from '@/hooks/usePreparedImage'
 import { together, type Outcome } from '@/lib/detections'
@@ -80,15 +81,11 @@ export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, on
                   </button>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 shrink-0 rounded-xs border border-gray-400/50" style={{ backgroundColor: labels.find(l => l.id === box.labelId)?.color }} />
-                  <select
-                    value={box.labelId} disabled={isRunning} aria-label={`Label of box ${i + 1}`}
-                    onChange={event => onPromptBoxesChange(promptBoxes.map(other => other.id === box.id ? { ...other, labelId: event.target.value } : other))}
-                    className="field [--field-min:1.75rem] [--field-pad:0.25rem] [--field-size:0.75rem] min-w-0 flex-1"
-                  >
-                    <option value="">Select label...</option>
-                    {labels.map(label => <option key={label.id} value={label.id}>{label.name}</option>)}
-                  </select>
+                  <Choice
+                  isSmall isWide label={`Label of box ${i + 1}`} search="Find a label" placeholder="Choose a label" value={box.labelId} disabled={isRunning}
+                  onChange={labelId => onPromptBoxesChange(promptBoxes.map(other => other.id === box.id ? { ...other, labelId } : other))}
+                  options={labels.map(({ id, name, color }) => ({ value: id, name, color }))}
+                />
                 </div>
               </li>
             ))}

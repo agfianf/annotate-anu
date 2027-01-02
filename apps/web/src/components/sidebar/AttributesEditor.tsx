@@ -1,15 +1,11 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
+import { Choice } from '@/components/ui/Choice'
+import { Floating } from '@/components/ui/Floating'
 import { Check, Plus, Trash2, X } from '@/components/ui/icons'
-import { usePopover } from '@/hooks/usePopover'
 import type { AttributeValue } from '@/types/annotations'
 
 type ValueType = 'text' | 'number' | 'boolean'
 interface Line { id: number; name: string; type: ValueType; value: AttributeValue }
-
-const WIDTH = 296
-const HEIGHT = 340
-const MARGIN = 16
 
 const typeOf = (value: AttributeValue): ValueType => typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'text'
 
@@ -17,15 +13,6 @@ function convert(value: AttributeValue, type: ValueType): AttributeValue {
   if (type === 'boolean') return typeof value === 'string' ? value === 'true' : Boolean(value)
   if (type === 'number') return Number.isFinite(parseFloat(String(value))) ? parseFloat(String(value)) : 0
   return String(value)
-}
-
-/** Below the button it was opened with, or above it where the window ends. */
-function besideAnchor(anchor: HTMLElement) {
-  const { left, top, bottom } = anchor.getBoundingClientRect()
-  return {
-    left: Math.max(MARGIN, Math.min(left, innerWidth - WIDTH - MARGIN)),
-    ...(bottom + HEIGHT > innerHeight ? { bottom: Math.max(MARGIN, innerHeight - top + 8) } : { top: bottom + 8 }),
-  }
 }
 
 const fieldClass = 'min-w-0 px-1.5 py-1 text-xs rounded-xs border border-(--control-line) bg-white text-gray-800 focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600'
@@ -39,15 +26,13 @@ interface AttributesEditorProps {
 
 /** Names and values of an annotation's attributes, to be edited freely. */
 export function AttributesEditor({ attributes, anchor, onSave, onClose }: AttributesEditorProps) {
-  const element = usePopover(onClose, anchor)
-  const [position] = useState(() => besideAnchor(anchor))
   const [lines, setLines] = useState<Line[]>(() => Object.entries(attributes).map(([name, value], id) => ({ id, name, value, type: typeOf(value) })))
   const change = (id: number, patch: Partial<Line>) => setLines(lines.map(line => line.id === id ? { ...line, ...patch } : line))
   const names = lines.map(line => line.name.trim()).filter(Boolean)
   const isRepeated = new Set(names).size < names.length
 
-  return createPortal(
-    <div ref={element} role="dialog" aria-label="Attributes" className="fixed z-[9999] bg-white rounded-xs shadow-2xl border border-rule" style={{ width: WIDTH, ...position }}>
+  return (
+    <Floating anchor={anchor} onClose={onClose} role="dialog" aria-label="Attributes" className="w-74">
       <form
         onSubmit={event => {
           event.preventDefault()
@@ -63,19 +48,13 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
           {lines.map(({ id, name, type, value }, i) => (
             <div key={id} className="flex gap-1.5 items-center">
               <input type="text" autoFocus={!name} placeholder="Key" aria-label={`Name of attribute ${i + 1}`} value={name} onChange={event => change(id, { name: event.target.value })} className={`w-20 ${fieldClass}`} />
-              <select
-                value={type} aria-label={`Type of attribute ${i + 1}`} className={`w-[68px] ${fieldClass}`}
-                onChange={event => change(id, { type: event.target.value as ValueType, value: convert(value, event.target.value as ValueType) })}
-              >
-                <option value="text">Text</option>
-                <option value="number">Num</option>
-                <option value="boolean">Bool</option>
-              </select>
+              <Choice
+                isSmall label={`Type of attribute ${i + 1}`} value={type} className="w-[76px] shrink-0"
+                onChange={next => change(id, { type: next as ValueType, value: convert(value, next as ValueType) })}
+                options={[{ value: 'text', name: 'Text' }, { value: 'number', name: 'Num' }, { value: 'boolean', name: 'Bool' }]}
+              />
               {type === 'boolean' ? (
-                <select value={String(value)} aria-label={`Value of attribute ${i + 1}`} onChange={event => change(id, { value: event.target.value === 'true' })} className={`flex-1 ${fieldClass}`}>
-                  <option value="true">True</option>
-                  <option value="false">False</option>
-                </select>
+                <Choice isSmall isWide label={`Value of attribute ${i + 1}`} value={String(value)} onChange={next => change(id, { value: next === 'true' })} className="flex-1" options={[{ value: 'true', name: 'True' }, { value: 'false', name: 'False' }]} />
               ) : type === 'number' ? (
                 // Uncontrolled, so that "-" and "1." can be typed on the way to a number
                 <input type="number" step="any" placeholder="Value" aria-label={`Value of attribute ${i + 1}`} defaultValue={String(value)} onChange={event => change(id, { value: convert(event.target.value, 'number') })} className={`flex-1 ${fieldClass}`} />
@@ -99,7 +78,6 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
           <button type="submit" disabled={isRepeated} className="flex-1 py-1.5 rounded-xs transition-colors bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" />Save</button>
         </div>
       </form>
-    </div>,
-    document.body,
+    </Floating>
   )
 }

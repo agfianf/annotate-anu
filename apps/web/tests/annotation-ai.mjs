@@ -233,6 +233,20 @@ const tests = {
     assert.equal(new Set(list.map(a => a.imageId)).size, 3)
     assert.ok(requests.to('/inference/text').every(s => s.hasImage && s.size > 1000))
   },
+  async 'bbox prompt: after a label is chosen with the pointer, the keys are for the canvas again'(p) {
+    await withPictures(p, { '/inference/bbox': FOUND })
+    await p.clickButton('Bbox Prompt')
+    await wait(400)
+    await p.drag([50, 60], [200, 180])
+    await (await p.page.waitForSelector('aside [role=combobox], [role=combobox]')).click()
+    await (await p.page.waitForSelector('[role=listbox] [role=option]:last-child')).click()
+    await until(() => p.page.$('[role=listbox]'), list => !list, 'the list to close')
+    await until(() => p.page.evaluate(() => document.activeElement === document.body), Boolean, 'the focus to leave the dropdown')
+    await p.key('ArrowDown')
+    await wait(150)
+    assert.equal(await p.page.$('[role=listbox]'), null, 'an arrow opens the list again')
+  },
+
   async 'bbox prompt: sends the drawn boxes, which are no annotations'(p) {
     const requests = await withPictures(p, { '/inference/bbox': FOUND })
     await p.clickButton('Bbox Prompt')

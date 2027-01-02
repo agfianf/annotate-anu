@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { memo, useRef } from 'react'
 import { RowName } from '@/components/project-config/ListParts'
-import { RowMenu } from '@/components/project-config/RowMenu'
+import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { onRowClicked, rowClass } from '@/components/project-config/rows'
 import { useIsNear } from '@/components/project-config/useIsNear'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -83,7 +83,8 @@ export const ReviewRow = memo(function ReviewRow({ review, project, progress, ba
         </Link>
       </span>
       <span className="@max-[760px]:absolute @max-[760px]:right-2 @max-[760px]:top-3">
-        <RowMenu
+        <ActionsMenu
+          className="size-8"
           label={`More for ${review.name}`}
           items={
             canManage

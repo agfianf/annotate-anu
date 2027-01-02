@@ -12,6 +12,7 @@ import { loadVisibility } from '../src/hooks/useExploreVisibility'
 import { createSelectionStore } from '../src/lib/image-selection'
 import { assert, until } from './regression-tools'
 import { checkNothingLeft, checkOverview, checkSavedFilters } from './overview-regressions'
+import { checkDropdown } from './dropdown-regressions'
 import { checkSlowAndFailing } from './review-regressions'
 
 declare global {
@@ -186,9 +187,9 @@ async function run() {
     passed.push('the viewer closes on Escape after focus has left it')
 
     // The tag picker renders its panel through its own portal onto document.body, so it is a DOM
-    // sibling of the dialog. A focus trap built only from the dialog's subtree sent Tab off the
-    // panel's last control out of the page entirely, and skipped the panel from the dialog.
-    const focusableSelector = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+    // sibling of the dialog, at the very end of the page. Tab off its last control would lead out of
+    // the page entirely, and a focus trap built only from the dialog's subtree would skip it.
+    const focusableSelector = 'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
     const visibleFocusable = (root: HTMLElement) =>
       Array.from(root.querySelectorAll<HTMLElement>(focusableSelector)).filter(el => el.offsetParent !== null)
     const addTags = Array.from(dialog.querySelectorAll('button')).find(b => b.textContent?.includes('Add tags'))
@@ -202,7 +203,7 @@ async function run() {
     const lastPanelControl = panelControls[panelControls.length - 1]
     lastPanelControl.focus()
     lastPanelControl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
-    assert(dialog.contains(document.activeElement), 'Tab off the last control of a portal the dialog opened must stay in the dialog')
+    assert(document.activeElement === panelControls[0], 'Tab off the last control of an open panel goes on with its first, and not out of the page')
     // The panel sits after the dialog in the ring, so the dialog's last control is no longer the
     // end of it: Tab there is the browser's to handle and must not be wrapped back to the top.
     const dialogControls = visibleFocusable(dialog)
@@ -388,6 +389,7 @@ async function run() {
     await checkSlowAndFailing(passed)
     await checkOverview(passed)
     await checkSavedFilters(passed)
+    await checkDropdown(passed)
     await checkNothingLeft(passed)
 
     window.regressionResult = { passed }

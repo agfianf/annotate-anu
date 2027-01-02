@@ -159,7 +159,7 @@ export function ModelFiles({ registered, onRegistered }: ModelFilesProps) {
                           Use
                         </Button>
                       )}
-                      <ActionsMenu name={file.name} items={[{ icon: <Trash2 />, name: 'Delete the file', isDanger: true, onClick: () => setToDelete(file.name) }]} />
+                      <ActionsMenu label={`Actions for ${file.name}`} items={[{ icon: <Trash2 />, name: 'Delete the file', isDanger: true, onClick: () => setToDelete(file.name) }]} />
                     </div>
                   )}
                 </li>

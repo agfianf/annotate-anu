@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
+import { Avatar } from '@/components/ui/Avatar'
+import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
 import { membersApi } from '@/lib/api-client'
 import { describeError } from '@/lib/api-error'
@@ -74,28 +76,25 @@ export function AddMemberPanel({ projectId, onAdded, onClose }: { projectId: num
         <p className="px-6 py-4 text-sm text-gray-900">Everybody with an account is a member already.</p>
       ) : (
         <form id={formId} onSubmit={add} noValidate>
-          <label className="grid gap-1.5 border-b border-rule px-6 pb-5 pt-4 text-sm font-medium text-gray-800">
-            Person
-            <select
+          <div className="border-b border-rule px-6 pb-5 pt-4">
+            <Choice
+              isField
+              autoFocus
               id="member-person"
-              className="field h-9 !py-0 font-normal"
+              label="Person"
+              search="Find a person"
+              placeholder={users || loadError ? 'Choose a person' : 'Loading'}
+              empty={users ? 'Nobody to add' : loadError ? 'Could not load the people' : 'Loading'}
               value={chosen}
               aria-invalid={!!error || undefined}
               aria-describedby={message ? `${formId}-error` : undefined}
-              onChange={(event) => {
-                setChosen(event.target.value)
+              onChange={(person) => {
+                setChosen(person)
                 setError(null)
               }}
-              autoFocus
-            >
-              <option value="">{users || loadError ? 'Choose a person' : 'Loading'}</option>
-              {users?.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.full_name || user.username}, {user.email}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={(users ?? []).map((user) => ({ value: user.id, name: user.full_name || user.username, note: user.email, mark: <Avatar name={user.full_name || user.username} /> }))}
+            />
+          </div>
           <RoleChoice legend="What this person may do here" value={role} onChange={setRole} />
         </form>
       )}

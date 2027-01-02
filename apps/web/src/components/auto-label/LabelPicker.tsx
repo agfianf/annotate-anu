@@ -1,7 +1,4 @@
-import { useRef, useState } from 'react'
-import { LabelMenu } from '@/components/annotation/LabelMenu'
-import { ChevronDown } from '@/components/ui/icons'
-import { SoftTag } from '@/components/ui/SoftTag'
+import { Choice } from '@/components/ui/Choice'
 import type { ProjectDetail } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 
@@ -16,38 +13,6 @@ interface LabelPickerProps {
 }
 
 export function LabelPicker({ labels, value, of, onChange }: LabelPickerProps) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const label = labels.find(({ id }) => id === value)
-  return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={anchor !== null}
-        aria-label={`Label for ${of}: ${label?.name ?? 'none yet'}`}
-        onClick={() => setAnchor(anchor ? null : button.current)}
-        className={cn('flex h-9 w-36 shrink-0 items-center justify-between gap-1 rounded-xs border bg-white px-2 transition-colors hover:border-brand-300', label ? 'border-(--control-line)' : 'border-amber-500')}
-      >
-        {label ? <SoftTag name={label.name} color={label.color} title={label.name} className="min-w-0" /> : <span className="text-sm text-gray-600">Label</span>}
-        <ChevronDown className="size-3.5 shrink-0 text-gray-600" />
-      </button>
-      {anchor && (
-        <LabelMenu
-          labels={labels as never}
-          selectedLabelId={value ?? null}
-          annotations={[]}
-          anchor={anchor}
-          hasNoKeys
-          onSelect={(labelId) => {
-            onChange(labelId)
-            // Choosing takes the focus away, which is right on the annotation page only
-            setTimeout(() => button.current?.focus({ preventScroll: true }))
-          }}
-          onClose={() => setAnchor(null)}
-        />
-      )}
-    </>
-  )
+  const isKnown = labels.some(({ id }) => id === value)
+  return <Choice label={`Label for ${of}`} search="Find a label" placeholder="Label" value={value ?? ''} onChange={onChange} className={cn('w-36 shrink-0', !isKnown && 'border-amber-500')} options={labels.map(({ id, name, color }) => ({ value: id, name, color }))} />
 }

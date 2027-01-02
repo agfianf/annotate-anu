@@ -1,5 +1,6 @@
 /** Which tag each class of a model becomes. By default a class becomes a tag with its own name. */
 
+import { Choice } from '@/components/ui/Choice';
 import { ColorField } from '@/components/ui/ColorField';
 import type { UncategorizedClassConfig } from '@/lib/classification-client';
 import type { TagCategory } from '@/lib/data-management-client';
@@ -30,36 +31,30 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
     }
     if (target === 'existing') {
       return (
-        <select aria-label={`Tag for ${name}`} value={categoryTags[name] ?? ''} onChange={(event) => mapping.setCategoryTags((previous) => ({ ...previous, [name]: event.target.value }))} className="field">
-          <option value="">No tag</option>
-          {labelTags.map((tag) => (
-            <option key={tag.id} value={tag.id}>{tag.name}</option>
-          ))}
-        </select>
+        <Choice
+          isWide label={`Tag for ${name}`} search="Find a tag" value={categoryTags[name] ?? ''} onChange={(tagId) => mapping.setCategoryTags((previous) => ({ ...previous, [name]: tagId }))}
+          options={[{ value: '', name: 'No tag' }, ...labelTags.map((tag) => ({ value: tag.id, name: tag.name, color: tag.color }))]}
+        />
       );
     }
     const choice = uncategorized[name] ?? { action: 'create', tagName: name };
     const set = (next: UncategorizedClassConfig) => mapping.setUncategorized((previous) => ({ ...previous, [name]: next }));
     return (
       <div className="flex gap-2">
-        <select
-          aria-label={`New or existing tag for ${name}`}
+        <Choice
+          label={`New or existing tag for ${name}`}
           value={choice.action}
-          onChange={(event) => set(event.target.value === 'create' ? { action: 'create', tagName: name } : { action: 'existing' })}
-          className="field w-auto"
-        >
-          <option value="create">New tag</option>
-          {looseTags.length > 0 && <option value="existing">Existing tag</option>}
-        </select>
+          onChange={(action) => set(action === 'create' ? { action: 'create', tagName: name } : { action: 'existing' })}
+          className="shrink-0"
+          options={[{ value: 'create', name: 'New tag' }, ...(looseTags.length > 0 ? [{ value: 'existing', name: 'Existing tag' }] : [])]}
+        />
         {choice.action === 'create' ? (
           <input aria-label={`Name of the tag for ${name}`} value={choice.tagName ?? ''} placeholder={name} onChange={(event) => set({ action: 'create', tagName: event.target.value })} className="field" />
         ) : (
-          <select aria-label={`Tag for ${name}`} value={choice.existingTagId ?? ''} onChange={(event) => set({ action: 'existing', existingTagId: event.target.value })} className="field">
-            <option value="">Choose a tag</option>
-            {looseTags.map((tag) => (
-              <option key={tag.id} value={tag.id}>{tag.name}</option>
-            ))}
-          </select>
+          <Choice
+            isWide label={`Tag for ${name}`} search="Find a tag" placeholder="Choose a tag" value={choice.existingTagId ?? ''} onChange={(existingTagId) => set({ action: 'existing', existingTagId })}
+            options={looseTags.map((tag) => ({ value: tag.id, name: tag.name, color: tag.color }))}
+          />
         )}
       </div>
     );
@@ -78,20 +73,17 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
       </fieldset>
 
       {target === 'existing' && (
-        <select
-          aria-label="Tag group"
+        <Choice
+          isWide
+          label="Tag group"
+          placeholder="Choose a tag group"
           value={categoryId}
-          onChange={(event) => {
-            mapping.setCategoryId(event.target.value);
+          onChange={(id) => {
+            mapping.setCategoryId(id);
             mapping.setCategoryTags({});
           }}
-          className="field"
-        >
-          <option value="">Choose a tag group</option>
-          {labels.map((label) => (
-            <option key={label.id} value={label.id ?? ''}>{label.display_name || label.name}</option>
-          ))}
-        </select>
+          options={labels.map((label) => ({ value: label.id ?? '', name: label.display_name || label.name, color: label.color }))}
+        />
       )}
       {target === 'create' && (
         <div className="flex gap-2">

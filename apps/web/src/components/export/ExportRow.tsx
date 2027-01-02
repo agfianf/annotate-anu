@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { RowMenu } from '@/components/project-config/RowMenu';
+import { ActionsMenu } from '@/components/ui/ActionsMenu';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from '@/components/ui/icons';
 import { SoftTag } from '@/components/ui/SoftTag';
@@ -116,7 +116,7 @@ export function ExportRow({ item, projectId, isDownloading, onDownload, onDelete
         )}
       </span>
       <span className="@max-[760px]:absolute @max-[760px]:right-2 @max-[760px]:top-3">
-        <RowMenu label={`More for ${title.toLowerCase()}`} items={[{ name: 'Delete', icon: <Trash2 />, onClick: onDelete, isDanger: true }]} />
+        <ActionsMenu className="size-8" label={`More for ${title.toLowerCase()}`} items={[{ name: 'Delete', icon: <Trash2 />, onClick: onDelete, isDanger: true }]} />
       </span>
     </li>
   );

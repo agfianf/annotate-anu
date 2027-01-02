@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { memo, useId, useRef, useState } from 'react'
+import { Floating } from '@/components/ui/Floating'
 import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu'
 import { Avatar } from '@/components/ui/Avatar'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -7,7 +8,6 @@ import { Archive, ArchiveRestore, ChevronDown, Tags, Trash2 } from '@/components
 import { ProgressLine } from '@/components/ui/ProgressBar'
 import { SoftTag } from '@/components/ui/SoftTag'
 import { StatusDot } from '@/components/ui/StatusDot'
-import { usePopover } from '@/hooks/usePopover'
 import type { Project } from '@/lib/api-client'
 import { formatDate, plural } from '@/lib/format'
 import type { ProjectOverview } from '@/lib/previews'
@@ -76,7 +76,7 @@ export const ProjectCard = memo(function ProjectCard({ project, overview, onActi
           {isArchived && <StatusDot status="Archived" className="text-gray-600" />}
           {description && <p className="line-clamp-2 text-sm text-gray-600 [overflow-wrap:anywhere]">{description}</p>}
         </div>
-        {items.length > 0 && <ActionsMenu name={name} className={cn(ON_TOP, '-mr-2.5 -mt-2 shrink-0 scroll-mt-10 lg:scroll-mt-24')} items={items} />}
+        {items.length > 0 && <ActionsMenu label={`Actions for ${name}`} className={cn(ON_TOP, '-mr-2.5 -mt-2 shrink-0 scroll-mt-10 lg:scroll-mt-24')} items={items} />}
       </div>
 
       {overview === undefined ? <NumbersLoading /> : <Numbers project={project} overview={overview} onTag={onTag} />}
@@ -168,17 +168,9 @@ function Labels({ name, labels }: { name: string; labels: ProjectOverview['label
   )
 }
 
-/** The highest it gets, for the choice between below and above. */
-const LIST_HEIGHT = 208
-
 function LabelList({ id, name, labels, anchor, onClose }: { id: string; name: string; labels: ProjectOverview['labels']; anchor: HTMLElement; onClose: () => void }) {
-  const element = usePopover(onClose, anchor)
-  const [isAbove] = useState(() => {
-    const { top, bottom } = anchor.getBoundingClientRect()
-    return bottom + LIST_HEIGHT > innerHeight && top > LIST_HEIGHT
-  })
   return (
-    <div ref={element} id={id} className={cn('absolute -inset-x-3 z-10 max-h-[200px] overflow-y-auto overscroll-contain rounded-xs border border-rule bg-white p-3 shadow-xl', isAbove ? 'bottom-full mb-1' : 'top-full mt-1')}>
+    <Floating id={id} anchor={anchor} onClose={onClose} most={200} className="w-80 overflow-y-auto overscroll-contain p-3">
       <ul aria-label={`Labels of ${name}`} className="flex flex-wrap gap-1.5">
         {labels.slice(0, MOST_LABELS).map(({ id: labelId, name: label, color }) => (
           <li key={labelId} className="flex max-w-full">
@@ -187,7 +179,7 @@ function LabelList({ id, name, labels, anchor, onClose }: { id: string; name: st
         ))}
         {labels.length > MOST_LABELS && <li className="text-xs leading-6 text-gray-600">{labels.length - MOST_LABELS} more</li>}
       </ul>
-    </div>
+    </Floating>
   )
 }
 

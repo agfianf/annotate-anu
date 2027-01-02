@@ -56,14 +56,14 @@ function OneCategory({ categories, categoryId, onChange }: { categories: TagCate
 
   return (
     <>
-      <Choice isField label="Tag category" value={categoryId ?? ''} onChange={onChange}>
-        <option value="">Choose a category</option>
-        {categories.map((category) => (
-          <option key={category.id} value={category.id}>
-            {nameOf(category)} ({plural(category.tags.length, 'tag')})
-          </option>
-        ))}
-      </Choice>
+      <Choice
+        isField
+        label="Tag category"
+        placeholder="Choose a category"
+        value={categoryId ?? ''}
+        onChange={onChange}
+        options={categories.map((category) => ({ value: category.id ?? '', name: nameOf(category), color: category.color, detail: plural(category.tags.length, 'tag') }))}
+      />
       {chosen && (
         <div>
           <p className="mb-2 text-sm text-gray-600">Classes from this category:</p>

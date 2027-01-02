@@ -57,11 +57,10 @@ export function ExploreToolbar({
           Filters
         </Button>
         <MultiTaskSelect tasks={tasks} selectedTaskIds={selectedTaskIds} onChange={setSelectedTaskIds} />
-        <Choice label="Annotated or not" value={isAnnotatedFilter === undefined ? '' : String(isAnnotatedFilter)} onChange={(value) => setIsAnnotatedFilter(value === '' ? undefined : value === 'true')}>
-          <option value="">Any status</option>
-          <option value="true">Annotated</option>
-          <option value="false">Not annotated</option>
-        </Choice>
+        <Choice
+          label="Annotated or not" value={isAnnotatedFilter === undefined ? '' : String(isAnnotatedFilter)} onChange={(value) => setIsAnnotatedFilter(value === '' ? undefined : value === 'true')}
+          options={[{ value: '', name: 'Any status' }, { value: 'true', name: 'Annotated' }, { value: 'false', name: 'Not annotated' }]}
+        />
 
         <div className="flex items-center gap-2 sm:ml-auto">
           {/* A phone shows one image a row. */}
@@ -69,7 +68,7 @@ export function ExploreToolbar({
             <GridSlider value={gridSize} onChange={onGridSizeChange} />
           </div>
           {bar.sets && <SetsButton set={bar.sets} canAnnotate={!!bar.set} />}
-          {!bar.objects && <HighlightButton {...highlight} levelsClassName="left-0 sm:left-auto sm:right-0" />}
+          {!bar.objects && <HighlightButton {...highlight} />}
           <Button variant="outline" size="sm" onClick={onExport} aria-label="Export" title="Export" className="w-9 px-0">
             <Download />
           </Button>

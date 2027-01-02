@@ -161,13 +161,7 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
       <div className="-m-6 divide-y divide-rule">
         <div className={cn(part, 'space-y-4')}>
           {scopes.length > 1 && (
-            <Choice isField label="Images" value={scope.id} onChange={setScopeId}>
-              {scopes.map(({ id, label }) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </Choice>
+            <Choice isField label="Images" value={scope.id} onChange={setScopeId} options={scopes.map(({ id, label }) => ({ value: id, name: label }))} />
           )}
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium text-gray-800">Annotations</legend>
@@ -194,13 +188,7 @@ export function ExportDialog({ projectId, scopes, onClose }: ExportDialogProps) 
         </div>
 
         <div className={cn(part, 'grid items-end gap-4 sm:grid-cols-2')}>
-          <Choice isField label="Format" value={config.output_format} onChange={(format) => change({ output_format: format as ExportOutputFormat })}>
-            {mode.formats.map(({ id, label }) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </Choice>
+          <Choice isField label="Format" value={config.output_format} onChange={(format) => change({ output_format: format as ExportOutputFormat })} options={mode.formats.map(({ id, label }) => ({ value: id, name: label }))} />
           {config.output_format === 'image_folder' ? (
             <p className="text-sm text-gray-700">The image files are always in it. Images without a class are left out.</p>
           ) : (

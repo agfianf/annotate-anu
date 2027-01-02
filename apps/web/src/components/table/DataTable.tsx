@@ -14,6 +14,7 @@ import {
   type LegacyColumnDef,
 } from '@tanstack/react-table/legacy';
 import { useState, type ReactNode } from 'react';
+import { Choice } from '@/components/ui/Choice';
 import { ArrowDown, ArrowUp } from '@/components/ui/icons';
 import { useIsNarrow } from '@/hooks/useIsNarrow';
 import { cn } from '@/lib/utils';
@@ -65,20 +66,21 @@ export function DataTable<Row extends RowData>({
         {data.length > 1 && (
           <label className="flex items-center gap-2 border-b border-rule bg-band px-4 py-2 text-xs font-medium text-gray-600">
             Sort by
-            <select
-              className="field !w-auto !py-1 text-sm"
+            <Choice
+              label="Sort by"
               value={sorting[0] ? `${sorting[0].id}:${sorting[0].desc ? 'desc' : 'asc'}` : ''}
-              onChange={({ target: { value } }) => {
+              onChange={(value) => {
                 const [id, direction] = value.split(':');
                 setSorting(id ? [{ id, desc: direction === 'desc' }] : []);
               }}
-            >
-              <option value="">Usual order</option>
-              {sortable.flatMap(({ id, columnDef }) => [
-                <option key={`${id}:asc`} value={`${id}:asc`}>{columnDef.header as string}, up</option>,
-                <option key={`${id}:desc`} value={`${id}:desc`}>{columnDef.header as string}, down</option>,
-              ])}
-            </select>
+              options={[
+                { value: '', name: 'Usual order' },
+                ...sortable.flatMap(({ id, columnDef }) => [
+                  { value: `${id}:asc`, name: `${columnDef.header as string}, up` },
+                  { value: `${id}:desc`, name: `${columnDef.header as string}, down` },
+                ]),
+              ]}
+            />
           </label>
         )}
         <ul aria-label={label} className="divide-y divide-rule">
@@ -136,7 +138,7 @@ export function DataTable<Row extends RowData>({
                 // Menus opened from a cell render elsewhere, yet their clicks bubble through React to here.
                 const target = event.target as HTMLElement;
                 if (!event.currentTarget.contains(target)) return;
-                if (target.closest('a, button, input, select, label, [role="button"]')) return;
+                if (target.closest('a, button, input, label, [role="button"]')) return;
                 if (window.getSelection()?.toString()) return;
                 onRowClick(row.original);
               }}

@@ -4,6 +4,10 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- **Every dropdown looks and works the same:** square, with the chosen row in light blue and a tick. Lists of 8 or more options have a search, and lists of labels, people and tags always have one. The arrow keys work everywhere, and in a list without a search so do Home, End and the first letter of a name. Escape closes only the list and not the dialog behind it. A list turns to the side with room and stays at its button while the page scrolls.
+
 ## [0.13.0] - 2027-01-02
 
 ### Added

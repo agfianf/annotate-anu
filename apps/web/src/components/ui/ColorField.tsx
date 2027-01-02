@@ -26,11 +26,11 @@ export function ColorField({ value, onChange, label, text }: ColorFieldProps) {
         aria-expanded={isOpen}
         title={label}
         className={cn(
-          'flex shrink-0 items-center rounded-xs border border-gray-300 bg-white transition-colors hover:border-brand-500',
+          'flex shrink-0 items-center rounded-none border border-(--control-line) bg-white transition-colors hover:border-brand-500',
           text ? 'h-[38px] w-full gap-2 bg-[var(--field)] px-[11px] text-sm font-normal text-gray-900' : 'h-10 w-10 justify-center'
         )}
       >
-        <span className={cn('shrink-0 rounded-xs border border-black/10', text ? 'size-4' : 'h-6 w-6')} style={{ backgroundColor: value }} />
+        <span className={cn('shrink-0 border border-black/10', text ? 'size-4' : 'h-6 w-6')} style={{ backgroundColor: value }} />
         {text && (
           <>
             <span className="min-w-0 flex-1 truncate text-left">{text}</span>
