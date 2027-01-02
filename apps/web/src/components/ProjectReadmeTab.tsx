@@ -124,7 +124,7 @@ export default function ProjectReadmeTab({ project }: { project: ProjectDetail }
           action={canEdit && <Button onClick={() => setDraft(DEFAULT_README)}>Write the README</Button>}
         >
           {canEdit
-            ? 'Tell annotators what to mark and how. The README opens first once it exists.'
+            ? 'Tell annotators what to mark and how. They find it here and on the overview.'
             : 'The project owner has not written any guidelines yet.'}
         </EmptyState>
       )}

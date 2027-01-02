@@ -78,9 +78,9 @@ const loginSearchSchema = z.object({
 // instead of failing route validation.
 const projectDetailSearchSchema = z
   .object({
-    // Without a tab, the page opens the README when the project has one and the tasks otherwise.
+    // Without a tab, the page opens the overview.
     // `history` is what the versions were called when there were only exports; old links still say it.
-    tab: z.enum(['readme', 'tasks', 'configuration', 'versions', 'history', 'explore', 'auto-label']).transform((tab) => (tab === 'history' ? 'versions' : tab)).optional().catch(undefined),
+    tab: z.enum(['overview', 'readme', 'tasks', 'configuration', 'versions', 'history', 'explore', 'auto-label']).transform((tab) => (tab === 'history' ? 'versions' : tab)).optional().catch(undefined),
     fullview: z.coerce.boolean().optional(),
     /** The task whose details are open next to the list. */
     task: z.coerce.number().int().optional().catch(undefined),

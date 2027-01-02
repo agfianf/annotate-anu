@@ -25,6 +25,8 @@ export interface PanelKind {
   Body: ComponentType<PanelProps>;
   /** At the end of the strip: a link to where one acts, or a figure. */
   End?: ComponentType<PanelProps>;
+  /** What can be chosen about it while the board is edited, above the body, which does not react then. */
+  Setting?: ComponentType<PanelProps & { onChange: (to: Partial<BoardPanel>) => void }>;
 }
 
 export const isMaintainer = (role: ProjectDetail['user_role']) => role === 'owner' || role === 'maintainer';

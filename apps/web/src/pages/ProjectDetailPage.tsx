@@ -1,9 +1,10 @@
-/** One project: its README, tasks, configuration, versions, image explorer and auto-label runs. */
+/** One project: its overview, README, tasks, configuration, versions, image explorer and auto-label runs. */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Suspense, type ReactNode } from 'react';
 import ProjectTabs from '@/components/ProjectTabs';
+import { OverviewSkeleton } from '@/components/overview/OverviewSkeleton';
 import { ConfigSkeleton } from '@/components/project-config/ConfigSkeleton';
 import { TableSkeleton } from '@/components/table/DataTable';
 import { BackLink } from '@/components/ui/BackLink';
@@ -27,12 +28,14 @@ import {
   ProjectAutoLabelTab,
   ProjectConfigurationTab,
   ProjectExploreTab,
+  ProjectOverviewTab,
   ProjectReadmeTab,
   ProjectTasksTab,
   ProjectVersionsTab,
 } from './projectTabs';
 
 function TabFallback({ tab }: { tab: ProjectTabId }) {
+  if (tab === 'overview') return <OverviewSkeleton />;
   if (tab === 'tasks') return <TasksSkeleton />;
   if (tab === 'configuration') return <ConfigSkeleton />;
   return (
@@ -65,8 +68,7 @@ export default function ProjectDetailPage() {
   const queryClient = useQueryClient();
   const { data: project, error, isFetching, refetch } = useQuery(projectQuery(projectId));
 
-  // Until the project is known, the tasks are the best guess: most projects have no README.
-  const activeTab: ProjectTabId = search.tab ?? (project?.readme?.trim() ? 'readme' : 'tasks');
+  const activeTab: ProjectTabId = search.tab ?? 'overview';
   const isExplore = activeTab === 'explore';
   useWarmExplore(projectId, !isExplore);
   // Others who open the address of a form get the list
@@ -116,8 +118,8 @@ export default function ProjectDetailPage() {
     );
   }
 
-  // Explore, the tasks, the configuration, the versions and the auto-label runs fill the window up to its edges, the other sections are pages with room around them.
-  const hasOwnActions = activeTab === 'tasks' || activeTab === 'configuration' || activeTab === 'versions' || activeTab === 'auto-label';
+  // Explore, the overview, the tasks, the configuration, the versions and the auto-label runs fill the window up to its edges, the other sections are pages with room around them.
+  const hasOwnActions = activeTab === 'overview' || activeTab === 'tasks' || activeTab === 'configuration' || activeTab === 'versions' || activeTab === 'auto-label';
   const isFlush = isExplore || hasOwnActions;
   // What shows images gets the whole width of the window. The bar of Explore does not, so that the sections stay in their place from one to the next.
   const isWide = isExplore || below?.isWide;
@@ -145,7 +147,7 @@ export default function ProjectDetailPage() {
           title={project ? <ProjectName key={project.id} id={project.id} name={project.name} /> : <span role="status" aria-label="Loading the project" className="skeleton mt-1 block h-4 w-40" />}
           tabs={<ProjectTabs projectId={projectId} activeTab={activeTab} onIntent={(tab) => void prefetchProjectTab(queryClient, projectId, tab)} />}
         >
-          {/* The tasks, the labels, the members, the versions and the runs have their own action in this place. */}
+          {/* The overview, the tasks, the labels, the members, the versions and the runs have their own action in this place. */}
           <div id={PROJECT_ACTIONS_ID} className="flex items-center gap-2 empty:hidden" />
           {project && !hasOwnActions && <Facts project={project} />}
         </PageHeader>
@@ -157,6 +159,8 @@ export default function ProjectDetailPage() {
             <ProjectExploreTab projectId={projectId} />
           ) : !project ? (
             <TabFallback tab={activeTab} />
+          ) : activeTab === 'overview' ? (
+            <ProjectOverviewTab key={project.id} project={project} />
           ) : activeTab === 'readme' ? (
             <ProjectReadmeTab key={project.id} project={project} />
           ) : activeTab === 'configuration' ? (
