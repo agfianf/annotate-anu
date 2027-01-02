@@ -4,6 +4,8 @@ import { PROJECT_ACTIONS_ID } from '../src/components/projectActions'
 import { FilterBar } from '../src/components/explore/toolbar/FilterBar'
 import OverviewTab from '../src/components/overview/OverviewTab'
 import { FilterChoice } from '../src/components/overview/panels/FilterParts'
+import { LookPanel } from '../src/components/overview/panels/LookPanel'
+import { VersionsPanel } from '../src/components/overview/panels/VersionsPanel'
 import apiClient, { type ProjectDetail } from '../src/lib/api-client'
 import { DEFAULT_FILTERS } from '../src/lib/explore-filter-contract'
 import type { Board, BoardPanel, SaveFor } from '../src/lib/overview-client'
@@ -227,4 +229,54 @@ export async function checkSavedFilters(passed: string[]) {
   maintainer.close()
   apiClient.defaults.adapter = before
   passed.push('a maintainer deletes a saved filter after a question, and others cannot')
+}
+
+/** What needs a look was fixed by somebody else while the panel was open: Explore would show every image of the project for an empty list. */
+export async function checkNothingLeft(passed: string[]) {
+  const sample = { shared_image_id: null, width: 10, height: 10, job: { id: 1, number: 1, task_id: 1, task_name: 'Night' }, shapes: [], value: null, detail: null }
+  const server = { isFixed: false, asked: [] as string[], made: 0 }
+  const before = apiClient.defaults.adapter
+  apiClient.defaults.adapter = async (config) => {
+    const answer = (data: unknown) => ({ data: { data }, status: 200, statusText: '', headers: {}, config })
+    const path = config.url!
+    if (config.method === 'post') server.made++
+    if (path.endsWith('/overview/look/twice')) {
+      server.asked.push(config.params?.approved ? 'approved' : 'all')
+      server.isFixed = true
+      return answer({ job_image_ids: [], shared_image_ids: [], matches: {} })
+    }
+    if (path.endsWith('/overview/look')) return answer({ state: 'ready', looked_at: '2027-01-02T10:00:00Z', kinds: server.isFixed ? [] : [{ kind: 'twice', objects: 2, images: 2, samples: [{ ...sample, image_id: 'a' }, { ...sample, image_id: 'b' }] }] })
+    if (path.endsWith('/overview/versions')) return answer({ since: { new: 3, changed: 0, same: 0, gone: 0 }, newest: null, drawn_twice: server.isFixed ? 0 : 3 })
+    if (path.endsWith('/versions')) return answer({ versions: [], total: 0 })
+    return answer([])
+  }
+  const panel = { id: 'any', span: 12 }
+  const isSaid = (host: HTMLElement) => host.textContent!.includes('Nothing is left to fix here')
+
+  for (const name of ['Show in Explore', 'Fix these 2 as a set']) {
+    server.isFixed = false
+    const look = show(<LookPanel project={project} panel={panel} />)
+    await until(() => !!look.button(name))
+    look.button(name)!.click()
+    await until(() => isSaid(look.host) && look.host.textContent!.includes('Nothing looks wrong'))
+    look.close()
+  }
+  assert(!server.made, 'No set is made of nothing')
+
+  server.isFixed = false
+  server.asked = []
+  const versions = show(<VersionsPanel project={project} panel={panel} />)
+  await until(() => !!versions.button('Fix them first'))
+  versions.button('Fix them first')!.click()
+  await until(() => isSaid(versions.host) && !versions.button('Fix them first'))
+  assert(server.asked.join() === 'approved', 'The warning is about approved images, so only those are asked for')
+  versions.close()
+
+  server.isFixed = false
+  const annotator = show(<VersionsPanel project={{ ...project, user_role: 'annotator' }} panel={panel} />)
+  await until(() => annotator.host.textContent!.includes('to be drawn twice'))
+  assert(!annotator.button('Fix them first'), 'The images can be in jobs of others, so an annotator gets no button')
+  annotator.close()
+  apiClient.defaults.adapter = before
+  passed.push('when what needs a look was fixed meanwhile, the panels say so and do not open the whole project')
 }

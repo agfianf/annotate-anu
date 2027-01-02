@@ -1,7 +1,7 @@
 /** How the approved images differ from the newest version, and the last versions with their downloads. */
 
 import { PanelError } from '@/components/home/parts';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
@@ -22,6 +22,7 @@ import { versionsFinding, versionsLegend } from '@/lib/overview-work';
 import { cn } from '@/lib/utils';
 import { isMaintainer, type PanelProps } from '../panel';
 import { explorePlace } from './explore-places';
+import { sayNothingIsLeft } from './useLookActions';
 import { Found, StripLink } from './WorkParts';
 import { PADDED, ROW } from './work-parts';
 
@@ -44,15 +45,17 @@ export function VersionsEnd({ project }: PanelProps) {
   );
 }
 
-/** Shows the images with objects that are there twice in Explore. Which ones is only asked for when somebody wants to see them. */
+/** Shows the approved images with objects that are there twice in Explore. Which ones is only asked for when somebody wants to see them. */
 function DrawnTwice({ objects, projectId, canFix }: { objects: number; projectId: number; canFix: boolean }) {
+  const client = useQueryClient();
   const navigate = useNavigate();
   const [isBusy, setIsBusy] = useState(false);
   const open = async () => {
     setIsBusy(true);
     try {
-      const { shared_image_ids } = await readLookImages(projectId, 'twice');
-      await navigate(explorePlace(projectId, { image_uids: [...new Set(shared_image_ids)].slice(0, MOST_IN_ADDRESS) }));
+      const { shared_image_ids } = await readLookImages(projectId, 'twice', true);
+      if (shared_image_ids.length === 0) sayNothingIsLeft(client, projectId);
+      else await navigate(explorePlace(projectId, { image_uids: [...new Set(shared_image_ids)].slice(0, MOST_IN_ADDRESS) }));
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'The images could not be found'));
     }
@@ -91,7 +94,7 @@ function Now({ now, project }: { now: VersionsNow; project: PanelProps['project'
           ))}
         </ul>
       )}
-      {!!drawn_twice && approved > 0 && <DrawnTwice objects={drawn_twice} projectId={project.id} canFix={project.user_role !== 'viewer'} />}
+      {!!drawn_twice && approved > 0 && <DrawnTwice objects={drawn_twice} projectId={project.id} canFix={canCreate} />}
       {approved > 0 && !isSame && (canCreate ? (
         <Link to="/dashboard/projects/$projectId" params={{ projectId: String(project.id) }} search={{ tab: 'versions', version: 'new' }} className={cn(buttonVariants({ variant: 'open', size: 'sm' }), 'mt-4')}>
           Create version

@@ -258,6 +258,8 @@ test('history: labels, images, sets, versions, members and the rest', () => {
   assert.equal(one('set', 'added', 'Large cars', { count: 1 }), 'Alex added 1 image to the temporary set Large cars')
   assert.equal(one('set', 'removed', 'Large cars', { count: 2 }), 'Alex removed 2 images from the temporary set Large cars')
   assert.equal(one('set', 'deleted', 'Large cars'), 'Alex deleted the temporary set Large cars')
+  assert.equal(one('set', 'deleted', null, { count: 12 }), 'Alex deleted 12 temporary sets')
+  assert.equal(one('set', 'deleted', null, { count: 1 }), 'Alex deleted a temporary set')
   assert.equal(one('version', 'created', '3', { count: 500 }), 'Alex created version 3, 500 images')
   assert.equal(one('version', 'created', 'Version 3'), 'Alex created version 3')
   assert.equal(one('version', 'deleted', '3'), 'Alex deleted version 3')

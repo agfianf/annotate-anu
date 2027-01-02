@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.dependencies.database import TransactionConn
 from app.dependencies.rbac import ProjectPermission
@@ -35,9 +35,16 @@ async def get_look(project: Anybody, connection: TransactionConn):
 
 
 @router.get("/look/{kind}", response_model=JsonResponse[LookImages, None])
-async def get_look_images(kind: LookKind, project: Anybody, connection: TransactionConn):
-    """All images of one kind, the worst first and at most 500, to open them in Explore or to make a set of them."""
-    found = await LookService.images(connection, project, kind)
+async def get_look_images(
+    kind: LookKind,
+    project: Anybody,
+    connection: TransactionConn,
+    approved: Annotated[
+        bool, Query(description="Only images in approved jobs, which the next version would take")
+    ] = False,
+):
+    """All images of one kind, the worst first and at most as many as a temporary set holds, to open them in Explore or to make a set of them."""
+    found = await LookService.images(connection, project, kind, only_approved=approved)
     return _ok(found, f"{len(found.job_image_ids)} image(s)")
 
 

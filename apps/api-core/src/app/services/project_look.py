@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.dependencies.rbac import has_role
 from app.helpers.errors import public_message
 from app.repositories.project_look import LookRepository, sort_in_memory
+from app.schemas.image_set import MAX_SET_IMAGES
 from app.schemas.project_look import (
     Look,
     LookedAt,
@@ -33,7 +34,8 @@ logger = logging.getLogger(__name__)
 
 KINDS = get_args(LookKind)
 SAMPLES = 5
-MOST_IMAGES = 500
+#: As many as a temporary set can hold, so that all of them can be fixed together
+MOST_IMAGES = MAX_SET_IMAGES
 
 #: Two shapes of one label that share more than this of what they cover together are the same object
 SAME_OBJECT = 0.85
@@ -286,12 +288,20 @@ class LookService:
         return Look(state=state, looked_at=run["finished_at"], kinds=list(found.values()))
 
     @staticmethod
-    async def images(connection: AsyncConnection, project: dict, kind: LookKind) -> LookImages:
+    async def images(
+        connection: AsyncConnection, project: dict, kind: LookKind, *, only_approved: bool = False
+    ) -> LookImages:
         run = await LookRepository.run(connection, project["id"])
         rows = []
         if run and run["finished_at"]:
             rows = await LookRepository.images_of(
-                connection, project["id"], run["finished_at"], *_seen_by(project), kind, MOST_IMAGES
+                connection,
+                project["id"],
+                run["finished_at"],
+                *_seen_by(project),
+                kind,
+                MOST_IMAGES,
+                only_approved=only_approved,
             )
         return LookImages(
             job_image_ids=[row.image_id for row in rows],

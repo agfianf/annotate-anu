@@ -296,6 +296,9 @@ export function sentenceOf(entry: HistoryEntry): Sentence {
     return { actor, before: words(verb ?? action.replaceAll('_', ' '), images ?? 'images', { added: 'to', removed: 'from' }[verb ?? ''] ?? 'in', place), thing: isNamed ? thing : null, after: '' };
   }
 
+  // Several at once, which have no name together
+  if (entity === 'set' && !thing && detail.count != null && detail.count > 1 && action !== 'created') return { actor, before: words(action.replaceAll('_', ' '), plural(detail.count, 'temporary set')), thing: null, after: '' };
+
   if (entity === 'member') {
     if (action === 'added' || action === 'created') return say('added', to ? ` as ${roleOf(to)}` : ' to the project');
     if (action === 'removed' || action === 'deleted') return say('removed', ' from the project');

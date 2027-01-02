@@ -499,14 +499,14 @@ class LookRepository:
         assignee_id: UUID | None,
         kind: str,
         limit: int,
+        *,
+        only_approved: bool = False,
     ) -> list[Row]:
         """The images with findings of one kind, in the order of `worst`, with the ids of the objects."""
-        live = (
-            _live(project_id, looked_at, membership, assignee_id)
-            .where(_found.kind == kind)
-            .subquery("live")
-            .c
-        )
+        findings = _live(project_id, looked_at, membership, assignee_id).where(_found.kind == kind)
+        if only_approved:
+            findings = findings.where(jobs.c.status == "approved")
+        live = findings.subquery("live").c
         worst = func.min(live.badness)
         order = (func.count().desc(), worst) if kind == "twice" else (worst,)
         objects = func.array_agg(aggregate_order_by(live.object_id, live.badness, live.id))

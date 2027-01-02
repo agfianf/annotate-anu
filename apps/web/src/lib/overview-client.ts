@@ -203,6 +203,6 @@ export const lookQuery = (projectId: number | string) =>
     refetchInterval: ({ state }) => (state.data && ['never', 'running'].includes(state.data.state) ? 3000 : false),
   });
 
-/** All images of one kind, to open them in Explore or to make a temporary set of them. */
-export const readLookImages = (projectId: number | string, kind: LookKind) =>
-  read<{ job_image_ids: string[]; shared_image_ids: string[]; matches: Record<string, string[]> }>(at(projectId, `overview/look/${kind}`));
+/** All images of one kind, to open them in Explore or to make a temporary set of them. `approved` leaves only those that the next version would take. */
+export const readLookImages = (projectId: number | string, kind: LookKind, approved = false) =>
+  read<{ job_image_ids: string[]; shared_image_ids: string[]; matches: Record<string, string[]> }>(at(projectId, `overview/look/${kind}`), approved ? { approved } : undefined);

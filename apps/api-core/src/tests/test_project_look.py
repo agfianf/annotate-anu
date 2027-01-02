@@ -479,9 +479,10 @@ async def test_the_longest_list_fits_into_a_set(site):
         shape = {"label_id": site.car["id"], **box(0, 0, 1, 1)}
         conn.execute(insert(detections), [{"image_id": row["id"], **shape} for row in many] * 2)
     await site.look()
-    assert await site.found() == {"twice": (501, 501)}
+    most = project_look.MOST_IMAGES
+    assert await site.found() == {"twice": (most + 1, most + 1)}
     asked = await site.as_set("twice")
-    assert len(asked.request.job_image_ids) == len(asked.matches) == 500
+    assert len(asked.request.job_image_ids) == len(asked.matches) == most
 
 
 # ---------------------------------------------------------------- who sees what
@@ -930,6 +931,9 @@ async def test_shapes_drawn_twice_on_approved_images(approved):
     assert (await site.get("/versions"))["drawn_twice"] is None
     await look_at(site.engine, site.project["id"])
     assert (await site.get("/versions"))["drawn_twice"] == 1
+    assert len((await site.get("/look/twice"))["job_image_ids"]) == 2
+    approved_ones = (await site.get("/look/twice?approved=true"))["job_image_ids"]
+    assert approved_ones == [str(site.boxes[0][0]["id"])]
     site.world.execute(
         delete(detections).where(
             detections.c.id.in_(

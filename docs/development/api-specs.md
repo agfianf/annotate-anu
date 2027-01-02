@@ -76,7 +76,7 @@ A program sends such a token as `Authorization: Bearer anu_pat_...`, in place of
 - `GET /projects/{project_id}/overview/objects-by-day` (objects made on each day, by the caller and by everybody together; `days` and `time_zone`)
 - `GET /projects/{project_id}/overview/pace` (annotated images by week)
 - `GET /projects/{project_id}/overview/look` (what is probably wrong, with samples; starts a new look in the background when the annotations changed since the last one)
-- `GET /projects/{project_id}/overview/look/{kind}` (all images of one kind: `twice`, `large`, `speck`, `unsure`, `empty` or `bad_image`)
+- `GET /projects/{project_id}/overview/look/{kind}` (all images of one kind: `twice`, `large`, `speck`, `unsure`, `empty` or `bad_image`; with `approved` only those in approved jobs)
 - `GET /projects/{project_id}/overview/objects` (objects of each label, their usual size, how many on an image and where)
 - `GET /projects/{project_id}/overview/versions` (the latest versions, and what changed since the last one)
 
