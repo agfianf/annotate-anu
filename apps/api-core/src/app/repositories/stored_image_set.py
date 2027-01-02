@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.models.image_set import (
     image_set_additions,
     image_set_images,
+    image_set_limits,
     image_set_opened,
     image_sets,
 )
@@ -56,6 +57,23 @@ class StoredImageSetRepository:
         return await connection.scalar(stmt) or 0
 
     @staticmethod
+    async def limit(connection: AsyncConnection, project_id: int) -> int | None:
+        """The number that a maintainer chose, if any did."""
+        stmt = select(image_set_limits.c.max_sets).where(
+            image_set_limits.c.project_id == project_id
+        )
+        return await connection.scalar(stmt)
+
+    @staticmethod
+    async def set_limit(connection: AsyncConnection, project_id: int, max_sets: int) -> None:
+        stmt = upsert(image_set_limits).values(project_id=project_id, max_sets=max_sets)
+        await connection.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[image_set_limits.c.project_id], set_={"max_sets": max_sets}
+            )
+        )
+
+    @staticmethod
     async def lock(connection: AsyncConnection, project_id: int, set_id: UUID) -> dict | None:
         """The set, which nobody else can change until this transaction ends."""
         stmt = (
@@ -78,8 +96,21 @@ class StoredImageSetRepository:
         )
 
     @staticmethod
-    async def delete(connection: AsyncConnection, set_id: UUID) -> None:
-        await connection.execute(delete(image_sets).where(image_sets.c.id == set_id))
+    async def makers(
+        connection: AsyncConnection, project_id: int, set_ids: Collection[UUID]
+    ) -> dict[UUID, dict]:
+        """Who made those of these sets that are in the project. Nobody else can change them until this transaction ends."""
+        stmt = (
+            select(image_sets.c.id, image_sets.c.created_by)
+            .where(image_sets.c.project_id == project_id, among(image_sets.c.id, set_ids))
+            .order_by(image_sets.c.id)
+            .with_for_update()
+        )
+        return {row["id"]: dict(row) for row in (await connection.execute(stmt)).mappings()}
+
+    @staticmethod
+    async def delete(connection: AsyncConnection, set_ids: Collection[UUID]) -> None:
+        await connection.execute(delete(image_sets).where(among(image_sets.c.id, set_ids)))
 
     @staticmethod
     async def content(connection: AsyncConnection, set_id: UUID) -> list[dict]:

@@ -14,8 +14,10 @@ from app.schemas.project import LabelResponse
 MAX_SET_IMAGES = 2000
 #: Objects that a set can be made from
 MAX_SET_OBJECTS = 5000
-#: Sets of one project, with those in the archive
+#: Sets of one project, with those in the archive, unless a maintainer chose another number
 MAX_SETS = 200
+#: The list has no pages, and everybody in Explore reads it again every minute
+MOST_SETS = 1000
 #: After this long without anybody in it, a set counts as archived
 UNUSED_FOR = timedelta(days=14)
 #: Longer names are of filters with very many labels
@@ -132,9 +134,26 @@ class SetInfo(BaseModel):
     archived_at: datetime | None = None
 
 
-class SetList(BaseModel):
+class SetLimit(BaseModel):
+    limit: int = Field(
+        ...,
+        ge=1,
+        le=MOST_SETS,
+        description="How many sets the project can have, with those in the archive. Below the number there is, no set is deleted and no new one can be made",
+    )
+
+
+class SetList(SetLimit):
     sets: list[SetInfo] = Field(..., description="The newest first, with those in the archive")
-    limit: int = MAX_SETS
+    can_change_limit: bool = Field(..., description="Whether the caller is a maintainer or more")
+
+
+class SetsDelete(BaseModel):
+    set_ids: list[UUID] = Field(..., min_length=1, max_length=MOST_SETS)
+
+
+class SetsDeleted(BaseModel):
+    deleted: int = Field(..., description="Without those that were gone already")
 
 
 class StoredSetImage(SetImage):

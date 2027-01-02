@@ -132,3 +132,10 @@ image_set_opened = Table(
     Index("ix_image_set_opened_image_id", "image_id"),
     Index("ix_image_set_opened_user_id", "user_id"),
 )
+
+image_set_limits = Table(
+    "image_set_limits",
+    metadata,
+    Column("project_id", Integer, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True),
+    Column("max_sets", Integer, nullable=False, comment="Without a row here it is 200"),
+)

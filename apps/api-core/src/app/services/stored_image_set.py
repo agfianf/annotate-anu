@@ -22,7 +22,9 @@ from app.schemas.image_set import (
     SetCreate,
     SetInfo,
     SetLeftOut,
+    SetLimit,
     SetList,
+    SetsDeleted,
     SetSkipped,
 )
 from app.services.image_set import ImageSetService, by_image
@@ -114,7 +116,20 @@ class StoredImageSetService:
     @staticmethod
     async def of_project(connection: AsyncConnection, project: dict) -> SetList:
         rows = await Sets.of_project(connection, project["id"], project["_user_id"])
-        return SetList(sets=[_info(project, row) for row in rows])
+        return SetList(
+            sets=[_info(project, row) for row in rows],
+            limit=await StoredImageSetService._limit(connection, project),
+            can_change_limit=has_role(project["_user_role"], "maintainer"),
+        )
+
+    @staticmethod
+    async def _limit(connection: AsyncConnection, project: dict) -> int:
+        return await Sets.limit(connection, project["id"]) or MAX_SETS
+
+    @staticmethod
+    async def set_limit(connection: AsyncConnection, project: dict, payload: SetLimit) -> SetLimit:
+        await Sets.set_limit(connection, project["id"], payload.limit)
+        return payload
 
     @staticmethod
     async def read(connection: AsyncConnection, project: dict, set_id: UUID) -> SetContent:
@@ -145,9 +160,11 @@ class StoredImageSetService:
 
     @staticmethod
     async def create(connection: AsyncConnection, project: dict, payload: SetCreate) -> SetInfo:
-        if await Sets.count(connection, project["id"]) >= MAX_SETS:
+        count = await Sets.count(connection, project["id"])
+        limit = await StoredImageSetService._limit(connection, project)
+        if count >= limit:
             raise _refused(
-                f"There are {MAX_SETS} temporary sets in this project, and more do not fit. Delete some in the archive, or add to one that is there"
+                f"This project is full: {count:,} of {limit:,} temporary sets, with those in the archive. Delete some of yours or add to one that is there. A maintainer can delete any of them and raise the limit"
             )
         rows, matches, left_out = await StoredImageSetService._found(connection, project, payload)
         matches = matches or payload.matches
@@ -280,7 +297,21 @@ class StoredImageSetService:
     @staticmethod
     async def delete(connection: AsyncConnection, project: dict, set_id: UUID) -> None:
         await StoredImageSetService._managed(connection, project, set_id)
-        await Sets.delete(connection, set_id)
+        await Sets.delete(connection, [set_id])
+
+    @staticmethod
+    async def delete_several(
+        connection: AsyncConnection, project: dict, set_ids: list[UUID]
+    ) -> SetsDeleted:
+        """All of them or none. One that somebody else deleted meanwhile is no mistake."""
+        found = await Sets.makers(connection, project["id"], set_ids)
+        if not all(_can_manage(project, row) for row in found.values()):
+            raise _refused(
+                "Some of these sets are of other people, which only a maintainer can delete. Nothing was deleted",
+                status.HTTP_403_FORBIDDEN,
+            )
+        await Sets.delete(connection, found)
+        return SetsDeleted(deleted=len(found))
 
     @staticmethod
     async def mark_opened(

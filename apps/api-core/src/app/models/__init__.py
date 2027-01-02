@@ -28,6 +28,7 @@ from app.models.image_quality import image_quality_metrics, quality_jobs
 from app.models.image_set import (
     image_set_additions,
     image_set_images,
+    image_set_limits,
     image_set_opened,
     image_sets,
 )
@@ -59,6 +60,7 @@ __all__ = [
     "image_set_additions",
     "image_set_images",
     "image_set_opened",
+    "image_set_limits",
     # Annotations
     "image_tags",
     "detections",

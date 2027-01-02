@@ -114,8 +114,14 @@ def upgrade() -> None:
     )
     op.create_index("ix_image_set_opened_image_id", "image_set_opened", ["image_id"])
     op.create_index("ix_image_set_opened_user_id", "image_set_opened", ["user_id"])
+    op.create_table(
+        "image_set_limits",
+        belongs_to("project_id", "projects.id", sa.Integer, primary_key=True),
+        sa.Column("max_sets", sa.Integer, nullable=False, comment="Without a row here it is 200"),
+    )
 
 
 def downgrade() -> None:
-    for table in ("image_set_opened", "image_set_images", "image_set_additions", "image_sets"):
-        op.drop_table(table)
+    for table in ("limits", "opened", "images", "additions"):
+        op.drop_table(f"image_set_{table}")
+    op.drop_table("image_sets")

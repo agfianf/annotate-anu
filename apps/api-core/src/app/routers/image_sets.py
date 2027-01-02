@@ -20,9 +20,12 @@ from app.schemas.image_set import (
     SetContent,
     SetCreate,
     SetInfo,
+    SetLimit,
     SetList,
     SetOpened,
     SetRequest,
+    SetsDelete,
+    SetsDeleted,
     SetUpdate,
 )
 from app.services.annotation import AnnotationService
@@ -34,6 +37,7 @@ router = APIRouter(prefix="/api/v1/projects", tags=["Image Sets"])
 #: A set can hold images of any job, so a member limited to some jobs is refused, as in Explore
 Viewer = Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))]
 Annotator = Annotated[dict, Depends(ProjectPermission("annotator", whole_project=True))]
+Maintainer = Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))]
 
 
 @router.post("/{project_id}/sets/resolve", response_model=JsonResponse[ResolvedSet, None])
@@ -94,6 +98,22 @@ async def create_set(payload: SetCreate, project: Annotator, connection: Transac
     """Keep what `sets/resolve` finds as a set that everybody in the project sees. The images in it stay the same when they no longer meet the filters."""
     made = await StoredImageSetService.create(connection, project, payload)
     return JsonResponse(data=made, message="Set made", status_code=status.HTTP_201_CREATED)
+
+
+@router.put("/{project_id}/sets/limit", response_model=JsonResponse[SetLimit, None])
+async def set_limit_of_sets(payload: SetLimit, project: Maintainer, connection: TransactionConn):
+    """How many sets the project can have, with those in the archive. The more there are, the longer everybody waits for the list."""
+    chosen = await StoredImageSetService.set_limit(connection, project, payload)
+    return JsonResponse(data=chosen, message="Limit changed", status_code=status.HTTP_200_OK)
+
+
+@router.post("/{project_id}/sets/delete", response_model=JsonResponse[SetsDeleted, None])
+async def delete_sets(payload: SetsDelete, project: Annotator, connection: TransactionConn):
+    """Delete several lists at once, all or none. Their images and annotations stay. Maintainers can delete any, others those they made."""
+    done = await StoredImageSetService.delete_several(connection, project, payload.set_ids)
+    return JsonResponse(
+        data=done, message=f"{done.deleted} set(s) deleted", status_code=status.HTTP_200_OK
+    )
 
 
 @router.get("/{project_id}/sets/{set_id}", response_model=JsonResponse[SetContent, None])

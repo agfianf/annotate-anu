@@ -320,14 +320,62 @@ async def test_archived_twice_keeps_the_first_moment(client, world):
     assert again["archived_at"] == first["archived_at"]
 
 
-async def test_a_project_takes_only_so_many(client, world, monkeypatch):
-    monkeypatch.setattr(stored_image_set, "MAX_SETS", 1)
-    await world.made(client, world.a_1)
-    answer = await world.call(
-        client, "POST", request={"job_image_ids": ids([world.b_1])}, name="one more"
+async def test_a_project_takes_only_so_many_and_a_maintainer_says_how_many(client, world):
+    one_more = {"request": {"job_image_ids": ids([world.b_1])}, "name": "one more"}
+    made = await world.made(client, world.a_1)
+    listed = await world.done(client, "GET")
+    assert (listed["limit"], listed["can_change_limit"]) == (200, False)
+
+    for who in ("viewer", "annotator"):
+        assert (await world.call(client, "PUT", "/limit", who, limit=5)).status_code == 403
+    for odd in (0, -1, limits.MOST_SETS + 1):
+        assert (
+            await world.call(client, "PUT", "/limit", "maintainer", limit=odd)
+        ).status_code == 422
+    for limit in (3, 1):
+        await world.done(client, "PUT", "/limit", "maintainer", limit=limit)
+    listed = await world.done(client, "GET", who="maintainer")
+    assert (listed["limit"], listed["can_change_limit"], len(listed["sets"])) == (1, True, 1)
+
+    # Those in the archive count too
+    await world.done(client, "PATCH", f"/{made['id']}", is_archived=True)
+    refused = await world.call(client, "POST", **one_more)
+    assert refused.status_code == 409
+    assert "1 of 1 temporary sets" in refused.json()["message"]
+    await world.done(client, "PUT", "/limit", "maintainer", limit=2)
+    await world.done(client, "POST", **one_more)
+
+
+async def test_several_are_deleted_at_once_or_none(client, world):
+    own = [await world.made(client, world.a_1) for _ in range(2)]
+    other = await world.made(client, world.b_1, who="maintainer")
+
+    async def delete_these(sets, who="annotator"):
+        return await world.call(client, "POST", "/delete", who, set_ids=[one["id"] for one in sets])
+
+    async def left() -> set[str]:
+        return {one["id"] for one in (await world.done(client, "GET"))["sets"]}
+
+    assert (await delete_these([*own, other])).status_code == 403
+    assert (await delete_these(own, "viewer")).status_code == 403
+    assert len(await left()) == 3
+    assert (await delete_these(own)).json()["data"] == {"deleted": 2}
+    assert await left() == {other["id"]}
+    # Two of them are gone already
+    assert (await delete_these([*own, other], "owner")).json()["data"] == {"deleted": 1}
+    assert await left() == set()
+
+
+async def test_sets_of_another_project_are_not_deleted(client, world):
+    made = await world.made(client, world.a_1)
+    elsewhere = world.team()
+    answer = await client.post(
+        f"/api/v1/projects/{elsewhere['project']['id']}/sets/delete",
+        headers=elsewhere["owner"]["headers"],
+        json={"set_ids": [made["id"]]},
     )
-    assert answer.status_code == 409
-    assert limits.MAX_SETS == 200
+    assert answer.json()["data"] == {"deleted": 0}
+    assert (await world.call(client, "GET", f"/{made['id']}/info")).status_code == 200
 
 
 async def test_deleting_it_leaves_nothing_behind_and_touches_no_image(client, world):
