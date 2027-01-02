@@ -42,3 +42,6 @@ export function describeServiceError(error: unknown, service?: string): string {
   if (isUnanswered) return navigator.onLine ? `${isProxied ? 'The server' : name} did not answer. It may be restarting.` : 'This device is offline.';
   return error instanceof Error && error.message ? error.message : `${name} could not be asked.`;
 }
+
+/** Somebody who is limited to some tasks or jobs may not see what covers the whole project. That is no failure, and another try would not help. */
+export const isRefused = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status === 403

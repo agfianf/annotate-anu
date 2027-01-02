@@ -6,13 +6,11 @@ import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { useAuth } from '@/contexts/AuthContext';
 import type { ProjectDetail } from '@/lib/api-client';
-import { describeError } from '@/lib/api-error';
+import { describeError, isRefused } from '@/lib/api-error';
 import { overviewJobsQuery, versionsNowQuery } from '@/lib/overview-client';
 import { firstName, greetAnnotator, greetMaintainer, greetViewer, isGreetedByVersion, jobsOf, type Greeting as Words } from './jobs';
 import { greetingClass } from './OverviewSkeleton';
 import { isMaintainer } from './panel';
-
-const statusOf = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status;
 
 export function Greeting({ project }: { project: ProjectDetail }) {
   const { user } = useAuth();
@@ -27,7 +25,7 @@ export function Greeting({ project }: { project: ProjectDetail }) {
   if (isByVersion && versions.data) words = greetViewer(versions.data);
   else if (!isByVersion && jobs.data) words = (isMaintainer(role) ? greetMaintainer : greetAnnotator)(jobsOf(jobs.data.tasks), user?.id);
   // Somebody who is limited to some tasks may not see the versions
-  else if (statusOf(source.error) === 403) words = { text: 'Here is the part of this project that is open to you.' };
+  else if (isRefused(source.error)) words = { text: 'Here is the part of this project that is open to you.' };
   const failure = !words && source.isError ? `${isByVersion ? 'The versions' : 'The jobs'} could not be read. ${describeError(source.error)}` : undefined;
   const text = words?.text ?? failure;
 

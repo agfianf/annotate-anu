@@ -1,5 +1,6 @@
 /** How the approved images differ from the newest version, and the last versions with their downloads. */
 
+import { PanelError } from '@/components/home/parts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -21,7 +22,7 @@ import { versionsFinding, versionsLegend } from '@/lib/overview-work';
 import { cn } from '@/lib/utils';
 import { isMaintainer, type PanelProps } from '../panel';
 import { explorePlace } from './explore-places';
-import { Found, PanelFailure, StripLink } from './WorkParts';
+import { Found, StripLink } from './WorkParts';
 import { PADDED, ROW } from './work-parts';
 
 const VERSIONS = 3;
@@ -185,7 +186,7 @@ export function VersionsPanel({ project }: PanelProps) {
   const versions = list.data?.pages[0].versions.slice(0, VERSIONS);
   if (now.error && !now.data && list.error && !versions) {
     const both = { error: now.error, isFetching: now.isFetching || list.isFetching, refetch: () => Promise.all([now.refetch(), list.refetch()]) };
-    return <PanelFailure title="Could not load the versions" query={both} />;
+    return <PanelError title="Could not load the versions" query={both} />;
   }
   /** Without any version, what could go into the first one has the panel for itself. */
   const isAlone = versions?.length === 0;
@@ -196,7 +197,7 @@ export function VersionsPanel({ project }: PanelProps) {
           {now.data ? (
             <Now now={now.data} project={project} />
           ) : now.error ? (
-            <PanelFailure title="Could not compare the images" query={now} />
+            <PanelError title="Could not compare the images" query={now} />
           ) : (
             <div role="status" aria-label="Loading" className={PADDED}>
               <div className="skeleton h-[52px] w-72 max-w-full" />
@@ -214,7 +215,7 @@ export function VersionsPanel({ project }: PanelProps) {
                 ))}
               </ul>
             ) : list.error ? (
-              <PanelFailure title="Could not load the versions" query={list} />
+              <PanelError title="Could not load the versions" query={list} />
             ) : (
               <ListSkeleton />
             )}

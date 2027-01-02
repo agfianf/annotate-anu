@@ -24,7 +24,8 @@ import { PanelPicks } from './PanelPicks';
 import { panelOf } from './panels';
 import { ReadmeSheet } from './ReadmeSheet';
 import { SideSheet } from './SideSheet';
-import { isShown, SAVE_FOR, savedPanels, shownPanels } from './usual';
+import { isShown, SAVE_FOR, shownPanels } from './usual';
+import { savedPanels } from './usual-boards';
 
 /** What somebody is arranging. Nothing of it is stored before they say so. */
 interface Draft {

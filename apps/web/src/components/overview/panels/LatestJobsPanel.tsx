@@ -1,5 +1,6 @@
 /** The jobs somebody worked in last, with a picture of the newest. */
 
+import { PanelError } from '@/components/home/parts';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Eye } from '@/components/ui/icons';
@@ -11,7 +12,7 @@ import { previewsQuery } from '@/lib/previews';
 import { cn } from '@/lib/utils';
 import { useOverview } from '../actions';
 import type { PanelProps } from '../panel';
-import { Found, PanelFailure } from './WorkParts';
+import { Found } from './WorkParts';
 import { PADDED, ROW } from './work-parts';
 
 const JOBS = 3;
@@ -27,7 +28,7 @@ export function LatestJobsPanel({ project }: PanelProps) {
   const pictures = useQuery(previewsQuery('jobs', newest === undefined ? [] : [newest], 1));
   // Without one, the jobs have the panel for themselves
   const picture = pictures.data ? (pictures.data[String(newest)]?.[0] ?? null) : pictures.isError ? null : undefined;
-  if (!jobs && query.error) return <PanelFailure title="Could not load the jobs" query={query} />;
+  if (!jobs && query.error) return <PanelError title="Could not load the jobs" query={query} />;
   if (jobs?.length === 0) return <Found className={PADDED} detail="The jobs that somebody worked in last will be here.">Nobody has started a job yet</Found>;
   return (
     <div className="@container h-full">

@@ -6,7 +6,6 @@ import { BarsFrame } from '@/components/analytics/boards/Histogram';
 import type { Tick } from '@/components/analytics/boards/range-logic';
 import { MarkTip, PanelError, type Failed } from '@/components/home/parts';
 import type { ImageFilterContract } from '@/lib/explore-filter-contract';
-import { isRefused } from '@/lib/overview-figures';
 import { cn } from '@/lib/utils';
 import type { PanelType } from '@/types/analytics';
 import type { PanelProps } from '../panel';
@@ -29,14 +28,12 @@ interface FigureProps<Data> {
 /** The body of a panel with one chart. */
 export function Figure<Data>({ query, what, height, children }: FigureProps<Data>) {
   const { data, error } = query;
-  if (data === undefined && error && !isRefused(error)) return <PanelError title={`Could not load ${what}`} query={query} />;
+  if (data === undefined && error) return <PanelError title={`Could not load ${what}`} query={query} />;
   return (
     <div className={ROOM}>
       <div className="@container">
         {data !== undefined ? (
           children(data)
-        ) : error ? (
-          <WholeProject />
         ) : (
           <div role="status" aria-label="Loading">
             <div className="skeleton mb-4 h-6 w-72 max-w-full" />
@@ -56,9 +53,6 @@ export const Nothing = ({ title, children, action }: { title: string; children?:
     {action && <p className="mt-3 text-sm font-medium text-brand-700">{action}</p>}
   </>
 );
-
-/** For a member who was given only some tasks. */
-export const WholeProject = () => <Nothing title="This is about the whole project">You were given only some of its tasks, so it is not shown to you.</Nothing>;
 
 /** To Explore with one of its boards of charts open. */
 export const ChartsLink = ({ projectId, board, children }: { projectId: number; board: PanelType; children: ReactNode }) => (

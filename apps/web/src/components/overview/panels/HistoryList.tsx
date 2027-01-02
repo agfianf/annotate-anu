@@ -1,5 +1,6 @@
 /** The history with its tabs. It scrolls by itself and reads on when its end comes near. */
 
+import { PanelError } from '@/components/home/parts';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -10,7 +11,7 @@ import { historyQuery, type HistoryEntry, type HistoryKind } from '@/lib/history
 import { byDayOf, placeOf, sentenceOf, sentenceText } from '@/lib/overview-work';
 import { cn } from '@/lib/utils';
 import { useOverview } from '../actions';
-import { Found, PanelFailure } from './WorkParts';
+import { Found } from './WorkParts';
 import { PADDED } from './work-parts';
 
 const YOURS = { name: 'Yours', filter: { mine: true } };
@@ -130,7 +131,7 @@ export function HistoryList({ projectId, hasYours, className }: { projectId: num
       </div>
       <div ref={scroller} id={id} role="tabpanel" aria-label={tab.name} tabIndex={0} className={cn('relative overflow-y-auto pb-2 focus-visible:-outline-offset-2', className)}>
         {!entries && query.error ? (
-          <PanelFailure title="Could not load the history" query={query} />
+          <PanelError title="Could not load the history" query={query} />
         ) : !entries ? (
           <Skeleton />
         ) : entries.length === 0 ? (

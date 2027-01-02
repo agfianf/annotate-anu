@@ -1,5 +1,6 @@
 /** What is assigned to the user, each with its next step. */
 
+import { PanelError } from '@/components/home/parts';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -12,7 +13,7 @@ import { isReturned } from '@/lib/status';
 import { cn } from '@/lib/utils';
 import type { PanelProps } from '../panel';
 import { SendJobButton } from './SendJobButton';
-import { Found, MoreButton, PanelFailure } from './WorkParts';
+import { Found, MoreButton } from './WorkParts';
 import { PADDED, ROW, useSome } from './work-parts';
 
 const JOBS = 5;
@@ -53,7 +54,7 @@ export function MyJobsPanel({ project }: PanelProps) {
   const query = useQuery(overviewJobsQuery(project.id));
   const jobs = query.data && myJobs(query.data.tasks, user?.id);
   const { some, more } = useSome(jobs ?? [], JOBS);
-  if (!jobs && query.error) return <PanelFailure title="Could not load your jobs" query={query} />;
+  if (!jobs && query.error) return <PanelError title="Could not load your jobs" query={query} />;
   if (!jobs) {
     return (
       <div role="status" aria-label="Loading" className="@container pt-4 sm:pt-5">

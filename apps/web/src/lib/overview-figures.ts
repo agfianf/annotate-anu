@@ -275,6 +275,3 @@ export function sizeFinding([first]: readonly ImageSize[], total: number): strin
   if (first.images / total >= 0.95) return `Nearly all images are ${sizeName(first)}`
   return first.images === 1 ? 'Every image has a size of its own' : `${percentWords(first.images, total)} of the images are ${sizeName(first)}`
 }
-
-/** A member who was given only some tasks may not see figures of the whole project, and not Explore either. */
-export const isRefused = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status === 403

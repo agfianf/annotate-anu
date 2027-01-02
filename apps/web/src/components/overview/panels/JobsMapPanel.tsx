@@ -1,5 +1,6 @@
 /** Each task with its jobs as squares, and how many of its images are annotated. */
 
+import { PanelError } from '@/components/home/parts';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ProgressBar } from '@/components/ui/ProgressBar';
@@ -8,7 +9,7 @@ import { jobsFinding, jobsOf, marksIn, unfinishedFirst } from '@/lib/overview-wo
 import { cn } from '@/lib/utils';
 import type { PanelProps } from '../panel';
 import { JobField, JobSquares, MarkLegend } from './JobSquares';
-import { Found, MoreButton, PanelFailure, StripLink } from './WorkParts';
+import { Found, MoreButton, StripLink } from './WorkParts';
 import { PADDED, useSome } from './work-parts';
 
 const TASKS = 8;
@@ -48,7 +49,7 @@ export function JobsMapPanel({ project }: PanelProps) {
   const query = useQuery(overviewJobsQuery(project.id));
   const tasks = query.data?.tasks;
   const { some, more } = useSome(tasks && tasks.length > TASKS ? unfinishedFirst(tasks) : (tasks ?? []), TASKS);
-  if (!tasks && query.error) return <PanelFailure title="Could not load the jobs" query={query} />;
+  if (!tasks && query.error) return <PanelError title="Could not load the jobs" query={query} />;
   if (!tasks) {
     return (
       <div role="status" aria-label="Loading" className={cn('@container', PADDED)}>

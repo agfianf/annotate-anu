@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ErrorState } from '@/components/ui/PageState';
+import { isRefused } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 
 /** What a panel needs of a query to offer another try. */
@@ -11,11 +12,8 @@ export interface Failed {
   refetch: () => unknown;
 }
 
-/** Somebody who is limited to some tasks or jobs may not see what covers the whole project. That is no failure, and another try would not help. */
-const isClosed = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status === 403;
-
 export const PanelError = ({ title, query }: { title: string; query: Failed }) =>
-  isClosed(query.error) ? (
+  isRefused(query.error) ? (
     <p className="p-4 text-sm text-gray-600 sm:px-6 sm:py-5">This covers the whole project, and you work on a part of it.</p>
   ) : (
     <ErrorState title={title} error={query.error} onRetry={() => void query.refetch()} isRetrying={query.isFetching} className="py-8" />

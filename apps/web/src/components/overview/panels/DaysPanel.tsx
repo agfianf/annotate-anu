@@ -1,19 +1,20 @@
 /** How many objects were drawn on each of the last 14 days, by everybody or by the user. */
 
+import { PanelError } from '@/components/home/parts';
 import { useQuery } from '@tanstack/react-query';
 import { plural } from '@/lib/format';
 import { axisSteps, dateOf } from '@/lib/home-figures';
 import { objectsByDayQuery } from '@/lib/overview-client';
 import { dayAndMonth, daysFinding } from '@/lib/overview-work';
 import type { PanelProps } from '../panel';
-import { Axis, DayBars, Found, PanelFailure } from './WorkParts';
+import { Axis, DayBars, Found } from './WorkParts';
 import { PADDED } from './work-parts';
 
 const HEIGHT = 132;
 
 function Days({ project, isMine }: PanelProps & { isMine: boolean }) {
   const query = useQuery(objectsByDayQuery(project.id));
-  if (!query.data && query.error) return <PanelFailure title="Could not load the objects by day" query={query} />;
+  if (!query.data && query.error) return <PanelError title="Could not load the objects by day" query={query} />;
   if (!query.data) {
     return (
       <div role="status" aria-label="Loading" className={PADDED}>

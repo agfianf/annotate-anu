@@ -3,8 +3,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { objectsByDayQuery, overviewJobsQuery, overviewObjectsQuery, boardQuery, noteQuery, paceQuery, peopleQuery, versionsNowQuery } from '@/lib/overview-client';
 import { projectQuery } from '@/lib/queries';
-import { PANELS } from './panels';
-import { shownPanels } from './usual';
+import { savedPanels } from './usual-boards';
 
 type Read = (client: QueryClient, projectId: string) => Promise<unknown>;
 const jobs: Read = (client, id) => client.prefetchQuery(overviewJobsQuery(id));
@@ -23,14 +22,15 @@ const READS: Record<string, Read> = {
 };
 
 export function prefetchOverview(client: QueryClient, projectId: string) {
-  for (const { Body } of PANELS) void (Body as { preload?: () => Promise<unknown> }).preload?.().catch(() => {});
+  // By itself: the code of all panels is large, and what every page loads has this file
+  void import('./panels').then(({ PANELS }) => Promise.all(PANELS.map(({ Body }) => (Body as { preload?: () => Promise<unknown> }).preload?.()))).catch(() => {});
   const project = client.getQueryData(projectQuery(projectId).queryKey);
   const board = client.getQueryData(boardQuery(projectId).queryKey);
   void client.prefetchQuery(boardQuery(projectId));
   // The greeting needs one of these. Before the first visit nobody knows the panels, and most boards have those with the objects.
   const reads = new Set<Read>([jobs]);
   if (project?.user_role === 'viewer') reads.add(READS.versions);
-  if (project && board) for (const { id } of shownPanels(board, project.user_role)) if (READS[id]) reads.add(READS[id]);
+  if (project && board) for (const { id } of savedPanels(board, project.user_role)) if (READS[id]) reads.add(READS[id]);
   if (!project || !board) reads.add(objects).add(READS.versions);
   for (const read of reads) void read(client, projectId);
 }

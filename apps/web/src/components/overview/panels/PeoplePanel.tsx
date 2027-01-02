@@ -1,5 +1,6 @@
 /** Who works in the project: now, last, and how much in the last two weeks. For maintainers. */
 
+import { PanelError } from '@/components/home/parts';
 import { useQuery } from '@tanstack/react-query';
 import { Avatar } from '@/components/ui/Avatar';
 import { formatRelativeTime, plural } from '@/lib/format';
@@ -8,7 +9,7 @@ import { dayAndMonth, jobTitle, lastWeek, peopleFinding, peopleInOrder } from '@
 import { cn } from '@/lib/utils';
 import { useOverview } from '../actions';
 import type { PanelProps } from '../panel';
-import { DayBars, Found, MoreButton, PanelFailure, StripLink } from './WorkParts';
+import { DayBars, Found, MoreButton, StripLink } from './WorkParts';
 import { PADDED, ROW, useSome } from './work-parts';
 
 const PEOPLE = 6;
@@ -61,7 +62,7 @@ export function PeoplePanel({ project }: PanelProps) {
   const query = useQuery(peopleQuery(project.id));
   const people = query.data && peopleInOrder(query.data.people);
   const { some, more } = useSome(people ?? [], PEOPLE);
-  if (!people && query.error) return <PanelFailure title="Could not load who is working" query={query} />;
+  if (!people && query.error) return <PanelError title="Could not load who is working" query={query} />;
   if (!people) {
     return (
       <div role="status" aria-label="Loading" className="pt-4 sm:pt-5">

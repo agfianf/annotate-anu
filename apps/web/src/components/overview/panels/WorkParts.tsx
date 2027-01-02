@@ -2,18 +2,10 @@
 
 import { Link, type LinkProps } from '@tanstack/react-router';
 import { useState, type PointerEvent, type ReactNode } from 'react';
-import { MarkTip, PanelError, type Failed } from '@/components/home/parts';
+import { MarkTip } from '@/components/home/parts';
 import { plural } from '@/lib/format';
-import { isRefused } from '@/lib/overview-figures';
 import { cn } from '@/lib/utils';
-import { WholeProject } from './figure-parts';
-import { PADDED, tipAbove, type Tip } from './work-parts';
-
-/** Who sees only a part of the project has no figures about all of it, and asking again would not change that. */
-export function PanelFailure({ title, query }: { title: string; query: Failed }) {
-  if (isRefused(query.error)) return <div className={PADDED}><WholeProject /></div>;
-  return <PanelError title={title} query={query} />;
-}
+import { tipAbove, type Tip } from './work-parts';
 
 /** What a panel found, with a sentence about it. */
 export const Found = ({ children, detail, className }: { children: ReactNode; detail?: ReactNode; className?: string }) => (

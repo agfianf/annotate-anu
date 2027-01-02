@@ -1,5 +1,6 @@
 /** How long completed jobs have waited for a decision, and the way to the one that waited longest. */
 
+import { PanelError } from '@/components/home/parts';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -8,12 +9,12 @@ import { jobsToReview, jobTitle, waitFinding, waitSteps } from '@/lib/overview-w
 import { cn } from '@/lib/utils';
 import type { PanelProps } from '../panel';
 import { JobField, JobSquares } from './JobSquares';
-import { Found, PanelFailure } from './WorkParts';
+import { Found } from './WorkParts';
 import { PADDED } from './work-parts';
 
 export function WaitingToReviewPanel({ project }: PanelProps) {
   const query = useQuery(overviewJobsQuery(project.id));
-  if (!query.data && query.error) return <PanelFailure title="Could not load the jobs" query={query} />;
+  if (!query.data && query.error) return <PanelError title="Could not load the jobs" query={query} />;
   if (!query.data) {
     return (
       <div role="status" aria-label="Loading" className={PADDED}>

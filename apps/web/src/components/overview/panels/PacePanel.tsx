@@ -2,13 +2,13 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { MarkTip } from '@/components/home/parts';
+import { MarkTip, PanelError } from '@/components/home/parts';
 import { axisSteps, dateOf } from '@/lib/home-figures';
 import { paceQuery, type Pace } from '@/lib/overview-client';
 import { dayAndMonth, paceOutlook, type PaceOutlook } from '@/lib/overview-work';
 import { cn } from '@/lib/utils';
 import type { PanelProps } from '../panel';
-import { Axis, Found, PanelFailure } from './WorkParts';
+import { Axis, Found } from './WorkParts';
 import { PADDED } from './work-parts';
 
 const HEIGHT = 150;
@@ -80,7 +80,7 @@ function Plot({ pace, end, now }: { pace: Pace; end: PaceOutlook['end']; now: Da
 
 export function PacePanel({ project }: PanelProps) {
   const query = useQuery(paceQuery(project.id, WEEKS));
-  if (!query.data && query.error) return <PanelFailure title="Could not load the pace" query={query} />;
+  if (!query.data && query.error) return <PanelError title="Could not load the pace" query={query} />;
   if (!query.data) {
     return (
       <div role="status" aria-label="Loading" className={PADDED}>
