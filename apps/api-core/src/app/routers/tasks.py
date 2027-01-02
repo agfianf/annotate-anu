@@ -4,6 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_admin_user, get_current_active_user, only_reads
 from app.dependencies.database import TransactionConn
@@ -15,6 +16,7 @@ from app.models.data_management import shared_images as shared_images_table
 from app.models.image import images as images_table
 from app.models.job import jobs as jobs_table
 from app.models.task import tasks as tasks_table
+from app.repositories.history import HistoryRepository
 from app.repositories.job import JobRepository
 from app.repositories.task import TaskRepository
 from app.schemas.auth import UserBase
@@ -31,6 +33,7 @@ from app.schemas.task import (
     TaskUpdate,
     TaskWithJobsResponse,
 )
+from app.services.history import record, record_task_change
 from app.services.image_file import require_relative_path
 from app.services.preview import list_previews
 from app.services.project import require_user, require_values
@@ -38,6 +41,14 @@ from app.services.table_statistics import analyze_after_large_write
 from app.services.task_creation import TaskCreationService, job_sizes
 
 router = APIRouter(prefix="/api/v1", tags=["Tasks"])
+
+
+async def _held(connection: AsyncConnection, task_id: int) -> dict:
+    """The task as it is before a change, which nobody else can change until this request is over."""
+    task = await HistoryRepository.before(connection, tasks_table, task_id)
+    if not task:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+    return task
 
 
 @router.get("/projects/{project_id}/tasks", response_model=JsonResponse[list[TaskResponse], None])
@@ -67,12 +78,22 @@ async def list_tasks(
 async def create_task(
     payload: TaskCreate,
     project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Create a new task. Requires maintainer role."""
     if payload.assignee_id:
         await require_user(connection, payload.assignee_id)
     task = await TaskRepository.create(connection, project["id"], payload.model_dump())
+    await record(
+        connection,
+        project["id"],
+        current_user.id,
+        "task",
+        "created",
+        task=task,
+        detail={"to": await HistoryRepository.name_of(connection, task["assignee_id"])},
+    )
     return JsonResponse(
         data=TaskResponse(**task),
         message="Task created successfully",
@@ -121,6 +142,7 @@ async def get_task(
 async def update_task(
     payload: TaskUpdate,
     task: Annotated[dict, Depends(TaskPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Update a task. Requires maintainer role."""
@@ -136,7 +158,9 @@ async def update_task(
     if update_data.get("assignee_id"):
         await require_user(connection, update_data["assignee_id"])
 
+    before = await _held(connection, task["id"])
     updated = await TaskRepository.update(connection, task["id"], update_data)
+    await record_task_change(connection, current_user.id, before, updated)
     return JsonResponse(
         data=TaskResponse(**updated),
         message="Task updated successfully",
@@ -151,11 +175,9 @@ async def archive_task(
     connection: TransactionConn,
 ):
     """Archive a task. Requires admin role."""
-    task = await TaskRepository.get_by_id(connection, task_id)
-    if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
-
+    task = await _held(connection, task_id)
     updated = await TaskRepository.update(connection, task_id, {"is_archived": True})
+    await record_task_change(connection, current_user.id, task, updated)
     return JsonResponse(
         data=TaskResponse(**updated),
         message="Task archived successfully",
@@ -170,11 +192,9 @@ async def unarchive_task(
     connection: TransactionConn,
 ):
     """Unarchive a task. Requires admin role."""
-    task = await TaskRepository.get_by_id(connection, task_id)
-    if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
-
+    task = await _held(connection, task_id)
     updated = await TaskRepository.update(connection, task_id, {"is_archived": False})
+    await record_task_change(connection, current_user.id, task, updated)
     return JsonResponse(
         data=TaskResponse(**updated),
         message="Task unarchived successfully",
@@ -189,16 +209,14 @@ async def delete_task(
     connection: TransactionConn,
 ):
     """Delete a task. Requires admin role and archived status."""
-    task = await TaskRepository.get_by_id(connection, task_id)
-    if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
-
+    task = await _held(connection, task_id)
     if not task["is_archived"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Task must be archived before deletion"
         )
 
     await TaskRepository.delete(connection, task_id)
+    await record(connection, task["project_id"], current_user.id, "task", "deleted", task=task)
     return JsonResponse(
         data={"deleted": True},
         message="Task deleted successfully",
@@ -210,6 +228,7 @@ async def delete_task(
 async def assign_task(
     payload: dict,
     task: Annotated[dict, Depends(TaskPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Assign a task to a user. Requires maintainer role."""
@@ -225,7 +244,9 @@ async def assign_task(
             ) from exc
         await require_user(connection, assignee_id)
 
+    before = await _held(connection, task["id"])
     updated = await TaskRepository.update(connection, task["id"], {"assignee_id": assignee_id})
+    await record_task_change(connection, current_user.id, before, updated)
 
     return JsonResponse(
         data=TaskResponse(**updated),

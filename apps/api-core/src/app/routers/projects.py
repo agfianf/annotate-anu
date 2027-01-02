@@ -12,7 +12,7 @@ from app.dependencies.database import TransactionConn
 from app.dependencies.previews import PreviewIds, PreviewLimit
 from app.dependencies.rbac import ProjectPermission
 from app.helpers.response_api import JsonResponse
-from app.schemas.activity import ActivityListMeta, ProjectActivityCreate, ProjectActivityResponse
+from app.schemas.activity import ActivityListMeta, ProjectActivityResponse
 from app.schemas.auth import UserBase
 from app.schemas.preview import PreviewPicture
 from app.schemas.project import (
@@ -168,7 +168,7 @@ async def archive_project(
     connection: TransactionConn,
 ):
     """Archive a project. Requires admin role."""
-    updated = await ProjectService.set_archived(connection, project_id, True)
+    updated = await ProjectService.set_archived(connection, project_id, True, current_user.id)
     return JsonResponse(
         data=ProjectResponse(**updated),
         message="Project archived successfully",
@@ -183,7 +183,7 @@ async def unarchive_project(
     connection: TransactionConn,
 ):
     """Unarchive a project. Requires admin role."""
-    updated = await ProjectService.set_archived(connection, project_id, False)
+    updated = await ProjectService.set_archived(connection, project_id, False, current_user.id)
     return JsonResponse(
         data=ProjectResponse(**updated),
         message="Project unarchived successfully",
@@ -227,10 +227,13 @@ async def list_labels(
 async def create_label(
     payload: LabelCreate,
     project: Annotated[dict, Depends(ProjectPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Create a new label. Requires maintainer role."""
-    label = await ProjectService.create_label(connection, project["id"], payload.model_dump())
+    label = await ProjectService.create_label(
+        connection, project["id"], payload.model_dump(), current_user.id
+    )
     return JsonResponse(
         data=LabelResponse(**label),
         message="Label created successfully",
@@ -243,6 +246,7 @@ async def update_label(
     label_id: UUID,
     payload: LabelUpdate,
     project: Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Update a label, which every job uses. Requires maintainer role on the whole project."""
@@ -254,7 +258,7 @@ async def update_label(
             data=LabelResponse(**label), message="No changes", status_code=status.HTTP_200_OK
         )
 
-    updated = await ProjectService.update_label(connection, label_id, update_data)
+    updated = await ProjectService.update_label(connection, label_id, update_data, current_user.id)
     return JsonResponse(
         data=LabelResponse(**updated),
         message="Label updated successfully",
@@ -266,10 +270,11 @@ async def update_label(
 async def delete_label(
     label_id: UUID,
     project: Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Delete a label with its annotations in every job. Requires maintainer role on the whole project."""
-    await ProjectService.delete_label(connection, project["id"], label_id)
+    await ProjectService.delete_label(connection, project["id"], label_id, current_user.id)
     return JsonResponse(
         data={"deleted": True}, message="Label deleted", status_code=status.HTTP_200_OK
     )
@@ -355,10 +360,13 @@ async def list_available_users(
 async def add_member(
     payload: ProjectMemberCreate,
     project: Annotated[dict, Depends(ProjectPermission("owner"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Add a member to a project. Requires owner role."""
-    member = await ProjectService.add_member(connection, project["id"], payload.model_dump())
+    member = await ProjectService.add_member(
+        connection, project["id"], payload.model_dump(), current_user.id
+    )
     return JsonResponse(
         data=ProjectMemberResponse(**member),
         message="Member added successfully",
@@ -373,6 +381,7 @@ async def update_member(
     member_id: UUID,
     payload: ProjectMemberUpdate,
     project: Annotated[dict, Depends(ProjectPermission("owner"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Update a member's role. Requires owner role."""
@@ -386,7 +395,9 @@ async def update_member(
             status_code=status.HTTP_200_OK,
         )
 
-    updated = await ProjectService.update_member(connection, member_id, update_data)
+    updated = await ProjectService.update_member(
+        connection, member_id, update_data, current_user.id
+    )
     return JsonResponse(
         data=ProjectMemberResponse(**updated),
         message="Member updated successfully",
@@ -398,10 +409,11 @@ async def update_member(
 async def remove_member(
     member_id: UUID,
     project: Annotated[dict, Depends(ProjectPermission("owner"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Remove a member from a project. Requires owner role."""
-    await ProjectService.remove_member(connection, project["id"], member_id)
+    await ProjectService.remove_member(connection, project["id"], member_id, current_user.id)
     return JsonResponse(
         data={"deleted": True}, message="Member removed", status_code=status.HTTP_200_OK
     )
@@ -429,22 +441,4 @@ async def list_activity(
         message=f"Found {len(activities)} of {total} activity entries",
         status_code=status.HTTP_200_OK,
         meta=ActivityListMeta(total=total, limit=limit, offset=offset),
-    )
-
-
-@router.post("/{project_id}/activity", response_model=JsonResponse[ProjectActivityResponse, None])
-async def create_activity(
-    payload: ProjectActivityCreate,
-    project: Annotated[dict, Depends(ProjectPermission("annotator"))],
-    current_user: Annotated[UserBase, Depends(get_current_active_user)],
-    connection: TransactionConn,
-):
-    """Log a project activity entry. Used internally when tasks/jobs change."""
-    activity = await ProjectService.log_activity(
-        connection, project["id"], current_user, payload.model_dump()
-    )
-    return JsonResponse(
-        data=ProjectActivityResponse(**activity),
-        message="Activity logged successfully",
-        status_code=status.HTTP_201_CREATED,
     )

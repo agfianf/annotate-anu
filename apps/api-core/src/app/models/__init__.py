@@ -1,7 +1,7 @@
 """SQLAlchemy Core models for AnnotateANU."""
 
 from app.models.access_token import personal_access_tokens
-from app.models.activity import project_activity
+from app.models.activity import annotation_work, project_activity
 from app.models.annotation import (
     detections,
     image_tags,
@@ -86,6 +86,7 @@ __all__ = [
     "qc_consolidated",
     # Activity
     "project_activity",
+    "annotation_work",
     # Data Management
     "shared_images",
     "tag_categories",

@@ -13,7 +13,6 @@ from app.helpers.database import get_async_engine
 from app.helpers.errors import RefusalError, public_message
 from app.models.annotation import detections, segmentations
 from app.models.image import images
-from app.repositories.activity import ProjectActivityRepository
 from app.repositories.export import ExportRepository
 from app.repositories.project import LabelRepository
 from app.repositories.project_scope import in_project
@@ -26,6 +25,7 @@ from app.services.export import (
     names_in_class_folders,
     query_export_images,
 )
+from app.services.history import record
 from app.tasks.main import celery_app
 
 logger = logging.getLogger(__name__)
@@ -80,6 +80,7 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
 
         project_id = export_data["project_id"]
         export_mode = export_data["export_mode"]
+        export_name = export_data["name"] or f"{export_mode} export"
         output_format = export_data["output_format"]
         filter_snapshot = export_data["filter_snapshot"]
         classification_config = export_data.get("classification_config")
@@ -230,30 +231,21 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
                 summary=summary,
             )
 
-            # Log activity for export completion
-            try:
-                export_name = export_data.get("name") or f"{export_mode} export"
-                await ProjectActivityRepository.create(
-                    connection,
-                    project_id=project_id,
-                    actor_id=None,  # System action
-                    actor_name="System",
-                    data={
-                        "entity_type": "export",
-                        "entity_id": UUID(export_id),
-                        "entity_name": export_name,
-                        "action": "completed",
-                        "new_data": {
-                            "status": "completed",
-                            "image_count": summary["image_count"],
-                            "annotation_count": summary["annotation_count"],
-                            "size_bytes": zip_size,
-                        },
-                    },
-                )
-            except Exception as e:
-                logger.warning(f"Failed to log export completion activity: {e}")
-
+            await record(
+                connection,
+                project_id,
+                None,
+                "export",
+                "completed",
+                entity_id=UUID(export_id),
+                name=export_name,
+                detail={
+                    "status": "completed",
+                    "image_count": summary["image_count"],
+                    "annotation_count": summary["annotation_count"],
+                    "size_bytes": zip_size,
+                },
+            )
             await connection.commit()
 
             logger.info(f"Export {export_id} completed successfully: {artifact_path}")
@@ -262,32 +254,23 @@ async def _generate_export_with_engine(engine, export_id: str) -> dict:
         except Exception as e:
             logger.exception(f"Export generation failed: {e}")
             message = public_message(e, f"generating export {export_id}")
+            # After a statement that failed nothing else works in the same transaction
+            await connection.rollback()
             await ExportRepository.update_status(
                 connection, UUID(export_id), "failed", error_message=message
             )
-
-            # Log activity for export failure
-            try:
-                export_name = export_data.get("name") or f"{export_mode} export"
-                await ProjectActivityRepository.create(
+            # The worker tries again a few times, which is no news
+            if export_data["status"] != "failed":
+                await record(
                     connection,
-                    project_id=project_id,
-                    actor_id=None,  # System action
-                    actor_name="System",
-                    data={
-                        "entity_type": "export",
-                        "entity_id": UUID(export_id),
-                        "entity_name": export_name,
-                        "action": "failed",
-                        "new_data": {
-                            "status": "failed",
-                            "error": message[:500],  # Limit error message length
-                        },
-                    },
+                    project_id,
+                    None,
+                    "export",
+                    "failed",
+                    entity_id=UUID(export_id),
+                    name=export_name,
+                    detail={"status": "failed", "error": message[:500]},
                 )
-            except Exception as log_err:
-                logger.warning(f"Failed to log export failure activity: {log_err}")
-
             await connection.commit()
             raise
 

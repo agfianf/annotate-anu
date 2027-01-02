@@ -1,4 +1,4 @@
-"""Projects and what hangs off them: labels, members and the activity log.
+"""Projects and what hangs off them: labels, members and the raw activity log.
 
 Role checks by project live in :mod:`app.dependencies.rbac`; the rules here are the rest.
 """
@@ -22,16 +22,22 @@ from app.dependencies.rbac import (
 from app.models.project import labels, project_members, projects
 from app.repositories.activity import ProjectActivityRepository
 from app.repositories.annotation_activity import AnnotationActivityRepository
+from app.repositories.history import HistoryRepository
 from app.repositories.job import JobRepository
 from app.repositories.project import LabelRepository, ProjectMemberRepository, ProjectRepository
 from app.repositories.tag_category import TagCategoryRepository
 from app.repositories.task import TaskRepository
 from app.repositories.user import UserAsyncRepository
 from app.schemas.auth import UserBase, UserRole
+from app.services.history import (
+    record,
+    record_label_change,
+    record_member,
+    record_project_change,
+)
 from app.services.job_status import OPEN_STATUSES
 
 PROJECT_CREATOR_ROLES = (UserRole.ADMIN, UserRole.MEMBER)
-ACTIVITY_KEPT_PER_PROJECT = 365
 #: People an overview names; the rest are only counted
 OVERVIEW_MEMBERS = 4
 #: Open jobs an overview lists for one member; the rest are only counted
@@ -254,12 +260,15 @@ class ProjectService:
     ) -> dict:
         """Change a project. Archiving or unarchiving this way takes the same right as /archive."""
         require_values(projects, data)
+        project = await ProjectService._held(connection, project["id"])
         archived = data.get("is_archived", project["is_archived"])
         if archived != project["is_archived"] and current_user.role != UserRole.ADMIN:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required"
             )
-        return await ProjectRepository.update(connection, project["id"], data)
+        updated = await ProjectRepository.update(connection, project["id"], data)
+        await record_project_change(connection, current_user.id, project, updated)
+        return updated
 
     @staticmethod
     async def require(connection: AsyncConnection, project_id: int) -> dict:
@@ -269,9 +278,20 @@ class ProjectService:
         return project
 
     @staticmethod
-    async def set_archived(connection: AsyncConnection, project_id: int, archived: bool) -> dict:
-        await ProjectService.require(connection, project_id)
-        return await ProjectRepository.update(connection, project_id, {"is_archived": archived})
+    async def _held(connection: AsyncConnection, project_id: int) -> dict:
+        project = await HistoryRepository.before(connection, projects, project_id)
+        if not project:
+            raise _not_found("Project")
+        return project
+
+    @staticmethod
+    async def set_archived(
+        connection: AsyncConnection, project_id: int, archived: bool, actor_id: UUID
+    ) -> dict:
+        project = await ProjectService._held(connection, project_id)
+        updated = await ProjectRepository.update(connection, project_id, {"is_archived": archived})
+        await record_project_change(connection, actor_id, project, updated)
+        return updated
 
     @staticmethod
     async def delete(connection: AsyncConnection, project_id: int) -> None:
@@ -288,11 +308,23 @@ class ProjectService:
         return await LabelRepository.list_for_project(connection, project_id)
 
     @staticmethod
-    async def create_label(connection: AsyncConnection, project_id: int, data: dict) -> dict:
+    async def create_label(
+        connection: AsyncConnection, project_id: int, data: dict, actor_id: UUID
+    ) -> dict:
         try:
-            return await LabelRepository.create(connection, project_id, data)
+            label = await LabelRepository.create(connection, project_id, data)
         except ValueError as e:
             raise _bad_request(str(e))
+        await record(
+            connection,
+            project_id,
+            actor_id,
+            "label",
+            "created",
+            entity_id=label["id"],
+            name=label["name"],
+        )
+        return label
 
     @staticmethod
     async def require_label(connection: AsyncConnection, project_id: int, label_id: UUID) -> dict:
@@ -303,17 +335,35 @@ class ProjectService:
         return label
 
     @staticmethod
-    async def update_label(connection: AsyncConnection, label_id: UUID, data: dict) -> dict:
+    async def update_label(
+        connection: AsyncConnection, label_id: UUID, data: dict, actor_id: UUID
+    ) -> dict:
         require_values(labels, data)
+        before = await HistoryRepository.before(connection, labels, label_id)
+        if not before:
+            raise _not_found("Label")
         try:
-            return await LabelRepository.update(connection, label_id, data)
+            updated = await LabelRepository.update(connection, label_id, data)
         except ValueError as e:
             raise _bad_request(str(e))
+        await record_label_change(connection, actor_id, before, updated)
+        return updated
 
     @staticmethod
-    async def delete_label(connection: AsyncConnection, project_id: int, label_id: UUID) -> None:
-        await ProjectService.require_label(connection, project_id, label_id)
-        await LabelRepository.delete(connection, label_id)
+    async def delete_label(
+        connection: AsyncConnection, project_id: int, label_id: UUID, actor_id: UUID
+    ) -> None:
+        label = await ProjectService.require_label(connection, project_id, label_id)
+        if await LabelRepository.delete(connection, label_id):
+            await record(
+                connection,
+                project_id,
+                actor_id,
+                "label",
+                "deleted",
+                entity_id=label_id,
+                name=label["name"],
+            )
 
     # ------------------------------------------------------------------ members
 
@@ -352,13 +402,17 @@ class ProjectService:
         return await UserAsyncRepository.list_active_outside_project(connection, project_id)
 
     @staticmethod
-    async def add_member(connection: AsyncConnection, project_id: int, data: dict) -> dict:
+    async def add_member(
+        connection: AsyncConnection, project_id: int, data: dict, actor_id: UUID
+    ) -> dict:
         _require_known_role(data["role"])
         await require_user(connection, data["user_id"])
         try:
-            return await ProjectMemberRepository.create(connection, project_id, data)
+            member = await ProjectMemberRepository.create(connection, project_id, data)
         except ValueError as e:
             raise _bad_request(str(e))
+        await record_member(connection, actor_id, None, member)
+        return member
 
     @staticmethod
     async def require_member(connection: AsyncConnection, project_id: int, member_id: UUID) -> dict:
@@ -369,16 +423,26 @@ class ProjectService:
         return member
 
     @staticmethod
-    async def update_member(connection: AsyncConnection, member_id: UUID, data: dict) -> dict:
+    async def update_member(
+        connection: AsyncConnection, member_id: UUID, data: dict, actor_id: UUID
+    ) -> dict:
         require_values(project_members, data)
         if "role" in data:
             _require_known_role(data["role"])
-        return await ProjectMemberRepository.update(connection, member_id, data)
+        before = await HistoryRepository.before(connection, project_members, member_id)
+        if not before:
+            raise _not_found("Member")
+        updated = await ProjectMemberRepository.update(connection, member_id, data)
+        await record_member(connection, actor_id, before, updated)
+        return updated
 
     @staticmethod
-    async def remove_member(connection: AsyncConnection, project_id: int, member_id: UUID) -> None:
-        await ProjectService.require_member(connection, project_id, member_id)
-        await ProjectMemberRepository.delete(connection, member_id)
+    async def remove_member(
+        connection: AsyncConnection, project_id: int, member_id: UUID, actor_id: UUID
+    ) -> None:
+        member = await ProjectService.require_member(connection, project_id, member_id)
+        if await ProjectMemberRepository.delete(connection, member_id):
+            await record_member(connection, actor_id, member, None)
 
     # ------------------------------------------------------------------ activity
 
@@ -391,20 +455,3 @@ class ProjectService:
             connection, project_id, limit=limit, offset=offset
         )
         return activities, await ProjectActivityRepository.count_for_project(connection, project_id)
-
-    @staticmethod
-    async def log_activity(
-        connection: AsyncConnection, project_id: int, actor: UserBase, data: dict
-    ) -> dict:
-        """Add an entry and drop the oldest ones beyond the per-project cap."""
-        activity = await ProjectActivityRepository.create(
-            connection,
-            project_id,
-            actor_id=actor.id,
-            actor_name=actor.full_name or actor.username,
-            data=data,
-        )
-        await ProjectActivityRepository.cleanup_old(
-            connection, project_id, keep_count=ACTIVITY_KEPT_PER_PROJECT
-        )
-        return activity

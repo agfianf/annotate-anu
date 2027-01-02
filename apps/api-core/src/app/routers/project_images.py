@@ -116,7 +116,7 @@ async def remove_images_from_pool(
     project_id = project["id"]
 
     images_removed, total = await project_image.remove_from_pool(
-        connection, project_id, payload.shared_image_ids
+        connection, project_id, payload.shared_image_ids, project["_user_id"]
     )
 
     return JsonResponse(

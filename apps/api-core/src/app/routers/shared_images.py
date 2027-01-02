@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.dependencies.auth import get_current_active_user
 from app.dependencies.database import TransactionConn
 from app.helpers.response_api import JsonResponse
+from app.repositories.project_image import ProjectImageRepository
 from app.repositories.shared_image import SharedImageRepository
 from app.schemas.auth import UserBase
 from app.schemas.data_management import (
@@ -20,6 +21,7 @@ from app.schemas.data_management import (
     TagResponse,
 )
 from app.services.filesystem import FileSystemService
+from app.services.history import record
 from app.services.project_image import thumbnail_url
 from app.services.shared_image import IN_USE_ELSEWHERE, SharedImageService
 from app.services.thumbnail import ThumbnailService
@@ -226,7 +228,13 @@ async def delete_shared_image(
             detail=IN_USE_ELSEWHERE,
         )
 
-    await SharedImageRepository.delete(connection, image_id)
+    # It leaves every pool it is in
+    project_ids = await ProjectImageRepository.projects_with(connection, image_id)
+    if await SharedImageRepository.delete(connection, image_id):
+        for project_id in project_ids:
+            await record(
+                connection, project_id, current_user.id, "images", "removed", detail={"count": 1}
+            )
     return JsonResponse(
         data=None,
         message="Shared image unregistered",

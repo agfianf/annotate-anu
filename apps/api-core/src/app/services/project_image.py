@@ -50,6 +50,7 @@ from app.schemas.image_filters import (
     OpenSuggestions,
     SharedImageWithAnnotationPreview,
 )
+from app.services.history import record
 from app.services.task_queue import commit_and_queue
 
 
@@ -150,6 +151,7 @@ async def add_to_pool(
         connection, project_id=project_id, shared_image_ids=shared_image_ids, user_id=user_id
     )
     if added > 0:
+        await record(connection, project_id, user_id, "images", "added", detail={"count": added})
         await ImageQualityRepository.bulk_create_pending(connection, shared_image_ids)
 
         # Works through every pending image of the project, the new ones included. When the queue is unavailable the images stay pending and the next quality job picks them up.
@@ -166,12 +168,16 @@ async def add_to_pool(
 
 
 async def remove_from_pool(
-    connection: AsyncConnection, project_id: int, shared_image_ids: list[UUID]
+    connection: AsyncConnection, project_id: int, shared_image_ids: list[UUID], user_id: UUID
 ) -> tuple[int, int]:
     """Returns how many images were removed and the pool's size."""
     removed = await ProjectImageRepository.bulk_remove_from_pool(
         connection, project_id=project_id, shared_image_ids=shared_image_ids
     )
+    if removed:
+        await record(
+            connection, project_id, user_id, "images", "removed", detail={"count": removed}
+        )
     return removed, await ProjectImageRepository.get_pool_count(connection, project_id)
 
 

@@ -760,12 +760,13 @@ class QCItemRepository:
     async def segmentation_labels(
         connection: AsyncConnection, session: dict, segmentation_ids: list[UUID]
     ) -> dict[UUID, dict]:
-        """Current and pre-QC label of each segmentation that the session covers, and its job's status."""
+        """Current and pre-QC label of each segmentation that the session covers, and its job with the status."""
         result = await connection.execute(
             select(
                 segmentations.c.id,
                 segmentations.c.label_id,
                 segmentations.c.qc_original_label_id,
+                jobs.c.id.label("job_id"),
                 jobs.c.status.label("job_status"),
             )
             .select_from(

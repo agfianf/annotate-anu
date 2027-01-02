@@ -589,6 +589,8 @@ async def test_an_old_undo_leaves_what_somebody_else_decided_since(client, db_en
 
     undone = await job.call("POST", f"{path}/reopen", {"ids": decided["ids"]})
     assert undone["ids"] == [two["id"]]
+    assert job.world.work_of(job.user, job.job) == (2, 0, 1)
+    assert job.world.work_of(colleague, job.job) == (1, 0, 1)
     assert (job.state(one), job.state(two)) == ("accepted", "open")
     (label,) = (await job.shown())["detections"]
     assert label["prediction_id"] == one["id"]

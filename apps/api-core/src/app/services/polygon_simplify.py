@@ -4,6 +4,8 @@ A whole project can have hundreds of thousands of polygons, so one request does 
 """
 
 import asyncio
+from collections import Counter
+from collections.abc import Iterable
 from uuid import UUID
 
 import cv2
@@ -24,6 +26,7 @@ from app.schemas.polygon_simplify import (
     SimplifyRun,
     SimplifyUndone,
 )
+from app.services.history import Work, record_work
 
 #: Polygons that a preview works out. More would not make its numbers better, only later
 SAMPLE = 2000
@@ -112,6 +115,14 @@ def _is_same(one: list | None, other: list | None) -> bool:
     return all(abs(a - b) <= ROUNDING_ERROR for p, q in zip(one, other) for a, b in zip(p, q))
 
 
+def _changed_in(images: dict[UUID, dict], image_ids: Iterable[UUID]) -> dict[int, Work]:
+    """How many polygons changed in each job. There is one image for each polygon."""
+    work: dict[int, Work] = {}
+    for image_id in image_ids:
+        work.setdefault(images[image_id]["job_id"], Counter())["changed"] += 1
+    return work
+
+
 def _may_change_approved(project: dict) -> bool:
     return not is_closed_to(project["_user_role"], "approved")
 
@@ -178,7 +189,7 @@ class PolygonSimplifyService:
             part.append(image_id)
             polygons += count
         # Held until this part is saved, so that somebody who saves the same image waits. Read again after that
-        await ImageRepository.lock_many(connection, part)
+        images = await ImageRepository.lock_many(connection, part)
         rows = await repository.on_images(connection, project, part, approved) if part else []
         # A part is sent again when its answer got lost. What it did must not count as what the polygons were, and belongs in the answer that arrives
         next_after = part[-1] if len(part) < len(found) else None
@@ -196,6 +207,8 @@ class PolygonSimplifyService:
                 connection,
                 [{"id": row["id"], "polygon": new, "area": None} for row, new in changes],
             )
+            work = _changed_in(images, (row["image_id"] for row, _ in changes))
+            await record_work(connection, project["id"], user_id, work)
         return SimplifyPart(
             image_ids=list(
                 dict.fromkeys(row["image_id"] for row in [*done, *(row for row, _ in changes)])
@@ -229,13 +242,15 @@ class PolygonSimplifyService:
             return SimplifyUndone(
                 image_ids=[], restored=0, changed_since=0, left_approved=left, is_done=True
             )
-        await ImageRepository.lock_many(connection, part)
+        images = await ImageRepository.lock_many(connection, part)
         events = await repository.take_events(connection, project["id"], run_id, user_id, part)
         now = await repository.outlines(connection, part)
         same = [e for e in events if _is_same(now.get(e["target_id"]), e["new_state"]["polygon"])]
         await repository.write(
             connection, [{"id": e["target_id"], **e["previous_state"]} for e in same]
         )
+        work = _changed_in(images, (event["image_id"] for event in same))
+        await record_work(connection, project["id"], user_id, work)
         return SimplifyUndone(
             image_ids=list(dict.fromkeys(event["image_id"] for event in same)),
             restored=len(same),

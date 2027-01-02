@@ -27,6 +27,7 @@ from app.schemas.image_set import (
     SetsDeleted,
     SetSkipped,
 )
+from app.services.history import record
 from app.services.image_set import ImageSetService, by_image
 
 NOTHING_IN_A_JOB = (
@@ -185,6 +186,16 @@ class StoredImageSetService:
             why=payload.why,
             **left_out.model_dump(),
         )
+        await record(
+            connection,
+            project["id"],
+            project["_user_id"],
+            "set",
+            "created",
+            entity_id=set_id,
+            name=payload.name,
+            detail={"count": len(rows)},
+        )
         return await StoredImageSetService.info(connection, project, set_id)
 
     @staticmethod
@@ -296,8 +307,25 @@ class StoredImageSetService:
 
     @staticmethod
     async def delete(connection: AsyncConnection, project: dict, set_id: UUID) -> None:
-        await StoredImageSetService._managed(connection, project, set_id)
-        await Sets.delete(connection, [set_id])
+        row = await StoredImageSetService._managed(connection, project, set_id)
+        await StoredImageSetService._delete(connection, project, {set_id: row})
+
+    @staticmethod
+    async def _delete(connection: AsyncConnection, project: dict, rows: dict[UUID, dict]) -> None:
+        """Several at once are one entry in the history, which then has no name."""
+        await Sets.delete(connection, rows)
+        only = next(iter(rows.values())) if len(rows) == 1 else None
+        if rows:
+            await record(
+                connection,
+                project["id"],
+                project["_user_id"],
+                "set",
+                "deleted",
+                entity_id=only and only["id"],
+                name=only and only["name"],
+                detail=None if only else {"count": len(rows)},
+            )
 
     @staticmethod
     async def delete_several(
@@ -310,7 +338,7 @@ class StoredImageSetService:
                 "Some of these sets are of other people, which only a maintainer can delete. Nothing was deleted",
                 status.HTTP_403_FORBIDDEN,
             )
-        await Sets.delete(connection, found)
+        await StoredImageSetService._delete(connection, project, found)
         return SetsDeleted(deleted=len(found))
 
     @staticmethod

@@ -1,13 +1,16 @@
 """SQLAlchemy Core model for Project Activity (Change Tracking)."""
 
 from sqlalchemy import (
+    BigInteger,
     Column,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     String,
     Table,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -43,9 +46,14 @@ project_activity = Table(
     Column(
         "entity_id",
         UUID(as_uuid=True),
-        nullable=False,
+        nullable=True,
         comment="ID of the affected entity",
     ),
+    Column("entity_number", Integer, nullable=True, comment="ID of a task or a job"),
+    Column(
+        "task_id", Integer, nullable=True, comment="Task it is about, also when that is deleted"
+    ),
+    Column("job_id", Integer, nullable=True, comment="Job it is about, also when that is deleted"),
     Column(
         "entity_name",
         String(255),
@@ -100,4 +108,29 @@ Index(
     "ix_project_activity_project_created",
     project_activity.c.project_id,
     project_activity.c.created_at.desc(),
+)
+
+#: One row for a person, a job and a quarter of an hour, the longest period that fits into the days of every time zone
+annotation_work = Table(
+    "annotation_work",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("project_id", Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
+    Column("job_id", Integer, ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False),
+    Column(
+        "user_id", UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    ),
+    Column(
+        "period",
+        DateTime(timezone=True),
+        nullable=False,
+        comment="Start of the quarter of an hour",
+    ),
+    Column("created", Integer, nullable=False, server_default=text("0")),
+    Column("changed", Integer, nullable=False, server_default=text("0")),
+    Column("deleted", Integer, nullable=False, server_default=text("0")),
+    Column("last_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    UniqueConstraint("job_id", "user_id", "period", name="uq_annotation_work_period"),
+    Index("ix_annotation_work_project_period", "project_id", "period"),
+    Index("ix_annotation_work_user_id", "user_id"),
 )

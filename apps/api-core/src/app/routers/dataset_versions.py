@@ -124,14 +124,18 @@ async def edit_version(
     version_id: UUID, payload: VersionEdit, project: Maintainer, connection: TransactionConn
 ):
     """Change the note. Nothing else about a version can be changed."""
-    version = await DatasetVersionService.edit(connection, project["id"], version_id, payload.note)
+    version = await DatasetVersionService.edit(
+        connection, project["id"], version_id, payload.note, project["_user_id"]
+    )
     return _ok(version, "Note saved")
 
 
 @router.delete("/{version_id}", response_model=JsonResponse[None, None])
 async def delete_version(version_id: UUID, project: Maintainer, connection: TransactionConn):
     """Delete a version with its downloads, or stop one that is being made."""
-    number = await DatasetVersionService.remove(connection, project["id"], version_id)
+    number = await DatasetVersionService.remove(
+        connection, project["id"], version_id, project["_user_id"]
+    )
     return _ok(None, f"Version {number} deleted")
 
 

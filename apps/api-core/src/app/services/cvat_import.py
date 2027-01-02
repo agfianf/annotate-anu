@@ -30,6 +30,7 @@ from app.repositories.shared_image import SharedImageRepository
 from app.repositories.task import TaskRepository
 from app.schemas.auth import UserBase
 from app.services import cvat_files, cvat_mapping
+from app.services.history import record
 from app.services.job_status import COMPLETED
 from app.services.project import ProjectService
 
@@ -231,6 +232,16 @@ class CvatImport:
                 raise ImportRefusedError(
                     f"The database holds something else than was sent (stored, sent): {wrong}"
                 )
+            # One entry for all of it: the tasks, labels and people came with the project
+            await record(
+                connection,
+                new_id,
+                self._owner.id,
+                "import",
+                "completed",
+                name=project["name"],
+                detail={"count": counts["images"], "jobs": counts["jobs"]},
+            )
 
     # ------------------------------------------------------------------ what is in the project
 

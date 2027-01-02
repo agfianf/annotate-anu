@@ -64,8 +64,8 @@ A program sends such a token as `Authorization: Bearer anu_pat_...`, in place of
 - `PATCH /projects/{project_id}/members/{member_id}`
 - `DELETE /projects/{project_id}/members/{member_id}`
 
-- `GET /projects/{project_id}/activity`
-- `POST /projects/{project_id}/activity`
+- `GET /projects/{project_id}/history` (who did what, the latest first; work on annotations is one entry for a person, a job and a day. `kind` is `work` for tasks and jobs, `annotations`, or `data` for the rest; `mine`, `limit` 1 to 100, `time_zone`, and `before` with the `next` of the page before)
+- `GET /projects/{project_id}/activity` (the same entries as they are stored, without work on annotations)
 
 ### Quality Review
 
