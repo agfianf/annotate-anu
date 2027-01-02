@@ -11,21 +11,20 @@ import { DownloadDialog } from '@/components/versions/DownloadDialog';
 import { Remark } from '@/components/versions/Remark';
 import { shortDate } from '@/components/versions/dates';
 import { VersionState } from '@/components/versions/VersionState';
-import { encodeExploreView } from '@/hooks/useExploreUrlSync';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { changesText } from '@/lib/dataset-versions';
 import { versionsQuery, type DatasetVersion } from '@/lib/dataset-versions-client';
 import { plural } from '@/lib/format';
 import { readLookImages, versionsNowQuery, type VersionsNow } from '@/lib/overview-client';
+import { MOST_IN_ADDRESS } from '@/lib/overview-figures';
 import { versionsFinding, versionsLegend } from '@/lib/overview-work';
 import { cn } from '@/lib/utils';
 import { isMaintainer, type PanelProps } from '../panel';
+import { explorePlace } from './explore-places';
 import { Found, PanelFailure, StripLink } from './WorkParts';
 import { PADDED, ROW } from './work-parts';
 
 const VERSIONS = 3;
-/** As many as fit into an address. */
-const MOST_IN_EXPLORE = 100;
 const NO_FILTER = { search: '', person: '' };
 const DOTS = { new: 'bg-brand-500', changed: 'bg-amber-500', same: 'bg-track', gone: 'border border-gray-500' } as Record<string, string>;
 
@@ -52,7 +51,7 @@ function DrawnTwice({ objects, projectId, canFix }: { objects: number; projectId
     setIsBusy(true);
     try {
       const { shared_image_ids } = await readLookImages(projectId, 'twice');
-      await navigate({ to: '/dashboard/projects/$projectId', params: { projectId: String(projectId) }, search: { tab: 'explore', view: encodeExploreView({ filters: { image_uids: shared_image_ids.slice(0, MOST_IN_EXPLORE) } }) } });
+      await navigate(explorePlace(projectId, { image_uids: [...new Set(shared_image_ids)].slice(0, MOST_IN_ADDRESS) }));
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'The images could not be found'));
     }

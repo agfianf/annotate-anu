@@ -59,7 +59,7 @@ function Picture({ sample: { image_id, job, shapes } }: { sample: LookSample }) 
 
 export function LookTile({ kind, sample }: { kind: LookKind; sample: LookSample }) {
   const caption = lookCaption(kind, sample);
-  const job = `Job ${sample.job.number}, ${sample.job.task_name}`;
+  const job = `Job ${sample.job.id}, ${sample.job.task_name}`;
   const said = [caption ?? LOOK_KINDS[kind].title, job].join('. ');
   return (
     <Link to="/annotation" search={{ jobId: String(sample.job.id), imageId: sample.image_id }} aria-label={`${said}. Open the image in its job`} title={said} className="group block min-w-0">
