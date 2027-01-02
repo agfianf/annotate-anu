@@ -47,6 +47,7 @@ export const asAvailable = (model: RegisteredModel): AvailableModel => ({
   name: model.name,
   type: 'byom',
   provider: detectProvider(model),
+  api_format: model.api_format,
   endpoint_url: model.endpoint_url,
   capabilities: model.capabilities || {
     supports_text_prompt: false,

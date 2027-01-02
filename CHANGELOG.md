@@ -20,6 +20,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 - **The annotation page no longer asks for the settings of a model.** Choose a model and run it: one line says what the project decided, with a link for those who may change it. Images outside a project keep the settings beside the tool.
 - **Auto-label starts from the settings of the project.** Labels and how sure the model must be can still be changed for one run. The shape and the outline follow the project.
 - **Auto-Detect leaves out classes that have no label.** When no class has one, it says so instead of running.
+- **The Models page shows the kind of each model,** with the icon that the annotation page uses. The registration form, the list and the menu of the annotation page now call each kind the same.
 - Classify always shows the five surest classes.
 - **Photos on their side** are turned upright before any registered model gets them, so that the positions fit what you see. Auto-label did that already, the annotation page did not.
 - `.pt` files that you upload or replace are registered by the new standard. Those from before keep working.

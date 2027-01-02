@@ -73,6 +73,8 @@ test('the kind of a model follows from what it finds, and for SAM3 and vision LL
   assert.equal(kind({ supports_classification: true }), 'classification')
   assert.equal(kind({ supports_classification: true, supports_auto_detect: true }), 'detection')
   assert.equal(kind({ supports_text_prompt: true, output_types: ['polygon'] }, 'sam3'), 'sam3')
+  // SAM3 on another server is asked like any registered model, and is SAM3 all the same
+  assert.equal(kindOf({ provider: 'byom', api_format: 'sam3', capabilities: { ...NOTHING, supports_text_prompt: true, output_types: ['polygon'] } }), 'sam3')
   assert.equal(kind({ supports_text_prompt: true }, 'vision-llm'), 'vision-llm')
   assert.equal(kind({ supports_segment: true }, 'moondream'), 'vision-llm')
 })

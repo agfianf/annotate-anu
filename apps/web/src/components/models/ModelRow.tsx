@@ -7,14 +7,15 @@ import { cn } from '@/lib/utils'
 import type { RegisteredModel } from '@/types/byom'
 import { columns, lastCell, middleCell } from './columns'
 import { StateDot } from '@/components/ui/StateDot'
-import { addressOf, describeAbilities, describeModel } from './model-words'
+import { KindCell, NameCell } from './KindCells'
+import { addressOf, describeAbilities, kindOfModel } from './model-words'
 
 /** SAM3 is there without being registered, and nothing on this page tests it. */
 export function BuiltInRow() {
   return (
     <li className={cn(rowClass, columns, 'min-h-15')}>
-      <h3 className="type-name text-gray-900">SAM3</h3>
-      <p className={cn(middleCell, 'text-sm text-gray-900')}>{describeAbilities({ supports_text_prompt: true, supports_bbox_prompt: true })}</p>
+      <NameCell kind="sam3" name="SAM3" />
+      <KindCell kind="sam3">{describeAbilities({ supports_text_prompt: true, supports_bbox_prompt: true })}</KindCell>
       <p className={cn(middleCell, 'text-sm text-gray-600')}>Built in</p>
     </li>
   )
@@ -39,20 +40,16 @@ interface ModelRowProps {
 }
 
 export function ModelRow({ model, isChecking, problem, onCheck, onEdit, onDelete }: ModelRowProps) {
-  const { does, note } = describeModel(model)
+  const kind = kindOfModel(model)
   const address = addressOf(model)
   return (
     <li className={cn(rowClass, columns)}>
-      <div className="min-w-0">
-        <h3 className="type-name text-gray-900 [overflow-wrap:anywhere]">{model.name}</h3>
+      <NameCell kind={kind} name={model.name}>
         <p title={address} className="truncate text-xs text-gray-600">
           {address}
         </p>
-      </div>
-      <div className={middleCell}>
-        <p className="text-sm text-gray-900">{does}</p>
-        {note && <p className="text-xs text-gray-600 [overflow-wrap:anywhere]">{note}</p>}
-      </div>
+      </NameCell>
+      <KindCell kind={kind}>{model.description || describeAbilities(model.capabilities)}</KindCell>
       <div className={cn(middleCell, 'max-md:flex max-md:items-baseline max-md:gap-3')}>
         <Health model={model} isChecking={isChecking} />
         {model.last_health_check && <p className="type-figure text-gray-600 md:pl-4">{formatRelativeTime(model.last_health_check)}</p>}

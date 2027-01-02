@@ -117,6 +117,8 @@ export interface AvailableModel {
   name: string
   type: 'builtin' | 'byom'
   provider?: ModelProvider
+  /** How API Core talks to a registered one. */
+  api_format?: ApiFormat
   endpoint_url: string
   capabilities: ModelCapabilities
   is_healthy: boolean

@@ -1,5 +1,6 @@
 /** The kinds of models that can be registered, and what registering one of each sends to API Core. */
 
+import { KIND_NAMES } from '../../lib/vision-models'
 import type { CoordinateFormat, EndpointConfig, ModelCapabilities, RegisteredModel } from '../../types/byom'
 
 export type KindId = 'classifier' | 'detector' | 'segmenter' | 'sam3' | 'visionLlm'
@@ -8,11 +9,11 @@ export type KindId = 'classifier' | 'detector' | 'segmenter' | 'sam3' | 'visionL
 export type StandardKind = 'classifier' | 'detector' | 'segmenter'
 
 export const KINDS: ReadonlyArray<{ id: KindId; name: string; description: string }> = [
-  { id: 'classifier', name: 'Image classifier', description: 'One class for the whole image' },
-  { id: 'detector', name: 'Detector', description: 'A box around each object' },
-  { id: 'segmenter', name: 'Instance segmentation', description: 'An outline of each object' },
-  { id: 'sam3', name: 'SAM3', description: 'Finds what you name or draw a box around' },
-  { id: 'visionLlm', name: 'Vision LLM', description: 'GPT, Gemini, Claude, Qwen' },
+  { id: 'classifier', name: KIND_NAMES.classification, description: 'One class for the whole image' },
+  { id: 'detector', name: KIND_NAMES.detection, description: 'A box around each object' },
+  { id: 'segmenter', name: KIND_NAMES.segmentation, description: 'An outline of each object' },
+  { id: 'sam3', name: KIND_NAMES.sam3, description: 'Finds what you name or draw a box around' },
+  { id: 'visionLlm', name: KIND_NAMES['vision-llm'], description: 'GPT, Gemini, Claude, Qwen' },
 ]
 
 export const isStandard = (kind: KindId): kind is StandardKind => kind !== 'sam3' && kind !== 'visionLlm'

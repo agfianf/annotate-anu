@@ -74,7 +74,7 @@ export default function ModelConfigPage() {
               Models
             </h2>
             <span aria-hidden="true" className="type-column text-gray-600 max-md:hidden">
-              What it does
+              Kind
             </span>
             <span aria-hidden="true" className="type-column text-gray-600 max-md:hidden">
               Status
