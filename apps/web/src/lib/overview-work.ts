@@ -139,9 +139,12 @@ export function waitFinding(jobs: readonly WaitingToReview[]): string {
 
 const moment = (at: string | null) => (at ? Date.parse(at) : 0);
 
+/** The last of these days with an object, or -1. It is known for objects that were drawn before the history began too. */
+export const lastDayOf = ({ days }: PersonAtWork): number => days.reduce((last, count, day) => (count > 0 ? day : last), -1);
+
 /** Who works now first, then who worked last. */
 export const peopleInOrder = (people: readonly PersonAtWork[]): PersonAtWork[] =>
-  [...people].sort((a, b) => Number(b.is_now) - Number(a.is_now) || moment(b.last_at) - moment(a.last_at) || a.name.localeCompare(b.name));
+  [...people].sort((a, b) => Number(b.is_now) - Number(a.is_now) || moment(b.last_at) - moment(a.last_at) || lastDayOf(b) - lastDayOf(a) || a.name.localeCompare(b.name));
 
 export function peopleFinding(people: readonly PersonAtWork[]): string {
   const now = people.filter(({ is_now }) => is_now).sort((a, b) => Number(b.is_me) - Number(a.is_me));

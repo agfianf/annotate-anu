@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Avatar } from '@/components/ui/Avatar';
 import { formatRelativeTime, plural } from '@/lib/format';
 import { peopleQuery, type PersonAtWork } from '@/lib/overview-client';
-import { dayAndMonth, jobTitle, lastWeek, peopleFinding, peopleInOrder } from '@/lib/overview-work';
+import { dayAndMonth, jobTitle, lastDayOf, lastWeek, peopleFinding, peopleInOrder } from '@/lib/overview-work';
 import { cn } from '@/lib/utils';
 import { useOverview } from '../actions';
 import type { PanelProps } from '../panel';
@@ -25,8 +25,10 @@ export const PeopleEnd = ({ project }: PanelProps) => (
 function Person({ person, top, today }: { person: PersonAtWork; top: number; today: Date }) {
   const { peekJob } = useOverview();
   const { name, is_me, is_now, last_at, last_job, days } = person;
-  const when = is_now ? 'now' : last_at && formatRelativeTime(last_at);
-  const dayOf = (index: number) => dayAndMonth(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days.length - 1 - index)), today, 'short');
+    const dayOf = (index: number) => dayAndMonth(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days.length - 1 - index)), today, 'short');
+  // What was drawn before the history began has a day, but no job and no time
+  const lastDay = lastDayOf(person);
+  const when = is_now ? 'now' : last_at ? formatRelativeTime(last_at) : lastDay === days.length - 1 ? 'Drew today' : lastDay >= 0 && `Drew on ${dayOf(lastDay)}`;
   const job = last_job && jobTitle(last_job.id, last_job.task_name);
   const objects = lastWeek(days);
   return (
@@ -46,7 +48,7 @@ function Person({ person, top, today }: { person: PersonAtWork; top: number; tod
               {job}
             </button>
           )}
-          <span className="shrink-0 whitespace-pre">{when ? `${job ? ', ' : ''}${when}` : 'No work yet'}</span>
+          <span className="shrink-0 whitespace-pre">{when ? `${job ? ', ' : ''}${when}` : 'No recent work'}</span>
         </span>
       </span>
       <DayBars counts={days} top={top} height={BARS} words={(index) => `${dayOf(index)}: ${plural(days[index], 'object')}`} className="border-b border-rule" />

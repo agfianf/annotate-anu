@@ -56,6 +56,7 @@ A chart of numbers in Explore has counts at the side, real values below, a range
 11. **Home and the list of projects never show photos of a project, only its abstract picture.** A task may show one photo, and the overview inside a project shows photos where somebody has to look at them: the latest jobs and what needs a look.
     Why: the photos filled the screen and looked bad in the menu.
     <!-- 2026-12-25: the owner chose small cards without photos -->
+    <!-- 2027-01-02, for the overview: "show sneakpeak/sample image that not good in statistics?" -->
 
 ## Parts
 

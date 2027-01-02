@@ -114,6 +114,8 @@ test('names who is working now', () => {
 test('people who work now come first, those who never did last', () => {
   const people = [person('Zoe'), person('Ana'), person('Tom', { last_at: daysAgo(1) }), person('Sam', { last_at: daysAgo(0) }), person('Rina', { is_now: true, last_at: daysAgo(0, 9) })]
   assert.deepEqual(peopleInOrder(people).map(({ name }) => name), ['Rina', 'Sam', 'Tom', 'Ana', 'Zoe'])
+  // Drawn before the history began, so only the day is known
+  assert.deepEqual(peopleInOrder([person('Ana', { days: [0, 0] }), person('Ben', { days: [4, 0] }), person('Zoe', { days: [0, 3] })]).map(({ name }) => name), ['Zoe', 'Ben', 'Ana'])
 })
 
 test('the objects of the last seven days', () => {

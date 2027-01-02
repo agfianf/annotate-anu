@@ -32,7 +32,7 @@ The worker goes over a project when somebody opens the overview and annotations 
 | Nothing drawn | an image that was finished without an object |
 | Bad image | what the quality check found: dark, bright, blurred, or the same as another |
 
-These are guesses. Nothing is changed or deleted by them.
+These are guesses. Nothing is changed or deleted by them. Relabelling in a quality review and simplifying outlines do not start a new look by themselves; the next change of an annotation does.
 
 ## History
 
