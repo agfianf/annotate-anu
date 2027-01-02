@@ -23,6 +23,7 @@ from app.models.project import labels, project_members, projects
 from app.repositories.activity import ProjectActivityRepository
 from app.repositories.annotation_activity import AnnotationActivityRepository
 from app.repositories.history import HistoryRepository
+from app.repositories.image_class import ImageClassRepository
 from app.repositories.job import JobRepository
 from app.repositories.project import LabelRepository, ProjectMemberRepository, ProjectRepository
 from app.repositories.tag_category import TagCategoryRepository
@@ -289,12 +290,38 @@ class ProjectService:
                 change["classes"] = {
                     name: label_id and str(label_id) for name, label_id in classes.items()
                 }
-            settings = {**merged.get(model_id, {}), **change}
+            before = merged.get(model_id, {})
+            if "question" in change:
+                change["question"] = change["question"] and str(change["question"])
+                if change["question"] != before.get("question"):
+                    # They were answers to another question
+                    change.setdefault("answers", None)
+            if change.get("answers"):
+                change["answers"] = {
+                    name: tag_id and str(tag_id) for name, tag_id in change["answers"].items()
+                }
+            settings = {**before, **change}
+            if change.get("question") or change.get("answers"):
+                await ProjectService._check_question(connection, project["id"], settings)
             merged[model_id] = {
                 field: value for field, value in settings.items() if value is not None
             }
         await AnnotationService.validate_labels(connection, project["id"], wanted)
         return merged
+
+    @staticmethod
+    async def _check_question(connection: AsyncConnection, project_id: int, settings: dict) -> None:
+        """What a model answers has to be a category of the project, and its classes tags of that category."""
+        choices = settings.get("question") and await ImageClassRepository.choices(
+            connection, project_id, UUID(settings["question"])
+        )
+        if not choices:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a tag category of the project")
+        there = {str(choice["id"]) for choice in choices if choice["id"]}
+        if {tag_id for tag_id in (settings.get("answers") or {}).values() if tag_id} - there:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "Not every tag belongs to the chosen category"
+            )
 
     @staticmethod
     async def require(connection: AsyncConnection, project_id: int) -> dict:

@@ -17,6 +17,9 @@ export interface ModelSettings {
   tolerance?: number | null
   /** The label of a class, or null to leave the class out. A class that is not named gets the label of the same name. */
   classes?: Record<string, string | null> | null
+  /** For a model that sorts whole images: the tag category it answers, and the tag of a class by the same rules as `classes`. */
+  question?: string | null
+  answers?: Record<string, string | null> | null
 }
 
 /** What the tools get for a model the project says nothing about. Always the same one, so that nothing is worked out again. */
@@ -37,12 +40,12 @@ export const DETECT_PERCENT = 50
 export const AUTO_LABEL_MASK_PERCENT = 50
 export const AUTO_LABEL_TOLERANCE = 1.5
 
-/** What can be set for a model. Nothing for one that sorts whole images, and for one that does not say how sure it is. */
+/** What can be set for a model. Nothing for one that does not say how sure it is. */
 export function settable({ provider, capabilities: can }: Model) {
   const isAsked = can.supports_text_prompt || can.supports_bbox_prompt
   const finds = provider !== 'vision-llm' && (isAsked || can.supports_auto_detect)
   const outlines = finds && !givesOnlyBoxes({ capabilities: can })
-  return { classes: finds && can.supports_auto_detect && !!can.classes?.length, percent: finds, shape: outlines, outline: outlines && isAsked }
+  return { classes: finds && can.supports_auto_detect && !!can.classes?.length, percent: finds, shape: outlines, outline: outlines && isAsked, question: can.supports_classification }
 }
 
 export const isSettable = (model: Model) => Object.values(settable(model)).some(Boolean)
@@ -91,7 +94,7 @@ function listed(parts: (string | false)[]): string {
 }
 
 /** “2 of 3 classes have a label” */
-export const classesText = (classes: readonly string[], chosen: ClassLabels) => {
+export const classesText = (classes: readonly string[], chosen: ClassLabels, what: 'label' | 'tag' = 'label') => {
   const count = Object.keys(chosen).length
-  return count === 0 ? 'No class has a label yet' : `${count.toLocaleString()} of ${plural(classes.length, 'class', 'classes')} ${count === 1 ? 'has' : 'have'} a label`
+  return count === 0 ? `No class has a ${what} yet` : `${count.toLocaleString()} of ${plural(classes.length, 'class', 'classes')} ${count === 1 ? 'has' : 'have'} a ${what}`
 }

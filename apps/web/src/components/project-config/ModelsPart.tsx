@@ -6,6 +6,8 @@ import { asAvailable, SAM3_BUILTIN } from '@/hooks/useModelRegistry'
 import { projectsApi } from '@/lib/api-client'
 import { describeError } from '@/lib/api-error'
 import { classesText, classLabelsOf, settable, shapeOf, type ModelSettings } from '@/lib/model-settings'
+import { tagCategoriesQuery } from '@/lib/explore-queries'
+import { questionsOf } from '@/lib/image-classes'
 import { modelsQuery, projectQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import type { AvailableModel } from '@/types/byom'
@@ -30,10 +32,12 @@ interface Row {
 }
 
 /** What was set for a model, in one line. */
-function summary(model: AvailableModel, settings: ModelSettings, labels: PartProps['project']['labels']): string {
+function summary(model: AvailableModel, settings: ModelSettings, labels: PartProps['project']['labels'], questions: ReturnType<typeof questionsOf>): string {
   const can = settable(model)
   const classes = can.classes ? model.capabilities.classes ?? [] : []
+  const question = can.question && questions.find(({ id }) => id === settings.question)
   const parts = [
+    can.question && (question ? `answers ${question.name}` : 'answers are not kept yet'),
     classes.length > 0 && classesText(classes, classLabelsOf(classes, labels, settings)),
     settings.percent != null && `from ${settings.percent}%`,
     can.shape && settings.shape && (shapeOf(model, settings) === 'bbox' ? 'draws boxes' : 'draws outlines'),
@@ -47,6 +51,8 @@ export function ModelsPart({ project, item, onChoose, onDraft, onChanged }: Part
   const queryClient = useQueryClient()
   const canEdit = project.user_role === 'owner' || project.user_role === 'maintainer'
   const registered = useQuery(modelsQuery)
+  const { data: categories } = useQuery({ ...tagCategoriesQuery(String(project.id)), enabled: !!registered.data?.some(({ capabilities }) => capabilities?.supports_classification) })
+  const questions = useMemo(() => questionsOf(categories ?? []), [categories])
   const allowed = project.allowed_model_ids?.length ? project.allowed_model_ids : null
 
   const rows = useMemo((): Row[] => {
@@ -102,7 +108,7 @@ export function ModelsPart({ project, item, onChoose, onDraft, onChanged }: Part
           {rows.map(({ id, name, detail, state: [tone, state], model, isOn }) => {
             const isChosen = id === chosen?.id
             const isLast = isOn && onIds.length === 1
-            const settings = model && summary(model, project.model_settings[id] ?? {}, project.labels)
+            const settings = model && summary(model, project.model_settings[id] ?? {}, project.labels, questions)
             return (
               <li
                 key={id}

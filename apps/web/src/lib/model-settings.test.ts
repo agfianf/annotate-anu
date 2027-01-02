@@ -31,9 +31,9 @@ test('only what does not follow its name is stored, so that a label made later f
 })
 
 test('a model can be set as far as it can do something with it', () => {
-  assert.deepEqual(settable(SAM3), { classes: false, percent: true, shape: true, outline: true })
-  assert.deepEqual(settable(model({ supports_auto_detect: true, classes: CLASSES })), { classes: true, percent: true, shape: false, outline: false })
-  assert.equal(isSettable(model({ supports_classification: true, classes: CLASSES })), false)
+  assert.deepEqual(settable(SAM3), { classes: false, percent: true, shape: true, outline: true, question: false })
+  assert.deepEqual(settable(model({ supports_auto_detect: true, classes: CLASSES })), { classes: true, percent: true, shape: false, outline: false, question: false })
+  assert.deepEqual(settable(model({ supports_classification: true, classes: CLASSES })), { classes: false, percent: false, shape: false, outline: false, question: true })
   assert.equal(isSettable(model({ supports_text_prompt: true }, 'vision-llm')), false)
   assert.equal(isSettable(model({ supports_detect: true, supports_segment: true }, 'moondream')), false)
 })

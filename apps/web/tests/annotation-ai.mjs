@@ -343,6 +343,58 @@ const tests = {
     await p.clickButton('Next image')
     await until(() => p.text(), t => !t.includes('75.0% confidence'), 'no prediction for the next picture')
   },
+  async 'classify: in a job the answer is a suggestion for the class of the image'(p) {
+    const SORTER = { ...MODEL, id: 'fake-sorter', name: 'Fake sorter', capabilities: { ...MODEL.capabilities, classes: ['Good', 'Bad'] } }
+    const { project_id: project } = await api.call(`/jobs/${job}`)
+    const post = (path, body) => api.call(`/projects/${project}/${path}`, { method: 'POST', body: JSON.stringify(body) })
+    const say = settings => api.call(`/projects/${project}`, { method: 'PATCH', body: JSON.stringify({ model_settings: { [SORTER.id]: settings } }) })
+    const question = await post('tag-categories', { name: `Condition ${Date.now()}` })
+    for (const name of ['good', 'bad']) await post('tags', { name, category_id: question.id })
+    let answer = 'Good'
+    await fake(p, {
+      '/api/v1/models': { models: [SORTER], total: 1 },
+      '/inference/classify': () => ({ predicted_class: answer, confidence: 0.97, top_k_predictions: [{ class_name: answer, probability: 0.97 }], processing_time_ms: 4, model_id: SORTER.id }),
+    })
+    const stored = async () => (await api.call(`/images/${images[2].id}/classes`)).find(({ id }) => id === question.id)
+    const classify = async text => {
+      await p.clickButton('Classify Image')
+      await until(() => p.text(), t => t.includes(text), text)
+    }
+    const press = label => p.page.click(`section[aria-label="Classes of this image"] button[aria-label="${label} for ${question.name}"]`)
+    try {
+      await p.open(job, images[2])
+      await p.clickButton('Select Model')
+      await p.page.evaluate(() => [...document.querySelectorAll('[role=menuitemradio]')].find(b => b.innerText.includes('Fake sorter')).click())
+      await p.clickButton('Classify')
+      await classify('has not said what this model answers')
+      await say({ question: question.id })
+      await classify(`Suggested for “${question.name}”`)
+      assert.equal((await stored()).answer, null, 'nothing counts before somebody accepts it')
+      await shot(p, 'classify-in-a-job')
+      await press('Accept good')
+      await until(stored, now => now.answer?.model_name === 'Fake sorter' && now.answer.confidence === 0.97, 'the accepted class')
+      answer = 'Bad'
+      await classify(`Suggested for “${question.name}”`)
+      await press('Reject bad')
+      await until(stored, now => now.suggestions.length === 0, 'the rejected suggestion to go')
+      await classify('decided against this')
+      // Folded, it still says how many have an answer
+      const fold = 'section[aria-label="Classes of this image"] h2 button'
+      await p.page.click(fold)
+      await p.page.waitForSelector(`${fold}[aria-expanded=false]`)
+      assert.equal(await p.page.$(`section[aria-label="Classes of this image"] [role=combobox]`), null)
+      await p.page.click(fold)
+      // By hand
+      await p.page.click(`section[aria-label="Classes of this image"] [role=combobox][aria-label="${question.name}"]`)
+      await p.page.waitForSelector('[role=option]')
+      await p.page.$$eval('[role=option]', all => all.find(o => o.innerText.trim() === 'bad').click())
+      const bad = (await stored()).choices.find(({ name }) => name === 'bad').id
+      await until(stored, now => now.answer?.tag_id === bad && now.answer.model_name === null, 'the class chosen by hand')
+    } finally {
+      await say(null)
+      await api.call(`/projects/${project}/tag-categories/${question.id}?delete_tags=true`, { method: 'DELETE' })
+    }
+  },
   async 'moondream: boxes and masks have the right place, text is kept as attribute'(p) {
     const direct = []
     p.page.on('request', request => { if (request.url().startsWith(MODEL.endpoint_url)) direct.push(request.url()) })
@@ -402,7 +454,7 @@ async function run({ name, body, alone }, browser) {
   }
 }
 
-const chosen = Object.entries(tests).filter(([name]) => name.includes(only)).map(([name, body]) => ({ name, body, alone: name.startsWith('magic') }))
+const chosen = Object.entries(tests).filter(([name]) => name.includes(only)).map(([name, body]) => ({ name, body, alone: name.startsWith('magic') || name.includes('class of the image') }))
 const failed = await runAll(chosen, { workers: +arg('workers', '8'), launch, run })
 console.log(failed ? `${failed} of ${chosen.length} failed` : `all ${chosen.length} passed`)
 process.exit(failed ? 1 : 0)

@@ -6,6 +6,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Added
 
+- **An image can have a class on the annotation page.** Every tag category of the project is a question there, with one answer per image, such as good or bad. The answers are the tags you know from Explore, so its filters and the classification export find them.
+- **What a classifier says can be kept.** In the configuration of a project, under Models, choose which tag category it answers and which class is which tag, or let the category be made from its classes. Classify then suggests a class, which counts once somebody accepts it (`A`) and is not brought up again once somebody rejects it (`X`). Whoever looks at the class later sees which model said it and how sure it was.
 - **Models are set up once per project:** the configuration of a project has a new part, Models. An owner or maintainer ticks which models people may use, and chooses for each one which class becomes which label, how sure it must be, and whether it draws boxes or outlines. Classes with the name of a label get that label by themselves, and the others are left out until they have one.
 - **A standard for registered models:** a server that answers at `/info` and `/predict` is registered with its address and token alone. It says itself what it finds, and the health check takes over new labels and versions. When an answer does not follow the standard, the message says what is wrong with it. The guide to your own models (`docs/development/byom-integration.md`) describes it.
 - **Registering a model shows what its server must do:** beside the form stand the requests the app will send, as curl commands, and the answer it expects for the kind you chose. Paste a curl command of your own and the address and token are filled in. A prompt to copy lets an AI add the endpoint to your code, or make a small server that translates for an API you already have.
@@ -31,7 +33,7 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ### Upgrading
 
-- One database migration adds the settings of the models to the projects. There are no new settings in the `.env` files.
+- Two database migrations add the settings of the models to the projects and the suggestions for classes. There are no new settings in the `.env` files.
 - Which class becomes which label was kept in each browser and is not carried over. Set it once per project, under Configuration, Models.
 - Rebuild `model-server` together with `api-core`: new `.pt` files need both.
 

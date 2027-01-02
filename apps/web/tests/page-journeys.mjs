@@ -1308,6 +1308,40 @@ check('what a model does in a project is set once, in its configuration', ADMIN,
   await text(page, 'No class has a label yet')
 })
 
+check('a model that sorts images answers a tag category, which is made from its classes', ADMIN, async page => {
+  const SORTER = { ...FINDER, id: 'a-sorter', name: 'Fruit sorter', capabilities: { ...FINDER.capabilities, supports_auto_detect: false, supports_classification: true } }
+  await answer(page, { '/api/v1/models': { status: 200, body: { success: true, data: { models: [SORTER], total: 1 } } } })
+  await page.goto(`${base}/dashboard/projects/5?tab=configuration&part=models&item=a-sorter`)
+  await text(page, 'Answers are not kept yet')
+  const pick = async name => {
+    await (await page.waitForSelector('aside[aria-label="Fruit sorter"] form [role=combobox]:enabled')).click()
+    await page.waitForSelector('[role=option]')
+    await page.$$eval('[role=option]', (all, name) => all.find(option => option.innerText.startsWith(name)).click(), name)
+  }
+  await pick('New category from its classes')
+  await click(page, 'Create the category')
+  await text(page, 'Give it a name, such as Quality.')
+  const name = `Ripeness ${Date.now()}`
+  await page.type('aside[aria-label="Fruit sorter"] input[placeholder=Quality]', name)
+  await click(page, 'Create the category')
+  await text(page, 'What becomes a tag?')
+  await click(page, 'Save')
+  await text(page, 'Fruit sorter is set up')
+  await text(page, `Answers ${name}`)
+  // One class that is left out
+  await page.$$eval('aside[aria-label="Fruit sorter"] label', all => all.find(label => label.innerText.trim() === 'unripe').click())
+  // Leaving before it is stored would ask about unsaved changes
+  await Promise.all([page.waitForResponse(response => response.request().method() === 'PATCH' && response.ok()), click(page, 'Save')])
+  await wait(500)
+  await page.reload()
+  await text(page, 'What becomes a tag?')
+  const ticks = await page.$$eval('aside[aria-label="Fruit sorter"] li input[type=checkbox]', all => all.map(box => box.checked))
+  assert(ticks.join() === 'true,false', `Ticked: ${ticks}`)
+  await pick('Nothing that is kept')
+  await click(page, 'Save')
+  await text(page, 'Answers are not kept yet')
+})
+
 check('models are ticked for a project, and one has to stay', ADMIN, async page => {
   await answer(page, WITH_FINDER)
   const box = name => page.waitForSelector(`input[aria-label="People may use ${name}"]:enabled`)
