@@ -4,14 +4,15 @@ import { Tags } from '@/components/ui/icons'
 import { imageFile } from '@/lib/image-file'
 import { inferenceClient } from '@/lib/inference-client'
 import type { ClassificationResult } from '@/types/byom'
-import { Panel, RunButton, Slider } from './annotation/PanelParts'
+import { Panel, RunButton } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
 import { failure, useResultFor } from './annotation/panel-state'
 
+/** So many of the classes, the surest first. */
+const SHOWN = 5
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`
 
 export function ClassificationPanel({ currentImage, onClose, selectedModel }: Pick<PanelProps, 'currentImage' | 'onClose' | 'selectedModel'>) {
-  const [topK, setTopK] = useState(5)
   const [isRunning, setIsRunning] = useState(false)
   const [result, setResult] = useResultFor<ClassificationResult>(currentImage)
 
@@ -20,7 +21,7 @@ export function ClassificationPanel({ currentImage, onClose, selectedModel }: Pi
     setIsRunning(true)
     setResult(currentImage.id, null)
     try {
-      const found = await inferenceClient.classify(selectedModel, { image: await imageFile(currentImage), top_k: topK })
+      const found = await inferenceClient.classify(selectedModel, { image: await imageFile(currentImage), top_k: SHOWN })
       setResult(currentImage.id, found)
       toast.success(`Classified as "${found.predicted_class}" (${percent(found.confidence)})`)
     } catch (error) {
@@ -36,7 +37,6 @@ export function ClassificationPanel({ currentImage, onClose, selectedModel }: Pi
       intro={<><strong className="font-medium">{selectedModel.name}</strong> will analyze the entire image and predict what it contains.</>}
       footer={<RunButton icon={Tags} busy={isRunning && 'Classifying...'} blocked={!currentImage && 'There is no image to work on'} onClick={() => void classify()}>Classify Image</RunButton>}
     >
-      <Slider name={`Number of Predictions: ${topK}`} min={1} max={10} step={1} value={topK} onChange={setTopK} disabled={isRunning} />
       {result && (
         <div className="space-y-4">
           <div className="border-l-2 border-brand-500 pl-3">

@@ -199,7 +199,13 @@ async def test_project_detail(api, world):
 
     assert body["message"] == "Project retrieved successfully"
     data = body["data"]
-    assert set(data) == PROJECT_FIELDS | {"labels", "member_count", "task_count", "user_role"}
+    assert set(data) == PROJECT_FIELDS | {
+        "labels",
+        "member_count",
+        "model_settings",
+        "task_count",
+        "user_role",
+    }
     assert [lb["id"] for lb in data["labels"]] == [str(a["id"]), str(b["id"])]
     assert (data["member_count"], data["task_count"], data["user_role"]) == (3, 2, "viewer")
     for name, role in [("owner", "owner"), ("admin", "owner"), ("maintainer", "maintainer")]:
@@ -584,6 +590,49 @@ async def test_clearing_a_required_field_is_a_client_error(api, world, path, fie
     response = await api.patch(url, json={field: None}, headers=team["owner"]["headers"])
 
     assert (response.status_code, response.json()) == (422, error(422, f"{field}: cannot be null"))
+
+
+async def test_people_change_the_settings_of_a_model_side_by_side(api, world):
+    """Only what is sent changes, everybody in the project gets it with the job, and only its maintainers set it."""
+    team = world.team()
+    project = team["project"]
+    url = f"/api/v1/projects/{project['id']}"
+    label = str(world.label(project, "Ripe")["id"])
+    job = world.job(world.task(project))
+
+    async def change(settings, role="maintainer"):
+        body = {"model_settings": settings}
+        return await api.patch(url, json=body, headers=team[role]["headers"])
+
+    async def seen(path=url, role="annotator"):
+        response = await api.get(path, headers=team[role]["headers"])
+        return response.json()["data"]["model_settings"]
+
+    assert await seen() == {}
+    first = {"classes": {"ripe": label, "leaf": None}, "percent": 65}
+    assert (await change({"mine": first})).status_code == 200
+    assert (await change({"mine": {"shape": "bbox"}, "sam3": {"tolerance": 1.5}})).is_success
+    # A setting that was never made is null here, and no setting at all where it is used
+    nothing = dict.fromkeys(("percent", "shape", "mask_percent", "tolerance", "classes"))
+    both = {"mine": {**nothing, **first, "shape": "bbox"}, "sam3": {**nothing, "tolerance": 1.5}}
+    assert await seen() == both
+    assert await seen(f"/api/v1/jobs/{job['id']}") == both
+
+    # Null clears one setting, or all of a model
+    assert (await change({"mine": {"percent": None}, "sam3": None})).is_success
+    stored = world.row(projects, project["id"])["model_settings"]
+    assert stored == {"mine": {"classes": first["classes"], "shape": "bbox"}}
+
+    assert (await change({"mine": {"percent": 10}}, "annotator")).status_code == 403
+    foreign = str(world.label(world.project(team["owner"]))["id"])
+    for settings, status in (
+        ({"mine": {"classes": {"ripe": foreign}}}, 404),
+        ({"mine": {"percent": 0}}, 422),
+        ({"mine": {"colour": "red"}}, 422),
+        (None, 422),
+    ):
+        assert (await change(settings)).status_code == status
+    assert world.row(projects, project["id"])["model_settings"] == stored
 
 
 async def test_optional_fields_can_still_be_cleared(api, world):

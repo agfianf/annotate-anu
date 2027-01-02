@@ -1,6 +1,7 @@
 """Ask a model for named objects on one image and get shapes back, the same way whichever model it is."""
 
 import time
+from collections.abc import Mapping
 from io import BytesIO
 
 from PIL import Image
@@ -106,8 +107,9 @@ async def find_objects(
     names: list[str],
     percent: int,
     authorization: str | None,
+    settings: Mapping,
 ) -> tuple[list[dict], int]:
-    """What the model finds of these names on an upright picture, and how many milliseconds it took."""
+    """What the model finds of these names on an upright picture, and how many milliseconds it took. `settings` are those of the project, or of a run, for this model (`ModelSettings`)."""
     width, height, media_type = look_at_picture(content)
     # Many model servers refuse a file that does not say it is a picture
     file = (content, f"image.{media_type.rpartition('/')[2]}", media_type)
@@ -130,9 +132,13 @@ async def find_objects(
 
         shapes = _shapes(answer, width, height, class_of, percent)
     else:
+        mask_percent, tolerance = settings.get("mask_percent"), settings.get("tolerance", SIMPLIFY)
+        mask_threshold = MASK_THRESHOLD if mask_percent is None else mask_percent / 100
         for name in names:
             answer = await proxy.text_prompt(
-                model, *file, name, threshold, MASK_THRESHOLD, SIMPLIFY, False, authorization
+                model, *file, name, threshold, mask_threshold, tolerance, False, authorization
             )
             shapes += _shapes(answer, width, height, lambda _i, name=name: name, percent)
+    if settings.get("shape") == "bbox":
+        shapes = [{**shape, "polygon": None} for shape in shapes]
     return without_doubles(shapes, "name"), round((time.monotonic() - begun) * 1000)

@@ -60,6 +60,7 @@ import { DEFAULT_APPEARANCE } from '../lib/appearance'
 import { copyText } from '../lib/clipboard'
 import type { Detections, Outcome } from '../lib/detections'
 import { isBuiltinSam3 } from '../lib/inference-client'
+import { NO_SETTINGS } from '../lib/model-settings'
 import { nextWhere } from '../lib/next-image'
 import { isPolygon } from '../lib/simplify'
 import { DEFAULT_PROJECT_ID } from '../lib/storage'
@@ -420,6 +421,7 @@ function AnnotationApp() {
           {panel && selectedModel && (
             <AiPanels
               panel={panel} selectedModel={selectedModel} labels={labels} selectedLabelId={selectedLabelId}
+              settings={storage.modelSettings && (storage.modelSettings[selectedModel.id] ?? NO_SETTINGS)} projectId={storage.job?.project_id ?? storage.set.set?.project_id ?? null}
               currentImage={currentImage ?? null} images={editableImages}
               // With the suggestions, because they too say which images a model has been over
               loadAllAnnotations={async () => [...await loadAllAnnotations(), ...storage.suggestions.all()]}

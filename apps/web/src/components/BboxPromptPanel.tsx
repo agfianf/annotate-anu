@@ -6,20 +6,22 @@ import { colouredOptions } from '@/lib/options'
 import { promptImage } from '@/hooks/usePreparedImage'
 import { together, type Outcome } from '@/lib/detections'
 import { inferenceClient } from '@/lib/inference-client'
+import { BOXES_PERCENT } from '@/lib/model-settings'
 import { generateUUID } from '@/lib/utils'
-import { Choices, MaskSettings, Panel, RunButton } from './annotation/PanelParts'
+import { Panel, RunButton } from './annotation/PanelParts'
 import type { PanelProps } from './annotation/panel-props'
-import { SHAPE_KINDS, announce, failure, useMaskSettings, type ShapeKind } from './annotation/panel-state'
+import { announce, failure, howText, useModelSettings } from './annotation/panel-state'
 import type { PromptBox } from './canvas/DraftLayer'
+import { ModelSettingsFields } from './model-settings/ModelSettingsFields'
+import { ProjectSettingsLine } from './model-settings/ProjectSettingsLine'
 
 interface BboxPromptPanelProps extends PanelProps {
   promptBoxes: PromptBox[]
   onPromptBoxesChange: (boxes: PromptBox[]) => void
 }
 
-export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, onClose, promptBoxes, onPromptBoxesChange, selectedModel }: BboxPromptPanelProps) {
-  const [kind, setKind] = useState<ShapeKind>('polygon')
-  const mask = useMaskSettings(0.5)
+export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, onClose, promptBoxes, onPromptBoxesChange, selectedModel, settings: ofProject, projectId }: BboxPromptPanelProps) {
+  const { settings, change, percent, kind, parameters } = useModelSettings(selectedModel, ofProject, BOXES_PERCENT)
   const [isRunning, setIsRunning] = useState(false)
 
   const run = async () => {
@@ -32,15 +34,15 @@ export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, on
       // One request for each label, so that it is known which label belongs to what was found
       for (const labelId of new Set(promptBoxes.map(box => box.labelId))) {
         const { num_objects, ...found } = await inferenceClient.bboxPrompt(selectedModel, {
-          ...image, ...mask.parameters,
+          ...image, ...parameters,
           bounding_boxes: promptBoxes.filter(box => box.labelId === labelId).map(({ x, y, width, height }) => [x, y, x + width, y + height, 1]),
         })
         if (num_objects === 0) continue
-        outcomes.push(await onAnnotationsCreated({ boxes: found.boxes, masks: found.masks, scores: found.scores, annotationType: kind, labelId, imageId: currentImage.id, modelId: selectedModel.id, modelName: selectedModel.name, runId, settings: { prompt: 'boxes', ...mask.parameters } }))
+        outcomes.push(await onAnnotationsCreated({ boxes: found.boxes, masks: found.masks, scores: found.scores, annotationType: kind, labelId, imageId: currentImage.id, modelId: selectedModel.id, modelName: selectedModel.name, runId, settings: { prompt: 'boxes', ...parameters } }))
       }
       const total = together(outcomes)
       if (total.found === 0) {
-        toast.error('Nothing found. Try a lower detection threshold.')
+        toast.error(`Nothing found. Try other boxes${ofProject ? '' : ', or let the model be less sure'}.`)
         return
       }
       announce(total)
@@ -91,8 +93,11 @@ export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, on
           </ul>
         )}
       </div>
-      <Choices {...common} name="Annotation Type" options={SHAPE_KINDS} value={kind} onChange={setKind} />
-      <MaskSettings {...common} {...mask} />
+      {ofProject && projectId !== null ? (
+        <ProjectSettingsLine projectId={projectId} modelId={selectedModel.id}>{howText(percent, kind)}</ProjectSettingsLine>
+      ) : (
+        <ModelSettingsFields {...common} model={selectedModel} settings={settings} start={BOXES_PERCENT} onChange={change} />
+      )}
     </Panel>
   )
 }

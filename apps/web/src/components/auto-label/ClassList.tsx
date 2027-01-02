@@ -63,7 +63,7 @@ export function ClassList({ classes, chosen, labels, isCompact, onChange }: Clas
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-rule max-lg:max-h-[420px]">
-        {first.length > 0 && <ListGroup title="Same name as a label" count={first.length}><ul>{first.map(row)}</ul></ListGroup>}
+        {first.length > 0 && <ListGroup title="With a label" count={first.length}><ul>{first.map(row)}</ul></ListGroup>}
         {rest.length > 0 && <ListGroup title={atFirst.size > 0 ? 'The others' : 'All classes'} count={rest.length}><ul>{rest.map(row)}</ul></ListGroup>}
         {shown.length === 0 && <p className="px-4 py-6 text-sm text-gray-600 sm:px-6">No class with “{text.trim()}”</p>}
       </div>

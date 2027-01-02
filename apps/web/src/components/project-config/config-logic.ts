@@ -5,7 +5,7 @@ import { plural } from '../../lib/format.ts'
 import { inOrderMade } from '../../lib/label-order.ts'
 import type { LabelOverview, MemberOverview } from '../../lib/project-config'
 
-export const PARTS = ['labels', 'members', 'settings'] as const
+export const PARTS = ['labels', 'members', 'models', 'settings'] as const
 export type ConfigPart = (typeof PARTS)[number]
 
 /** Stands in the address instead of an id while something is added. */
@@ -108,6 +108,14 @@ const COLOR_NAMES: Record<string, string> = {
 export const colorName = (color: string) => COLOR_NAMES[color.toLowerCase()] ?? color
 
 export const isColor = (color: string) => /^#[0-9a-f]{6}$/i.test(color)
+
+// ---------------------------------------------------------------- models
+
+/** The models to allow after one was ticked or unticked. Null, which is every model and the ones to come, once all that are `there` are ticked. */
+export function allowedAfter(ticked: readonly string[], id: string, there: readonly string[]): string[] | null {
+  const next = ticked.includes(id) ? ticked.filter((other) => other !== id) : [...ticked, id]
+  return there.every((other) => next.includes(other)) ? null : next
+}
 
 // ---------------------------------------------------------------- examples
 

@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { HelpCircle, Loader2, X } from '@/components/ui/icons'
 import { colouredOptions } from '@/lib/options'
 import type { Label } from '@/types/annotations'
-import type { useMaskSettings } from './panel-state'
 
 type Icon = ComponentType<{ className?: string }>
 
@@ -161,20 +160,5 @@ export function Choices<T extends string>({ name, disabled, options, value, onCh
       </div>
       <p className="mt-1.5 text-xs text-gray-600">{options.find(option => option.value === value)?.description}</p>
     </fieldset>
-  )
-}
-
-export function MaskSettings({ disabled, settings, change }: Pick<FieldProps, 'disabled'> & Pick<ReturnType<typeof useMaskSettings>, 'settings' | 'change'>) {
-  const { threshold, maskThreshold, isSimplified, tolerance } = settings
-  const common = { disabled }
-  return (
-    <div className="space-y-4">
-      <Slider {...common} name={`Detection Threshold: ${threshold.toFixed(2)}`} hint="Higher values = more confident detections (fewer results)" value={threshold} onChange={threshold => change({ threshold })} />
-      <Slider {...common} name={`Mask Threshold: ${maskThreshold.toFixed(2)}`} hint="Controls segmentation mask precision" value={maskThreshold} onChange={maskThreshold => change({ maskThreshold })} />
-      <Switch {...common} name="Polygon Simplification" value={isSimplified} onChange={isSimplified => change({ isSimplified })} />
-      {isSimplified
-        ? <Slider {...common} name={`Tolerance: ${tolerance.toFixed(1)}`} hint="Reduces polygon points (higher = simpler polygons)" min={0.1} max={10} step={0.1} value={tolerance} onChange={tolerance => change({ tolerance })} />
-        : <p className="text-xs text-gray-600">Off: polygons have full detail</p>}
-    </div>
   )
 }

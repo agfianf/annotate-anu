@@ -26,7 +26,7 @@ It runs at `/annotation` and supports local or job-backed storage.
 | **SAM3 Bbox Prompt** | ![Bbox prompt][GIF_PLACEHOLDER] | Draw rough bbox, SAM3 refines to precise mask, auto-convert to polygon. |
 | **Auto-Detect Mode** | ![Auto detect][GIF_PLACEHOLDER] | Click Auto-Detect, show multiple objects found, select to apply. |
 | **BYOM Inference** | ![BYOM inference][GIF_PLACEHOLDER] | Switch model in dropdown, run inference, show different predictions. |
-| **Polygon Simplification** | ![Polygon simplify][GIF_PLACEHOLDER] | Toggle simplification on, run SAM3, show reduced point count. |
+| **Polygon Simplification** | ![Polygon simplify][GIF_PLACEHOLDER] | Turn on fewer points for SAM3 in the project, run it, show reduced point count. |
 | **Batch Mode** | ![Batch inference][GIF_PLACEHOLDER] | Select multiple images, run batch SAM3, progress indicator. |
 
 ### Workflow Features
@@ -94,7 +94,17 @@ AI prompt panels:
 - Bounding box prompt (auto-switches to rectangle tool)
 - Auto-detect
 
-Use the model selector in the header to choose SAM3 or a registered BYOM model.
+Choose SAM3 or one of your own models at the head of the AI tools on the left, then run the tool. What the model does in the project is set once for everybody, and the panel shows it in one line.
+
+### How a Model Is Used in a Project
+
+Owners and maintainers open *Configuration*, *Models* in the project:
+
+- The tick says whether people may use the model. As long as every model is ticked, new ones may be used too.
+- *What becomes a label?* gives each class of the model a label. A class with the name of a label has it already, and a class without a label is left out.
+- *How sure must it be?* and *What should it draw?* count for the annotation page and for auto-label. As long as nobody set them, each tool has its own start.
+
+Auto-label starts from these settings, and its labels and how sure the model must be can be changed for a single run. Images that are in no project have the same settings in the panel of the tool.
 
 ### Editing Several Points of a Polygon
 
@@ -118,10 +128,7 @@ Use the model selector in the header to choose SAM3 or a registered BYOM model.
 
 ### Polygon Simplification
 
-When using SAM3 or BYOM models, you can enable **polygon simplification** to reduce the number of points in generated polygons:
-- Toggle the simplification option in the prompt panel.
-- Configure point reduction settings to balance detail vs. performance.
-- Simplified polygons are easier to edit and export.
+SAM3 can draw outlines with fewer points, which are easier to edit. Turn on *Fewer points in outlines* for SAM3 under *Configuration*, *Models* of the project, and say how far a line may move.
 
 ### Model Source Tracking
 

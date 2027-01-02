@@ -8,6 +8,7 @@ export function ConfigNav({ project, part }: { project: ProjectDetail; part: Con
   const parts = [
     { id: 'labels', name: 'Labels', count: project.labels.length },
     { id: 'members', name: 'Members', count: project.member_count },
+    { id: 'models', name: 'Models', count: undefined },
     { id: 'settings', name: 'Settings', count: undefined },
   ] as const
   return (

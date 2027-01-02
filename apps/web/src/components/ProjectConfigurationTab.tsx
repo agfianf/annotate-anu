@@ -1,4 +1,4 @@
-/** What a project is made of: its labels, its members and its settings. One part at a time, with the chosen row in a panel beside it. */
+/** What a project is made of: its labels, its members, the models people use in it, and its settings. One part at a time, with the chosen row in a panel beside it. */
 
 import { useBlocker, useLocation, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useRef, useState } from 'react';
@@ -7,6 +7,7 @@ import { partOf } from './project-config/config-logic';
 import { ConfigNav } from './project-config/ConfigNav';
 import { LabelsPart } from './project-config/LabelsPart';
 import { MembersPart } from './project-config/MembersPart';
+import { ModelsPart } from './project-config/ModelsPart';
 import { SettingsPart } from './project-config/SettingsPart';
 import type { Draft } from './project-config/types';
 import { doDetailsCover } from './tasks/details-cover';
@@ -71,7 +72,7 @@ export default function ProjectConfigurationTab({ project, onUpdate }: ProjectCo
   return (
     <div className="flex flex-col bg-white max-lg:min-h-[calc(100dvh-105px)] lg:h-[calc(100dvh-69px)] lg:flex-row">
       <ConfigNav project={project} part={part} />
-      {part === 'labels' ? <LabelsPart {...props} /> : part === 'members' ? <MembersPart {...props} /> : <SettingsPart {...props} />}
+      {part === 'labels' ? <LabelsPart {...props} /> : part === 'members' ? <MembersPart {...props} /> : part === 'models' ? <ModelsPart {...props} /> : <SettingsPart {...props} />}
       <UnsavedChangesDialog
         isOpen={blocker.status === 'blocked'}
         pendingCount={lostChanges}

@@ -1,9 +1,8 @@
 import { Choice } from '@/components/ui/Choice'
-import type { ProjectDetail } from '@/lib/api-client'
 import { colouredOptions } from '@/lib/options'
 import { cn } from '@/lib/utils'
 
-export type ProjectLabels = ProjectDetail['labels']
+export type ProjectLabels = ReadonlyArray<{ id: string; name: string; color: string }>
 
 interface LabelPickerProps {
   labels: ProjectLabels

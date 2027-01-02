@@ -29,6 +29,7 @@ from app.repositories.tag_category import TagCategoryRepository
 from app.repositories.task import TaskRepository
 from app.repositories.user import UserAsyncRepository
 from app.schemas.auth import UserBase, UserRole
+from app.services.annotation import AnnotationService
 from app.services.history import (
     record,
     record_label_change,
@@ -266,9 +267,34 @@ class ProjectService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required"
             )
+        if "model_settings" in data:
+            data["model_settings"] = await ProjectService._merged_settings(
+                connection, project, data["model_settings"]
+            )
         updated = await ProjectRepository.update(connection, project["id"], data)
         await record_project_change(connection, current_user.id, project, updated)
         return updated
+
+    @staticmethod
+    async def _merged_settings(connection: AsyncConnection, project: dict, changes: dict) -> dict:
+        """The settings of all models after these changes. Two people can change different ones at once, so the rest stays as it is in `project`, which nobody else can change meanwhile."""
+        merged = dict(project["model_settings"])
+        wanted: list[dict] = []
+        for model_id, change in changes.items():
+            if change is None:
+                merged.pop(model_id, None)
+                continue
+            if classes := change.get("classes"):
+                wanted += [{"label_id": label_id} for label_id in classes.values()]
+                change["classes"] = {
+                    name: label_id and str(label_id) for name, label_id in classes.items()
+                }
+            settings = {**merged.get(model_id, {}), **change}
+            merged[model_id] = {
+                field: value for field, value in settings.items() if value is not None
+            }
+        await AnnotationService.validate_labels(connection, project["id"], wanted)
+        return merged
 
     @staticmethod
     async def require(connection: AsyncConnection, project_id: int) -> dict:

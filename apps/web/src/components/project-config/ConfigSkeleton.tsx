@@ -17,7 +17,7 @@ export function ConfigSkeleton() {
   return (
     <div className="flex flex-col bg-white max-lg:min-h-[calc(100dvh-105px)] lg:h-[calc(100dvh-69px)] lg:flex-row">
       <div className="flex h-10 items-center gap-5 border-b border-rule px-4 sm:px-6 lg:h-auto lg:w-54 lg:shrink-0 lg:flex-col lg:items-stretch lg:gap-0 lg:border-b-0 lg:border-r lg:pt-1.5">
-        {[0, 1, 2].map((index) => (
+        {[0, 1, 2, 3].map((index) => (
           <span key={index} className="skeleton h-5 w-20 lg:my-2.5" />
         ))}
       </div>

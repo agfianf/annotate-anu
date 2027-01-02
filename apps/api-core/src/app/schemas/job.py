@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.schemas.project import LabelResponse
+from app.schemas.project import LabelResponse, ModelSettings
 
 
 class JobCreate(BaseModel):
@@ -71,6 +71,7 @@ class JobDetailResponse(JobResponse):
     project_id: int | None = None
     labels: list["LabelResponse"] = []
     allowed_model_ids: list[str] | None = None
+    model_settings: dict[str, ModelSettings] = {}
 
 
 class JobAssign(BaseModel):

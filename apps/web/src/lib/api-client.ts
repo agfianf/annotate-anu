@@ -7,6 +7,7 @@ import type { SavePayload } from './annotation-payload';
 import type { ImageFilterContract } from './explore-filter-contract';
 import type { MyWork } from './my-work';
 import type { PredictionItem, PredictionRow } from './suggestions';
+import type { ModelSettings, ProjectModelSettings } from './model-settings';
 import type { SimplifyCounts } from './simplify';
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import axios from 'axios';
@@ -94,6 +95,7 @@ export interface ProjectDetail extends Project {
   member_count: number;
   annotation_types: string[];
   allowed_model_ids: string[] | null;
+  model_settings: ProjectModelSettings;
   user_role: 'owner' | 'maintainer' | 'annotator' | 'viewer';
 }
 
@@ -165,6 +167,7 @@ export interface JobDetail extends Job {
   project_id: number | null;
   labels: Label[];
   allowed_model_ids: string[] | null;
+  model_settings: ProjectModelSettings;
 }
 
 // Types for Task Creation Flow
@@ -600,6 +603,8 @@ export const projectsApi = {
     readme?: string;
     annotation_types?: string[];
     allowed_model_ids?: string[] | null;
+    /** Only what is given changes: null clears one setting, or everything about a model. */
+    model_settings?: Record<string, ModelSettings | null>;
     tags?: string[];
   }): Promise<Project> {
     const response = await apiClient.patch<ApiResponse<Project>>(`/api/v1/projects/${projectId}`, data);
@@ -1157,6 +1162,7 @@ export interface ResolvedSet {
   jobs: SetJob[];
   labels: Label[];
   allowed_model_ids: string[] | null;
+  model_settings: ProjectModelSettings;
   /** How many job images were found, also those above the limit. */
   total: number;
   skipped: { without_job: number; gone: number };

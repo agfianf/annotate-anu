@@ -13,6 +13,7 @@ import { annotationsApi, setsApi, suggestionsApi, type ImageAnnotationsResponse,
 import { inOrderMade } from '../lib/label-order'
 import { imageAnnotationsQuery } from '../lib/queries'
 import { retried } from '../lib/retry'
+import type { ProjectModelSettings } from '../lib/model-settings'
 import { annotationStorage } from '../lib/storage'
 import { toPredictionItem, toSuggestion } from '../lib/suggestions'
 import { generateUUID } from '../lib/utils'
@@ -76,6 +77,8 @@ export interface CommitOptions {
   /** False for what only concerns this browser, such as hiding an annotation. */
   save?: boolean
 }
+
+const NO_SETTINGS: ProjectModelSettings = {}
 
 /**
  * @param jobId - Job ID from the URL
@@ -225,6 +228,9 @@ export function useJobStorage(jobId: string | null, setId: string | null, projec
     canEdit,
     // undefined = no job, all models; null = job without configured models; string[] = the models allowed
     allowedModelIds: !isOnServer ? undefined : setId === null ? job.job?.allowed_model_ids ?? null : set.allowedModelIds,
+
+    /** What the project says about each model. Null without a project, where everybody sets it for themselves. */
+    modelSettings: !isOnServer ? null : (setId === null ? job.job?.model_settings : set.modelSettings) ?? NO_SETTINGS,
 
     images,
     labels,

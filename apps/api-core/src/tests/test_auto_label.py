@@ -64,6 +64,7 @@ class Proxy:
 
     async def text_prompt(self, _model, _content, name, media_type, prompt, *rest):
         self.authorization, self.file = rest[-1], (name, media_type)
+        self.drawn_as = rest[1:3]
         return await self._reply(prompt)
 
     async def auto_detect(self, _model, _content, _name, _type, _threshold, classes, _shown):
@@ -370,10 +371,49 @@ async def test_outlines_are_the_largest_part_of_a_mask():
     picture = Image.new("RGB", (100, 80))
     picture.save(content := BytesIO(), "PNG")
     shapes, _ = await model_finder.find_objects(
-        Proxy(car=answer(CAR, FAR_CAR, masks=masks)), model, content.getvalue(), ["car"], 50, None
+        Proxy(car=answer(CAR, FAR_CAR, masks=masks)),
+        model,
+        content.getvalue(),
+        ["car"],
+        50,
+        None,
+        {},
     )
     # One too small for an outline is left out, as on the annotation page
     assert [shape["polygon"][0] for shape in shapes] == [(0.1, 0.1)]
+
+
+async def test_a_run_and_its_trial_draw_what_the_project_says(street):
+    """The form of a run does not ask for these. A run keeps them as they were when it started."""
+    settings = {"shape": "bbox", "mask_percent": 30, "tolerance": 0}
+
+    def say(values):
+        street.world.execute(
+            update(projects)
+            .where(projects.c.id == street.project["id"])
+            .values(model_settings={"sam3": values})
+        )
+
+    outline = MaskPolygon(polygons=[[[10, 8], [30, 8], [30, 24], [10, 24]]], area=320)
+    proxy = Proxy(car=answer(CAR, masks=[outline]))
+    say(settings)
+    trial = {"model_id": "sam3", "names": ["car"], "image_id": str(street.images[0]["id"])}
+    shapes = (await _with_proxy(street, proxy, "/try", trial))["shapes"]
+    assert [shape["polygon"] for shape in shapes] == [None] and proxy.drawn_as == (0.3, 0)
+    proxy.drawn_as = None
+    run = await street.start()
+    say({"shape": "polygon"})
+    await street.work(proxy)
+    assert proxy.drawn_as == (0.3, 0)
+    found = street.world.rows(predictions, predictions.c.label_id == street.car["id"])
+    assert len(found) == 3 and not any(row["polygon"] for row in found)
+    assert (await street.run(run))["suggested"] == 3
+
+    # Nothing said: as before there were settings
+    say({})
+    await street.start(which="all")
+    await street.work(proxy)
+    assert proxy.drawn_as == (model_finder.MASK_THRESHOLD, model_finder.SIMPLIFY)
 
 
 # ---------------------------------------------------------------- the line

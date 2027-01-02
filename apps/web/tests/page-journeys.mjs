@@ -1277,6 +1277,49 @@ check('many tags do not cover the projects', { ...ADMIN, width: 1440, height: 80
   assert(/Tags: Tag number \d+-0, .*-9$/.test(title), `The title of a card reads "${title}"`)
 })
 
+const FINDER = {
+  id: 'a-finder', name: 'Fruit finder', endpoint_url: 'http://models.invalid', api_format: 'standard', description: 'Finds fruit', is_active: true, is_healthy: true, last_health_check: null, created_at: '', updated_at: '',
+  capabilities: { supports_text_prompt: false, supports_bbox_prompt: false, supports_auto_detect: true, supports_class_filter: false, supports_classification: false, output_types: ['bbox', 'polygon'], classes: ['ripe', 'unripe'] },
+}
+const WITH_FINDER = { '/api/v1/models': { status: 200, body: { success: true, data: { models: [FINDER], total: 1 } } } }
+
+check('what a model does in a project is set once, in its configuration', ADMIN, async page => {
+  await answer(page, WITH_FINDER)
+  await page.goto(`${base}/dashboard/projects/2?tab=configuration&part=models`)
+  await text(page, 'No class has a label yet')
+  await click(page, 'Fruit finder')
+  await page.waitForSelector('aside[aria-label="Fruit finder"]')
+  const tick = name => page.$$eval('aside[aria-label="Fruit finder"] label', (all, name) => all.find(label => label.innerText.trim() === name).click(), name)
+  await text(page, 'Each tool has its own start: 50% on the annotation page and 80% for auto-label')
+  await tick('unripe')
+  await click(page, 'Save')
+  await text(page, 'Choose a label for unripe, or untick it.')
+  await click(page, 'Label for unripe')
+  await (await page.waitForSelector('[role=option]')).click()
+  await tick('Boxes')
+  await page.focus('aside[aria-label="Fruit finder"] input[type=range]')
+  await page.keyboard.press('ArrowRight')
+  await click(page, 'Save')
+  await text(page, 'Fruit finder is set up')
+  await text(page, '1 of 2 classes has a label, from 51%, draws boxes')
+  await page.reload()
+  await text(page, '1 of 2 classes has a label, from 51%, draws boxes')
+  await click(page, 'Reset')
+  await text(page, 'No class has a label yet')
+})
+
+check('models are ticked for a project, and one has to stay', ADMIN, async page => {
+  await answer(page, WITH_FINDER)
+  const box = name => page.waitForSelector(`input[aria-label="People may use ${name}"]:enabled`)
+  await page.goto(`${base}/dashboard/projects/4?tab=configuration&part=models`)
+  await text(page, 'People can use every model, and new ones too.')
+  await (await box('SAM3')).click()
+  await text(page, 'A new one has to be ticked here first.')
+  await page.waitForSelector('input[aria-label="People may use Fruit finder"]:disabled')
+  await (await box('SAM3')).click()
+  await text(page, 'People can use every model, and new ones too.')
+})
+
 check('a project can be renamed, but not to nothing', ADMIN, async page => {
   const sent = []
   await page.goto(`${base}/dashboard/projects/1?tab=configuration`)
