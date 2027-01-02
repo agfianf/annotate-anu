@@ -1,7 +1,7 @@
 /**
  * The keyboard and focus side of the large view, a modal dialog over the whole window.
  *
- * The app below is inert while it is open. The tag picker opens its panel beside the dialog in `body`, so Tab goes through the dialog and through whatever stands after it there, and Escape in such a panel belongs to the panel. On close, the focus goes back to what opened the view, or to the tile of the image that was shown last.
+ * The app below is inert while it is open. The tag picker opens its panel beside the dialog in `body`, so Tab goes through the dialog and through whatever stands after it there, and Escape in such a panel belongs to the panel. On close, the focus goes back to what opened the view, or to the tile of the image that was shown last. When that one has left the list, it goes to the tile that took its place.
  */
 
 import { useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
@@ -21,13 +21,15 @@ function reachable(dialog: HTMLElement): HTMLElement[] {
 interface ViewerDialogOptions {
   imageId: string;
   restoreFocusTo?: HTMLElement | null;
+  /** Finds the control of the tile that took the place, once the one of the open image has left the list. */
+  placeSelector?: string;
   onClose: () => void;
 }
 
-export function useViewerDialog(ref: RefObject<HTMLElement | null>, { imageId, restoreFocusTo, onClose }: ViewerDialogOptions) {
-  const current = useRef({ imageId, onClose });
+export function useViewerDialog(ref: RefObject<HTMLElement | null>, { imageId, restoreFocusTo, placeSelector, onClose }: ViewerDialogOptions) {
+  const current = useRef({ imageId, placeSelector, onClose });
   useEffect(() => {
-    current.current = { imageId, onClose };
+    current.current = { imageId, placeSelector, onClose };
   });
 
   useEffect(() => {
@@ -54,8 +56,8 @@ export function useViewerDialog(ref: RefObject<HTMLElement | null>, { imageId, r
       app?.removeAttribute('inert');
       app?.removeAttribute('aria-hidden');
       document.body.style.overflow = overflow;
-      const lastImageId = current.current.imageId;
-      const tile = document.querySelector<HTMLElement>(`[data-image-id="${CSS.escape(lastImageId)}"] [data-tile-control="open"]`);
+      const { imageId: lastImageId, placeSelector: place } = current.current;
+      const tile = document.querySelector<HTMLElement>(`[data-image-id="${CSS.escape(lastImageId)}"] [data-tile-control="open"]`) ?? (place ? document.querySelector<HTMLElement>(place) : null);
       const isOpenerThere = !!opener?.isConnected;
       // After some steps, the place to go on is the image that was shown last, and not the one where it began.
       const target = lastImageId !== firstImageId ? (tile ?? opener) : isOpenerThere ? opener : tile;

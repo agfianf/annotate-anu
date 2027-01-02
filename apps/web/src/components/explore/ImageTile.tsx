@@ -34,6 +34,12 @@ const FIELDS: Record<MetadataFieldKey, (image: SharedImage) => string | null> = 
   filepath: ({ file_path }) => file_path || null,
   imageId: ({ id }) => `${id.slice(0, 8)}…`,
 };
+/** The edge and the checkbox of a selected image have the colour of its verdict, and blue while there is none. */
+const SELECTED = {
+  none: { edge: 'ring-brand-500', box: 'border-brand-500 bg-brand-500' },
+  good: { edge: 'ring-success-600', box: 'border-success-700 bg-success-700' },
+  needs_fix: { edge: 'ring-red-600', box: 'border-red-600 bg-red-600' },
+};
 const isName = (field: MetadataFieldKey) => field === 'filename' || field === 'filepath';
 
 function failureOf(error: Error): string {
@@ -99,13 +105,13 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
     if (!currentTarget.contains(relatedTarget)) setHasFocus(false);
   };
 
-  const isMarked = isReviewing && isChosen;
+  const selected = SELECTED[isReviewing ? 'needs_fix' : (verdict ?? 'none')];
   return (
     <div
       // `isolate` and `contain` are there for the speed: without them, the browser sorts and lays out the parts of all tiles together with every frame of a scroll.
       className={cn(
-        'group/tile relative isolate shrink-0 cursor-pointer select-none rounded-xs bg-gray-200 ring-1 ring-gray-200 [contain:strict]',
-        isMarked ? 'ring-[3px] ring-red-600' : isChosen && 'ring-[3px] ring-brand-500'
+        'group/tile relative isolate shrink-0 cursor-pointer select-none bg-gray-200 [contain:strict]',
+        isChosen ? `rounded-none ring-[1.5px] ${selected.edge}` : 'rounded-xs ring-1 ring-gray-200'
       )}
       style={{ width, height }}
       data-index={index}
@@ -151,7 +157,7 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
         tabIndex={tabIndex}
         data-tile-control="select"
         aria-label={isReviewing ? `${image.filename} needs a fix` : `Select ${image.filename}`}
-        title={isReviewing ? (isChosen ? 'Take the mark off' : 'Mark to fix') : `${isChosen ? 'Deselect' : 'Select'}, or drag over several`}
+        title={`${image.filename}\n${isReviewing ? (isChosen ? 'Take the mark off' : 'Mark to fix') : `${isChosen ? 'Deselect' : 'Select'}, or drag over several`}`}
         className="peer/select absolute inset-x-0 top-0 z-10 h-1/2 cursor-pointer opacity-0"
       />
       <button
@@ -160,7 +166,7 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
         tabIndex={tabIndex}
         data-tile-control="open"
         aria-label={`Open ${image.filename}`}
-        title="Open"
+        title={`${image.filename}\nOpen`}
         className="peer/open absolute inset-x-0 bottom-0 z-10 h-1/2 cursor-pointer rounded-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
       />
 
@@ -168,7 +174,7 @@ export const ImageTile = memo(function ImageTile({ image, index, width, height, 
         {isReviewing ? (
           <VerdictMark verdict={isChosen ? 'needs_fix' : verdict === 'good' ? 'good' : null} />
         ) : (
-          <span className={cn('grid size-[18px] place-items-center rounded-xs border', isChosen ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-300 bg-white/85 dark:border-white/80')}>{isChosen && <Check className="size-3" />}</span>
+          <span className={cn('grid size-[18px] place-items-center rounded-xs border', isChosen ? `text-white ${selected.box}` : 'border-gray-300 bg-white/85 dark:border-white/80')}>{isChosen && <Check className="size-3" />}</span>
         )}
       </span>
 

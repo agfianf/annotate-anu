@@ -104,7 +104,7 @@ export const ObjectTile = memo(function ObjectTile({ projectId, object, index, w
         className="peer/open absolute inset-x-0 bottom-0 z-10 cursor-pointer rounded-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
         style={{ top: store ? height / 2 : 0 }}
       />
-      <span aria-hidden="true" className={cn('pointer-events-none absolute inset-x-0 top-0 rounded-xs', isChosen && 'ring-[3px] ring-inset ring-brand-500')} style={{ height }} />
+      <span aria-hidden="true" className={cn('pointer-events-none absolute inset-x-0 top-0', isChosen && 'ring-[1.5px] ring-inset ring-brand-500')} style={{ height }} />
       {/* Halves of the picture, which ends above the line with the label */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 opacity-0 transition-opacity duration-150 motion-reduce:transition-none peer-hover/select:opacity-100" style={{ height }}>
         <TileHalf half="select" className="opacity-100!" />
