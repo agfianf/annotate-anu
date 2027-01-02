@@ -1,6 +1,6 @@
 [project]
 name = "annotateanu-mcp"
-version = "0.14.0"
+version = "0.15.0"
 description = "MCP server that lets AI agents work in AnnotateANU: find images, look at them, suggest labels, review and export"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"

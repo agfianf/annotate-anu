@@ -1,6 +1,6 @@
 [project]
 name = "api-core"
-version = "0.14.0"
+version = "0.15.0"
 description = "Core API service for model registry and management"
 requires-python = ">=3.12,<3.15"
 dependencies = [
