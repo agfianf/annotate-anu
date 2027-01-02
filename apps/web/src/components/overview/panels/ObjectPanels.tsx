@@ -71,7 +71,7 @@ export const SourceEnd = ({ project }: PanelProps) => (
 export function PairsPanel({ project }: PanelProps) {
   const query = useQuery(overviewObjectsQuery(project.id));
   return (
-    <Figure query={query} what="the labels seen together" height="h-[200px]">
+    <Figure query={query} what="the labels seen together" height="h-[237px]">
       {(objects) => {
         const pairs = namedPairs(objects);
         if (pairs.length === 0) return <Nothing title={objects.labels.some((label) => label.objects > 0) ? 'No two labels are on the same image' : NO_OBJECTS}>A pair is an image that has an object of each of two labels.</Nothing>;

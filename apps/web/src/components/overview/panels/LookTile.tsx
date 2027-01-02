@@ -27,7 +27,7 @@ function Picture({ sample: { image_id, job, shapes } }: { sample: LookSample }) 
   const cut = shape && cutOf(shapes, shape, TILE);
   // Only for what is small on its image: twice as many pixels, and still no original of many megabytes. Its address needs the name of the file
   const isCoarse = !!cut && cut.width * SMALL * Math.min(shape, 1) < NEEDED;
-  const { data: image } = useQuery({ queryKey: ['job-image', image_id], queryFn: () => imagesApi.get(image_id), enabled: isCoarse, staleTime: Infinity });
+  const { data: image } = useQuery({ queryKey: ['job-image', image_id], queryFn: () => imagesApi.get(image_id), enabled: isCoarse, retry: false, staleTime: Infinity });
   const sharp = useAuthenticatedImage(image ? thumbnailUrlFor({ thumbnail_url: imagesApi.getImageUrl(image.s3_key) }, '4x') : null);
   const url = sharp.blobUrl ?? small.blobUrl;
 
