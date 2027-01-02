@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 export interface Option {
   value: string
   name: string
-  /** On the right, a word or a number. */
+  /** On the right, a word or a number. The search does not look at it. */
   detail?: string
   /** In a second line, for what is long: an address, a path. */
   note?: string
@@ -19,6 +19,9 @@ export interface Option {
   isAlways?: boolean
   hasLine?: boolean
 }
+
+/** Labels or tags as rows, with their colour in front. */
+export const colouredOptions = (items: readonly { id: string; name: string; color?: string }[]): Option[] => items.map(({ id, name, color }) => ({ value: id, name, color }))
 
 /** Lists this long have a search. */
 export const LONG_LIST = 8

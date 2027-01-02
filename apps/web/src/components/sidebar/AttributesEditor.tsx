@@ -34,16 +34,17 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
   return (
     <Floating anchor={anchor} onClose={onClose} role="dialog" aria-label="Attributes" className="w-74">
       <form
+        className="flex min-h-0 flex-col"
         onSubmit={event => {
           event.preventDefault()
           if (!isRepeated) onSave(Object.fromEntries(lines.filter(line => line.name.trim()).map(line => [line.name.trim(), line.value])))
         }}
       >
-        <div className="flex items-center justify-between px-3 py-2 border-b border-rule">
+        <div className="flex shrink-0 items-center justify-between px-3 py-2 border-b border-rule">
           <h3 className="text-xs font-medium text-gray-800">Attributes</h3>
           <button type="button" onClick={onClose} className="p-0.5 rounded-xs text-gray-600 hover:bg-band" title="Close" aria-label="Close"><X className="w-3.5 h-3.5" /></button>
         </div>
-        <div className="p-3 space-y-2 max-h-64 overflow-y-auto">
+        <div className="min-h-0 max-h-64 space-y-2 overflow-y-auto p-3">
           {lines.length === 0 && <p className="text-xs text-gray-600 text-center py-2">No attributes yet</p>}
           {lines.map(({ id, name, type, value }, i) => (
             <div key={id} className="flex gap-1.5 items-center">
@@ -73,7 +74,7 @@ export function AttributesEditor({ attributes, anchor, onSave, onClose }: Attrib
           </button>
           {isRepeated && <p role="alert" className="text-xs text-red-700">Two attributes have the same name</p>}
         </div>
-        <div className="flex gap-2 px-3 py-2 border-t border-rule text-xs font-medium">
+        <div className="flex shrink-0 gap-2 px-3 py-2 border-t border-rule text-xs font-medium">
           <button type="button" onClick={onClose} className="flex-1 py-1.5 rounded-xs transition-colors text-gray-700 hover:bg-band">Cancel</button>
           <button type="submit" disabled={isRepeated} className="flex-1 py-1.5 rounded-xs transition-colors bg-primary hover:bg-primary-hover disabled:opacity-50 text-primary-foreground flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" />Save</button>
         </div>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useSyncExternalStore, type SubmitEvent } from 'react'
+import { useMemo, useState, useSyncExternalStore, type SubmitEvent } from 'react'
 import toast from 'react-hot-toast'
 import { Choice } from '@/components/ui/Choice'
 import { ColorPickerPopup } from '@/components/ui/ColorPickerPopup'
@@ -6,7 +6,9 @@ import { Edit3, Trash2 } from '@/components/ui/icons'
 import { Modal } from '@/components/ui/Modal'
 import type { AnnotationStore } from '@/lib/annotation-store'
 import { getApiErrorMessage } from '@/lib/api-error'
+import { useAnchor } from '@/hooks/useAnchor'
 import { PRESET_COLORS } from '@/lib/colors'
+import { colouredOptions } from '@/lib/options'
 import { plural } from '@/lib/plural'
 import type { Annotation, Label } from '@/types/annotations'
 import { dialogButton } from './dialog-styles'
@@ -116,8 +118,7 @@ function LabelForm({ label, newColor, onSave, onCancel }: { label: Label | null;
   const [name, setName] = useState(label?.name ?? '')
   const [chosenColor, setChosenColor] = useState<string | null>(null)
   const color = chosenColor ?? label?.color ?? newColor
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const swatch = useRef<HTMLButtonElement>(null)
+  const { button: swatch, anchor, close: closePicker, toggle: togglePicker } = useAnchor()
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
@@ -125,7 +126,7 @@ function LabelForm({ label, newColor, onSave, onCancel }: { label: Label | null;
       toast.error('Label name is required')
       return
     }
-    setAnchor(null)
+    closePicker()
     if (await onSave(name.trim(), color) && !label) {
       setName('')
       setChosenColor(null)
@@ -141,11 +142,11 @@ function LabelForm({ label, newColor, onSave, onCancel }: { label: Label | null;
           className="field min-w-0 flex-1"
         />
         <button
-          ref={swatch} type="button" title="Choose color" aria-label="Choose color" onClick={() => setAnchor(open => open ? null : swatch.current)}
+          ref={swatch} type="button" title="Choose color" aria-label="Choose color" onClick={togglePicker}
           className="size-9 rounded-xs border-2 border-(--control-line) hover:border-brand-500 transition-colors shrink-0" style={{ backgroundColor: color }}
         />
       </div>
-      {anchor && <ColorPickerPopup selectedColor={color} onColorChange={setChosenColor} isOpen onClose={() => setAnchor(null)} anchorEl={anchor} />}
+      {anchor && <ColorPickerPopup selectedColor={color} onColorChange={setChosenColor} isOpen onClose={closePicker} anchorEl={anchor} />}
       <button type="submit" className={`${dialogButton.confirm} w-full`}>{label ? 'Update' : 'Add Label'}</button>
       {label && <button type="button" onClick={onCancel} className={`${dialogButton.cancel} w-full`}>Cancel</button>}
     </form>
@@ -163,7 +164,7 @@ function DeleteLabelDialog({ label, count, others, onClose, onConfirm }: {
       <div className="space-y-4 text-sm">
         <p className="text-gray-800">This label has {plural(count, 'annotation')}. A deleted label cannot be brought back.</p>
         {target && (
-          <Choice isField label="Move the annotations to" search="Find a label" value={target} onChange={setTarget} options={others.map(({ id, name, color }) => ({ value: id, name, color }))} />
+          <Choice isField label="Move the annotations to" search="Find a label" value={target} onChange={setTarget} options={colouredOptions(others)} />
         )}
         <div className="flex flex-wrap justify-end gap-3 pt-2">
           <button onClick={onClose} className={dialogButton.cancel}>Cancel</button>

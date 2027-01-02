@@ -1,8 +1,9 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import { Check, ChevronDown, Cpu, RefreshCw, Settings } from '@/components/ui/icons'
 import { Floating } from '@/components/ui/Floating'
 import { actionClass } from '@/components/ui/dropdown-class'
 import { Tooltip, TooltipContent } from '@/components/ui/Tooltip'
+import { useAnchor } from '@/hooks/useAnchor'
 import { onMenuKeyDown } from '@/hooks/usePopover'
 import { cn } from '@/lib/utils'
 import { kindOf, type ModelKind } from '@/lib/vision-models'
@@ -23,9 +24,8 @@ interface ModelSelectorProps {
 /** Which model the AI tools ask, as a button above them: what they can do depends on it. */
 export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProps) {
   const { selectedModel, allModels } = props
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
   const [isPointed, setIsPointed] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
   const Icon = selectedModel && !isLoading ? MODEL_ICONS[kindOf(selectedModel)] : Cpu
   const isMissing = !isLoading && allModels.length === 0
   const isBlocked = isLoading || isMissing
@@ -34,10 +34,10 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
   return (
     <>
       <button
-        ref={button} type="button" aria-haspopup="menu" aria-expanded={anchor !== null} aria-disabled={isBlocked} aria-label={isBlocked ? explanation : `Select Model: ${name}`}
+        ref={button} type="button" aria-haspopup="menu" aria-expanded={isOpen} aria-disabled={isBlocked} aria-label={isBlocked ? explanation : `Select Model: ${name}`}
         onClick={() => {
           setIsPointed(isBlocked)
-          if (!isBlocked) setAnchor(open => open ? null : button.current)
+          if (!isBlocked) toggle()
         }}
         onPointerEnter={() => setIsPointed(true)} onPointerLeave={() => setIsPointed(false)}
         onFocus={event => { if (event.currentTarget.matches(':focus-visible')) setIsPointed(true) }} onBlur={() => setIsPointed(false)}
@@ -53,8 +53,8 @@ export function ModelSelector({ isLoading = false, ...props }: ModelSelectorProp
         <span className="line-clamp-2 w-full break-words text-center">{name.replace(/ \(Built-in\)$/, '')}</span>
         <ChevronDown aria-hidden="true" className="absolute right-1 top-2 size-3 opacity-70" />
       </button>
-      <Tooltip show={isPointed && anchor === null} anchorRef={button as RefObject<HTMLElement>} content={<TooltipContent title={isBlocked ? 'Model' : `Model: ${name}`} description={explanation} />} />
-      {anchor && <ModelMenu {...props} anchor={anchor} onClose={() => setAnchor(null)} />}
+      <Tooltip show={isPointed && !isOpen} anchorRef={button as RefObject<HTMLElement>} content={<TooltipContent title={isBlocked ? 'Model' : `Model: ${name}`} description={explanation} />} />
+      {anchor && <ModelMenu {...props} anchor={anchor} onClose={close} />}
     </>
   )
 }

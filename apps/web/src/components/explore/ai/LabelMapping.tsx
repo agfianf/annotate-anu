@@ -3,6 +3,7 @@
 import { Choice } from '@/components/ui/Choice';
 import { ColorField } from '@/components/ui/ColorField';
 import type { UncategorizedClassConfig } from '@/lib/classification-client';
+import { colouredOptions } from '@/lib/options';
 import type { TagCategory } from '@/lib/data-management-client';
 import type { MappingTarget, useLabelMapping } from './useLabelMapping';
 
@@ -33,7 +34,7 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
       return (
         <Choice
           isWide label={`Tag for ${name}`} search="Find a tag" value={categoryTags[name] ?? ''} onChange={(tagId) => mapping.setCategoryTags((previous) => ({ ...previous, [name]: tagId }))}
-          options={[{ value: '', name: 'No tag' }, ...labelTags.map((tag) => ({ value: tag.id, name: tag.name, color: tag.color }))]}
+          options={[{ value: '', name: 'No tag' }, ...colouredOptions(labelTags)]}
         />
       );
     }
@@ -53,7 +54,7 @@ export function LabelMapping({ mapping, categories }: LabelMappingProps) {
         ) : (
           <Choice
             isWide label={`Tag for ${name}`} search="Find a tag" placeholder="Choose a tag" value={choice.existingTagId ?? ''} onChange={(existingTagId) => set({ action: 'existing', existingTagId })}
-            options={looseTags.map((tag) => ({ value: tag.id, name: tag.name, color: tag.color }))}
+            options={colouredOptions(looseTags)}
           />
         )}
       </div>

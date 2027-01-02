@@ -1,7 +1,8 @@
-import { useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
 import { Cloud, CloudAlert, CloudCheck, CloudOff, Loader2 } from '@/components/ui/icons'
+import { useAnchor } from '@/hooks/useAnchor'
 import type { AutoSaveConfig, SaveState } from '@/hooks/useAutoSave'
 import { Floating } from '@/components/ui/Floating'
 import type { LoadStatus } from '@/lib/annotation-loader'
@@ -42,14 +43,13 @@ function shown({ saveState: { phase, pending, lastSavedAt }, annotationStatus, i
 /** A cloud that says whether everything is stored. A word comes only with trouble, so that the header does not move with every save. The rest is behind the cloud. */
 export function SaveStatus(props: SaveStatusProps) {
   const { saveState, onSaveNow } = props
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
   const { icon, text, tone, isWaiting } = shown(props)
   const hasFailed = saveState.pending > 0 && (saveState.phase === 'error' || saveState.error !== null)
   return (
     <div className="flex shrink-0 items-center gap-1">
       <button
-        ref={button} type="button" title={`${text}. Click for more about saving`} aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={() => setAnchor(anchor ? null : button.current)}
+        ref={button} type="button" title={`${text}. Click for more about saving`} aria-haspopup="dialog" aria-expanded={isOpen} onClick={toggle}
         className={cn(
           'relative flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-xs px-2 text-sm font-medium transition-colors hover:bg-band [&_svg]:size-[18px] [&_svg]:shrink-0',
           tone === 'red' ? 'text-red-700' : tone === 'amber' ? 'text-amber-800' : 'text-gray-600 hover:text-gray-900'
@@ -61,7 +61,7 @@ export function SaveStatus(props: SaveStatusProps) {
       </button>
       {/* Otherwise it is saved by itself. Without room for the button, the cloud has it */}
       {hasFailed && <Button size="sm" variant="outline" className="max-lg:hidden" onClick={onSaveNow} disabled={saveState.phase === 'saving'}>Sync now</Button>}
-      {anchor && <SaveDetails {...props} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <SaveDetails {...props} anchor={anchor} onClose={close} />}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import Toggle from '@/components/Toggle'
 import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
 import { HelpCircle, Loader2, X } from '@/components/ui/icons'
+import { colouredOptions } from '@/lib/options'
 import type { Label } from '@/types/annotations'
 import type { useMaskSettings } from './panel-state'
 
@@ -111,7 +112,7 @@ export function TextField({ name, hint, disabled, field, value, onChange, onEnte
 export function LabelField({ name, hint, disabled, labels, value, onChange }: FieldProps & { labels: Label[]; value: string; onChange: (labelId: string) => void }) {
   return (
     <div>
-      <Choice isField label={name} search="Find a label" placeholder="Choose a label" value={value} onChange={onChange} disabled={disabled} options={labels.map(({ id, name, color }) => ({ value: id, name, color }))} />
+      <Choice isField label={name} search="Find a label" placeholder="Choose a label" value={value} onChange={onChange} disabled={disabled} options={colouredOptions(labels)} />
       {hint && <p className="mt-1 text-xs text-gray-600">{hint}</p>}
     </div>
   )

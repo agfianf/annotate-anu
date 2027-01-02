@@ -1,8 +1,9 @@
-import { useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent } from 'react'
+import { useId, type ButtonHTMLAttributes, type KeyboardEvent } from 'react'
 import { Floating } from '@/components/ui/Floating'
 import { ChevronDown } from '@/components/ui/icons'
 import { OptionList } from '@/components/ui/OptionList'
 import { triggerClass } from '@/components/ui/dropdown-class'
+import { useAnchor } from '@/hooks/useAnchor'
 import { LONG_LIST, type Option } from '@/lib/options'
 import { cn } from '@/lib/utils'
 
@@ -31,10 +32,8 @@ export function Choice({ label, value, onChange, options, isField = false, isWid
   const ownId = useId()
   const buttonId = id ?? ownId
   const listId = `${ownId}-list`
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button, anchor, open, close, toggle } = useAnchor()
   const chosen = options.find((option) => option.value === value)
-  const close = () => setAnchor(null)
   const isOpen = anchor !== null && !disabled
 
   const onKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -42,7 +41,7 @@ export function Choice({ label, value, onChange, options, isField = false, isWid
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
     event.stopPropagation()
-    setAnchor(button.current)
+    open()
   }
 
   const trigger = (
@@ -60,7 +59,7 @@ export function Choice({ label, value, onChange, options, isField = false, isWid
         data-value={value}
         disabled={disabled}
         onKeyDown={onKey}
-        onClick={() => setAnchor(anchor ? null : button.current)}
+        onClick={toggle}
         className={cn(triggerClass({ isSmall, isOpen }), isWide ? 'w-full' : 'max-w-48', className)}
       >
         {chosen?.color !== undefined && <span aria-hidden="true" className="size-2.5 shrink-0" style={{ backgroundColor: chosen.color }} />}

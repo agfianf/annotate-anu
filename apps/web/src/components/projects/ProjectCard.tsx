@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { memo, useId, useRef, useState } from 'react'
+import { memo, useId } from 'react'
 import { Floating } from '@/components/ui/Floating'
 import { ActionsMenu, type ActionItem } from '@/components/ui/ActionsMenu'
 import { Avatar } from '@/components/ui/Avatar'
@@ -8,6 +8,7 @@ import { Archive, ArchiveRestore, ChevronDown, Tags, Trash2 } from '@/components
 import { ProgressLine } from '@/components/ui/ProgressBar'
 import { SoftTag } from '@/components/ui/SoftTag'
 import { StatusDot } from '@/components/ui/StatusDot'
+import { useAnchor } from '@/hooks/useAnchor'
 import type { Project } from '@/lib/api-client'
 import { formatDate, plural } from '@/lib/format'
 import type { ProjectOverview } from '@/lib/previews'
@@ -145,8 +146,7 @@ function Numbers({ project: { name, tags = [], is_archived: isArchived }, overvi
 
 /** How many labels there are. A press shows them above the card, which keeps its height. */
 function Labels({ name, labels }: { name: string; labels: ProjectOverview['labels'] }) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
   const listId = useId()
   if (labels.length === 0) return <span className="shrink-0 text-sm text-gray-600">No labels yet</span>
   return (
@@ -154,23 +154,23 @@ function Labels({ name, labels }: { name: string; labels: ProjectOverview['label
       <button
         ref={button}
         type="button"
-        aria-expanded={anchor !== null}
-        aria-controls={listId}
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? listId : undefined}
         aria-label={`${plural(labels.length, 'label')} of ${name}`}
-        onClick={() => setAnchor(anchor ? null : button.current)}
-        className={cn(ON_TOP, '-ml-2 flex h-7 shrink-0 items-center gap-1 rounded-xs px-2 text-sm text-gray-700 transition-colors hover:bg-band hover:text-gray-900', anchor && 'bg-band text-gray-900')}
+        onClick={toggle}
+        className={cn(ON_TOP, '-ml-2 flex h-7 shrink-0 items-center gap-1 rounded-xs px-2 text-sm text-gray-700 transition-colors hover:bg-band hover:text-gray-900', isOpen && 'bg-band text-gray-900')}
       >
         {plural(labels.length, 'label')}
-        <ChevronDown className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', anchor && 'rotate-180')} />
+        <ChevronDown className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-180')} />
       </button>
-      {anchor && <LabelList id={listId} name={name} labels={labels} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <LabelList id={listId} name={name} labels={labels} anchor={anchor} onClose={close} />}
     </>
   )
 }
 
 function LabelList({ id, name, labels, anchor, onClose }: { id: string; name: string; labels: ProjectOverview['labels']; anchor: HTMLElement; onClose: () => void }) {
   return (
-    <Floating id={id} anchor={anchor} onClose={onClose} most={200} className="w-80 overflow-y-auto overscroll-contain p-3">
+    <Floating id={id} anchor={anchor} onClose={onClose} most={200} className="w-80 p-3">
       <ul aria-label={`Labels of ${name}`} className="flex flex-wrap gap-1.5">
         {labels.slice(0, MOST_LABELS).map(({ id: labelId, name: label, color }) => (
           <li key={labelId} className="flex max-w-full">

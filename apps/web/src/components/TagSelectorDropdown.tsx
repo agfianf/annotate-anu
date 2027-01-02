@@ -4,7 +4,8 @@ import { Plus } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
 import { Floating } from '@/components/ui/Floating';
 import { SearchField } from '@/components/ui/SearchField';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useAnchor } from '@/hooks/useAnchor';
 import type { Tag as TagType, TagCategory } from '../lib/data-management-client';
 import { filterCategoriesBySearch } from '../lib/tag-utils';
 import { cn } from '../lib/utils';
@@ -41,12 +42,10 @@ export default function TagSelectorDropdown({
   showCategoryGrouping = true,
 }: TagSelectorDropdownProps) {
   // State
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { button, anchor, isOpen, open, close } = useAnchor();
   const [search, setSearch] = useState('');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
 
-  // Refs
-  const buttonRef = useRef<HTMLButtonElement>(null);
 
   // Filter categories if category grouping is enabled
   const filteredCategories = useMemo(() => {
@@ -87,7 +86,7 @@ export default function TagSelectorDropdown({
 
   // Handlers
   const handleClose = () => {
-    setAnchor(null);
+    close();
     setSearch('');
     setSelectedTagIds([]);
   };
@@ -126,7 +125,7 @@ export default function TagSelectorDropdown({
 
   return (
     <>
-      <Button ref={buttonRef} type="button" variant="ghost" size="sm" className="-mr-3" onClick={() => (anchor ? handleClose() : setAnchor(buttonRef.current))} disabled={disabled} isLoading={isSubmitting} aria-haspopup="dialog" aria-expanded={anchor !== null}>
+      <Button ref={button} type="button" variant="ghost" size="sm" className="-mr-3" onClick={isOpen ? handleClose : open} disabled={disabled} isLoading={isSubmitting} aria-haspopup="dialog" aria-expanded={anchor !== null}>
         {isSubmitting ? (
           'Adding...'
         ) : (

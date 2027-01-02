@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Choice } from '@/components/ui/Choice'
 import { Button } from '@/components/ui/button'
+import { StatusMark } from '@/components/ui/StatusDot'
 import { Modal } from '@/components/ui/Modal'
 import { TextField } from '@/components/ui/TextField'
 import { describeError } from '@/lib/api-error'
 import { useProjectRoles } from '@/hooks/useProjectRoles'
 import { jobsQuery, projectsQuery, tasksQuery } from '@/lib/queries'
 import { hasProjectRole } from '@/lib/roles'
-import { statusDot, statusLabel } from '@/lib/status'
+import { statusLabel } from '@/lib/status'
 import { qcClient, type QCSession } from '@/lib/qc-client'
 import { cn } from '@/lib/utils'
 
@@ -140,7 +141,7 @@ export function NewSessionDialog({ projectId: initialProjectId, onClose, onCreat
                   value: String(job.id),
                   name: `#${job.id}, ${statusLabel(job.status).toLowerCase()}`,
                   detail: `${job.annotated_images} of ${job.total_images}`,
-                  mark: <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', statusDot(job.status))} />,
+                  mark: <StatusMark status={job.status} />,
                 }))}
               />
             </div>

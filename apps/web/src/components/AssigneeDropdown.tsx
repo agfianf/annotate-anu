@@ -2,12 +2,12 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Floating } from '@/components/ui/Floating';
 import { ChevronDown, Loader2, UserCircle, UserPlus, X } from '@/components/ui/icons';
 import { OptionList } from '@/components/ui/OptionList';
 import { triggerClass } from '@/components/ui/dropdown-class';
+import { useAnchor } from '@/hooks/useAnchor';
 import type { MemberUserInfo, ProjectMember } from '@/lib/api-client';
 import { membersQuery, projectQuery } from '@/lib/queries';
 import { hasProjectRole } from '@/lib/roles';
@@ -53,9 +53,7 @@ export default function AssigneeDropdown({
   addMember,
   isQuiet,
 }: AssigneeDropdownProps) {
-  const button = useRef<HTMLButtonElement>(null);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const isOpen = anchor !== null;
+  const { button, anchor, isOpen, close, toggle } = useAnchor();
   const { data: members, error, isFetching, refetch } = useQuery({
     ...membersQuery(projectId),
     // A filter that starts with a person needs that person's name.
@@ -77,7 +75,6 @@ export default function AssigneeDropdown({
     else void navigate(target);
   };
 
-  const close = () => setAnchor(null);
   const choose = (id: string) => {
     close();
     if (id === ADD) return openMembers();
@@ -89,7 +86,7 @@ export default function AssigneeDropdown({
       <button
         ref={button}
         type="button"
-        onClick={() => setAnchor(anchor ? null : button.current)}
+        onClick={toggle}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={isOpen}

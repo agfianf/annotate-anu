@@ -1,9 +1,10 @@
 /** Beside the filters that are on: keeps them under a name, for everybody in the project. */
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
+import { useAnchor } from '@/hooks/useAnchor';
 import { Floating } from '@/components/ui/Floating';
 import { TextField } from '@/components/ui/TextField';
 import { describeError } from '@/lib/api-error';
@@ -18,14 +19,13 @@ interface SaveFilterProps {
 }
 
 export function SaveFilter({ className, ...saved }: SaveFilterProps) {
-  const button = useRef<HTMLButtonElement>(null);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { button, anchor, isOpen, close, toggle } = useAnchor();
   return (
     <span className="relative inline-flex">
-      <button ref={button} type="button" aria-expanded={anchor !== null} title="Keep these filters under a name, for everybody in this project" onClick={() => setAnchor(anchor ? null : button.current)} className={className}>
+      <button ref={button} type="button" aria-expanded={isOpen} title="Keep these filters under a name, for everybody in this project" onClick={toggle} className={className}>
         Save filter
       </button>
-      {anchor && <NameForm {...saved} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <NameForm {...saved} anchor={anchor} onClose={close} />}
     </span>
   );
 }

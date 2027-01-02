@@ -404,7 +404,6 @@ body {
   text-transform: uppercase;
 }
 
-/* A number that changed because of something at the other end of the page */
 /* What floats: menus, lists, small panels. Over dialogs, because a dialog has lists too. Use it through `Floating`. */
 @utility floating {
   position: fixed;
@@ -424,6 +423,7 @@ body {
   }
 }
 
+/* A number that changed because of something at the other end of the page */
 @utility count-changed {
   animation: anu-count-changed 2.4s ease-out;
   @media (prefers-reduced-motion: reduce) {

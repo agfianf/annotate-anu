@@ -23,7 +23,7 @@ export function ColorPickerPopup({
   if (!isOpen || !anchorEl) return null
 
   return (
-    <Floating id="color-picker-portal" anchor={anchorEl} onClose={onClose} role="dialog" aria-label={title} className="w-55 overflow-y-auto p-3">
+    <Floating id="color-picker-portal" anchor={anchorEl} onClose={onClose} role="dialog" aria-label={title} className="w-55 p-3">
       {/* Header */}
       <div className="flex items-center justify-between mb-2">
         <h4 className="text-xs font-medium text-gray-700">{title}</h4>

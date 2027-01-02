@@ -44,7 +44,8 @@ export function OptionList({ label, options, chosen, onChoose, onClose, id, sear
   const typed = useRef({ text: '', at: 0 })
 
   const words = text.trim().toLowerCase()
-  const found = useMemo(() => (words ? options.filter(({ name, detail, note, isAlways }) => isAlways || [name, detail, note].some((part) => part?.toLowerCase().includes(words))) : options), [options, words])
+  const hasRows = !state
+  const found = useMemo(() => (!hasRows ? [] : words ? options.filter(({ name, note, isAlways }) => isAlways || [name, note].some((part) => part?.toLowerCase().includes(words))) : options), [hasRows, options, words])
   const usable = (at: number) => !found[at].isDisabled
   const at = found.findIndex(({ value, isDisabled }) => value === activeValue && !isDisabled)
   const active = at >= 0 ? at : found.findIndex(({ isDisabled }) => !isDisabled)
@@ -124,7 +125,7 @@ export function OptionList({ label, options, chosen, onChoose, onClose, id, sear
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain py-1 outline-none"
       >
         {state}
-        {!state && found.map((option, row) => {
+        {found.map((option, row) => {
           const { value, name, detail, note, color, mark, shortcut, isDisabled, hasLine } = option
           const isOn = isChosen(value)
           const isActive = row === active
@@ -159,7 +160,7 @@ export function OptionList({ label, options, chosen, onChoose, onClose, id, sear
           )
         })}
       </div>
-      {!state && !found.some(({ isAlways }) => !isAlways) && (
+      {hasRows && !found.some(({ isAlways }) => !isAlways) && (
         <p role="status" className={cn('shrink-0 truncate px-3 pb-5 text-center text-gray-600', found.length > 0 ? 'pt-1' : 'pt-3')}>{words ? `Nothing with “${text.trim()}”` : empty}</p>
       )}
       {footer && <div className="shrink-0 border-t border-rule">{footer}</div>}

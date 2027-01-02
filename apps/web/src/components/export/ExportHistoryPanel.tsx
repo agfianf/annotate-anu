@@ -150,12 +150,9 @@ export function ExportHistoryPanel({ projectId }: { projectId: number | string }
             {view === 'list' && (
               <Choice label="Order" value={sort} onChange={setSort} options={ORDERS} />
             )}
-            {/* It is at the right edge here, so its menu opens to the left */}
-            <span className="">
-              <FilterMenu count={mode === 'all' ? 0 : 1} onClear={() => setMode('all')}>
-                <Choice isField label="Kind of export" value={mode} onChange={(value) => setMode(value as ExportMode | 'all')} options={KINDS} />
-              </FilterMenu>
-            </span>
+            <FilterMenu count={mode === 'all' ? 0 : 1} onClear={() => setMode('all')}>
+              <Choice isField label="Kind of export" value={mode} onChange={(value) => setMode(value as ExportMode | 'all')} options={KINDS} />
+            </FilterMenu>
           </>
         )}
       </HeaderPlace>

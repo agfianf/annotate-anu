@@ -18,7 +18,7 @@ interface FilterDropdownProps<Item> {
   /** Text of the button for a choice, such as "3 folders". */
   chosenLabel?: string;
   isOpen: boolean;
-  onToggleOpen: () => void;
+  onOpenChange: (isOpen: boolean) => void;
   search: string;
   onSearchChange: (search: string) => void;
   searchLabel: string;
@@ -53,7 +53,7 @@ function onListKeyDown(event: KeyboardEvent<HTMLElement>) {
 const linkButton = 'rounded-xs text-xs font-medium text-brand-700 hover:underline';
 
 export function FilterDropdown<Item>({
-  title, placeholder, chosenLabel, isOpen, onToggleOpen, search, onSearchChange, searchLabel, items, itemKey, isSelected,
+  title, placeholder, chosenLabel, isOpen, onOpenChange, search, onSearchChange, searchLabel, items, itemKey, isSelected,
   onToggleItem, renderItem, rowHeight, isLoading, loadingLabel, error, errorTitle, onRetry, isRetrying, emptyLabel,
   onSelectAll, onClear,
 }: FilterDropdownProps<Item>) {
@@ -72,13 +72,13 @@ export function FilterDropdown<Item>({
     <div>
       <p className="mb-1 text-xs font-medium text-gray-700">{title}</p>
 
-      <button ref={setButton} type="button" onClick={onToggleOpen} aria-haspopup="dialog" aria-label={`${title}: ${chosenLabel ?? placeholder}`} aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} className={cn(triggerClass({ isOpen, isOn: !!chosenLabel }), 'w-full')}>
+      <button ref={setButton} type="button" onClick={() => onOpenChange(!isOpen)} aria-haspopup="dialog" aria-label={`${title}: ${chosenLabel ?? placeholder}`} aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} className={cn(triggerClass({ isOpen, isOn: !!chosenLabel }), 'w-full')}>
         <span className={cn('min-w-0 flex-1 truncate', !chosenLabel && 'text-gray-600')}>{chosenLabel ?? placeholder}</span>
         <ChevronDown className="size-3.5 shrink-0 text-gray-600" />
       </button>
 
       {isOpen && button && (
-        <Floating id={panelId} anchor={button} onClose={onToggleOpen} isAsWide wants={320} role="dialog" aria-label={title} onKeyDown={onListKeyDown} className="min-w-56">
+        <Floating id={panelId} anchor={button} onClose={() => onOpenChange(false)} isAsWide wants={320} role="dialog" aria-label={title} onKeyDown={onListKeyDown} className="min-w-56">
           {error ? (
             <div role="alert" className="space-y-2 p-3 text-xs text-gray-600">
               <p className="type-name text-gray-900">{errorTitle}</p>

@@ -1,12 +1,12 @@
-import { Avatar } from '@/components/ui/Avatar'
 import { Choice } from '@/components/ui/Choice'
 import { FilterMenu } from '@/components/ui/FilterMenu'
 import { SearchField } from '@/components/ui/SearchField'
+import { personOption } from '@/components/ui/person-option'
+import { StatusMark } from '@/components/ui/StatusDot'
 import { Toolbar } from '@/components/ui/Toolbar'
 import Toggle from '@/components/Toggle'
 import type { MemberUserInfo, Task } from '@/lib/api-client'
-import { cn } from '@/lib/utils'
-import { JOB_STATUSES, statusDot, statusLabel } from '@/lib/status'
+import { JOB_STATUSES, statusLabel } from '@/lib/status'
 import { NO_FILTER, NOBODY, peopleOf, personName, SORTS, sortKey, type TaskFilter, type TaskSort } from './task-list'
 
 export type TasksView = 'table' | 'kanban'
@@ -55,7 +55,7 @@ export function TasksBar({ tasks, shown, userId, filter, onFilterChange, sort, o
           label="Status"
           value={filter.status}
           onChange={(status) => onFilterChange({ ...filter, status })}
-          options={[{ value: '', name: 'Any status' }, ...statuses.map((status) => ({ value: status, name: statusLabel(status), mark: <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', statusDot(status))} /> }))]}
+          options={[{ value: '', name: 'Any status' }, ...statuses.map((status) => ({ value: status, name: statusLabel(status), mark: <StatusMark status={status} /> }))]}
         />
         <Choice
           isField
@@ -66,7 +66,7 @@ export function TasksBar({ tasks, shown, userId, filter, onFilterChange, sort, o
           options={[
             { value: '', name: 'Anyone' },
             { value: NOBODY, name: 'Nobody yet' },
-            ...named.map((person) => ({ value: person.id, name: person.id === userId ? `${personName(person)} (you)` : personName(person), mark: <Avatar name={personName(person)} /> })),
+            ...named.map((person) => personOption(person.id, personName(person), userId)),
           ]}
         />
         <Toggle checked={includeArchived} onChange={onIncludeArchivedChange} label="Show archived" size="sm" />

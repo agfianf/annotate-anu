@@ -10,8 +10,6 @@ interface LabelMenuProps {
   /** Those of the image on screen, which are counted. */
   annotations: Annotation[]
   anchor: HTMLElement
-  /** Without the number keys, which only the annotation page has. */
-  hasNoKeys?: boolean
   /** On the right of the button instead of below it. */
   isBeside?: boolean
   /** What the label is for, above the search. */
@@ -21,7 +19,7 @@ interface LabelMenuProps {
 }
 
 /** All labels, with a search, how often each is on this image, and the number keys. */
-export function LabelMenu({ labels, selectedLabelId, annotations, anchor, hasNoKeys, isBeside = false, title, onSelect, onClose }: LabelMenuProps) {
+export function LabelMenu({ labels, selectedLabelId, annotations, anchor, isBeside = false, title, onSelect, onClose }: LabelMenuProps) {
   const options = useMemo(() => {
     const counts = new Map<string, number>()
     for (const { labelId } of annotations) counts.set(labelId, (counts.get(labelId) ?? 0) + 1)
@@ -30,7 +28,7 @@ export function LabelMenu({ labels, selectedLabelId, annotations, anchor, hasNoK
   return (
     <Floating anchor={anchor} onClose={onClose} side={isBeside ? 'right' : 'below'} wants={isBeside ? 360 : undefined} isStill className="w-70">
       <OptionList
-        label="Labels" search="Find a label" title={title} options={options} chosen={selectedLabelId} hasKeys={!hasNoKeys} empty="This project has no labels" onClose={onClose}
+        label="Labels" search="Find a label" title={title} options={options} chosen={selectedLabelId} hasKeys empty="This project has no labels" onClose={onClose}
         onChoose={labelId => {
           onSelect(labelId)
           flushSync(onClose)

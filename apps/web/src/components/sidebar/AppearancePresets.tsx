@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
 import { Floating } from '@/components/ui/Floating'
 import { Palette } from '@/components/ui/icons'
+import { useAnchor } from '@/hooks/useAnchor'
 import { PRESETS, ownLookOf, presetOf, withLook, type AppearanceSettings, type Look } from '@/lib/appearance'
 
 interface PresetsProps {
@@ -50,17 +50,16 @@ export function AppearancePresets({ settings, onChange }: PresetsProps) {
 
 /** The presets behind one button, for the collapsed list. */
 export function PresetsButton(props: PresetsProps) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
   return (
     <>
       <button
-        ref={button} type="button" aria-label="Appearance presets" title="How the shapes look" aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={() => setAnchor(anchor ? null : button.current)}
-        className={`grid size-9 place-items-center rounded-xs transition-colors ${anchor ? 'bg-brand-50 text-gray-900' : 'text-gray-600 hover:bg-band hover:text-gray-900'}`}
+        ref={button} type="button" aria-label="Appearance presets" title="How the shapes look" aria-haspopup="dialog" aria-expanded={isOpen} onClick={toggle}
+        className={`grid size-9 place-items-center rounded-xs transition-colors ${isOpen ? 'bg-brand-50 text-gray-900' : 'text-gray-600 hover:bg-band hover:text-gray-900'}`}
       >
         <Palette className="size-5" />
       </button>
-      {anchor && <PresetsPopover {...props} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <PresetsPopover {...props} anchor={anchor} onClose={close} />}
     </>
   )
 }

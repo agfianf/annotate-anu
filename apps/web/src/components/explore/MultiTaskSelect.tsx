@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
 import { Floating } from '@/components/ui/Floating';
 import { ChevronDown } from '@/components/ui/icons';
 import { OptionList } from '@/components/ui/OptionList';
 import { triggerClass } from '@/components/ui/dropdown-class';
+import { useAnchor } from '@/hooks/useAnchor';
 import { LONG_LIST } from '@/lib/options';
 import { cn } from '@/lib/utils';
 
@@ -19,12 +19,10 @@ interface MultiTaskSelectProps {
 
 /** Limits the gallery to some tasks. */
 export function MultiTaskSelect({ tasks, selectedTaskIds, onChange }: MultiTaskSelectProps) {
-  const button = useRef<HTMLButtonElement>(null);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const close = () => setAnchor(null);
+  const { button, anchor, isOpen, close, toggle } = useAnchor();
   const count = selectedTaskIds.length;
   const words = count === 0 ? 'All tasks' : count === 1 ? (tasks.find(({ id }) => id === selectedTaskIds[0])?.name ?? '1 task') : `${count} tasks`;
-  const toggle = (value: string) => {
+  const choose = (value: string) => {
     const id = Number(value);
     onChange(selectedTaskIds.includes(id) ? selectedTaskIds.filter((other) => other !== id) : [...selectedTaskIds, id]);
   };
@@ -33,11 +31,11 @@ export function MultiTaskSelect({ tasks, selectedTaskIds, onChange }: MultiTaskS
       <button
         ref={button}
         type="button"
-        onClick={() => setAnchor(anchor ? null : button.current)}
+        onClick={toggle}
         aria-haspopup="listbox"
-        aria-expanded={anchor !== null}
+        aria-expanded={isOpen}
         aria-label={`Tasks: ${words}`}
-        className={cn(triggerClass({ isOpen: anchor !== null, isOn: count > 0 }), 'max-w-48')}
+        className={cn(triggerClass({ isOpen, isOn: count > 0 }), 'max-w-48')}
       >
         <span className="min-w-0 flex-1 truncate">{words}</span>
         <ChevronDown className="size-3.5 shrink-0 text-gray-600" />
@@ -49,7 +47,7 @@ export function MultiTaskSelect({ tasks, selectedTaskIds, onChange }: MultiTaskS
             search={tasks.length >= LONG_LIST ? 'Find a task' : undefined}
             options={tasks.map(({ id, name }) => ({ value: String(id), name }))}
             chosen={selectedTaskIds.map(String)}
-            onChoose={toggle}
+            onChoose={choose}
             onClose={close}
             empty="This project has no tasks"
             footer={

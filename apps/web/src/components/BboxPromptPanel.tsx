@@ -2,6 +2,7 @@ import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { Choice } from '@/components/ui/Choice'
 import { Square, Trash2 } from '@/components/ui/icons'
+import { colouredOptions } from '@/lib/options'
 import { promptImage } from '@/hooks/usePreparedImage'
 import { together, type Outcome } from '@/lib/detections'
 import { inferenceClient } from '@/lib/inference-client'
@@ -80,13 +81,11 @@ export function BboxPromptPanel({ labels, currentImage, onAnnotationsCreated, on
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Choice
+                <Choice
                   isSmall isWide label={`Label of box ${i + 1}`} search="Find a label" placeholder="Choose a label" value={box.labelId} disabled={isRunning}
                   onChange={labelId => onPromptBoxesChange(promptBoxes.map(other => other.id === box.id ? { ...other, labelId } : other))}
-                  options={labels.map(({ id, name, color }) => ({ value: id, name, color }))}
+                  options={colouredOptions(labels)}
                 />
-                </div>
               </li>
             ))}
           </ul>

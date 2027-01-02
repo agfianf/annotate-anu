@@ -44,7 +44,7 @@ function AccountMenu({ user, anchor, onClose, onProfile, onUsers, onLogout }: { 
   // The collapsed menu has no room above its button
   const isWide = anchor.offsetWidth > 100;
   return (
-    <Floating anchor={anchor} onClose={onClose} side={isWide ? 'above' : 'right'} most={480} role="menu" aria-label="Your account" onKeyDown={onMenuKeyDown} className="w-60 overflow-y-auto pb-1">
+    <Floating anchor={anchor} onClose={onClose} side={isWide ? 'above' : 'right'} most={480} role="menu" aria-label="Your account" onKeyDown={onMenuKeyDown} className="w-60 pb-1">
       <div className="mb-1 border-b border-rule px-3 py-2.5">
         <p className="truncate text-sm font-semibold text-gray-900">{nameOf(user)}</p>
         <p className="truncate text-xs text-gray-600">

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useAnchor } from '@/hooks/useAnchor';
 import { Button } from '@/components/ui/button';
 import { DimSwatches } from '@/components/ui/DimSwatches';
 import { Floating } from '@/components/ui/Floating';
@@ -19,8 +19,7 @@ interface HighlightButtonProps {
 /** Darkens everything but the annotations, as much as is chosen behind the arrow. Icons alone, because the bar they stand in is short of room. */
 export function HighlightButton({ display, onToggle, onDimLevel, className }: HighlightButtonProps) {
   const isOn = display.highlightMode;
-  const group = useRef<HTMLSpanElement>(null);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { button: group, anchor, isOpen, close, toggle } = useAnchor<HTMLSpanElement>();
   return (
     <span ref={group} className={cn('relative inline-flex', className)}>
       <Button
@@ -37,15 +36,15 @@ export function HighlightButton({ display, onToggle, onDimLevel, className }: Hi
       <Button
         variant="outline"
         size="sm"
-        aria-expanded={anchor !== null}
+        aria-expanded={isOpen}
         aria-label="How dark the rest is"
         title="How dark the rest is"
-        onClick={() => setAnchor(anchor ? null : group.current)}
+        onClick={toggle}
         className={cn('-ml-px w-5 px-0', isOn && ON)}
       >
         <ChevronDown className="size-3" />
       </Button>
-      {anchor && <Levels anchor={anchor} value={isOn ? display.dimLevel : null} onChange={onDimLevel} onClose={() => setAnchor(null)} />}
+      {anchor && <Levels anchor={anchor} value={isOn ? display.dimLevel : null} onChange={onDimLevel} onClose={close} />}
     </span>
   );
 }

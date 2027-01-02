@@ -1,9 +1,10 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Floating } from '@/components/ui/Floating'
 import { Check, MoreVertical } from '@/components/ui/icons'
 import { actionClass } from '@/components/ui/dropdown-class'
+import { useAnchor } from '@/hooks/useAnchor'
 import { onMenuKeyDown } from '@/hooks/usePopover'
 
 export interface ActionItem {
@@ -34,15 +35,14 @@ interface ActionsMenuProps {
 
 /** What can be done with one thing, behind three dots. There is no button without anything to choose. */
 export function ActionsMenu({ label, title = 'More', items, className }: ActionsMenuProps) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
   if (items.length === 0) return null
   return (
     <>
-      <Button ref={button} variant="ghost" size="icon" className={cn('rounded-none', className)} aria-label={label} title={title} aria-haspopup="menu" aria-expanded={anchor !== null} onClick={() => setAnchor(anchor ? null : button.current)}>
+      <Button ref={button} variant="ghost" size="icon" className={cn('rounded-none', className)} aria-label={label} title={title} aria-haspopup="menu" aria-expanded={isOpen} onClick={toggle}>
         <MoreVertical />
       </Button>
-      {anchor && <Menu label={label} items={items} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <Menu label={label} items={items} anchor={anchor} onClose={close} />}
     </>
   )
 }
@@ -65,7 +65,7 @@ function groupsOf(items: ActionsMenuProps['items']): ActionGroup[] {
 
 function Menu({ label, items, anchor, onClose }: { label: string; items: ActionsMenuProps['items']; anchor: HTMLElement; onClose: () => void }) {
   return (
-    <Floating anchor={anchor} onClose={onClose} align="end" most={480} role="menu" aria-label={label} onKeyDown={onMenuKeyDown} className="min-w-48 overflow-y-auto py-1">
+    <Floating anchor={anchor} onClose={onClose} align="end" most={480} role="menu" aria-label={label} onKeyDown={onMenuKeyDown} className="min-w-48 py-1">
       {groupsOf(items).map(({ title, items: group }, at) => (
         <Fragment key={at}>
           {at > 0 && <div role="separator" className="my-1 shrink-0 border-t border-rule" />}

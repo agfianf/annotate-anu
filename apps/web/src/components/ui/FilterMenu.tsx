@@ -1,7 +1,8 @@
-import { useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Floating } from '@/components/ui/Floating'
 import { Filter } from '@/components/ui/icons'
+import { useAnchor } from '@/hooks/useAnchor'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -15,9 +16,7 @@ interface FilterMenuProps {
 
 /** All filters of a list behind one button. */
 export function FilterMenu({ count, onClear, children }: FilterMenuProps) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const close = () => setAnchor(null)
+  const { button, anchor, isOpen, close, toggle } = useAnchor()
   return (
     <>
       <Button
@@ -25,9 +24,9 @@ export function FilterMenu({ count, onClear, children }: FilterMenuProps) {
         variant="outline"
         size="sm"
         aria-haspopup="dialog"
-        aria-expanded={anchor !== null}
+        aria-expanded={isOpen}
         aria-label={count > 0 ? `Filter, ${plural(count, 'filter')} on` : 'Filter'}
-        onClick={() => setAnchor(anchor ? null : button.current)}
+        onClick={toggle}
         className={cn('rounded-none', count > 0 && 'border-brand-600 text-brand-700')}
       >
         <Filter />
@@ -35,7 +34,7 @@ export function FilterMenu({ count, onClear, children }: FilterMenuProps) {
         {count > 0 && <span className="type-figure text-brand-700">{count}</span>}
       </Button>
       {anchor && (
-        <Floating anchor={anchor} onClose={close} most={560} role="dialog" aria-label="Filter" className="w-72 gap-4 overflow-y-auto p-4">
+        <Floating anchor={anchor} onClose={close} most={560} role="dialog" aria-label="Filter" className="w-72 gap-4 p-4">
           {children}
           {count > 0 && (
             <Button

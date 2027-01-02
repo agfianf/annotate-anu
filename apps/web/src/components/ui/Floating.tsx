@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { usePopover } from '@/hooks/usePopover'
+import { isTopLayer } from '@/lib/layers'
 import { placeAt, type PlaceOptions, type Side } from '@/lib/placement'
 import { cn } from '@/lib/utils'
 
@@ -67,7 +68,14 @@ export function Floating({ anchor, onClose, side, align, most, wants, isAsWide, 
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event)
-    if (event.key !== 'Tab' || event.defaultPrevented) return
+    if (event.defaultPrevented) return
+    // Here and not only on the page, where it comes after the components around the button, which may have a use for Escape too
+    if (event.key === 'Escape' && isTopLayer(event.currentTarget)) {
+      event.preventDefault()
+      event.stopPropagation()
+      return onClose()
+    }
+    if (event.key !== 'Tab') return
     // It lies at the end of the page, so Tab would lead out of everything
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((item) => item.getClientRects().length > 0)
     if (items.length === 0) return
@@ -87,7 +95,7 @@ export function Floating({ anchor, onClose, side, align, most, wants, isAsWide, 
       onPointerDown={keep}
       onMouseDown={keep}
       style={{ maxWidth: 'calc(100vw - 1rem)', ...style } as CSSProperties}
-      className={cn('floating flex flex-col text-left text-sm font-normal text-gray-900', !isStill && 'floating-in', className)}
+      className={cn('floating flex flex-col overflow-y-auto overscroll-contain text-left text-sm font-normal text-gray-900', !isStill && 'floating-in', className)}
     >
       {children}
     </div>,

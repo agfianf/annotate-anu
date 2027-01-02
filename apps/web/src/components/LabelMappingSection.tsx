@@ -1,5 +1,6 @@
 import { Choice } from '@/components/ui/Choice'
 import { RotateCcw } from '@/components/ui/icons'
+import { colouredOptions } from '@/lib/options'
 import type { Label, DetectionLabelMappingConfig } from '@/types/annotations'
 
 interface LabelMappingSectionProps {
@@ -72,7 +73,7 @@ export function LabelMappingSection({
                 value={selectedValue}
                 onChange={(labelId) => handleChange(cls, labelId)}
                 className="flex-1"
-                options={[{ value: '__skip__', name: 'Skip (ignore)' }, ...projectLabels.map(({ id, name, color }) => ({ value: id, name, color }))]}
+                options={[{ value: '__skip__', name: 'Skip (ignore)' }, ...colouredOptions(projectLabels)]}
               />
             </div>
           )
