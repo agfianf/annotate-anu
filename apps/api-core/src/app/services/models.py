@@ -30,6 +30,10 @@ from app.services.vision_llm import VisionLlmError, speaks_chat
 FIRST_ANSWER_SECONDS = 60.0
 
 
+#: Part of the keys in the cache, which outlives an update of the app. Raise it when `ModelResponse` gets a field that must not be missing
+CACHED_FORM = 2
+
+
 def _as_stored(info: ModelInfo, config: dict | None) -> dict:
     """What is kept of a model that follows the standard. What it can do follows from what it says, so nobody has to fill it in."""
     return {
@@ -83,7 +87,7 @@ class ModelService:
         str
             Cache key
         """
-        return f"model:id:{model_id}"
+        return f"model:id:{CACHED_FORM}:{model_id}"
 
     def _invalidate_model_cache(self, model_id: str):
         """Invalidate cache for specific model.
@@ -139,7 +143,7 @@ class ModelService:
             List of models
         """
         # Check cache
-        cache_key = f"models:list:{include_inactive}"
+        cache_key = f"models:list:{CACHED_FORM}:{include_inactive}"
         cached = self.redis.get_data(cache_key)
         if cached:
             logger.info("Models list retrieved from cache")
