@@ -51,6 +51,7 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
   const current = working.find(({ id }) => id === chosenId) ?? working.find(({ is_mine }) => is_mine) ?? working[0] ?? null;
   const [report, setReport] = useState<Report | null>(null);
   const dismissReport = useCallback(() => setReport(null), []);
+  const isUndoing = useRef(false);
   const [busy, setBusy] = useState<'annotate' | 'add' | null>(null);
 
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -130,9 +131,12 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
       return true;
     },
     undoAdd: async () => {
-      if (report?.additionId == null) return;
+      // A second press would ask for what is gone by then, and be told that nothing was taken back
+      if (report?.additionId == null || isUndoing.current) return;
+      isUndoing.current = true;
       const { set: { id }, additionId } = report;
       const set = await asked('Nothing was taken back.', () => setsApi.takeBack(projectId, id, additionId));
+      isUndoing.current = false;
       if (!set) return;
       keep(id, set);
       setReport({ set, additionId: null, text: `Taken back, ${set.image_count.toLocaleString()} in the set` });

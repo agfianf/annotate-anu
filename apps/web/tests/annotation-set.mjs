@@ -274,8 +274,15 @@ test('selected images make a set, and more can be added to it', async ({ p, fixt
   await has(p, `${plural(3 - images)} added, 3 in the set`)
   await shot(p, 'set-added')
   await openSet(p, 3)
-  await press(p, 'Undo')
+  // Twice before the server answered, as with a double-click
+  await p.page.evaluate(() => {
+    const undo = [...document.querySelectorAll('[aria-label="Added to the set"] button')].find(({ innerText }) => innerText.trim() === 'Undo')
+    undo.click()
+    undo.click()
+  })
   await has(p, `Taken back, ${images} in the set`)
+  await wait(400)
+  assert.ok(!(await p.text()).includes('Nothing was taken back'), 'the second press is no mistake')
   await openSet(p, images)
   await tile(1)
   await press(p, `Add to set (${images})`)

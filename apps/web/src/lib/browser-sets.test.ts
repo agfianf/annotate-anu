@@ -31,6 +31,14 @@ test('sets that were only in this browser are found with all that the server nee
   assert.deepEqual([...memory.keys()], ['annotate-set:p12-b'])
 })
 
+test('a set that grew is moved with every reason and with its whole name, as long as the server takes', () => {
+  memory.set('annotate-set:p12-a', stored({ added: 2, entries: [{ jobImageId: 'a', matches: ['m1'] }, { jobImageId: 'b', matches: ['m2'], why: 'person' }, { jobImageId: 'c', matches: [], why: 'bus' }, { jobImageId: 'd', matches: ['m3'], why: 'car or person' }] }))
+  memory.set('annotate-set:p12-b', stored({ createdAt: now + 1, name: 'x'.repeat(3000), why: 'y'.repeat(3000) }))
+  const [grown, long] = browserSets('12')
+  assert.deepEqual([grown.name, grown.why], ['car, and 2 more', 'car or person'])
+  assert.deepEqual([long.name.length, long.why.length], [2000, 2000])
+})
+
 test('what is too old or no set is left out', () => {
   memory.set('annotate-set:p12-a', stored({ createdAt: now - 15 * DAY }))
   memory.set('annotate-set:p12-b', '{"entries":')
