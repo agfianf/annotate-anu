@@ -1,70 +1,82 @@
 /** Puts tags on images and takes them off again. */
 
-import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getApiErrorMessage } from '@/lib/api-error';
-import { refreshBoards } from '@/lib/board-queries';
-import { canTakeTags, EXPLORE_QUERY_KEY, isLoadingMore, MOST_IMAGES_TO_REFRESH, needsPagesAgain, outdateObjects, withTags } from '@/lib/explore-cache';
-import { plural } from '@/lib/format';
 import {
     projectImagesApi,
     type BulkTagPreviewResponse,
-    type ExploreResponse,
     type ImageSelectionScope,
     type SharedImage,
+    type TagCategory,
     type Tag as TagType
 } from '@/lib/data-management-client';
+import { EXPLORE_QUERY_KEY, MOST_IMAGES_TO_REFRESH } from '@/lib/explore-cache';
+import { plural } from '@/lib/format';
+import { dropNews, holdNews, withAddedTags } from '@/lib/live-images';
 import type { ImageSelection } from './useImageSelection';
+import type { LiveImages } from './useLiveImages';
+
+/** What a request is about: these images, or everything that matches the filters. */
+interface TagTarget {
+  imageIds?: string[];
+  scope?: ImageSelectionScope;
+  tagIds: string[];
+}
+
+type TagsById = ReadonlyMap<string, TagType[]>;
 
 interface TagActionsOptions {
   projectId: string;
   images: SharedImage[];
   allTags: TagType[];
+  tagCategories: TagCategory[];
+  live: LiveImages;
   selection: ImageSelection;
   /** The change went through or waits for a confirmation: the dialog that started it can close. */
   onTagged: () => void;
 }
 
-export function useTagActions({ projectId, images, allTags, selection, onTagged }: TagActionsOptions) {
+export function useTagActions({ projectId, images, allTags, tagCategories, live, selection, onTagged }: TagActionsOptions) {
   const queryClient = useQueryClient();
   const { selectionMode, selectedImages, excludedImageIds, hasSelection, selectionScope, clearSelection } = selection;
 
   // Bulk tag confirmation state (1 tag per label rule)
-  const [pendingBulkTag, setPendingBulkTag] = useState<{
-    imageIds?: string[];
-    scope?: ImageSelectionScope;
-    tagIds: string[];
-    preview: BulkTagPreviewResponse;
-  } | null>(null);
+  const [pendingBulkTag, setPendingBulkTag] = useState<(TagTarget & { preview: BulkTagPreviewResponse }) | null>(null);
 
   /** Counts the changes of each image's tags, so that a slow answer never replaces a newer one. */
   const changes = useRef(new Map<string, number>());
 
-  const noteChange = useCallback((imageIds: string[]) => {
-    for (const id of imageIds) changes.current.set(id, (changes.current.get(id) ?? 0) + 1);
-  }, []);
-
-  /** Writes tags into the loaded pages, which the grid and the open viewer both read. */
-  const writeTags = useCallback(
-    (tagsById: ReadonlyMap<string, TagType[]>) => {
-      queryClient.setQueriesData<InfiniteData<ExploreResponse>>({ queryKey: [EXPLORE_QUERY_KEY], predicate: canTakeTags }, (data) =>
-        withTags(data, tagsById)
-      );
+  /** Shows tags on images before the server has them. Gives back the tags from before, and the number of each change. */
+  const showTags = useCallback(
+    (imageIds: string[] | undefined, tagsOf: (tags: TagType[]) => TagType[]) => {
+      live.begin('tag_ids');
+      const before: TagsById = new Map([...live.find(imageIds ?? [])].map(([id, { tags }]) => [id, tags]));
+      const after = new Map([...before].map(([id, tags]) => [id, { tags: tagsOf(tags) }]));
+      for (const id of imageIds ?? []) changes.current.set(id, (changes.current.get(id) ?? 0) + 1);
+      holdNews(projectId, 'tags', after);
+      live.write(after);
+      return { before, asked: new Map(imageIds?.map((id) => [id, changes.current.get(id)])) };
     },
-    [queryClient]
+    [live, projectId]
   );
+  type Shown = ReturnType<typeof showTags>;
+
+  /** Writes what the server says, except for images that were changed again since. */
+  const writeTags = ({ asked }: Shown, tagsById: TagsById) => {
+    const current = [...tagsById].filter(([id]) => changes.current.get(id) === asked.get(id));
+    dropNews(projectId, 'tags', current.map(([id]) => id));
+    live.write(new Map(current.map(([id, tags]) => [id, { tags }])));
+  };
 
   /** Gets the server's tags of the changed images. Reading every loaded page again instead takes seconds for somebody far down the gallery. */
-  const refreshTags = async (imageIds: string[] | undefined) => {
-    outdateObjects(queryClient, projectId, 'tag_ids');
-    if (!imageIds || imageIds.length > MOST_IMAGES_TO_REFRESH) {
-      void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY] });
-      return;
-    }
-    noteChange(imageIds);
-    const asked = new Map(imageIds.map((id) => [id, changes.current.get(id)]));
-    void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY], predicate: needsPagesAgain });
+  const refreshTags = async (imageIds: string[] | undefined, shown: Shown) => {
+    const readAll = () => {
+      dropNews(projectId, 'tags', [...shown.asked.keys()].filter((id) => changes.current.get(id) === shown.asked.get(id)));
+      void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY, projectId] });
+    };
+    if (!imageIds || imageIds.length > MOST_IMAGES_TO_REFRESH) return readAll();
     try {
       const { images: fresh } = await projectImagesApi.explore(projectId, {
         image_uids: imageIds,
@@ -72,33 +84,33 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
         include_bboxes: false,
         include_polygons: false,
       });
-      const current = fresh.filter((image) => changes.current.get(image.id) === asked.get(image.id));
-      writeTags(new Map(current.map((image) => [image.id, image.tags])));
-      void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY], predicate: isLoadingMore });
+      writeTags(shown, new Map(fresh.map(({ id, tags }) => [id, tags])));
     } catch {
-      void queryClient.invalidateQueries({ queryKey: [EXPLORE_QUERY_KEY] });
+      readAll();
     }
   };
 
-  // Bulk tag mutation. `scope` and `imageIds` are the two shapes the endpoint accepts: an explicit
-  // id list, or a filter scope the server resolves when the request lands.
+  /** The tags could not be changed: they are as before, and the server is asked in case only its answer was lost. */
+  const takeBack = (error: unknown, message: string, imageIds: string[] | undefined, shown: Shown | undefined) => {
+    toast.error(getApiErrorMessage(error, message));
+    if (!shown || !imageIds) return;
+    writeTags(shown, shown.before);
+    void refreshTags(imageIds, shown);
+  };
+
+  const ungrouped = useMemo(() => new Set([null, ...tagCategories.filter(({ name }) => name === 'uncategorized').map(({ id }) => id)]), [tagCategories]);
+
   const bulkTagMutation = useMutation({
-    mutationFn: ({
-      imageIds,
-      scope,
-      tagIds,
-    }: {
-      imageIds?: string[];
-      scope?: ImageSelectionScope;
-      tagIds: string[];
-    }) =>
+    mutationFn: ({ imageIds, scope, tagIds }: TagTarget) =>
       scope
         ? projectImagesApi.bulkTagScope(Number(projectId), scope, tagIds)
         : projectImagesApi.bulkTag(Number(projectId), imageIds ?? [], tagIds),
-    onSuccess: (result, { imageIds }) => {
-      void refreshTags(imageIds);
-      queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
-      refreshBoards(queryClient, projectId);
+    onMutate: ({ imageIds, tagIds }) => {
+      const added = tagIds.flatMap((id) => allTags.find((tag) => tag.id === id) ?? []);
+      return showTags(imageIds, (tags) => withAddedTags(tags, added, ungrouped));
+    },
+    onSuccess: (result, { imageIds }, shown) => {
+      void refreshTags(imageIds, shown);
       clearSelection();
       onTagged();
 
@@ -109,58 +121,39 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
         toast.success(result.tags_added > 0 ? `${plural(result.tags_added, 'tag')} added` : 'The images already had these tags');
       }
     },
-    onError: (error: unknown, { imageIds }) => {
-      // The tags may be on the image already, before the server's answer
-      void refreshTags(imageIds);
-      const errorMessage = getApiErrorMessage(error, 'The tags could not be added');
-      toast.error(errorMessage);
-    },
+    onError: (error: unknown, { imageIds }, shown) => takeBack(error, 'The tags could not be added', imageIds, shown),
+    onSettled: live.end,
   });
 
   // Remove tag from specific image
   const removeTagMutation = useMutation({
     mutationFn: ({ imageId, tagId }: { imageId: string; tagId: string }) =>
       projectImagesApi.removeTag(Number(projectId), imageId, tagId),
-    onSuccess: (updatedTags, variables) => {
-      // The response is the image's new tag list. Read once more after it, because the answers of two quick changes do not know of each other.
-      writeTags(new Map([[variables.imageId, updatedTags]]));
-      void refreshTags([variables.imageId]);
-      queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
-      refreshBoards(queryClient, projectId);
+    onMutate: ({ imageId, tagId }) => showTags([imageId], (tags) => tags.filter(({ id }) => id !== tagId)),
+    onSuccess: (_, { imageId }, shown) => {
+      // The answer has the tags of the image, but the answers of two quick changes do not know of each other
+      void refreshTags([imageId], shown);
       toast.success('Tag removed');
     },
-    onError: (error: unknown) => {
-      const errorMessage = getApiErrorMessage(error, 'The tag could not be removed');
-      toast.error(errorMessage);
-    },
+    onError: (error: unknown, { imageId }, shown) => takeBack(error, 'The tag could not be removed', [imageId], shown),
+    onSettled: live.end,
   });
 
   // Bulk remove tags mutation
   const bulkUntagMutation = useMutation({
-    mutationFn: ({
-      imageIds,
-      scope,
-      tagIds,
-    }: {
-      imageIds?: string[];
-      scope?: ImageSelectionScope;
-      tagIds: string[];
-    }) =>
+    mutationFn: ({ imageIds, scope, tagIds }: TagTarget) =>
       scope
         ? projectImagesApi.bulkUntagScope(Number(projectId), scope, tagIds)
         : projectImagesApi.bulkUntag(Number(projectId), imageIds ?? [], tagIds),
-    onSuccess: (_, { imageIds }) => {
-      void refreshTags(imageIds);
-      queryClient.invalidateQueries({ queryKey: ['tags', projectId] }); // Update tag counts
-      refreshBoards(queryClient, projectId);
+    onMutate: ({ imageIds, tagIds }) => showTags(imageIds, (tags) => tags.filter(({ id }) => !tagIds.includes(id))),
+    onSuccess: (_, { imageIds }, shown) => {
+      void refreshTags(imageIds, shown);
       clearSelection();
       onTagged();
       toast.success('Tags removed');
     },
-    onError: (error: unknown) => {
-      const errorMessage = getApiErrorMessage(error, 'The tags could not be removed');
-      toast.error(errorMessage);
-    },
+    onError: (error: unknown, { imageIds }, shown) => takeBack(error, 'The tags could not be removed', imageIds, shown),
+    onSettled: live.end,
   });
 
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -256,21 +249,12 @@ export function useTagActions({ projectId, images, allTags, selection, onTagged 
     removeTag({ imageId, tagId });
   }, [removeTag]);
 
+  const { mutate: addTags } = bulkTagMutation;
   const handleAddTagsToImage = useCallback(
     (imageId: string, tagIds: string[]) => {
-      if (tagIds.length === 0) return;
-
-      // The tags show at once. The server's own answer replaces them.
-      const tagsToAdd = allTags.filter((tag) => tagIds.includes(tag.id));
-      const existing = images.find((img) => img.id === imageId);
-      if (existing) {
-        noteChange([imageId]);
-        writeTags(new Map([[imageId, [...existing.tags, ...tagsToAdd]]]));
-      }
-
-      bulkTagMutation.mutate({ imageIds: [imageId], tagIds });
+      if (tagIds.length > 0) addTags({ imageIds: [imageId], tagIds });
     },
-    [bulkTagMutation, allTags, images, noteChange, writeTags]
+    [addTags]
   );
 
   return {

@@ -1,7 +1,7 @@
 /** The large view of one image: which one is open, stepping through the gallery, and coming back from annotating. */
 
 import { useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import type { SharedImage } from '@/lib/data-management-client';
 
 interface ImageViewerOptions {
@@ -13,9 +13,14 @@ interface ImageViewerOptions {
   /** The next page could not be loaded. It is only asked for again when the user does. */
   nextPageError: Error | null;
   fetchNextPage: () => void;
+  /** The open image as it was last, for when it leaves the list. */
+  snapshot: SharedImage | null;
+  setSnapshot: Dispatch<SetStateAction<SharedImage | null>>;
 }
 
-export function useImageViewer({ projectId, images, hasNextPage, isFetching, nextPageError, fetchNextPage }: ImageViewerOptions) {
+const NO_IMAGES: SharedImage[] = [];
+
+export function useImageViewer({ projectId, images, hasNextPage, isFetching, nextPageError, fetchNextPage, snapshot: viewerImageSnapshot, setSnapshot: setViewerImageSnapshot }: ImageViewerOptions) {
   const navigate = useNavigate();
 
   /**
@@ -25,10 +30,8 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetching, nex
    * when it was clicked.
    */
   const [viewerImageId, setViewerImageId] = useState<string | null>(null);
-  /** Last known object for the viewed image, so the dialog survives the moment between an invalidation and the refreshed page. */
-  const [viewerImageSnapshot, setViewerImageSnapshot] = useState<SharedImage | null>(null);
-  /** The images before the open one while Next waits for the page after it. */
-  const [advancingFrom, setAdvancingFrom] = useState<Set<string> | null>(null);
+  /** Next was pressed at the last loaded image, and the page after it is on its way. */
+  const [isAdvancing, setIsAdvancing] = useState(false);
 
   // The viewer reads the live image out of the query data by id. The fallback covers the instant
   // between an invalidation and the refreshed page, so the dialog does not blink out.
@@ -44,6 +47,16 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetching, nex
     [viewerImageId, images]
   );
 
+  // An image that gets a verdict or a tag can leave a filtered list while it is open. What was before it still says where to go on.
+  const [lastPlace, setLastPlace] = useState({ images: NO_IMAGES, index: 0 });
+  if (currentImageIndex >= 0 && (lastPlace.index !== currentImageIndex || lastPlace.images !== images)) setLastPlace({ images, index: currentImageIndex });
+  const gap = useMemo(() => {
+    if (currentImageIndex >= 0 || !viewerImageId) return currentImageIndex;
+    const before = new Set(lastPlace.images.slice(0, lastPlace.index).map(({ id }) => id));
+    return images.filter(({ id }) => before.has(id)).length;
+  }, [currentImageIndex, viewerImageId, lastPlace, images]);
+  const nextIndex = currentImageIndex >= 0 ? currentImageIndex + 1 : gap;
+
   /**
    * The control the viewer was opened from, so focus can return to it on close (G06). It is captured
    * at the click rather than read inside the dialog's mount effect: by the time that effect runs a
@@ -57,25 +70,23 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetching, nex
     setViewerOpener(activeElement instanceof HTMLElement && activeElement !== document.body ? activeElement : null);
     setViewerImageSnapshot(image);
     setViewerImageId(image.id);
-  }, []);
+  }, [setViewerImageSnapshot]);
 
   /** Goes to another image while the view is open. */
   const showImage = useCallback((image: SharedImage) => {
     setViewerImageSnapshot(image);
     setViewerImageId(image.id);
-    setAdvancingFrom(null);
-  }, []);
+    setIsAdvancing(false);
+  }, [setViewerImageSnapshot]);
 
   const closeImageViewer = useCallback(() => {
     setViewerImageId(null);
-    setAdvancingFrom(null);
+    setIsAdvancing(false);
   }, []);
 
   const handlePreviousImage = useCallback(() => {
-    if (currentImageIndex > 0) {
-      showImage(images[currentImageIndex - 1]);
-    }
-  }, [currentImageIndex, images, showImage]);
+    if (gap > 0) showImage(images[gap - 1]);
+  }, [gap, images, showImage]);
 
   /**
    * Review continues across page boundaries (G07). At the last loaded image with more pages
@@ -83,39 +94,36 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetching, nex
    * disabled while the result set clearly has more images in it.
    */
   const handleNextImage = useCallback(() => {
-    if (currentImageIndex < 0) return;
-    if (currentImageIndex < images.length - 1) {
-      showImage(images[currentImageIndex + 1]);
+    if (!viewerImageId) return;
+    if (nextIndex < images.length) {
+      showImage(images[nextIndex]);
       return;
     }
     if (hasNextPage) {
-      setAdvancingFrom(new Set(images.slice(0, currentImageIndex).map(({ id }) => id)));
+      setIsAdvancing(true);
       // While the loaded pages are read again, the effect below asks as soon as that is done
       if (!isFetching) fetchNextPage();
     }
-  }, [currentImageIndex, images, hasNextPage, isFetching, fetchNextPage, showImage]);
+  }, [viewerImageId, nextIndex, images, hasNextPage, isFetching, fetchNextPage, showImage]);
 
   // Once the next page has landed, step into it. Adjusted during render: the new image is shown in
   // the same pass as the page that brought it.
-  if (advancingFrom !== null) {
-    if (currentImageIndex >= 0 && currentImageIndex < images.length - 1) {
-      setAdvancingFrom(null);
-      setViewerImageId(images[currentImageIndex + 1].id);
-    } else if (currentImageIndex < 0 && !isFetching) {
-      // The image does not match the filter any more, so the next one follows those before it that still do
-      setAdvancingFrom(null);
-      setViewerImageId(images[images.filter(({ id }) => advancingFrom.has(id)).length]?.id ?? null);
-    } else if (!isFetching && (!hasNextPage || nextPageError)) {
-      setAdvancingFrom(null);
+  if (isAdvancing) {
+    if (viewerImageId && images[nextIndex]) {
+      setIsAdvancing(false);
+      setViewerImageSnapshot(images[nextIndex]);
+      setViewerImageId(images[nextIndex].id);
+    } else if (!viewerImageId || (!isFetching && (!hasNextPage || nextPageError))) {
+      setIsAdvancing(false);
     }
   }
 
   // Fetch the next page as the review approaches the end of the loaded images, so stepping
   // through the viewer does not stall at every page boundary.
   useEffect(() => {
-    if (currentImageIndex < 0 || !hasNextPage || isFetching || nextPageError) return;
-    if (currentImageIndex >= images.length - 5) fetchNextPage();
-  }, [currentImageIndex, images.length, hasNextPage, isFetching, nextPageError, fetchNextPage]);
+    if (!viewerImageId || !hasNextPage || isFetching || nextPageError) return;
+    if (nextIndex >= images.length - 4) fetchNextPage();
+  }, [viewerImageId, nextIndex, images.length, hasNextPage, isFetching, nextPageError, fetchNextPage]);
 
   const handleAnnotate = useCallback(
     (imageId: string, jobId: number) => {
@@ -164,9 +172,10 @@ export function useImageViewer({ projectId, images, hasNextPage, isFetching, nex
   return {
     viewerImageId,
     viewerImage,
-    setViewerImageSnapshot,
     currentImageIndex,
-    isAdvancingViewer: advancingFrom !== null,
+    hasPrevious: gap > 0,
+    hasNext: nextIndex < images.length || hasNextPage,
+    isAdvancingViewer: isAdvancing,
     viewerOpener,
     openImageViewer,
     showImage,

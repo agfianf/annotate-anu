@@ -1,13 +1,14 @@
 /** What the image gallery of a project reads, shared by the gallery and by what loads it ahead of a visit. */
 
-import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import { lastGridLayout } from '@/components/explore/toolbar/gridSize';
 import { prefetchImage } from '@/hooks/useAuthenticatedImage';
 import { loadVisibility } from '@/hooks/useExploreVisibility';
-import { projectImagesApi, tagCategoriesApi, tagsApi, type ExploreFilters, type SharedImage } from './data-management-client';
-import { OBJECTS_QUERY_KEY } from './explore-cache';
+import { projectImagesApi, tagCategoriesApi, tagsApi, type ExploreFilters, type ExploreResponse, type SharedImage } from './data-management-client';
+import { COUNTS_QUERY_KEY, EXPLORE_QUERY_KEY, OBJECTS_QUERY_KEY } from './explore-cache';
 import { buildImageFilterContract, DEFAULT_FILTERS, filterContractKey, toFilterContract, type ImageFilterContract } from './explore-filter-contract';
 import { layoutGallery } from './justified-layout';
+import { mergePages, nextPage } from './live-images';
 import { rowThumbnailUrls } from './thumbnail-tier';
 
 export const GALLERY_PAGE = 100;
@@ -33,10 +34,11 @@ export interface Geometry {
  */
 export const exploreImagesQuery = (projectId: string, filters: ExploreFilters, { includeBboxes, includePolygons }: Geometry, pageSize = GALLERY_PAGE) =>
   infiniteQueryOptions({
-    queryKey: ['project-explore-infinite', projectId, filterContractKey(toFilterContract(filters)), pageSize],
+    queryKey: [EXPLORE_QUERY_KEY, projectId, filterContractKey(toFilterContract(filters)), pageSize],
     queryFn: ({ pageParam, signal }) =>
       projectImagesApi.explore(projectId, { ...filters, page: pageParam, page_size: pageSize, include_bboxes: includeBboxes, include_polygons: includePolygons }, signal),
-    getNextPageParam: ({ page, page_size, total }) => (page * page_size < total ? page + 1 : undefined),
+    getNextPageParam: nextPage,
+    structuralSharing: (before, arrived) => mergePages(projectId, filters, before as InfiniteData<ExploreResponse> | undefined, arrived as InfiniteData<ExploreResponse>),
     initialPageParam: 1,
     staleTime: HALF_A_MINUTE,
     gcTime: 5 * 60_000,
@@ -60,7 +62,7 @@ export const exploreObjectsQuery = (projectId: string, filters: ImageFilterContr
 /** The key is the whole contract and not the ids of the tags: with those alone, a tag that turns from included to excluded would keep its old counts. */
 export const sidebarCountsQuery = (projectId: string, contract: ImageFilterContract) =>
   queryOptions({
-    queryKey: ['sidebar-aggregations', projectId, filterContractKey(contract)],
+    queryKey: [COUNTS_QUERY_KEY, projectId, filterContractKey(contract)],
     queryFn: ({ signal }) => projectImagesApi.getSidebarAggregations(projectId, contract, signal),
     staleTime: HALF_A_MINUTE,
   });
