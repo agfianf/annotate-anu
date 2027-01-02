@@ -11,7 +11,7 @@ import { useChoosing } from '../src/components/explore/gallery/useChoosing'
 import { loadVisibility } from '../src/hooks/useExploreVisibility'
 import { createSelectionStore } from '../src/lib/image-selection'
 import { assert, until } from './regression-tools'
-import { checkOverview } from './overview-regressions'
+import { checkOverview, checkSavedFilters } from './overview-regressions'
 import { checkSlowAndFailing } from './review-regressions'
 
 declare global {
@@ -387,6 +387,7 @@ async function run() {
 
     await checkSlowAndFailing(passed)
     await checkOverview(passed)
+    await checkSavedFilters(passed)
 
     window.regressionResult = { passed }
   } catch (error) {
