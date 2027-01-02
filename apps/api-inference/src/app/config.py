@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     # Application
     APP_TITLE: str = "SAM3 API"
     APP_DESCRIPTION: str = "Segment Anything Model 3 - Promptable Segmentation API"
-    APP_VERSION: str = "0.13.0"
+    APP_VERSION: str = "0.14.0"
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
     DEBUG: bool = False
