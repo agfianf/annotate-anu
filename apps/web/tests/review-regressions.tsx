@@ -305,6 +305,9 @@ async function checkRegister(passed: string[]) {
   assert(!!dialog.querySelector('svg rect') && field('Name').value === 'street', 'What it found is drawn, and the model names itself')
   type('Address', 'http://b:1')
   await until(() => !says('Found 1 car.'))
+  press('Try again')
+  await until(() => says('Found 1 car.'))
+  assert(!says('Try again') && asked.at(-1) === 'http://b:1 abc' && sent.length === 0, 'The same photo is tried at the new address')
   passed.push('a model is tried before it is registered, and the answer of one address is not shown for another')
 
   press('Register model')

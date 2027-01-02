@@ -86,7 +86,7 @@ const ANSWER: Record<StandardKind, string> = {
 const ANSWER_NOTES: Record<StandardKind, string[]> = {
   classifier: ['Every label has a score from 0 to 1, and together they make 1.'],
   detector: ['A box is [left, top, right, bottom] in pixels of the photo that was sent.', 'A label is a name from /info, never a number.', 'Nothing found is an empty list: "objects": [].'],
-  segmenter: ['Box and outline are in pixels of the photo that was sent. A box is [left, top, right, bottom].', 'An outline is one line around the object, with 3 points or more.', 'A label is a name from /info, never a number. Nothing found is an empty list: "objects": [].'],
+  segmenter: ['Box and outline are in pixels of the photo that was sent. A box is [left, top, right, bottom].', 'An outline is one line around the object, with 3 points or more. Of an object in several parts, give the largest.', 'A label is a name from /info, never a number. Nothing found is an empty list: "objects": [].'],
 }
 
 /** One line for each part, as people write a curl command by hand. The token is never in it. */

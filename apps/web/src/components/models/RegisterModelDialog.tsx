@@ -163,6 +163,8 @@ export function RegisterModelDialog({ isOpen, onClose, model, onSaved }: Registe
   const canNameItself = !model && !!kind && isStandard(kind)
   const isBusy = trying.isPending || saving.isPending
   const tried = trying.variables?.asked === asked ? trying : null
+  /** Stays when something is corrected, such as a missing token, so that it need not be chosen again. */
+  const lastPhoto = trying.variables?.file
   const refused = saving.variables?.asked === asked ? saving.error : null
 
   const choose = (next: KindId) => {
@@ -338,27 +340,35 @@ export function RegisterModelDialog({ isOpen, onClose, model, onSaved }: Registe
             {asksByName && (
               <TextField label="What to look for" maxLength={200} value={form.prompt} onChange={(event) => set({ prompt: event.target.value })} placeholder="car" />
             )}
-            <label
-              className={cn(
-                buttonVariants({ variant: 'outline', size: 'sm' }),
-                'relative has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2',
-                needs || isBusy ? 'pointer-events-none opacity-60' : 'cursor-pointer'
+            <div className="flex flex-wrap items-center gap-3">
+              <label
+                className={cn(
+                  buttonVariants({ variant: 'outline', size: 'sm' }),
+                  'relative has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2',
+                  needs || isBusy ? 'pointer-events-none opacity-60' : 'cursor-pointer'
+                )}
+              >
+                <span aria-live="polite">{trying.isPending ? 'Asking the model' : 'Choose a photo'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={!!needs || isBusy}
+                  aria-describedby={needs ? `${id}-needs` : undefined}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) trying.mutate({ file, asked })
+                  }}
+                />
+              </label>
+              {lastPhoto && !tried?.data && !needs && !isBusy && (
+                <>
+                  <Button type="button" variant="outline" size="sm" onClick={() => trying.mutate({ file: lastPhoto, asked })}>Try again</Button>
+                  <span className="min-w-0 truncate text-xs text-gray-600">{lastPhoto.name}</span>
+                </>
               )}
-            >
-              <span aria-live="polite">{trying.isPending ? 'Asking the model' : 'Choose a photo'}</span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                disabled={!!needs || isBusy}
-                aria-describedby={needs ? `${id}-needs` : undefined}
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  event.target.value = ''
-                  if (file) trying.mutate({ file, asked })
-                }}
-              />
-            </label>
+            </div>
             {needs && <p id={`${id}-needs`} className="text-xs text-gray-600">{needs}</p>}
             {tried?.error && problem(tried.error, 'The model could not be tried.')}
             {tried?.data && <TryResult photo={tried.data.photo} size={tried.data.size} result={tried.data.result} />}
