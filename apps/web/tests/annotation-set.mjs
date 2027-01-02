@@ -79,9 +79,10 @@ const shown = async (p, number, of = 3) => {
 const openSet = (p, images) => p.page.waitForSelector(`[aria-label="Open set (${images})"]`, { timeout: 15000 }).catch(() => { throw new Error(`No set with ${images} images above the gallery`) })
 /** The sets of this test in the open list, those in the archive marked. */
 const rowsOf = (p, { name }) => p.page.$$eval('[aria-label="Temporary sets"] li', (items, name) => items.map(item => `${item.closest('section') ? 'archive: ' : ''}${item.querySelector('p').innerText}`).filter(row => row.includes(name)), name)
+/** A question stays open until the server has answered, and the list below it stays open too. */
+const answered = p => p.page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 15000 })
 const openList = async p => {
-  // A question stays open until the server has answered
-  await p.page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'), { timeout: 15000 })
+  await answered(p)
   await (await p.page.waitForSelector('[aria-label="All temporary sets"], [aria-label="Archived sets"]')).click()
   return p.page.waitForSelector('[role=dialog][aria-label="Temporary sets"]')
 }
@@ -381,8 +382,8 @@ test('each Annotate makes a set of its own, which the list opens, archives, brin
   await has(p, 'Only this list goes, for everybody in the project')
   await shot(p, 'set-delete')
   await press(p, 'Delete the list')
-  await list()
   await until(rows, now => now.length === 1, 'one set is left')
+  await answered(p)
   await p.page.keyboard.press('Escape')
   await second.close()
   // The other one is as it was
@@ -712,7 +713,7 @@ const roomOf = p => p.page.$eval('[aria-label="Temporary sets"] [title^="Tempora
 const setsNow = () => api.call(`/projects/${PROJECT}/sets`)
 
 // Every other test makes sets too, so nobody may be stopped by a low limit
-test('the list says how full it is, and a maintainer changes the limit and deletes several', async ({ p, fixture }) => {
+test('the list says how full it is, and a maintainer changes the limit, and archives and deletes several', async ({ p, fixture }) => {
   const make = (name, image) => post(`/projects/${PROJECT}/sets`, { name: `${name} ${fixture.name}`, request: { job_image_ids: [image.id] } })
   const sets = []
   for (const name of ['first', 'second', 'third']) sets.push(await make(name, fixture.one))
@@ -742,29 +743,41 @@ test('the list says how full it is, and a maintainer changes the limit and delet
     await shot(p, 'sets-full')
     await assert.rejects(make('one more', fixture.two), /full/)
 
-    await press(p, 'Delete several')
     const tick = name => p.page.evaluate(name => document.querySelector(`[aria-label="Choose ${name}"]`).click(), name)
     await tick(`first ${fixture.name}`)
     await tick(`second ${fixture.name}`)
     await has(p, '2 chosen')
     await shot(p, 'sets-choose')
-    await p.page.evaluate(() => [...document.querySelectorAll('[aria-label="Temporary sets"] button')].find(({ innerText }) => innerText.trim() === 'Delete').click())
+    await press(p, 'Delete 2')
     await has(p, '1 of them is not in the archive')
     await has(p, '2 were made by other people')
     await shot(p, 'sets-delete-several')
     await press(p, 'Delete 2 lists')
     await until(setsNow, ({ sets }) => sets.length === count - 2, 'two fewer')
-    await openList(p)
-    assert.deepEqual(await rowsOf(p, fixture), [`third ${fixture.name}`])
+    await until(() => rowsOf(p, fixture), rows => rows.join() === `third ${fixture.name}`, 'the one that is left, in the list that stayed open')
     // There is room again
     sets.push(await make('one more', fixture.two))
+    await answered(p)
+    // For a moment after the question is gone, Escape still belongs to it
+    await until(async () => {
+      await p.page.keyboard.press('Escape')
+      return p.page.$('[aria-label="Temporary sets"]')
+    }, menu => menu === null, 'the list closed')
+    await openList(p)
+    await until(() => rowsOf(p, fixture), rows => rows.length === 2, 'the new one')
+    await tick(`third ${fixture.name}`)
+    await tick(`one more ${fixture.name}`)
+    await press(p, 'Archive')
+    await until(() => rowsOf(p, fixture), rows => rows.length === 2 && rows.every(row => row.startsWith('archive')), 'both in the archive')
+    assert.ok(!(await p.text()).includes(' chosen'), 'nothing is chosen any more')
 
     const other = await colleague(p, 'annotator')
     await explore(other)
     await openList(other)
     await until(() => rowsOf(other, fixture), rows => rows.length === 2, 'the list of an annotator')
     const text = await other.text()
-    assert.ok(!text.includes('Change the limit') && !text.includes('Delete several'), 'nothing of theirs to delete, and no limit to change')
+    assert.ok(!text.includes('Change the limit') && !text.includes('Delete whole archive') && !text.includes('Delete all of yours'), 'nothing of theirs to delete, and no limit to change')
+    assert.equal(await other.page.$('[aria-label="Temporary sets"] input[type=checkbox]'), null, 'nothing to choose either')
   } finally {
     await api.call(`/projects/${PROJECT}/sets/limit`, { method: 'PUT', body: JSON.stringify({ limit: 200 }) })
     await post(`/projects/${PROJECT}/sets/delete`, { set_ids: sets.map(({ id }) => id) })
