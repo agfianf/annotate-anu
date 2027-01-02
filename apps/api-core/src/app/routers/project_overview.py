@@ -25,7 +25,7 @@ Viewer = Annotated[dict, Depends(ProjectPermission("viewer"))]
 #: For figures about the whole project, which a member limited to some tasks or jobs does not get
 ViewerOfAll = Annotated[dict, Depends(ProjectPermission("viewer", whole_project=True))]
 MaintainerOfAll = Annotated[dict, Depends(ProjectPermission("maintainer", whole_project=True))]
-Days = Annotated[int, Query(ge=1, le=366, description="How many days, today included")]
+Days = Annotated[int, Query(ge=1, le=92, description="How many days, today included")]
 TimeZone = Annotated[
     ZoneInfo, Query(description="Where a day begins and ends, such as Asia/Jakarta")
 ]

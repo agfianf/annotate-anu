@@ -8,11 +8,11 @@ from sqlalchemy import (
     ARRAY,
     ColumnElement,
     DateTime,
-    FromClause,
     Integer,
     Row,
     RowMapping,
     Subquery,
+    Table,
     any_,
     delete,
     func,
@@ -37,7 +37,7 @@ from app.repositories.project_scope import project_jobs
 _KINDS = (detections, segmentations, keypoints, image_tags)
 
 
-def _is_imported(table: FromClause) -> ColumnElement[bool]:
+def _is_imported(table: Table) -> ColumnElement[bool]:
     """As in `AnnotationActivityRepository.count_by_period`: it says so, or it is as old as its image, which only an import from CVAT can do."""
     return or_(table.c.source == "import", table.c.created_at == images.c.created_at)
 
@@ -246,17 +246,27 @@ class WorkRepository:
         `period` is 0 before the first start, and null for images without annotations. Images of archived tasks are left out, those of archived jobs are not, as in the counts of tasks.
         """
         counted = project_jobs(project_id).where(tasks.c.is_archived.is_(False))
-        # All kinds together and then once with the images, which is quicker than each kind with them
-        made = union_all(
-            *(select(table.c.image_id, table.c.created_at, table.c.source) for table in _KINDS)
+        # Each kind is counted down to one row an image before they meet, which is quicker than all annotations at once
+        kinds = union_all(
+            *(
+                select(
+                    table.c.image_id,
+                    func.min(table.c.created_at).label("first"),
+                    func.min(table.c.created_at).filter(~_is_imported(table)).label("by_people"),
+                )
+                .join(images, images.c.id == table.c.image_id)
+                .where(images.c.job_id.in_(counted))
+                .group_by(table.c.image_id)
+                for table in _KINDS
+            )
         ).subquery()
         firsts = (
             select(
                 images.c.id,
-                func.min(made.c.created_at).label("first"),
-                func.min(made.c.created_at).filter(~_is_imported(made)).label("by_people"),
+                func.min(kinds.c.first).label("first"),
+                func.min(kinds.c.by_people).label("by_people"),
             )
-            .outerjoin(made, made.c.image_id == images.c.id)
+            .outerjoin(kinds, kinds.c.image_id == images.c.id)
             .where(images.c.job_id.in_(counted))
             .group_by(images.c.id)
             .subquery()

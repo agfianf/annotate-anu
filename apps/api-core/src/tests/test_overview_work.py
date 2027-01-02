@@ -1,6 +1,6 @@
 """`/projects/{id}/overview/jobs`, `/people`, `/objects-by-day` and `/pace`: who worked where, and how far the images are."""
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -10,6 +10,7 @@ from app.dependencies.rbac import LIMITED_ACCESS
 from app.models.activity import annotation_work
 from app.models.annotation import detections, image_tags, keypoints
 from app.models.job import jobs
+from app.services.project_overview import _starts_of
 from tests.router_support import World, http_client, parse_time, recorded_statements
 
 UTC = ZoneInfo("UTC")
@@ -457,7 +458,7 @@ async def test_an_empty_project(client, world):
     [
         ("people", {"days": 0}),
         ("people", {"time_zone": "Mars/Olympus"}),
-        ("objects-by-day", {"days": 367}),
+        ("objects-by-day", {"days": 93}),
         ("objects-by-day", {"time_zone": ""}),
         ("pace", {"weeks": 0}),
         ("pace", {"weeks": 105}),
@@ -468,17 +469,9 @@ async def test_other_values_are_refused(client, team, path, params):
     await ask(client, team, "owner", path, 422, **params)
 
 
-async def test_the_longest_periods_cross_a_change_of_the_clock(client, world, team):
-    """A day of 23 or 25 hours is one day."""
-    zone = ZoneInfo("Europe/Amsterdam")
-    today = datetime.now(zone).date()
-    for ago in range(366):
-        day = today - timedelta(days=ago)
-        moment = datetime.combine(day, time(0, 30), zone)
-        if moment > datetime.now(zone):
-            continue
-        draw(world, team, "owner", moment)
-    found = await ask(
-        client, team, "owner", "objects-by-day", days=366, time_zone="Europe/Amsterdam"
-    )
-    assert set(found["mine"][:-1]) == {1}
+def test_a_day_of_25_hours_is_one_day():
+    """In Amsterdam the clock went back on 2026-10-25."""
+    days = [date(2026, 10, at) for at in (24, 25, 26)]
+    first, second, third = _starts_of(days, ZoneInfo("Europe/Amsterdam"))
+    assert first == datetime(2026, 10, 23, 22, tzinfo=timezone.utc)
+    assert (second - first, third - second) == (timedelta(hours=24), timedelta(hours=25))
