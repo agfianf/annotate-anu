@@ -64,9 +64,7 @@ For a deployment to try things in, set `ANU_PROTECTED=false`, `ANU_LABEL=DEV` an
 1. `init` the deployment. Put the keys of the running stack in `api-core.env`, or stored credentials cannot be read and everybody has to sign in again. Choose free ports for the database, the API and SAM3, as the old stack still has its own.
 2. `tools/deployment.py production deploy 1.2.3 --only-prepare` builds it. Nothing changes yet. It has to be a release that has these deployments, so 0.14.0 or later.
 3. Stop everything of the old stack except `postgres`, so that no work is lost after the copy.
-4. `tools/deployment.py production deploy 1.2.3 --copy-from docker --keep-sign-ins`. `docker` is the project name of a stack from `make docker-up`. The old stack is only read.
-
-Models that people uploaded are the exception: the old stack has them in `apps/model-server/models`. Copy them with `docker cp apps/model-server/models/. annotateanu-production-model-server:/code/models/`.
+4. `tools/deployment.py production deploy 1.2.3 --copy-from docker --keep-sign-ins`. `docker` is the project name of a stack from `make docker-up`. The old stack is only read, also where an override keeps its files in other folders, so its stopped containers must still be there. If the deployment does not come up well, correct the reason and repeat this step.
 
 The old stack and its volumes stay as they are, so starting it again is the way back, without the work since the move. Delete it only when you are sure.
 

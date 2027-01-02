@@ -22,9 +22,10 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 MARK = secrets.token_hex(3)
-OURS = tuple(f"annotateanu-{kind}{MARK}" for kind in "rdp")
+OURS = tuple(f"annotateanu-{kind}{MARK}" for kind in "rbodpf")
 PASSWORD = "Only-for-this-test-1!"
 BEGAN = time.monotonic()
+SECRETS = "SELECT (SELECT count(*) FROM refresh_tokens) + (SELECT count(auth_token) FROM registered_models)"
 
 
 def sh(*command: object, cwd: Path | None = None, env: dict | None = None, fails: bool = False) -> str:
@@ -112,16 +113,25 @@ class Place:
         return sh("docker", "inspect", f"{self.project}-api-core", "--format", "{{.Config.Image}} {{.State.Running}}").strip().partition(":")[2]
 
     def files(self) -> str:
-        return sh("docker", "run", "--rm", "-v", f"{self.project}_share:/share:ro", "redis:7-alpine", "sh", "-c", "cd /share && find . -type f | sort | xargs md5sum")
+        return sh("docker", "exec", f"{self.project}-api-core", "sh", "-c", "cd /data/share && find . -type f | sort | xargs md5sum")
+
+    def add_project(self, name: str) -> None:
+        self.sql(f"INSERT INTO projects (name, slug, owner_id) SELECT '{name}', lower('{name}'), id FROM users")
+
+    def has_extra(self) -> bool:
+        return self.sql("SELECT count(*) FROM information_schema.columns WHERE table_name = 'projects' AND column_name = 'extra'") == "1"
+
+    def upload(self, name: str) -> None:
+        picture = (self.code / "apps/web/public/favicon-32x32.png").read_bytes()
+        part = f'--x\r\nContent-Disposition: form-data; name="files"; filename="{name}"\r\nContent-Type: image/png\r\n\r\n'.encode() + picture + b"\r\n--x--\r\n"
+        self.call("POST", "/share/upload?destination=", part, "multipart/form-data; boundary=x")
 
     def fill(self) -> None:
         person = {"email": "nia@example.com", "username": "nia", "password": PASSWORD}
         self.call("POST", "/auth/register", {**person, "confirm_password": PASSWORD, "full_name": "Nia"})
         self.token = self.sign_in()
         self.call("POST", "/projects", {"name": "Street", "slug": "street"})
-        picture = (self.code / "apps/web/public/favicon-32x32.png").read_bytes()
-        part = b'--x\r\nContent-Disposition: form-data; name="files"; filename="street.png"\r\nContent-Type: image/png\r\n\r\n' + picture + b"\r\n--x--\r\n"
-        self.call("POST", "/share/upload?destination=", part, "multipart/form-data; boundary=x")
+        self.upload("street.png")
         self.sql("INSERT INTO registered_models (name, endpoint_url, auth_token) VALUES ('m', 'http://m', 'secret')")
 
 
@@ -155,7 +165,10 @@ def make_releases(work: Path) -> Path:
     earlier = {name for line in re.findall(r"^down_revision.*", texts, re.M) for name in re.findall(r"""["'](\w+)["']""", line)}
     (head,) = set(re.findall(r"""^revision.*?["'](\w+)["']""", texts, re.M)) - earlier
     release(code, "9.0.0", {})
-    release(code, "9.1.0", {f"b{MARK}01 after {head}": '    op.execute("ALTER TABLE projects ADD COLUMN extra text")'})
+    # With a secret that only this version has
+    secrets_sql = code / "tools/deployment-clean-copy.sql"
+    secrets_sql.write_text(secrets_sql.read_text() + "UPDATE projects SET extra_token = NULL;\n")
+    release(code, "9.1.0", {f"b{MARK}01 after {head}": '    op.execute("ALTER TABLE projects ADD COLUMN extra text, ADD COLUMN extra_token text")'})
     # The first half is there for good when the second one fails
     half = '    with op.get_context().autocommit_block():\n        op.execute("ALTER TABLE projects DROP COLUMN extra")\n    op.execute("SELECT no_such_column")'
     # Its revision stays the same, so that alone does not say whether the database changed
@@ -164,7 +177,7 @@ def make_releases(work: Path) -> Path:
 
 
 def try_releases(code: Path, home: Path) -> None:
-    """One protected deployment: forward, a release that fails, and both ways back."""
+    """Forward, a release that fails, and no room for a backup."""
     real = Place(f"r{MARK}", code, home, is_protected=True)
     real("deploy", "main", fails=True)
     real("deploy", "9.9.9", fails=True)
@@ -174,9 +187,8 @@ def try_releases(code: Path, home: Path) -> None:
     check("a first deploy starts with an empty database that can be used", real.sql("SELECT count(*) FROM projects") == "1")
 
     real("deploy", "9.1.0")
-    real.sql("INSERT INTO projects (name, slug, owner_id) SELECT 'Later', 'later', id FROM users")
+    real.add_project("Later")
     check("a release updates the database", real.version().startswith("9.1.0 true") and real.sql("SELECT count(extra) FROM projects") == "0")
-
     said = real("deploy", "9.2.0", fails=True)
     check("a release that fails halfway is undone, with the database", "was not deployed" in said and real.version().startswith("9.1.0 true") and real.sql("SELECT count(extra) || ' ' || count(*) FROM projects") == "0 2")
     real.wait()
@@ -184,48 +196,89 @@ def try_releases(code: Path, home: Path) -> None:
 
     # Like a full disk: no backup can be written
     settings = home / real.name / "settings.env"
-    right = settings.read_text()
-    settings.write_text(right.replace("ANU_BACKUPS=", f"ANU_BACKUPS={settings}/no-folder"))
+    settings.write_text(settings.read_text().replace("ANU_BACKUPS=", f"ANU_BACKUPS={settings}/no-folder"))
     for command in (("deploy", "9.1.0"), ("rollback", "--yes")):
         said = real(*command, fails=True)
         real.wait()
         check(f"without room for a backup, {command[0]} leaves the app running as it was", "runs again" in said and real.version().startswith("9.1.0 true") and real.refuses("nobody"))
-    settings.write_text(right)
 
+
+def try_ways_back(code: Path, home: Path) -> None:
+    real = Place(f"b{MARK}", code, home, is_protected=True)
+    real("deploy", "9.0.0")
+    real.fill()
+    real("deploy", "9.1.0")
+    real.add_project("Later")
     real("rollback", fails=True)
     check("going back asks first, and does nothing when nobody can answer", real.version().startswith("9.1.0 true"))
+
+    image = f"{real.project}/web:9.0.0"
+    sh("docker", "tag", image, f"{real.project}/held:9.0.0")
+    sh("docker", "rmi", image)
+    said = real("rollback", "--restore-database", "--yes", fails=True)
+    real.wait()
+    check("when the version from before cannot start, everything stays as it was", "runs again" in said and real.version().startswith("9.1.0 true") and real.refuses("nobody") and real.sql("SELECT count(*) FROM projects") == "2")
+    sh("docker", "tag", f"{real.project}/held:9.0.0", image)
+
     real("rollback", "--yes")
     check("going back keeps the work since then", real.version().startswith("9.0.0 true") and real.sql("SELECT count(*) FROM projects") == "2")
     said = real("deploy", "9.0.0", fails=True)
     check("a version that does not know the database is refused before anything stops", "does not know" in said and real.version().startswith("9.0.0 true"))
+
+
+def try_restoring(code: Path, home: Path) -> None:
+    real = Place(f"o{MARK}", code, home, is_protected=True)
+    real("deploy", "9.0.0")
+    real.fill()
     real("deploy", "9.1.0")
-    real.sql("INSERT INTO projects (name, slug, owner_id) SELECT 'Lost', 'lost', id FROM users")
-    real("rollback", "--restore-database", "--yes")
-    check("going back with the database takes it back to the deploy", real.sql("SELECT string_agg(name, ' ' ORDER BY id) FROM projects") == "Street Later")
-    saved = max((home / real.name / "backups").glob("*before-rollback*"), key=lambda file: file.stat().st_mtime)
-    check("and what leaves the app is in a backup", saved.stat().st_size > 10_000)
+    real.add_project("Lost")
     real("deploy", "9.1.0")
     images = sh("docker", "images", "--filter", f"reference={real.project}/web", "--format", "{{.Tag}}").split()
     check("only this version and the one before keep their images and files", sorted(images) == sorted(path.name for path in (home / real.name / "releases").iterdir()) == ["9.0.0", "9.1.0"])
+    real("rollback", "--restore-database", "--yes")
+    check("going back with the database takes it to before the version, also when that was deployed twice", real.sql("SELECT string_agg(name, ' ') FROM projects") == "Street" and not real.has_extra())
+    saved = max((home / real.name / "backups").glob("*before-rollback*"), key=lambda file: file.stat().st_mtime)
+    check("and what leaves the app is in a backup", saved.stat().st_size > 10_000)
 
 
 def try_copies(code: Path, home: Path) -> None:
-    """Two deployments beside each other, each filled from the other."""
+    """Deployments beside each other, filled from each other."""
     dev, real = Place(f"d{MARK}", code, home, is_protected=False), Place(f"p{MARK}", code, home, is_protected=True)
+    # A folder of the machine instead of a volume, as an override can have it
+    pictures = home / "pictures"
+    pictures.mkdir()
+    (pictures / "mounted.png").write_text("picture")
+    (home / dev.name / "compose.override.yml").write_text(f"services:\n  api-core:\n    volumes:\n      - {pictures}:/data/share/mounted\n")
     dev("deploy", "v9.0.0")
     dev.fill()
-    real("deploy", "9.1.0", "--copy-from", dev.project, "--keep-sign-ins")
-    check("a copy has the same rows and the same files", real.sql("SELECT name FROM projects") == "Street" and "street.png" in real.files() and real.files() == dev.files())
-    check("moving a deployment takes its sign-ins along", int(real.sql(kept := "SELECT (SELECT count(*) FROM refresh_tokens) + (SELECT count(auth_token) FROM registered_models)")) == int(dev.sql(kept)) > 1)
+
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", int(real.web.rpartition(":")[2])))
+        taken.listen()
+        said = real("deploy", "9.0.0", "--copy-from", dev.project, "--keep-sign-ins", fails=True)
+    check("a move that cannot start says so", "is not all right" in said)
+    dev.add_project("Meanwhile")
+    real("deploy", "9.0.0", "--copy-from", dev.project, "--keep-sign-ins", "--yes")
+    check("and can be repeated, with the same rows and the same files as in the original", real.sql("SELECT count(*) FROM projects") == "2" and "street.png" in real.files() and "mounted.png" in real.files() and real.files() == dev.files())
+    check("moving a deployment takes its sign-ins along", int(real.sql(SECRETS)) == int(dev.sql(SECRETS)) > 1)
     check("a sign-in of one is worth nothing in the other", real.refuses(dev.token) and not dev.refuses(dev.token))
-    check("what one does leaves the other alone", dev.version().startswith("v9-0-0") and dev.sql("SELECT count(*) FROM information_schema.columns WHERE table_name = 'projects' AND column_name = 'extra'") == "0")
-    real.sql("INSERT INTO projects (name, slug, owner_id) SELECT 'Later', 'later', id FROM users")
+    real.add_project("Later")
     said = real("deploy", "9.1.0", "--copy-from", dev.project, "--yes", fails=True)
-    check("nothing is copied over the data of a protected deployment", "protected" in said and real.sql("SELECT count(*) FROM projects") == "2")
+    check("nothing is copied over the data of a protected deployment", "protected" in said and real.sql("SELECT count(*) FROM projects") == "3")
+
+    dev.upload("only-dev.png")
+    dev("deploy", "v9.2.0", "--copy-from", real.project, "--yes", fails=True)
+    check("a copy that fails leaves the data and the files that were there", dev.version().startswith("v9-0-0") and dev.sql("SELECT count(*) FROM projects") == "2" and "only-dev.png" in dev.files())
+    fresh = Place(f"f{MARK}", code, home, is_protected=False)
+    fresh("deploy", "v9.2.0", "--copy-from", real.project, fails=True)
+    left = int(fresh.sql(SECRETS))
+    fresh("deploy", "v9.1.0")
+    check("what a failed copy left behind has no secrets when it starts later", left > 1 and fresh.sql(SECRETS) == "0" and fresh.sql("SELECT count(*) FROM projects") == "3")
 
     dev("deploy", "v9.1.0", "--copy-from", real.project, "--yes")
-    check("a copy for trying things has the work, and no sign-in or stored password", dev.sql(kept) == "0" and dev.sql("SELECT count(*) FROM projects") == "2")
-    check("but people sign in with the password they know", dev.sign_in())
+    check("a copy for trying things has the work, and no sign-in or stored password", dev.sql(SECRETS) == "0" and dev.sql("SELECT count(*) FROM projects") == "3")
+    check("what one does leaves the other alone", dev.has_extra() and not real.has_extra() and real.version().startswith("9.0.0 true"))
+    check("people sign in with the password they know", dev.sign_in())
     label = 'grep -rlE "[\'\\`\\"]DEV[\'\\`\\"]" /usr/share/nginx/html/assets'
     check("only the deployment with a label says so", sh("docker", "exec", f"{dev.project}-web", "sh", "-c", label) and not sh("docker", "exec", f"{real.project}-web", "sh", "-c", label, fails=True))
 
@@ -264,8 +317,9 @@ if __name__ == "__main__":
     failed = False
     try:
         code = make_releases(folder)
-        with ThreadPoolExecutor() as both:
-            for part in [both.submit(one, code, folder / "deployments") for one in (try_releases, try_copies)]:
+        # Three at once: each part runs the whole app up to three times
+        with ThreadPoolExecutor(3) as both:
+            for part in [both.submit(one, code, folder / "deployments") for one in (try_releases, try_ways_back, try_restoring, try_copies)]:
                 if error := part.exception():
                     failed = True
                     said = error.read().decode() if isinstance(error, urllib.error.HTTPError) else ""

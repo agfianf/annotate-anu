@@ -21,8 +21,8 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parent.parent
 HOME = Path(os.environ.get("ANU_DEPLOYMENTS") or Path.home() / "annotateanu-deployments")
 VOLUMES = ("postgres", "redis", "core", "share", "thumbnails", "exports", "models")
-#: Volume of a deployment -> its name in docker-compose.yml. Thumbnails are made again when somebody looks at them. There, uploaded models are in a folder of the repository instead.
-COPIED = {"share": "share-data", "exports": "export-data", "core": "api-core-data", "models": None}
+#: Files that go along in a copy and a backup: volume -> service that has it, and where. Thumbnails are made again when somebody looks at them.
+COPIED = {"core": ("api-core", "/app/data"), "share": ("api-core", "/data/share"), "exports": ("api-core", "/data/exports"), "models": ("model-server", "/code/models")}
 #: Everything that writes to the database
 APP = ("api-core", "api-core-worker", "mcp-server")
 BUILT = ("backend", "model-server", "api-core", "mcp-server", "frontend-prod")
@@ -254,34 +254,51 @@ class Deployment:
             if waiting:
                 time.sleep(2)
 
-    def copy_from(self, source: str, version: str, keeps_sign_ins: bool) -> None:
-        """Takes the data of another compose project, which is only read."""
-        say(f"Copying the data of {source}")
+    def files_of(self, source: str) -> dict[str, list[str]]:
+        """What to mount to read the files of another compose project. Asks its containers, as an override can keep them somewhere else than in the usual volumes."""
+        found = {}
+        for name, (service, path) in COPIED.items():
+            labels = (f"com.docker.compose.project={source}", f"com.docker.compose.service={service}", "com.docker.compose.oneoff=False")
+            containers = run("docker", "ps", "-aq", *(part for label in labels for part in ("--filter", f"label={label}"))).split()
+            mounts = json.loads(run("docker", "inspect", containers[0], "--format", "{{json .Mounts}}")) if containers else []
+            # Also what is mounted in a folder below it, the outer one first
+            inside = sorted((mount for mount in mounts if f"{mount['Destination']}/".startswith(f"{path}/")), key=lambda mount: mount["Destination"])
+            if inside and inside[0]["Destination"] == path:
+                found[name] = [part for mount in inside for part in ("-v", f"{mount.get('Name') or mount['Source']}:/from{mount['Destination'][len(path) :]}:ro")]
+            elif name == "models":
+                say(f"{source} has no model server, so no uploaded models are copied")
+            else:
+                raise Refused(f"The files of {source} were not found: it needs a container of {service}, which may be stopped, with {path}.")
+        return found
+
+    def copy_database(self, source: str, keeps_sign_ins: bool) -> None:
+        """The other database is only read, and can be in use."""
+        say(f"Copying the database of {source}")
         labels = (f"label=com.docker.compose.project={source}", "label=com.docker.compose.service=postgres")
         container = run("docker", "ps", "-q", "--filter", labels[0], "--filter", labels[1])
         if len(container.split()) != 1:
             raise Refused(f"The database of {source} does not run, or there are several.")
-        # The database first: an image that comes in between is then a file without a row, and not a row without a file
         file = self.folder / "incoming.dump"
         try:
             dump_database(container, file)
+            # Before the secrets are in: if this stops halfway, the next deploy still takes them out
+            self.remember(holds_secrets=not keeps_sign_ins)
             self.replace_database(file)
         finally:
             file.unlink(missing_ok=True)
-        if not keeps_sign_ins:
-            self.psql("BEGIN;\n" + (self.release(version) / "tools/deployment-clean-copy.sql").read_text() + "\nCOMMIT;")
+
+    def take_out_secrets(self, version: str) -> None:
+        """After the update of the database, as the SQL is for the tables of this version, and before anything starts on it."""
+        self.psql("BEGIN;\n" + (self.release(version) / "tools/deployment-clean-copy.sql").read_text() + "\nCOMMIT;")
+        self.remember(holds_secrets=False)
+
+    def copy_files(self, source: str, files: dict[str, list[str]]) -> None:
+        """Last, as nothing brings the files back that were here. And after the database: an image that comes in between is then a file without a row, and not a row without a file."""
+        say(f"Copying the files of {source}")
         run("docker", "exec", f"{self.project}-redis", "redis-cli", "FLUSHALL")
-        known = run("docker", "volume", "ls", "-q").split()
-        mine = {name: f"{self.project}_{name}" for name in COPIED}
-        theirs = {name: next((v for v in (f"{source}_{name}", f"{source}_{old}") if v in known), None) for name, old in COPIED.items()}
-        for name, volume in theirs.items():
-            if not volume and not COPIED[name]:
-                say(f"{source} has no volume for {name}, so none are copied")
-                continue
-            if not volume:
-                raise Refused(f"{source} has no volume for {name}.")
-            script = "find /to -mindepth 1 -delete && cp -a /from/. /to/ && test $(find /from -type f | wc -l) -le $(find /to -type f | wc -l)"
-            run("docker", "run", "--rm", "-v", f"{volume}:/from:ro", "-v", f"{mine[name]}:/to", "redis:7-alpine", "sh", "-c", script)
+        script = "find /to -mindepth 1 -delete && cp -a /from/. /to/ && test $(find /from -type f | wc -l) -le $(find /to -type f | wc -l)"
+        for name, mounts in files.items():
+            run("docker", "run", "--rm", *mounts, "-v", f"{self.project}_{name}:/to", "redis:7-alpine", "sh", "-c", script)
         run("docker", "run", "--rm", "-v", f"{self.project}_thumbnails:/to", "redis:7-alpine", "find", "/to", "-mindepth", "1", "-delete")
 
     # ------------------------------------------------------------ commands
@@ -302,8 +319,10 @@ class Deployment:
         current = self.state["current"]
         if source == self.project:
             raise Refused("It cannot be copied from itself.")
-        if source and self.is_protected and current:
+        # One that never came up well holds only the copy of an earlier try
+        if source and self.is_protected and self.state.get("has_run"):
             raise Refused(f"{self.name} is protected and has data of its own, so nothing is copied over it.")
+        files = self.files_of(source) if source else {}
         version, commit = self.find(wanted)
         self.prepare(version, commit)
         if only_prepare:
@@ -330,12 +349,16 @@ class Deployment:
                 say(f"Backup: {backup}")
             self.start_database(version)
             if source:
-                self.copy_from(source, version, keeps_sign_ins)
+                self.copy_database(source, keeps_sign_ins)
                 counts = self.counts()
             say("Updating the database")
             self.alembic(version, "upgrade", "head")
             if (now := self.counts()) | counts != now:
                 raise Refused(f"Rows are missing after the update. Before: {counts}. After: {now}.")
+            if self.state.get("holds_secrets"):
+                self.take_out_secrets(version)
+            if source:
+                self.copy_files(source, files)
         except (Exception, KeyboardInterrupt) as error:  # Also a full disk: whatever it is, the app must not stay stopped
             self.undo(current, backup)
             raise Refused(f"{error or 'Stopped.'}\n\n{version} was not deployed. " + (f"{current['version']} runs again." if current else "Nothing ran before, so nothing runs now.")) from None
@@ -343,6 +366,9 @@ class Deployment:
         say(f"Starting {version}")
         entry = {"version": version, "commit": commit, "revision": self.revision(), "backup": backup and str(backup), "at": f"{datetime.now():%Y-%m-%d %H:%M:%S}"}
         is_same = current and current["version"] == version
+        if is_same:
+            # Going back needs the database from before this version, and not from before its second deploy
+            entry |= {"backup": current["backup"], "at": current["at"]}
         self.remember(current=entry, previous=self.state["previous"] if is_same else current)
         try:
             self.start(version)
@@ -350,6 +376,7 @@ class Deployment:
         except Refused as error:
             back = f"\n\nTo go back: tools/deployment.py {self.name} rollback" if self.state["previous"] else ""
             raise Refused(f"{error}\n\n{version} was started, but is not all right.{back}") from None
+        self.remember(has_run=True)
         self.forget_old_versions()
         say(f"{self.name} runs {version}: {', '.join(f'{number} {table}' for table, number in counts.items()) or 'an empty database'}")
 
@@ -373,6 +400,7 @@ class Deployment:
         say("It failed: starting the version from before again")
         if backup:
             self.replace_database(backup)
+            self.remember(holds_secrets=False)
         self.start(current["version"])
 
     def rollback(self, restores: bool, is_sure: bool) -> None:
@@ -389,15 +417,20 @@ class Deployment:
         else:
             confirm(f"{what}. The database stays.", is_sure)
         self.start_database(current["version"])
+        saved, is_replaced = None, False
         try:
             self.stop_app(current["version"])
-            say(f"Backup: {(saved := self.dump('before-rollback'))}")
+            saved = self.dump("before-rollback")
+            say(f"Backup: {saved}")
             if restores:
                 self.replace_database(Path(current["backup"]))
+                is_replaced = True
+            self.start(previous["version"])
         except (Exception, KeyboardInterrupt) as error:
+            if is_replaced:
+                self.replace_database(saved)
             self.start(current["version"])
             raise Refused(f"{error or 'Stopped.'}\n\nNothing was changed, and {current['version']} runs again.") from None
-        self.start(previous["version"])
         self.remember(current={**previous, "revision": self.revision(), "backup": str(saved)}, previous=None)
         self.check(previous["version"])
         say(f"{self.name} runs {previous['version']}")
