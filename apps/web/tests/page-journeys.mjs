@@ -178,10 +178,11 @@ check('messages still come and go after a visit to the canvas', ADMIN, async pag
   await until(page, `(${messages})() === 0`, 'The message stayed on the screen')
 })
 
-check('a project without a README opens on its tasks', ADMIN, async page => {
+check('a project opens on its overview and greets who looks', ADMIN, async page => {
   await page.goto(`${base}/dashboard/projects/1`)
-  await text(page, 'Task 1')
-  assert(await page.$$eval('main a[aria-current=page]', tabs => tabs.some(tab => /tasks/i.test(tab.innerText))), 'Another tab is open')
+  await text(page, 'Hi ')
+  await page.waitForSelector('section[data-panel]', { timeout: 15000 })
+  assert(await page.$$eval('main a[aria-current=page]', tabs => tabs.some(tab => /overview/i.test(tab.innerText))), 'Another tab is open')
 })
 
 for (const path of ['', '/projects', '/projects/1?tab=tasks', '/projects/1/tasks/1', '/models', '/admin', '/profile']) check(`the lines of /dashboard${path} can be seen`, ADMIN, async page => {

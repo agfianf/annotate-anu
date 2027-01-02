@@ -26,7 +26,7 @@ export function SetsMenu({ anchor, actions, old, onOpen, onClose }: SetsMenuProp
   const [isChangingLimit, setIsChangingLimit] = useState(false);
   const count = working.length + archived.length;
   return (
-    <div ref={element} role="dialog" aria-label="Temporary sets" className="absolute right-0 top-full z-40 mt-1.5 flex max-h-[min(36rem,calc(100vh-12rem))] w-[27.5rem] max-w-[calc(100vw-2rem)] flex-col rounded-xs border border-rule bg-white text-left shadow-xl max-sm:left-0 max-sm:right-auto">
+    <div ref={element} role="dialog" aria-label="Temporary sets" className="absolute right-0 top-full z-40 mt-1.5 flex max-h-[min(36rem,calc(100vh-12rem))] w-[27.5rem] max-w-[calc(100vw-2rem)] flex-col rounded-xs border border-rule bg-white text-left shadow-xl max-sm:left-0 max-sm:right-auto [--edge:--spacing(4)]">
       <div className="shrink-0 border-b border-rule px-4 py-3">
         <div className="flex items-start justify-between gap-4">
           <div>

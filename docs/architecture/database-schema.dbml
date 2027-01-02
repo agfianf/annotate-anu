@@ -778,6 +778,51 @@ Table annotation_work {
   }
 }
 
+Table project_boards {
+  id bigint [pk, increment]
+  project_id int [not null, ref: > projects.id]
+  user_id uuid [ref: > users.id, note: 'Whose board it is, or null for the start of a role']
+  role varchar(20) [note: 'Instead of a user: where everybody with this role starts']
+  panels jsonb [not null]
+  updated_by uuid [ref: > users.id]
+  updated_at timestamptz [not null]
+}
+
+Table project_notes {
+  project_id int [pk, ref: > projects.id]
+  user_id uuid [pk, ref: > users.id, note: 'The only one who can read it']
+  body text [not null]
+  updated_at timestamptz [not null]
+}
+
+Table look_runs {
+  project_id int [pk, ref: - projects.id]
+  requested_at timestamptz [not null]
+  started_at timestamptz
+  finished_at timestamptz
+  error text
+}
+
+Table look_findings {
+  id bigint [pk, increment]
+  project_id int [not null, ref: > projects.id]
+  kind varchar(20) [not null, note: 'twice, large, speck, unsure, empty or bad_image']
+  image_id uuid [not null, ref: > images.id]
+  object_kind varchar(20) [note: 'detections or segmentations. Null when it is about the image']
+  object_id uuid
+  other_kind varchar(20) [note: 'Of the second shape of twice']
+  other_id uuid
+  label_id uuid [ref: > labels.id]
+  value float
+  detail varchar(40)
+
+  indexes {
+    (project_id, kind) [name: 'ix_look_findings_project_kind']
+    image_id [name: 'ix_look_findings_image_id']
+    label_id [name: 'ix_look_findings_label_id']
+  }
+}
+
 // =============================================================================
 // ENUMS (PostgreSQL)
 // =============================================================================
@@ -863,4 +908,8 @@ TableGroup history {
   annotation_events
   version_snapshots
   project_activity
+  project_boards
+  project_notes
+  look_runs
+  look_findings
 }

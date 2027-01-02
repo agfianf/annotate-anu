@@ -16,8 +16,8 @@ fi
 trap 'tests/stack.sh down' EXIT
 tests/stack.sh up || exit 1
 
-# One after the other: the annotation tests change the numbers that the pages show, and those of the sets add tasks
-for script in page-journeys annotation-page $([[ " $* " == *" --read-only "* ]] || echo annotation-ai annotation-set); do
+# One after the other: the annotation tests change the numbers that the pages show, those of the sets add tasks, and those of the overview save boards
+for script in page-journeys annotation-page $([[ " $* " == *" --read-only "* ]] || echo annotation-ai annotation-set overview-board); do
   echo "== $script"
   # The ports are those of stack.sh
   bun "tests/$script.mjs" --base "http://localhost:${E2E_WEB_PORT:-28743}" --api "http://localhost:${E2E_API_PORT:-28753}" "$@" || failed=1

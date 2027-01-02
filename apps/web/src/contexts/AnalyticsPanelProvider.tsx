@@ -1,16 +1,15 @@
 /** Keeps in this browser whether the charts of each project are open and at which board, and brings the one to the front that fits the gallery. */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AT_FIRST, followGallery, openTab, readTabs, toggleTabs, writeTabs, type PanelTabs } from '@/components/analytics/panel-tabs';
+import { AT_FIRST, followGallery, openTab, readTabs, toggleTabs, writeTabs, type PanelTabs, tabsKey } from '@/components/analytics/panel-tabs';
 import { isPanelType } from '@/components/analytics/panelRegistry';
 import type { PanelType } from '@/types/analytics';
 import { AnalyticsPanelContext, onToggleAnalytics } from './AnalyticsPanelContext';
 
-const storageKey = (projectId: string) => `explore-analytics-panels-${projectId}`;
 
 function load(projectId: string): PanelTabs {
   try {
-    return readTabs(localStorage.getItem(storageKey(projectId)), isPanelType);
+    return readTabs(localStorage.getItem(tabsKey(projectId)), isPanelType);
   } catch {
     // A browser that keeps nothing
     return AT_FIRST;
@@ -27,7 +26,7 @@ export function AnalyticsPanelProvider({ projectId, isObjects, children }: { pro
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey(stored.projectId), writeTabs(stored.tabs));
+      localStorage.setItem(tabsKey(stored.projectId), writeTabs(stored.tabs));
     } catch {
       // They are open until the page closes
     }

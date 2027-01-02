@@ -2,6 +2,9 @@
 
 import type { PanelType } from '@/types/analytics';
 
+/** Where the browser keeps them. */
+export const tabsKey = (projectId: string | number) => `explore-analytics-panels-${projectId}`;
+
 export interface PanelTabs {
   isOpen: boolean;
   /** Kept while the charts are folded, so that they open where they were. */

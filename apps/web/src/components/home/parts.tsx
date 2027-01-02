@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ErrorState } from '@/components/ui/PageState';
+import { isRefused } from '@/lib/api-error';
 import { cn } from '@/lib/utils';
 
 /** What a panel needs of a query to offer another try. */
@@ -11,9 +12,12 @@ export interface Failed {
   refetch: () => unknown;
 }
 
-export const PanelError = ({ title, query }: { title: string; query: Failed }) => (
-  <ErrorState title={title} error={query.error} onRetry={() => void query.refetch()} isRetrying={query.isFetching} className="py-8" />
-);
+export const PanelError = ({ title, query }: { title: string; query: Failed }) =>
+  isRefused(query.error) ? (
+    <p className="p-4 text-sm text-gray-600 sm:px-6 sm:py-5">This covers the whole project, and you work on a part of it.</p>
+  ) : (
+    <ErrorState title={title} error={query.error} onRetry={() => void query.refetch()} isRetrying={query.isFetching} className="py-8" />
+  );
 
 /** What a chart found, with its legend at the end. */
 export function Finding({ children, legend }: { children: ReactNode; legend?: { label: string; mark: string }[] }) {

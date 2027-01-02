@@ -328,6 +328,7 @@ export default function ProjectExploreTab({ projectId }: ProjectExploreTabProps)
           onAutoLabel={canManage ? autoLabel : undefined}
           set={set}
           sets={pick ? undefined : annotateSet}
+          saving={canReview && !pick ? { projectId, filters } : undefined}
           onCopyViewLink={handleCopyViewLink}
           onRefresh={handleRefresh}
           resume={

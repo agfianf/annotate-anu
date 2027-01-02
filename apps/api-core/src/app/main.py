@@ -38,6 +38,8 @@ from app.routers import moondream as moondream_router
 from app.routers import polygon_simplify as polygon_simplify_router
 from app.routers import predictions as predictions_router
 from app.routers import project_images as project_images_router
+from app.routers import project_look as project_look_router
+from app.routers import project_overview as project_overview_router
 from app.routers import projects as projects_router
 from app.routers import qc as qc_router
 from app.routers import share as share_router
@@ -252,6 +254,7 @@ app.include_router(access_tokens_router.router)
 app.include_router(admin_router.router)
 app.include_router(cvat_imports_router.router)
 app.include_router(projects_router.router)
+app.include_router(project_overview_router.router)
 app.include_router(history_router.router)
 app.include_router(tasks_router.router)
 app.include_router(jobs_router.router)
@@ -268,6 +271,7 @@ app.include_router(shared_images_router.router)
 app.include_router(tag_categories_router.router)
 app.include_router(tags_router.router)
 app.include_router(project_images_router.router)
+app.include_router(project_look_router.router)
 app.include_router(image_sets_router.router)
 app.include_router(polygon_simplify_router.router)
 app.include_router(attributes_router.router)

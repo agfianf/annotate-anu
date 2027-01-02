@@ -11,6 +11,7 @@ import { useChoosing } from '../src/components/explore/gallery/useChoosing'
 import { loadVisibility } from '../src/hooks/useExploreVisibility'
 import { createSelectionStore } from '../src/lib/image-selection'
 import { assert, until } from './regression-tools'
+import { checkNothingLeft, checkOverview, checkSavedFilters } from './overview-regressions'
 import { checkSlowAndFailing } from './review-regressions'
 
 declare global {
@@ -385,6 +386,9 @@ async function run() {
     passed.push('category bulk modes handle mixed, include, exclude and idle without changing match mode')
 
     await checkSlowAndFailing(passed)
+    await checkOverview(passed)
+    await checkSavedFilters(passed)
+    await checkNothingLeft(passed)
 
     window.regressionResult = { passed }
   } catch (error) {

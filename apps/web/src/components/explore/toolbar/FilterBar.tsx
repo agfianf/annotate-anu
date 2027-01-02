@@ -5,10 +5,12 @@ import type { ExploreFiltersState } from '@/hooks/useExploreFilters';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { MOST_IMAGES_IN_SET } from '@/lib/annotate-set';
 import type { ReviewState, Tag } from '@/lib/data-management-client';
+import type { ImageFilterContract } from '@/lib/explore-filter-contract';
 import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { AnnotateSetActions } from '../gallery/useAnnotateSet';
 import type { ExploreFilterChipKey, FilterChip } from './filterChips';
+import { SaveFilter } from './SaveFilter';
 import { ViewSwitch } from './ViewSwitch';
 
 export interface GalleryResults {
@@ -32,6 +34,8 @@ interface FilterBarProps {
   onRemoveTag: (tagId: string) => void;
   onRemoveLabel: (labelId: string) => void;
   onClearAll: () => void;
+  /** What is kept when the filters are saved, for those who may annotate. */
+  saving?: { projectId: string; filters: ImageFilterContract };
   selectedCount: number;
   isAllMatchingSelected: boolean;
   onSelectLoaded: () => void;
@@ -143,7 +147,7 @@ function ReviewProgress({ counts: { good, needs_fix, unreviewed } }: { counts: R
 }
 
 export function FilterBar({
-  results, chips, filters, allTags, labels, onRemoveFilter, onRemoveTag, onRemoveLabel, onClearAll, selectedCount, isAllMatchingSelected,
+  results, chips, filters, allTags, labels, onRemoveFilter, onRemoveTag, onRemoveLabel, onClearAll, saving, selectedCount, isAllMatchingSelected,
   onSelectLoaded, onSelectAllMatching, onClearSelection, onAutoLabel, set, onCopyViewLink, onRefresh, isFullView, onToggleFullView, showOverlays, onToggleOverlays, resume,
   isReviewing, view, objects, reviewCounts,
 }: FilterBarProps) {
@@ -224,6 +228,7 @@ export function FilterBar({
           <button type="button" className={textButton} onClick={onClearAll}>
             Clear filters
           </button>
+          {saving && <SaveFilter {...saving} className={textButton} />}
         </div>
       )}
 
