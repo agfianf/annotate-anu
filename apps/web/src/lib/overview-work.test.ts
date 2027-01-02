@@ -35,17 +35,17 @@ test('the legend has the marks there are, also one nobody knows', () => {
   assert.deepEqual(marksIn([job(1, { status: 'pending' }), job(2, { status: 'paused' }), full, full, approved]), ['approved', 'full', 'pending', 'paused'])
 })
 
-test('says how many jobs are ready and how many only have to be sent', () => {
+test('says how many jobs are done and how many only have to be sent', () => {
   const finding = (...jobs: OverviewJob[]) => jobsFinding([task(...jobs), task()])
   const done = job(8, { status: 'completed' })
-  assert.equal(finding(approved, done, full, returned), '2 of 4 jobs are ready, and 1 more only has to be sent')
-  assert.equal(finding(approved, full, full), '1 of 3 jobs is ready, and 2 more only have to be sent')
-  assert.equal(finding(approved, returned), '1 of 2 jobs is ready')
-  assert.equal(finding(full, returned), 'None of the 2 jobs is ready, but 1 only has to be sent')
-  assert.equal(finding(returned, returned), 'None of the 2 jobs is ready')
-  assert.equal(finding(approved, done), 'All 2 jobs are ready')
+  assert.equal(finding(approved, done, full, returned), '2 of 4 jobs are done, and 1 more only has to be sent')
+  assert.equal(finding(approved, full, full), '1 of 3 jobs is done, and 2 more only have to be sent')
+  assert.equal(finding(approved, returned), '1 of 2 jobs is done')
+  assert.equal(finding(full, returned), 'None of the 2 jobs is done, but 1 only has to be sent')
+  assert.equal(finding(returned, returned), 'None of the 2 jobs is done')
+  assert.equal(finding(approved, done), 'All 2 jobs are done')
   assert.equal(finding(), 'There are no jobs yet')
-  assert.deepEqual([approved, full, returned].map((one) => finding(one)), ['The only job is ready', 'The only job just has to be sent', 'The only job is not ready yet'])
+  assert.deepEqual([approved, full, returned].map((one) => finding(one)), ['The only job is done', 'The only job just has to be sent', 'The only job is not done yet'])
 })
 
 test('tasks with work left come first and keep their order', () => {

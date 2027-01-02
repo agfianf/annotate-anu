@@ -13,7 +13,7 @@ const HEIGHT = 'h-[22.5rem]';
 export function SetsPanel({ project }: PanelProps) {
   const query = useQuery(setsQuery(String(project.id)));
   const sets = useSets(String(project.id));
-  if (sets.isKnown) return <div className={`flex flex-col ${sets.working.length + sets.archived.length > 0 ? HEIGHT : ''}`}><SetList sets={sets} onOpen={sets.open} /></div>;
+  if (sets.isKnown) return <div className={`flex flex-col [--edge:--spacing(4)] sm:[--edge:--spacing(6)] ${sets.working.length + sets.archived.length > 0 ? HEIGHT : ''}`}><SetList sets={sets} onOpen={sets.open} /></div>;
   if (query.error) return <PanelError title="Could not load the temporary sets" query={query} />;
   return (
     <div role="status" aria-label="Loading" className={HEIGHT}>

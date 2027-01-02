@@ -34,7 +34,7 @@ export const markLabel = (mark: string) => (mark === FULL ? 'All annotated, not 
 
 const MARKS = ['approved', 'curate', 'review', 'completed', FULL, 'in_progress', 'rejected', 'assigned', 'pending'];
 
-/** The marks there are, for the legend: from ready to not begun. */
+/** The marks there are, for the legend: from done to not begun. */
 export function marksIn(jobs: readonly OverviewJob[]): string[] {
   const found = new Set(jobs.map(markOf));
   return [...MARKS.filter((mark) => found.delete(mark)), ...found];
@@ -50,10 +50,10 @@ export function jobsFinding(tasks: readonly OverviewTask[]): string {
   const unsent = jobs.filter((job) => markOf(job) === FULL).length;
   const toSend = unsent === 1 ? 'has to be sent' : 'have to be sent';
   if (total === 0) return 'There are no jobs yet';
-  if (total === 1) return ready ? 'The only job is ready' : unsent ? 'The only job just has to be sent' : 'The only job is not ready yet';
-  if (ready === total) return `All ${count(total)} jobs are ready`;
-  if (ready === 0) return `None of the ${count(total)} jobs is ready${unsent ? `, but ${count(unsent)} only ${toSend}` : ''}`;
-  return `${count(ready)} of ${count(total)} jobs ${ready === 1 ? 'is' : 'are'} ready${unsent ? `, and ${count(unsent)} more only ${toSend}` : ''}`;
+  if (total === 1) return ready ? 'The only job is done' : unsent ? 'The only job just has to be sent' : 'The only job is not done yet';
+  if (ready === total) return `All ${count(total)} jobs are done`;
+  if (ready === 0) return `None of the ${count(total)} jobs is done${unsent ? `, but ${count(unsent)} only ${toSend}` : ''}`;
+  return `${count(ready)} of ${count(total)} jobs ${ready === 1 ? 'is' : 'are'} done${unsent ? `, and ${count(unsent)} more only ${toSend}` : ''}`;
 }
 
 /** Those with work left come first, so that a long list does not begin with what is over. */

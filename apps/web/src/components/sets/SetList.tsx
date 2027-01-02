@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 
 const NOT_THEIRS = 'Only who made it or a maintainer can archive or delete it';
 
+/** `--edge` of where it stands is the room at its sides. */
 interface SetListProps {
   sets: Pick<Sets, 'working' | 'archived' | 'archive' | 'remove'>;
   onOpen: (set: SetInfo) => void;
@@ -48,7 +49,7 @@ export function SetList({ sets: { working, archived, archive, remove }, onOpen, 
 
   const head = (part: SetInfo[], words: string, name: string) => {
     const { isOff, isAll, isSome } = headOf(part, chosenIds);
-    if (!canChoose) return <span className="px-4">{words}, {part.length.toLocaleString()}</span>;
+    if (!canChoose) return <span className="px-(--edge)">{words}, {part.length.toLocaleString()}</span>;
     return <Tick name={name} isOn={isAll} isSome={isSome} isOff={isOff} onChange={(isOn) => choose(manageable(part), isOn)}>{words}, {part.length.toLocaleString()}</Tick>;
   };
   const row = (set: SetInfo) => (
@@ -66,10 +67,10 @@ export function SetList({ sets: { working, archived, archive, remove }, onOpen, 
             <h4 className="flex h-10 items-center border-b border-rule bg-band text-xs font-medium text-gray-900">{head(working, 'Open', 'Choose all open sets')}</h4>
             <ul className="divide-y divide-rule">{working.map(row)}</ul>
           </>
-        ) : <p className="px-4 py-3 text-sm text-gray-600">No set is open. Choose Annotate in Explore to make one.</p>}
+        ) : <p className="px-(--edge) py-3 text-sm text-gray-600">No set is open. Choose Annotate in Explore to make one.</p>}
         {archived.length > 0 && (
           <section aria-label="Archived sets">
-            <div className="flex h-10 items-center justify-between gap-3 border-y border-rule bg-band pr-4">
+            <div className="flex h-10 items-center justify-between gap-3 border-y border-rule bg-band pr-(--edge)">
               <h4 className="flex items-center self-stretch text-xs font-medium text-gray-900" title="Kept until somebody deletes it">{head(archived, 'Archive', emptying && emptying.sets.length < archived.length ? 'Choose all of yours in the archive' : 'Choose the whole archive')}</h4>
               {emptying && <Button variant="link" className="h-7 px-0 text-xs text-red-700" onClick={() => setDeleting(emptying.sets)}>{emptying.words}</Button>}
             </div>
@@ -78,7 +79,7 @@ export function SetList({ sets: { working, archived, archive, remove }, onOpen, 
         )}
       </div>
       {chosen.length > 0 && (
-        <div role="group" aria-label="Chosen sets" className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule bg-band py-2.5 pl-4 pr-3">
+        <div role="group" aria-label="Chosen sets" className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule bg-band py-2.5 pl-(--edge) pr-3">
           <p role="status" className="mr-auto text-sm text-gray-900">{chosen.length.toLocaleString()} chosen</p>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" disabled={isMoving} title="Choose none" onClick={() => setChosenIds(new Set())}>Cancel</Button>
@@ -109,7 +110,7 @@ interface TickProps {
 
 /** A checkbox that can be pressed anywhere in the height of its row. */
 const Tick = ({ name, isOn, isSome = false, isOff, onChange, children }: TickProps) => (
-  <label title={isOff ? NOT_THEIRS : undefined} className={cn('flex shrink-0 items-center gap-3 self-stretch pl-4 pr-3', !isOff && 'cursor-pointer')}>
+  <label title={isOff ? NOT_THEIRS : undefined} className={cn('flex shrink-0 items-center gap-3 self-stretch pl-(--edge) pr-3', !isOff && 'cursor-pointer')}>
     <input
       ref={(box) => { if (box) box.indeterminate = isSome; }}
       type="checkbox" aria-label={name} title={isOff ? NOT_THEIRS : undefined} checked={isOn} disabled={isOff} onChange={({ target }) => onChange(target.checked)} className="size-4 shrink-0 accent-brand-600"
@@ -137,7 +138,7 @@ interface SetRowProps {
 function SetRow({ set, isChosen, onChoose, onOpen, onArchive, onDelete }: SetRowProps) {
   const name = nameOf(set);
   return (
-    <li className={cn('flex items-center pr-2', !onChoose && 'pl-4', isChosen && 'bg-brand-50')}>
+    <li className={cn('flex items-center pr-2', !onChoose && 'pl-(--edge)', isChosen && 'bg-brand-50')}>
       {onChoose && <Tick name={`Choose ${name}`} isOn={isChosen} isOff={!set.can_manage} onChange={onChoose} />}
       <div className="mr-3 min-w-0 flex-1 py-2.5">
         <p className="truncate text-sm font-medium text-gray-900" title={name}>{name}</p>
