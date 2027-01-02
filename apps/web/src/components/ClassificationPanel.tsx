@@ -17,7 +17,8 @@ import { ProjectSettingsLine } from './model-settings/ProjectSettingsLine'
 
 /** So many of the classes, the surest first. */
 const SHOWN = 5
-const percent = (share: number) => `${(share * 100).toFixed(1)}%`
+/** Rounded down, so that 100% means it. */
+const percent = (share: number) => `${(Math.floor(share * 1000 + 1e-6) / 10).toFixed(1)}%`
 
 /** What became of the answer, and whether it is gone although it was worth something. */
 interface Kept { isLost: boolean; text: string }
@@ -93,7 +94,7 @@ export function ClassificationPanel({ currentImage, onClose, selectedModel, sett
       )}
       {projectId !== null && (
         <ProjectSettingsLine projectId={projectId} modelId={selectedModel.id}>
-          {settings?.question || (kept && !kept.isLost) ? 'The answer becomes a suggestion for the class of the image.' : 'This project has not said what this model answers, so its answers are shown and not kept.'}
+          {settings?.question || (kept && !kept.isLost) ? 'The answer becomes a suggestion for the class of the image, which counts once somebody accepts it.' : 'This project has not said what this model answers, so its answers are shown and not kept.'}
         </ProjectSettingsLine>
       )}
     </Panel>

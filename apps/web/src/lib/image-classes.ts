@@ -54,7 +54,7 @@ export function firstSuggestion(questions: readonly ClassQuestion[] | undefined)
 
 /** What the panel of the model says below its answer. */
 export function outcomeText({ outcome, question }: Pick<ClassificationOutcome, 'outcome' | 'question'>): string {
-  if (outcome === 'suggested') return `Suggested for “${question}”. It counts once somebody accepts it, on the right.`
+  if (outcome === 'suggested') return `Suggested for “${question}”, on the right.`
   if (outcome === 'known') return `The image has this answer for “${question}” already.`
   if (outcome === 'decided_before') return `Somebody has decided against this for “${question}” before, so it is not suggested again.`
   if (outcome === 'no_tag') return `This class has no tag in “${question}”, so it is not suggested.`
