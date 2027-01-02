@@ -318,7 +318,8 @@ async function checkSets(passed: string[]) {
   failing.button('Archive')!.click()
   await until(() => failing.host.textContent!.includes('1 of the 2 sets is not archived. This set is not there any more.'))
   await until(() => failing.status() === '1 chosen')
-  assert(failing.box('Choose gone')!.checked && !!failing.host.querySelector('[aria-label="Bring open back"]'), 'The other one is in the archive, and the one that failed stays chosen')
+  await until(() => !!failing.host.querySelector('[aria-label="Bring open back"]'))
+  assert(failing.box('Choose gone')!.checked, 'The one that failed stays chosen')
   failing.close()
   passed.push('the whole archive of sets is chosen and deleted after a question, and what could not be archived is told')
 }
