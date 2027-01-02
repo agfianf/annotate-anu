@@ -53,20 +53,27 @@ export const setInfoQuery = (address: string) =>
     staleTime: 5_000, refetchOnWindowFocus: true, refetchInterval: ASKED_EVERY_MS, retry: false,
   })
 
-/** What the server answered about a set after a change, for the lists on screen and the other tabs. Null when it was deleted. */
-export function keepSetInfo(client: QueryClient, projectId: string, setId: string, set: SetInfo | null): void {
+/** What the server answered about sets after a change, for the lists on screen and the other tabs. Null for one that was deleted. */
+export function keepSetInfos(client: QueryClient, projectId: string, changed: ReadonlyMap<string, SetInfo | null>): void {
   const { queryKey } = setsQuery(projectId)
   // An answer on its way may be from before
   void client.cancelQueries({ queryKey })
-  client.setQueryData(queryKey, (old) => old && {
-    ...old,
-    sets: set === null ? old.sets.filter(({ id }) => id !== setId) : old.sets.some(({ id }) => id === setId) ? old.sets.map((one) => (one.id === setId ? set : one)) : [set, ...old.sets],
+  client.setQueryData(queryKey, (old) => {
+    if (!old) return old
+    const known = new Set(old.sets.map(({ id }) => id))
+    const added = [...changed.values()].filter((set) => set !== null && !known.has(set.id))
+    const others = old.sets.map((one) => (changed.has(one.id) ? changed.get(one.id) : one))
+    return { ...old, sets: [...added, ...others].filter((set) => !!set) }
   })
-  const address = addressOfSet({ project_id: Number(projectId), id: setId })
-  if (set) client.setQueryData(setInfoQuery(address).queryKey, set)
-  client.removeQueries({ queryKey: setQuery(address).queryKey, type: 'inactive' })
+  for (const [id, set] of changed) {
+    const address = addressOfSet({ project_id: Number(projectId), id })
+    if (set) client.setQueryData(setInfoQuery(address).queryKey, set)
+    client.removeQueries({ queryKey: setQuery(address).queryKey, type: 'inactive' })
+  }
   tellTabsOfSets()
 }
+
+export const keepSetInfo = (client: QueryClient, projectId: string, setId: string, set: SetInfo | null): void => keepSetInfos(client, projectId, new Map([[setId, set]]))
 
 /** What a maintainer chose, for the lists on screen and the other tabs. */
 export function keepSetLimit(client: QueryClient, projectId: string, limit: number): void {
