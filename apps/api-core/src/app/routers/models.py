@@ -107,10 +107,16 @@ async def create_model(
     response_model=JsonResponse[ModelInfo, None],
     dependencies=[Depends(get_admin_user)],
 )
-async def look_at_model(request: Request, payload: ModelAddress):
-    """Ask a model that follows the standard what it says about itself, before it is registered. Admins only."""
+async def look_at_model(
+    request: Request,
+    payload: ModelAddress,
+    connection: Annotated[AsyncConnection, Depends(get_async_conn)] = None,
+):
+    """Ask a model that follows the standard what it says about itself, before it is registered or changed. Admins only."""
     service: ModelService = request.state.model_service
-    info = await service.look(payload.endpoint_url, payload.auth_token)
+    token = await service.token_for(connection, payload)
+    await connection.close()
+    info = await service.look(payload.endpoint_url, token)
     return JsonResponse(data=info, message=f"{info.name} answers", status_code=status.HTTP_200_OK)
 
 
@@ -127,7 +133,7 @@ async def try_model(
     text_prompt: str = Form("", max_length=2000, description="For models that are asked by name"),
     connection: Annotated[AsyncConnection, Depends(get_async_conn)] = None,
 ):
-    """Ask a model about one picture before it is registered. Admins only.
+    """Ask a model about one picture before it is registered or changed. Admins only.
 
     Nothing is stored. A model that fails is no error here: `problem` says what went wrong.
     """
@@ -141,9 +147,10 @@ async def try_model(
             f"{place}: {first['msg'].removeprefix('Value error, ')}",
         ) from None
     picture = await image.read()
+    service: ModelService = request.state.model_service
+    payload.auth_token = await service.token_for(connection, payload)
     # A model can take its time, and nothing here needs the database meanwhile
     await connection.close()
-    service: ModelService = request.state.model_service
     answer = await service.try_out(
         request.state.inference_proxy,
         payload,

@@ -1,14 +1,13 @@
 import { ActionsMenu } from '@/components/ui/ActionsMenu'
 import { Button } from '@/components/ui/button'
-import { Trash2 } from '@/components/ui/icons'
+import { Edit2, Trash2 } from '@/components/ui/icons'
 import { rowClass } from '@/components/ui/Panel'
 import { formatRelativeTime } from '@/lib/format'
-import { modelEndpointUrl } from '@/lib/model-server-client'
 import { cn } from '@/lib/utils'
 import type { RegisteredModel } from '@/types/byom'
 import { columns, lastCell, middleCell } from './columns'
 import { StateDot } from '@/components/ui/StateDot'
-import { describeAbilities, describeModel } from './model-words'
+import { addressOf, describeAbilities, describeModel } from './model-words'
 
 /** SAM3 is there without being registered, and nothing on this page tests it. */
 export function BuiltInRow() {
@@ -19,11 +18,6 @@ export function BuiltInRow() {
       <p className={cn(middleCell, 'text-sm text-gray-600')}>Built in</p>
     </li>
   )
-}
-
-const addressOf = ({ endpoint_url }: RegisteredModel) => {
-  if (endpoint_url.startsWith('internal://')) return 'Made-up results, no server'
-  return endpoint_url.startsWith(modelEndpointUrl('')) ? 'Runs on a YOLO file of this app' : endpoint_url
 }
 
 function Health({ model, isChecking }: { model: RegisteredModel; isChecking: boolean }) {
@@ -39,11 +33,12 @@ interface ModelRowProps {
   /** What the last check in this visit said when it failed. */
   problem?: string
   onCheck: () => void
-  /** Missing for people who may not delete it. */
+  /** Missing for people who may not change it, as is the next one. */
+  onEdit?: () => void
   onDelete?: () => void
 }
 
-export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: ModelRowProps) {
+export function ModelRow({ model, isChecking, problem, onCheck, onEdit, onDelete }: ModelRowProps) {
   const { does, note } = describeModel(model)
   const address = addressOf(model)
   return (
@@ -66,7 +61,15 @@ export function ModelRow({ model, isChecking, problem, onCheck, onDelete }: Mode
         <Button variant="open" size="sm" className="min-w-22" onClick={onCheck} disabled={isChecking} aria-label={`Check ${model.name}`}>
           Check
         </Button>
-        {onDelete && <ActionsMenu label={`Actions for ${model.name}`} items={[{ icon: <Trash2 />, name: 'Delete', isDanger: true, onClick: onDelete }]} />}
+        {onEdit && onDelete && (
+          <ActionsMenu
+            label={`Actions for ${model.name}`}
+            items={[
+              { icon: <Edit2 />, name: 'Edit', onClick: onEdit },
+              { icon: <Trash2 />, name: 'Delete', isDanger: true, onClick: onDelete },
+            ]}
+          />
+        )}
       </div>
       {problem && !model.is_healthy && <p className="col-span-full text-sm text-red-700 [overflow-wrap:anywhere]">{problem}</p>}
     </li>

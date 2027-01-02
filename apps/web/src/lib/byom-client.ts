@@ -63,11 +63,11 @@ export const byomClient = {
 
   registerModel: (model: ModelRegistrationRequest) => request<RegisteredModel>('post', 'models', model),
 
-  /** What a model that follows the standard says about itself, before it is registered. */
-  look: (endpoint_url: string, auth_token?: string) => request<ModelInfo>('post', 'models/look', { endpoint_url, auth_token }),
+  /** What a model that follows the standard says about itself, before it is registered. With `model_id` the stored token of that model is used when none is given, for its own address only. */
+  look: (endpoint_url: string, auth_token?: string, model_id?: string) => request<ModelInfo>('post', 'models/look', { endpoint_url, auth_token, model_id }),
 
-  /** Ask a model about one photo before it is registered. Nothing is kept. */
-  tryModel(model: ModelRegistrationRequest, photo: File, text_prompt: string) {
+  /** Ask a model about one photo before it is registered or changed. Nothing is kept. */
+  tryModel(model: ModelRegistrationRequest & { model_id?: string }, photo: File, text_prompt: string) {
     const data = new FormData()
     data.append('image', photo)
     data.append('model', JSON.stringify(model))

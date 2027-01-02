@@ -30,6 +30,8 @@ Beside the form stand the requests that the app will send, as curl commands with
 
 Moondream, servers with other field names and models with made-up results are registered through the API only, as described below. Those that are registered already keep working.
 
+To change a model, choose Edit in the menu of its row. Projects keep their settings for it. The stored token is never shown: leave the field empty to keep it, and enter it again when you change the address, because a token is only sent to the address it was given for. A model with settings of its own, such as mapped field names, keeps them unless you choose a kind for it. Of models that run on a YOLO file of the app, and of those with made-up results, only the name and the description can be changed.
+
 ## The Standard
 
 The simplest way to add a model of your own is a server with two paths. Then an address, a token if it needs one and `"endpoint_config": {"api_format": "standard"}` are all it takes to register it: labels and abilities come from the model. The code of the contract is `apps/api-core/src/app/schemas/models/standard.py`, the examples in the app and its prompts are in `apps/web/src/components/models/contract.ts` and `prompts.ts`, and `apps/model-server` is an example that follows it.

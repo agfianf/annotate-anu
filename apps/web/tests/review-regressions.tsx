@@ -262,7 +262,7 @@ async function checkRegister(passed: string[]) {
   byomClient.registerModel = async (request) => { sent.push(request); return { id: 'm', name: request.name } as RegisteredModel }
   byomClient.tryModel = async () => ({ found: { num_objects: 1, boxes: [[1, 1, 5, 5]], scores: [0.9], masks: [], labels: ['car'], processing_time_ms: 1 }, classified: null, problem: null, took_ms: 12 })
 
-  const page = show(<RegisterModelDialog isOpen onClose={() => {}} onRegistered={({ id }) => done.push(id)} />)
+  const page = show(<RegisterModelDialog isOpen onClose={() => {}} onSaved={({ id }) => done.push(id)} />)
   await until(() => !!document.querySelector('[role=dialog]'))
   const dialog = document.querySelector<HTMLElement>('[role=dialog]')!
   const says = (text: string) => dialog.textContent!.includes(text)
@@ -334,6 +334,82 @@ async function checkRegister(passed: string[]) {
   assert(api_format === 'openai_chat' && model_name === 'gemini-4' && coordinate_format === 'yxyx_1000' && !sent[2].auth_token, 'A vision LLM is read from a command too, and a placeholder is no token')
   page.close()
   passed.push('a model is registered from a curl command, and only as the kind that it is')
+}
+
+async function checkEdit(passed: string[]) {
+  const changes: ModelUpdateRequest[] = []
+  const looked: unknown[][] = []
+  byomClient.updateModel = async (id, change) => { changes.push(change); return { id, name: change.name ?? 'cars' } as RegisteredModel }
+  byomClient.look = async (...asked) => { looked.push(asked); return { name: 'cars', kind: 'objects', labels: ['car'], outlines: true } }
+  const boxes = { supports_text_prompt: false, supports_bbox_prompt: false, supports_auto_detect: true, supports_class_filter: true, supports_classification: false, output_types: ['bbox'] }
+  const standard = { id: 'm', name: 'cars', endpoint_url: 'http://a:1/cars', api_format: 'standard', endpoint_config: { api_format: 'standard' }, has_token: true, capabilities: boxes, description: null, is_active: true, is_healthy: true } as RegisteredModel
+
+  const open = async (model: RegisteredModel) => {
+    const saved: boolean[] = []
+    const page = show(<RegisterModelDialog model={model} isOpen onClose={() => {}} onSaved={(_, isOtherServer) => saved.push(isOtherServer)} />)
+    await until(() => !!document.querySelector('[role=dialog]'))
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!
+    const field = (label: string) => [...dialog.querySelectorAll('label')].find((candidate) => candidate.textContent!.startsWith(label))?.control as HTMLInputElement | undefined
+    return {
+      saved, field, close: page.close,
+      kinds: () => dialog.querySelectorAll('input[name=model-kind]').length,
+      kind: () => dialog.querySelector<HTMLInputElement>('input[name=model-kind]:checked')?.value,
+      choose: (kind: string) => dialog.querySelector<HTMLInputElement>(`input[value=${kind}]`)!.click(),
+      says: (text: string) => dialog.textContent!.includes(text),
+      save: () => dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.click(),
+      type: (label: string, value: string) => {
+        const input = field(label)!
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      },
+    }
+  }
+
+  const named = await open(standard)
+  assert(named.kind() === 'detector' && named.field('Address')!.value === 'http://a:1/cars' && named.field('Access token')!.value === '' && named.says('One is stored'), 'The form starts from what is registered, without the token')
+  named.type('Name', 'cars two')
+  await until(() => named.field('Name')!.value === 'cars two')
+  named.save()
+  await until(() => named.saved.length === 1)
+  assert(JSON.stringify(changes) === '[{"name":"cars two"}]' && looked.length === 0 && !named.saved[0], 'A name is changed without asking the server')
+  named.close()
+
+  const moved = await open(standard)
+  moved.type('Address', 'http://b:1/cars')
+  await until(() => moved.says('is removed'))
+  moved.save()
+  await until(() => moved.says('another kind: Instance segmentation'))
+  assert(changes.length === 1 && JSON.stringify(looked[0]) === '["http://b:1/cars",null,"m"]', 'A new server is asked first')
+  moved.choose('segmenter')
+  await until(() => moved.kind() === 'segmenter')
+  moved.save()
+  await until(() => moved.saved.length === 1)
+  assert(JSON.stringify(changes[1]) === '{"endpoint_url":"http://b:1/cars","endpoint_config":{"api_format":"standard"}}' && moved.saved[0], 'Address and kind are changed together')
+  moved.close()
+
+  const llm = await open({ ...standard, api_format: 'openai_chat', endpoint_config: { api_format: 'openai_chat', model_name: 'qwen3', coordinate_format: 'xyxy_1000', max_image_side: 2048 } })
+  assert(llm.kind() === 'visionLlm' && llm.field('Model name')!.value === 'qwen3', 'A vision LLM shows its model')
+  llm.type('Model name', 'gemini-4')
+  await until(() => llm.field('Model name')!.value === 'gemini-4')
+  llm.save()
+  await until(() => llm.saved.length === 1)
+  const { endpoint_config, ...others } = changes[2]
+  assert(endpoint_config?.model_name === 'gemini-4' && endpoint_config.coordinate_format === 'yxyx_1000' && endpoint_config.max_image_side === 2048 && Object.keys(others).length === 0, 'What the form does not show is kept')
+  llm.close()
+
+  const mapped = await open({ ...standard, api_format: 'multipart', endpoint_config: { inference_path: '/v1/detect' } })
+  assert(mapped.kinds() === 5 && !mapped.kind() && mapped.says('settings of its own') && !mapped.field('Curl command'), 'A model with mapped fields has no kind and keeps its settings')
+  mapped.type('Access token', 'new')
+  await until(() => mapped.field('Access token')!.value === 'new')
+  mapped.save()
+  await until(() => mapped.saved.length === 1)
+  assert(JSON.stringify(changes[3]) === '{"auth_token":"new"}', 'Only the token is changed')
+  mapped.close()
+
+  const file = await open({ ...standard, endpoint_url: modelEndpointUrl('best') })
+  assert(file.kinds() === 0 && !file.field('Address') && !file.field('Access token') && !!file.field('Name'), 'Of a file of this app only the words can be changed')
+  file.close()
+  passed.push('a registered model is changed, and only what is different is sent')
 }
 
 async function checkSets(passed: string[]) {
@@ -428,4 +504,5 @@ export async function checkSlowAndFailing(passed: string[]) {
   await checkQueue(passed)
   await checkModelFiles(passed)
   await checkRegister(passed)
+  await checkEdit(passed)
 }

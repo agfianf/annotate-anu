@@ -435,3 +435,40 @@ async def test_another_sam3_service_is_asked_at_its_own_addresses(client, server
         assert answer.json()["data"]["boxes"] == [[1, 2, 3, 4]], answer.text
         assert server.requests[-1].url.path == f"/m/inference/{path}"
         assert b'name="mode"' not in server.body()
+
+
+# --- changing one -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "address, typed, sent",
+    [
+        (BASE, None, f"Bearer {TOKEN}"),
+        (BASE + "/", None, f"Bearer {TOKEN}"),
+        (BASE, "typed", "Bearer typed"),
+        ("http://other.test/m", None, None),
+    ],
+)
+async def test_the_stored_token_is_tried_at_its_own_address_only(
+    client, server, register, address, typed, sent
+):
+    asked = {"endpoint_url": address, "auth_token": typed, "model_id": str(register()["id"])}
+    looked = await client.post("/api/v1/models/look", json=asked)
+    assert looked.is_success and TOKEN not in looked.text
+    tried = await attempt(client, asked | {"endpoint_config": {"api_format": "standard"}})
+    assert tried["problem"] is None
+    assert len(server.requests) == 3
+    assert {request.headers.get("Authorization") for request in server.requests} == {sent}
+
+
+async def test_a_model_tells_its_settings_but_not_its_token(client, register):
+    model = register()
+    for path in ("", f"/{model['id']}"):
+        answer = await client.get(f"/api/v1/models{path}")
+        data = answer.json()["data"]
+        said = next(m for m in data["models"] if m["id"] == str(model["id"])) if not path else data
+        assert said["has_token"] and TOKEN not in answer.text
+        assert said["endpoint_config"] == {"api_format": "standard"} and said["info"]
+    assert not (await client.get(f"/api/v1/models/{register(auth_token=None)['id']}")).json()[
+        "data"
+    ]["has_token"]

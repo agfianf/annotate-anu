@@ -10,11 +10,12 @@ import { getApiErrorMessage } from '@/lib/api-error'
 import { byomClient } from '@/lib/byom-client'
 import { addressIn, isCurl, readCurl } from '@/lib/curl'
 import { cn } from '@/lib/utils'
-import { COORDINATE_FORMATS, coordinatesAfter } from '@/lib/vision-models'
-import type { CoordinateFormat, RegisteredModel } from '@/types/byom'
+import { COORDINATE_FORMATS, coordinatesAfter, detectProvider } from '@/lib/vision-models'
+import type { CoordinateFormat, ModelUpdateRequest, RegisteredModel } from '@/types/byom'
 import { EXAMPLE_ADDRESS } from './contract'
 import { KindPicker } from './KindPicker'
-import { isStandard, kindOfInfo, nameOfKind, setupOf, type KindId, type ModelInfo, type StandardKind } from './kinds'
+import { isStandard, kindOfInfo, kindOfRegistered, nameOfKind, setupOf, type KindId, type ModelInfo, type StandardKind } from './kinds'
+import { addressOf, isManaged } from './model-words'
 import type { Way } from './prompts'
 import { ServerGuide, type GuidePart } from './ServerGuide'
 import { TryResult } from './TryResult'
@@ -49,16 +50,33 @@ const sizeOf = async (file: File) => {
   return { width, height }
 }
 
+const plain = (address: string) => address.trim().replace(/\/+$/, '')
+
+const formOf = ({ endpoint_url, name, description, endpoint_config }: RegisteredModel): typeof EMPTY => ({
+  ...EMPTY,
+  address: endpoint_url,
+  name,
+  description: description ?? '',
+  modelName: endpoint_config?.model_name ?? '',
+  coordinates: endpoint_config?.coordinate_format ?? EMPTY.coordinates,
+})
+
 interface RegisterModelDialogProps {
   isOpen: boolean
   onClose: () => void
-  onRegistered: (model: RegisteredModel) => void
+  /** The one to change. It is read once, so give the dialog a key. */
+  model?: RegisteredModel
+  /** `isOtherServer` when something was changed that decides whether the model answers. */
+  onSaved: (model: RegisteredModel, isOtherServer: boolean) => void
 }
 
-export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterModelDialogProps) {
+/** Registers a model, or changes one. */
+export function RegisterModelDialog({ isOpen, onClose, model, onSaved }: RegisterModelDialogProps) {
   const id = useId()
-  const [kind, setKind] = useState<KindId>('detector')
-  const [form, setForm] = useState(EMPTY)
+  const before = model ? kindOfRegistered(model) : 'detector'
+  const hasServer = !model || !isManaged(model)
+  const [kind, setKind] = useState<KindId | null>(before)
+  const [form, setForm] = useState(model ? () => formOf(model) : EMPTY)
   const [part, setPart] = useState<GuidePart>('contract')
   const [way, setWay] = useState<Way>('build')
   const set = (change: Partial<typeof EMPTY>) => setForm((before) => ({ ...before, ...change }))
@@ -67,10 +85,23 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
   const token = form.token.trim()
   const isVisionLlm = kind === 'visionLlm'
   const command = readCurl(form.curl)
-  const isOtherApi = !!command && addressIn(command.url, pathsOf(kind)) === null
-  const server = { endpoint_url: address, auth_token: token || undefined, ...setupOf(kind, form) }
+  const isOtherApi = !!command && !!kind && addressIn(command.url, pathsOf(kind)) === null
+  const isMoved = !!model && plain(address) !== plain(model.endpoint_url)
+  const isOtherKind = kind !== before
+  const stored = model && formOf(model)
+  const isOtherLlm = isVisionLlm && !!stored && (form.modelName.trim() !== stored.modelName || form.coordinates !== stored.coordinates)
+  const isOtherServer = !model || isMoved || !!token || isOtherKind || isOtherLlm
+  /** What a registered model has beyond the form, such as paths of its own, stays as long as its kind does. */
+  const setup = !model || (kind && isOtherKind)
+    ? setupOf(kind!, form)
+    : { capabilities: model.capabilities ?? undefined, endpoint_config: { ...model.endpoint_config, ...(isVisionLlm && setupOf(kind, form).endpoint_config) } }
+  const server = { endpoint_url: address, auth_token: token || undefined, ...setup }
+  const hasToken = !!token || (!!model?.has_token && !isMoved)
+  /** Whether it has to be told what to find. */
+  const asksByName = kind ? !isStandard(kind) : !!model?.capabilities && !model.capabilities.supports_auto_detect && !model.capabilities.supports_classification
+  const canTry = hasServer && (!!kind || detectProvider(model!) !== 'moondream')
   /** What an answer depends on. One for other settings is not shown any more. */
-  const asked = JSON.stringify([kind, server, isStandard(kind) ? '' : form.prompt])
+  const asked = JSON.stringify([kind, server, asksByName ? form.prompt : ''])
 
   const reset = () => {
     setForm(EMPTY)
@@ -78,13 +109,13 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
     setPart('contract')
     setWay('build')
     trying.reset()
-    registering.reset()
+    saving.reset()
   }
 
   /** What the server says about itself, if its kind is one that does. */
   const look = async (): Promise<ModelInfo | null> => {
-    if (!isStandard(kind)) return null
-    const info = await byomClient.look(address, server.auth_token)
+    if (!kind || !isStandard(kind)) return null
+    const info = await byomClient.look(address, server.auth_token, model?.id)
     if (kindOfInfo(info) !== kind) throw new OtherKindError(info)
     return info
   }
@@ -92,7 +123,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
   const trying = useMutation({
     mutationFn: async ({ file }: { file: File; asked: string }) => {
       const [size, info] = [await sizeOf(file), await look()]
-      const result = await byomClient.tryModel({ name: form.name.trim() || info?.name || 'The model', ...server }, file, form.prompt)
+      const result = await byomClient.tryModel({ name: form.name.trim() || info?.name || 'The model', model_id: model?.id, ...server }, file, form.prompt)
       if (result.problem) throw new Error(result.problem)
       return { result, size, info, photo: URL.createObjectURL(file) }
     },
@@ -103,21 +134,36 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
   const photo = trying.data?.photo
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo) }, [photo])
 
-  const registering = useMutation<RegisteredModel, Error, { asked: string }>({
+  /** Only what is different, so that a name can be changed while the server is down. */
+  const change = (model: RegisteredModel) => {
+    const [name, description] = [form.name.trim(), form.description.trim()]
+    const changes: ModelUpdateRequest = {
+      ...(name !== model.name && { name }),
+      ...(description !== (model.description ?? '') && { description }),
+      ...(isMoved && { endpoint_url: address }),
+      ...(token && { auth_token: token }),
+      ...(isOtherKind ? setup : isOtherLlm && { endpoint_config: setup.endpoint_config }),
+    }
+    return Object.keys(changes).length > 0 ? byomClient.updateModel(model.id, changes) : model
+  }
+
+  const saving = useMutation<RegisteredModel, Error, { asked: string }>({
     mutationFn: async () => {
-      const info = await look()
+      const info = isOtherServer ? await look() : null
+      if (model) return change(model)
       return byomClient.registerModel({ name: form.name.trim() || info!.name.slice(0, 100), description: form.description.trim() || undefined, ...server })
     },
-    onSuccess: (registered) => {
-      toast.success(`${registered.name} is registered`)
-      reset()
-      onRegistered(registered)
+    onSuccess: (saved) => {
+      toast.success(model ? `${saved.name} is saved` : `${saved.name} is registered`)
+      if (!model) reset()
+      onSaved(saved, isOtherServer)
     },
   })
 
-  const isBusy = trying.isPending || registering.isPending
+  const canNameItself = !model && !!kind && isStandard(kind)
+  const isBusy = trying.isPending || saving.isPending
   const tried = trying.variables?.asked === asked ? trying : null
-  const refused = registering.variables?.asked === asked ? registering.error : null
+  const refused = saving.variables?.asked === asked ? saving.error : null
 
   const choose = (next: KindId) => {
     setKind(next)
@@ -151,7 +197,7 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
     </p>
   )
 
-  const needs = !address ? 'Enter the address first.' : isVisionLlm && !form.modelName.trim() ? 'Enter the model name first.' : !isStandard(kind) && !form.prompt.trim() ? 'Say what to look for first.' : null
+  const needs = !address ? 'Enter the address first.' : isVisionLlm && !form.modelName.trim() ? 'Enter the model name first.' : asksByName && !form.prompt.trim() ? 'Say what to look for first.' : null
 
   /** What was typed stays for the next time, but not a command that may show a key. */
   const close = () => {
@@ -163,36 +209,39 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
     <Modal
       isOpen={isOpen}
       onClose={close}
-      title="Register a model"
-      description="A model that runs on a server of yours or of a provider."
-      blocking={registering.isPending}
-      maxWidth="5xl"
+      title={model ? `Edit ${model.name}` : 'Register a model'}
+      description={model ? (hasServer ? 'Projects that use it keep their settings.' : `${addressOf(model)}.`) : 'A model that runs on a server of yours or of a provider.'}
+      blocking={saving.isPending}
+      maxWidth={hasServer && kind ? '5xl' : '2xl'}
       footer={
         <>
-          <Button variant="ghost" onClick={close} disabled={registering.isPending}>
+          <Button variant="ghost" onClick={close} disabled={saving.isPending}>
             Cancel
           </Button>
-          <Button type="submit" form={`${id}-form`} isLoading={registering.isPending} disabled={trying.isPending}>
-            Register model
+          <Button type="submit" form={`${id}-form`} isLoading={saving.isPending} disabled={trying.isPending}>
+            {model ? 'Save' : 'Register model'}
           </Button>
         </>
       }
     >
-      <div className="-m-6 grid lg:grid-cols-2 lg:divide-x lg:divide-rule max-lg:divide-y max-lg:divide-rule">
+      <div className={cn('-m-6', hasServer && kind && 'grid lg:grid-cols-2 lg:divide-x lg:divide-rule max-lg:divide-y max-lg:divide-rule')}>
         <form
           id={`${id}-form`}
           className="min-w-0 divide-y divide-rule"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!isBusy) registering.mutate({ asked })
+            if (!isBusy) saving.mutate({ asked })
           }}
         >
-          <div className="px-6 py-5">
-            <KindPicker value={kind} onChange={choose} />
-          </div>
+          {hasServer && (
+            <div className="space-y-3 px-6 py-5">
+              <KindPicker value={kind} onChange={choose} />
+              {!kind && <p className="text-sm text-gray-600">This model was registered with settings of its own and keeps them. Choose a kind only if its server now answers that way.</p>}
+            </div>
+          )}
 
           <div className="space-y-5 px-6 py-5">
-            <div>
+            {hasServer && kind && <div>
               <label htmlFor={`${id}-curl`} className="mb-1.5 block text-sm font-medium text-gray-800">Curl command</label>
               <textarea
                 id={`${id}-curl`}
@@ -214,21 +263,21 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
                   : isOtherApi ? 'This API is not asked the way this app does it, so it needs a small server in between. The prompt for it is ready, with this command in it.'
                   : 'The fields below are filled in from it.'}
               </p>
-            </div>
+            </div>}
 
-            <TextField
+            {hasServer && <TextField
               label="Address"
               type="url"
               required
               value={form.address}
               onChange={(event) => set({ address: event.target.value })}
-              placeholder={EXAMPLE_ADDRESS[kind]}
+              placeholder={kind ? EXAMPLE_ADDRESS[kind] : undefined}
               hint={
                 isLocal(address) ? 'For the server of this app, localhost is that server itself. Use the address of the machine the model runs on.'
                   : isVisionLlm ? 'From the documentation of the provider. Most end in /v1. For OpenRouter it is https://openrouter.ai/api/v1.'
-                  : `Without ${isStandard(kind) ? '/predict or /info' : '/inference/text'} at the end. The server of this app must be able to reach it.`
+                  : `${kind ? `Without ${isStandard(kind) ? '/predict or /info' : '/inference/text'} at the end. ` : ''}The server of this app must be able to reach it.`
               }
-            />
+            />}
             {isVisionLlm && (
               <>
                 <TextField
@@ -256,21 +305,21 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
                 </div>
               </>
             )}
-            <PasswordField
+            {hasServer && <PasswordField
               label="Access token"
               autoComplete="off"
               value={form.token}
               onChange={(event) => set({ token: event.target.value })}
-              hint={isVisionLlm ? 'The API key of a hosted model. A server of your own may need none. It stays on the server of this app.' : 'Optional. Sent as a bearer token with each request.'}
-            />
+              hint={model?.has_token ? (isMoved ? 'The stored one was for the old address and is removed. Enter it again if the new address needs it.' : 'One is stored. Leave this empty to keep it.') : isVisionLlm ? 'The API key of a hosted model. A server of your own may need none. It stays on the server of this app.' : 'Optional. Sent as a bearer token with each request.'}
+            />}
             <TextField
               label="Name"
-              required={!isStandard(kind)}
+              required={!canNameItself}
               maxLength={100}
               value={form.name}
               onChange={(event) => set({ name: event.target.value })}
               placeholder="Traffic detector"
-              hint={isStandard(kind) ? 'Optional. Without one it has the name that the server gives.' : undefined}
+              hint={canNameItself ? 'Optional. Without one it has the name that the server gives.' : undefined}
             />
             <TextField
               label="Description"
@@ -281,12 +330,12 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
             />
           </div>
 
-          <div className="space-y-4 px-6 py-5">
+          {canTry && <div className="space-y-4 px-6 py-5">
             <div>
-              <h3 className="text-sm font-medium text-gray-800">Try it before you register it</h3>
+              <h3 className="text-sm font-medium text-gray-800">{model ? 'Try it before you save' : 'Try it before you register it'}</h3>
               <p className="mt-0.5 text-sm text-gray-600">Choose a photo and see what the model makes of it.</p>
             </div>
-            {!isStandard(kind) && (
+            {asksByName && (
               <TextField label="What to look for" maxLength={200} value={form.prompt} onChange={(event) => set({ prompt: event.target.value })} placeholder="car" />
             )}
             <label
@@ -313,15 +362,15 @@ export function RegisterModelDialog({ isOpen, onClose, onRegistered }: RegisterM
             {needs && <p id={`${id}-needs`} className="text-xs text-gray-600">{needs}</p>}
             {tried?.error && problem(tried.error, 'The model could not be tried.')}
             {tried?.data && <TryResult photo={tried.data.photo} size={tried.data.size} result={tried.data.result} />}
-          </div>
+          </div>}
 
-          {refused && <div className="px-6 py-4">{problem(refused, 'The model could not be registered.')}</div>}
+          {refused && <div className="px-6 py-4">{problem(refused, model ? 'The model could not be saved.' : 'The model could not be registered.')}</div>}
         </form>
 
-        <ServerGuide
-          kind={kind} address={address} hasToken={!!token} modelName={form.modelName} otherApi={isOtherApi ? form.curl : ''}
+        {hasServer && kind && <ServerGuide
+          kind={kind} address={address} hasToken={hasToken} modelName={form.modelName} otherApi={isOtherApi ? form.curl : ''}
           part={part} onPart={setPart} way={way} onWay={setWay}
-        />
+        />}
       </div>
     </Modal>
   )

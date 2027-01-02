@@ -23,6 +23,13 @@ class ModelResponse(BaseModel):
     info: ModelInfo | None = Field(
         default=None, description="What a model that follows the standard said about itself"
     )
+    endpoint_config: dict | None = Field(
+        default=None, description="How its server is asked, without `info`"
+    )
+    has_token: bool = Field(
+        default=False,
+        description="Whether an access token is stored. The token itself is never given",
+    )
     capabilities: ModelCapabilities | None = Field(default=None, description="Model capabilities")
     description: str | None = Field(default=None, description="Model description")
     is_active: bool = Field(..., description="Whether model is active")

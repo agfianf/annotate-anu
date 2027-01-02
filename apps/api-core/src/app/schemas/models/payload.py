@@ -194,6 +194,10 @@ class ModelAddress(BaseModel):
 
     endpoint_url: EndpointUrl
     auth_token: AuthToken | None = None
+    model_id: str | None = Field(
+        default=None,
+        description="A registered model that is about to be changed. Its stored token is used when none is given and the address is still the one the token was given for",
+    )
 
 
 class ModelTryPayload(ModelAddress):

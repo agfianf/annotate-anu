@@ -3,7 +3,7 @@ import { KINDS, type KindId } from './kinds'
 
 const ICONS = { classifier: MODEL_ICONS.classification, detector: MODEL_ICONS.detection, segmenter: MODEL_ICONS.segmentation, sam3: MODEL_ICONS.sam3, visionLlm: MODEL_ICONS['vision-llm'] }
 
-export function KindPicker({ value, onChange }: { value: KindId; onChange: (kind: KindId) => void }) {
+export function KindPicker({ value, onChange }: { value: KindId | null; onChange: (kind: KindId) => void }) {
   return (
     <fieldset>
       <legend className="mb-2 text-sm font-medium text-gray-800">Kind of model</legend>

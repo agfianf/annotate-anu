@@ -58,6 +58,8 @@ export interface RegisteredModel {
   api_format?: ApiFormat
   capabilities: ModelCapabilities | null
   endpoint_config?: EndpointConfig | null
+  /** Whether an access token is stored. The token itself is never given. */
+  has_token?: boolean
   description: string | null
   is_active: boolean
   is_healthy: boolean

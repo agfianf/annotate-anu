@@ -25,6 +25,8 @@ export default function ModelConfigPage() {
   const isAdmin = useAuth().user?.role === 'admin'
   const { registeredModels, refreshModels, loading, error } = useModelRegistry()
   const [isRegistering, setIsRegistering] = useState(false)
+  /** The number makes each opening start from what is stored. */
+  const [editing, setEditing] = useState<{ model: RegisteredModel; isOpen: boolean; number: number } | null>(null)
   const [modelToDelete, setModelToDelete] = useState<RegisteredModel | null>(null)
   const [checking, setChecking] = useState<string | null>(null)
   const [problems, setProblems] = useState<Record<string, string>>({})
@@ -87,6 +89,7 @@ export default function ModelConfigPage() {
                 isChecking={checking === model.id}
                 problem={problems[model.id]}
                 onCheck={() => check(model)}
+                onEdit={isAdmin ? () => setEditing((last) => ({ model, isOpen: true, number: (last?.number ?? 0) + 1 })) : undefined}
                 onDelete={isAdmin ? () => setModelToDelete(model) : undefined}
               />
             ))}
@@ -113,12 +116,24 @@ export default function ModelConfigPage() {
       <RegisterModelDialog
         isOpen={isRegistering}
         onClose={() => setIsRegistering(false)}
-        onRegistered={(model) => {
+        onSaved={(model) => {
           setIsRegistering(false)
           // Whether it answers is the next thing anyone wants to know.
           void check(model)
         }}
       />
+      {editing && (
+        <RegisterModelDialog
+          key={editing.number}
+          model={editing.model}
+          isOpen={editing.isOpen}
+          onClose={() => setEditing({ ...editing, isOpen: false })}
+          onSaved={(model, isOtherServer) => {
+            setEditing({ ...editing, isOpen: false })
+            void (isOtherServer ? check(model) : refreshModels())
+          }}
+        />
+      )}
       <ConfirmationModal
         isOpen={modelToDelete !== null}
         onClose={() => setModelToDelete(null)}

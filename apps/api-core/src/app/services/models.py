@@ -17,7 +17,7 @@ from app.schemas.models import (
     ModelCreatePayload,
     ModelUpdatePayload,
 )
-from app.schemas.models.payload import EndpointConfig, ModelTryPayload
+from app.schemas.models.payload import EndpointConfig, ModelAddress, ModelTryPayload
 from app.schemas.models.response import ModelHealthResponse, ModelResponse, ModelTryResponse
 from app.schemas.models.standard import ModelInfo
 from app.services.health_checker import HealthChecker
@@ -36,6 +36,11 @@ def _as_stored(info: ModelInfo, config: dict | None) -> dict:
         "endpoint_config": (config or {}) | {"info": info.model_dump()},
         "capabilities": info.capabilities().model_dump(),
     }
+
+
+def _same_address(one: str, other: str) -> bool:
+    """Whether a token that was given for the one may be sent to the other."""
+    return one.rstrip("/") == other.rstrip("/")
 
 
 def _said_by(response: httpx.Response) -> str:
@@ -107,8 +112,13 @@ class ModelService:
             Public model response
         """
         api_format = (model.endpoint_config or {}).get("api_format", "multipart")
+        config = {k: v for k, v in (model.endpoint_config or {}).items() if k != "info"}
         return ModelResponse(
-            **model.model_dump(exclude={"auth_token"}), api_format=api_format, info=info_of(model)
+            **model.model_dump(exclude={"auth_token", "endpoint_config"}),
+            api_format=api_format,
+            info=info_of(model),
+            endpoint_config=config or None,
+            has_token=bool(model.auth_token),
         )
 
     async def get_all(
@@ -263,7 +273,7 @@ class ModelService:
         token_removed = False
         if "endpoint_url" in data and "auth_token" not in data:
             stored = await self.repo.get_by_id(connection, model_id)
-            if data["endpoint_url"].rstrip("/") != stored.endpoint_url.rstrip("/"):
+            if not _same_address(data["endpoint_url"], stored.endpoint_url):
                 data["auth_token"] = None
                 token_removed = bool(stored.auth_token)
 
@@ -315,6 +325,13 @@ class ModelService:
 
         return result
 
+    async def token_for(self, connection: AsyncConnection, asked: ModelAddress) -> str | None:
+        """The token to ask with: the one that was typed, or the stored one of a model that is being changed, if it was given for this address."""
+        if asked.auth_token or asked.model_id is None:
+            return asked.auth_token
+        stored = await self.repo.get_by_id(connection, asked.model_id)
+        return stored.auth_token if _same_address(asked.endpoint_url, stored.endpoint_url) else None
+
     async def look(self, endpoint_url: str, auth_token: str | None) -> ModelInfo:
         """What a model says about itself. Answers 422 with the reason when that gives nothing."""
         try:
@@ -334,7 +351,7 @@ class ModelService:
         text_prompt: str,
     ) -> ModelTryResponse:
         """Ask a model about one picture before it is registered. Nothing is kept, and what goes wrong is part of the answer."""
-        data = payload.model_dump(exclude={"capabilities"})
+        data = payload.model_dump(exclude={"capabilities", "model_id"})
         model = ModelBase.model_construct(
             **data, id="", description=None, capabilities=payload.capabilities
         )

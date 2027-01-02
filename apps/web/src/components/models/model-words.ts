@@ -1,6 +1,7 @@
 /** What a model or a YOLO file can do, in words. */
 
-import type { ModelCapabilities } from '@/types/byom'
+import { modelEndpointUrl } from '@/lib/model-server-client'
+import type { ModelCapabilities, RegisteredModel } from '@/types/byom'
 
 /** What a file can do follows from the kind of network in it. */
 const TASKS: Record<string, string> = {
@@ -38,3 +39,9 @@ export function describeAbilities(capabilities: Partial<ModelCapabilities> | nul
 /** The sentence that says the most: that of a YOLO file also counts its classes. */
 export const describeModel = ({ description, capabilities }: { description: string | null; capabilities: ModelCapabilities | null }) =>
   description && writtenByApp.test(description) ? { does: description } : { does: describeAbilities(capabilities), note: description }
+
+/** Made by this app, which also knows where they run. Only the words about them can be changed. */
+export const isManaged = ({ endpoint_url }: Pick<RegisteredModel, 'endpoint_url'>) => endpoint_url.startsWith('internal://') || endpoint_url.startsWith(modelEndpointUrl(''))
+
+export const addressOf = (model: Pick<RegisteredModel, 'endpoint_url'>) =>
+  !isManaged(model) ? model.endpoint_url : model.endpoint_url.startsWith('internal://') ? 'Made-up results, no server' : 'Runs on a YOLO file of this app'

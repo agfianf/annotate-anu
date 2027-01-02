@@ -1,6 +1,6 @@
 /** The kinds of models that can be registered, and what registering one of each sends to API Core. */
 
-import type { CoordinateFormat, EndpointConfig, ModelCapabilities } from '../../types/byom'
+import type { CoordinateFormat, EndpointConfig, ModelCapabilities, RegisteredModel } from '../../types/byom'
 
 export type KindId = 'classifier' | 'detector' | 'segmenter' | 'sam3' | 'visionLlm'
 
@@ -29,6 +29,14 @@ export interface ModelInfo {
 }
 
 export const kindOfInfo = ({ kind, outlines }: ModelInfo): StandardKind => kind === 'labels' ? 'classifier' : outlines ? 'segmenter' : 'detector'
+
+/** Null for one that is talked to in another way, such as Moondream or a server whose fields were mapped. */
+export function kindOfRegistered({ api_format, capabilities }: RegisteredModel): KindId | null {
+  if (api_format === 'openai_chat') return 'visionLlm'
+  if (api_format === 'sam3') return 'sam3'
+  if (api_format !== 'standard' || !capabilities) return null
+  return capabilities.supports_classification ? 'classifier' : capabilities.output_types.includes('polygon') ? 'segmenter' : 'detector'
+}
 
 const SAM3_ABILITIES: ModelCapabilities = {
   supports_text_prompt: true,
