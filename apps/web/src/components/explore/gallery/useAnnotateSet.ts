@@ -1,15 +1,16 @@
 /** Takes what was filtered or selected to the annotation page as a set, whatever tasks and jobs it is in. */
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { addedTo, keepSet, MOST_IMAGES_IN_SET, MOST_SETS, newSet, setById, setsOfProject, subscribeToSets, withMore, type AnnotateSet, type SetOrigin } from '@/lib/annotate-set';
-import type { ResolvedSet, SetRequest } from '@/lib/api-client';
+import { addedWords, addressOfSet, shortened, USUAL_SETS } from '@/lib/annotate-set';
+import { setsApi, type SetInfo, type SetRequest } from '@/lib/api-client';
 import { describeServiceError } from '@/lib/api-error';
-import { plural } from '@/lib/format';
 import { openSetTab } from '@/lib/set-tab';
-import { prefetchFirstOf, setQuery, wantedSetQuery } from '@/lib/set-queries';
+import { keepSetInfo, keepSetLimit, prefetchFirstOf, setsQuery, wantedSetQuery } from '@/lib/set-queries';
+
+const NO_SETS: SetInfo[] = [];
 
 /** The pointer stays this long on a button before it counts as on its way to a press. */
 const RESTS_MS = 60;
@@ -17,16 +18,17 @@ const RESTS_MS = 60;
 /** What to annotate, and what the set is called for it. */
 export interface Wanted {
   request: SetRequest;
-  origin: Pick<SetOrigin, 'name' | 'why'>;
+  origin: { name: string; why: string };
 }
 
 /** What happened to the last "Add to set". */
 interface Report {
-  setId: string;
+  set: SetInfo;
   text: string;
   /** The first image that was added, or else the first one that was asked for. */
   imageId?: string;
-  canUndo: boolean;
+  /** What Undo takes back. Null when nothing is new. */
+  additionId: number | null;
 }
 
 interface AnnotateSetOptions {
@@ -41,14 +43,15 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
-  const sets = useSyncExternalStore(subscribeToSets, () => setsOfProject(projectId));
-  const working = sets.filter(({ archivedAt }) => archivedAt === undefined);
-  // The newest one, unless somebody chose another
+  const { data } = useQuery(setsQuery(projectId));
+  const sets = data?.sets ?? NO_SETS;
+  const working = sets.filter(({ archived_at }) => archived_at === null);
+  // The newest one that this person made, unless somebody chose another. Selected images should not land in the work of a colleague by accident
   const [chosenId, setChosenId] = useState<string | null>(null);
-  const current = working.find(({ id }) => id === chosenId) ?? working[0] ?? null;
+  const current = working.find(({ id }) => id === chosenId) ?? working.find(({ is_mine }) => is_mine) ?? working[0] ?? null;
   const [report, setReport] = useState<Report | null>(null);
   const dismissReport = useCallback(() => setReport(null), []);
-  const change = useRef<{ before: AnnotateSet; after: AnnotateSet } | null>(null);
+  const isUndoing = useRef(false);
   const [busy, setBusy] = useState<'annotate' | 'add' | null>(null);
 
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -61,111 +64,101 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
     }, RESTS_MS);
   };
 
-  const origin = (): SetOrigin => {
+  const explore = () => {
     const view = new URL(buildShareUrl()).searchParams.get('view') ?? undefined;
     // `filter` is how older links say what is in `view`
-    return { projectId, ...wanted.origin, explore: { ...router.state.location.search, filter: undefined, mode: undefined, tab: 'explore', view } };
+    return { ...router.state.location.search, filter: undefined, mode: undefined, tab: 'explore', view };
   };
 
-  /** The images, or null after saying why there are none. */
-  const find = async (as: 'annotate' | 'add'): Promise<ResolvedSet | null> => {
-    setBusy(as);
+  const keep = (setId: string, set: SetInfo | null) => keepSetInfo(queryClient, projectId, setId, set);
+
+  /** Null after saying what went wrong. */
+  const asked = async <T>(failed: string, ask: () => Promise<T>): Promise<T | null> => {
     try {
-      const found = await queryClient.fetchQuery(wantedSetQuery(projectId, wanted.request));
-      if (found.images.length > 0) return found;
-      toast.error(found.skipped.without_job > 0 ? 'None of these images is in a job yet. Put them in a task first, then they can be annotated.' : 'Nothing of this is in the project any more. Refresh the page.');
+      return await ask();
     } catch (error) {
-      toast.error(`The images could not be put together. ${describeServiceError(error)}`);
-    } finally {
-      setBusy(null);
+      toast.error(`${failed} ${describeServiceError(error)}`);
+      // Somebody else may have archived or deleted it
+      void queryClient.invalidateQueries({ queryKey: setsQuery(projectId).queryKey });
+      return null;
     }
-    return null;
   };
 
   /** In a tab of its own. A browser that does not allow that gets it here. */
-  const open = (setId: string, imageId?: string) => {
+  const open = (set: SetInfo, imageId?: string) => {
+    const setId = addressOfSet(set);
     if (!openSetTab(setId, imageId)) void navigate({ to: '/annotation', search: { setId, imageId } });
-  };
-  const say = (next: Report, done: typeof change.current = null) => {
-    change.current = done;
-    setReport(next);
   };
 
   return {
+    projectId,
+    /** False until the server told which sets there are. */
+    isKnown: data !== undefined,
     /** The set that more images go to. */
     current,
     /** Those that are not in the archive, the newest first. */
     working,
-    archived: sets.filter(({ archivedAt }) => archivedAt !== undefined),
+    archived: sets.filter(({ archived_at }) => archived_at !== null),
+    /** How many the project can have, with those in the archive. */
+    limit: data?.limit ?? USUAL_SETS,
+    canChangeLimit: data?.can_change_limit ?? false,
     busy,
     prepare,
     open,
+    keep,
+    /** What others did, and how far this person is in the tab of a set. */
+    refresh: () => void queryClient.invalidateQueries({ queryKey: setsQuery(projectId).queryKey }),
     report,
     dismissReport,
     annotate: async () => {
-      if (sets.length >= MOST_SETS) return void toast.error(`There are ${MOST_SETS} temporary sets in this project, and more do not fit. Delete one in the list of sets above the gallery, or add to one of them.`);
-      const from = origin();
-      const found = await find('annotate');
-      if (!found) return;
-      const set = newSet(from, found);
-      try {
-        keepSet(set);
-      } catch {
-        return void toast.error('This browser has no room left to keep the set. Delete an older one in the list of sets above the gallery, or choose fewer images.');
-      }
-      setChosenId(null);
+      setBusy('annotate');
+      const { request, origin } = wanted;
+      const set = await asked('The set could not be made.', () => setsApi.create(projectId, { request, name: shortened(origin.name), why: shortened(origin.why), explore: explore() }));
+      setBusy(null);
+      if (!set) return;
+      keep(set.id, set);
+      setChosenId(set.id);
       setReport(null);
-      queryClient.setQueryData(setQuery(set.id).queryKey, found);
-      prefetchFirstOf(queryClient, found);
-      open(set.id);
+      open(set);
     },
     /** True when the selection has done its work, also when all of it was there already. */
     add: async (setId: string) => {
-      const from = origin();
-      const found = await find('add');
-      if (!found) return false;
-      // Another tab may have changed it meanwhile
-      const before = setById(setId);
-      if (!before || before.archivedAt !== undefined) {
-        toast.error('This set is not there any more. Choose another one, or make a new one with Annotate.');
-        return false;
-      }
-      const after = withMore(before, from, found);
-      const { images, objects, first } = addedTo(before, after);
+      setBusy('add');
+      const { request, origin } = wanted;
+      const added = await asked('Nothing was added.', () => setsApi.add(projectId, setId, { request, why: shortened(origin.why) }));
+      setBusy(null);
+      if (!added) return false;
+      keep(setId, added.set);
       setChosenId(setId);
-      const there = new Set(before.entries.map(({ jobImageId }) => jobImageId));
-      const known = found.images.filter(({ id }) => there.has(id)).length;
-      const imageId = first ?? found.images.find(({ id }) => there.has(id))?.id;
-      const notInJob = found.skipped.without_job > 0 ? `. ${plural(found.skipped.without_job, 'image')} left out: in no job yet` : '';
-      const size = after.entries.length.toLocaleString();
-      const noRoom = after.leftOut.overLimit - before.leftOut.overLimit;
-      const notFitting = noRoom > 0 ? `. ${plural(noRoom, 'image')} left out: a set holds ${MOST_IMAGES_IN_SET.toLocaleString()}` : '';
-      if (images + objects === 0) {
-        say({ setId, imageId, canUndo: false, text: (known < found.images.length ? `The set is full with ${size} images, so nothing was added` : `Already in the set: ${plural(known, 'image')}`) + notInJob });
-        return true;
-      }
-      try {
-        keepSet(after);
-      } catch {
-        toast.error('This browser has no room left to keep more images in the set. Delete an older set in the list above the gallery.');
-        return false;
-      }
-      queryClient.removeQueries({ queryKey: setQuery(setId).queryKey });
-      const marked = objects > 0 ? `${plural(objects, 'object')} marked` : '';
-      const text = images > 0 ? `${plural(images, 'image')} added, ${size} in the set` : `Already in the set: ${plural(known, 'image')}. ${marked}`;
-      say({ setId, imageId, canUndo: true, text: text + notFitting + notInJob }, { before, after });
+      setReport({ set: added.set, imageId: added.first_image_id ?? undefined, additionId: added.addition_id, text: addedWords(added) });
       return true;
     },
-    undoAdd: () => {
-      const done = change.current;
-      if (!done) return;
-      const { before, after } = done;
-      const now = setById(before.id);
-      if (now?.changedAt !== after.changedAt) return say({ setId: before.id, canUndo: false, text: 'The set was changed again since then, so nothing was taken back' });
-      // It may have gone to the archive meanwhile, and stays there
-      keepSet({ ...before, archivedAt: now?.archivedAt, restoredAt: now?.restoredAt });
-      queryClient.removeQueries({ queryKey: setQuery(before.id).queryKey });
-      say({ setId: before.id, canUndo: false, text: `Taken back, ${before.entries.length.toLocaleString()} in the set` });
+    undoAdd: async () => {
+      // A second press would ask for what is gone by then, and be told that nothing was taken back
+      if (report?.additionId == null || isUndoing.current) return;
+      isUndoing.current = true;
+      const { set: { id }, additionId } = report;
+      const set = await asked('Nothing was taken back.', () => setsApi.takeBack(projectId, id, additionId));
+      isUndoing.current = false;
+      if (!set) return;
+      keep(id, set);
+      setReport({ set, additionId: null, text: `Taken back, ${set.image_count.toLocaleString()} in the set` });
+    },
+    archive: async (setId: string, isArchived: boolean) => {
+      const set = await asked(isArchived ? 'The set is not archived.' : 'The set is still in the archive.', () => setsApi.archive(projectId, setId, isArchived));
+      if (set) keep(setId, set);
+    },
+    /** All of them or none. */
+    remove: async (setIds: string[]) => {
+      const isGone = await asked(setIds.length === 1 ? 'The set is not deleted.' : 'None of the sets is deleted.', () => setsApi.deleteSeveral(projectId, setIds).then(() => true));
+      if (isGone) setIds.forEach((id) => keep(id, null));
+    },
+    /** False after saying what went wrong. */
+    setLimit: async (wantedLimit: number) => {
+      const limit = await asked('The limit stays as it was.', () => setsApi.setLimit(projectId, wantedLimit));
+      if (limit === null) return false;
+      keepSetLimit(queryClient, projectId, limit);
+      return true;
     },
   };
 }

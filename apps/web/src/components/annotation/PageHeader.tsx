@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { ArrowLeft, BookOpen, Check, Clock, Download, RotateCcw, Tags, Trash2, Upload } from '@/components/ui/icons'
 import { StatusDot } from '@/components/ui/StatusDot'
 import { ProjectPath } from '@/components/projects/ProjectPath'
-import { daysLeftOf, lastDayOf, type AnnotateSet } from '@/lib/annotate-set'
+import { daysLeftOf, madeBy } from '@/lib/annotate-set'
+import type { SetInfo as KeptSet } from '@/lib/api-client'
 import { plural } from '@/lib/plural'
 import { statusLabel } from '@/lib/status'
 import { MoreMenu, type MenuItem } from './MoreMenu'
@@ -33,14 +34,15 @@ interface SetInfo {
   /** As for a job. */
   project: { id: number; name: string } | null | undefined
   readme: number | null
-  /** Where its images are from. Null when the set is not in this browser any more. */
+  /** Where its images are from. Null until it is loaded, or when the set is gone. */
   name: string | null
   images: number
   jobs: number
   /** Which images are not in it, and why. */
   leftOut: string | null
-  /** To say how long it is kept. Null with the name. */
-  kept: Pick<AnnotateSet, 'createdAt' | 'restoredAt' | 'archivedAt'> | null
+  /** To say who made it and how long it is kept. Null with the name. */
+  kept: Pick<KeptSet, 'kept_until' | 'is_mine' | 'made_by'> | null
+  isArchived: boolean
   onBack: () => void
   /** Undefined as long as there is nothing to finish. */
   onFinish?: () => void
@@ -108,7 +110,7 @@ const JobTitle = ({ id, project, taskId, taskName, status, readme, onBack, isFro
 )
 
 /** A set belongs to Explore, and has its images from any tasks and jobs. */
-const SetTitle = ({ project, readme, name, images, jobs, leftOut, kept, onBack }: SetInfo) => (
+const SetTitle = ({ project, readme, name, images, jobs, leftOut, kept, isArchived, onBack }: SetInfo) => (
   <>
     <BackButton onClick={onBack} title="Back to Explore" />
     <div className="min-w-0 lg:flex lg:items-center lg:gap-2">
@@ -118,10 +120,10 @@ const SetTitle = ({ project, readme, name, images, jobs, leftOut, kept, onBack }
         {kept && (
           <span
             tabIndex={0} className="flex shrink-0 cursor-help items-center gap-1 self-center rounded-xs border border-dashed border-brand-600 px-1.5 py-0.5 text-xs font-medium text-brand-700 max-sm:hidden"
-            title={kept.archivedAt !== undefined ? 'This list was finished or put away. It stays in this browser until you delete it in Explore.' : `This list is only in this browser, until ${lastDayOf(kept).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })} or until you finish it. What you change is saved in the jobs and stays.`}
+            title={`Made by ${madeBy(kept)}, for everybody in this project. ${isArchived || !kept.kept_until ? 'The list was finished or put away, and stays in the archive until somebody deletes it in Explore.' : `The list goes to the archive when nobody opens it for 14 days, which is ${new Date(kept.kept_until).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })} at the earliest.`} What you change is saved in the jobs and stays.`}
           >
             <Clock className="size-3.5" />
-            {kept.archivedAt !== undefined ? 'Archived' : `${plural(daysLeftOf(kept), 'day')} left`}
+            {isArchived || !kept.kept_until ? 'Archived' : `${plural(daysLeftOf(kept.kept_until), 'day')} left`}
           </span>
         )}
         {name !== null && <span className="truncate text-sm text-gray-700" title={name}>{name}</span>}

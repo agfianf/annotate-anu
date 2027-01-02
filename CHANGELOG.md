@@ -4,6 +4,23 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-02
+
+### Added
+
+- **Temporary sets are shared with the project:** the server keeps them, so everybody in the project sees the same list with who made each set, and the address of a set can be sent to a colleague. Annotators make sets and add to them. Who made a set or a maintainer finishes, archives and deletes it. How many images somebody opened is counted for each person. Two people can add to a set at once, and *Undo* takes out only what that press added. Who may annotate an image still depends on its job.
+- **Room for temporary sets:** the list of sets shows as a circle how many of the sets a project can have are there, and says when it is almost full. *Delete several* deletes many at once: your own, or any as a maintainer. A maintainer can change how many a project can have, from 1 to 1,000, and is told what a higher number costs.
+- **API:** `GET` and `POST /api/v1/projects/{id}/sets`, `PUT …/sets/limit`, `POST …/sets/delete`, and below it a single set, `/info`, `/additions` and `/opened`.
+
+### Changed
+
+- **Temporary sets, how long they are kept:** a set goes to the archive when nobody opened it for 14 days, and is not deleted any more. A project can have 200 sets instead of 20, with those in the archive, unless a maintainer chooses another number.
+- **Temporary sets made before this version** were only in the browser they were made in. The list of sets there offers to move them to the project.
+
+### Upgrading
+
+- There is one database migration, `e6f7a8b9c0d1`. It only adds five tables. Run `alembic upgrade head` in `apps/api-core/src` before the new `api-core` starts, because Explore asks for the sets.
+
 ## [0.10.0] - 2027-01-02
 
 ### Added
@@ -378,7 +395,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/agfianf/annotate-anu/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/agfianf/annotate-anu/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/agfianf/annotate-anu/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/agfianf/annotate-anu/compare/v0.7.0...v0.8.0

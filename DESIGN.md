@@ -65,7 +65,7 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 - **Place:** `ProjectName` (`components/projects/ProjectPath.tsx`) puts the name of a project in a detection box, in the colour of its picture. The box is drawn when the project is opened. A page below a section of a project has `ProjectPath` in front of its title: a line leaves the box and has a point at each step, project, section, page. Never a path of words with slashes next to the box.
   <!-- 2026-12-31: "better give effect like bbox detection animations with highlight colored and give path when tasks and jobs", then of a path with slashes: "i like detection drawer in project name but with the path it is feel unnatural" -->
 - **List:** `SearchField`, `FilterMenu`, `Choice`, `Button` with the variant `open`, `ActionsMenu`. The black `Button` is for the one next step of a page.
-- **State:** `StatusDot` for tasks and jobs, `StateDot` for anything else, such as a bucket or a run. `ProgressBar` and `ProgressLine` draw ticks. `EmptyState`, `ErrorState`.
+- **State:** `StatusDot` for tasks and jobs, `StateDot` for anything else, such as a bucket or a run. `ProgressBar` and `ProgressLine` draw ticks, and `ProgressRing` does for something that has a limit. `EmptyState`, `ErrorState`.
 - **Type:** `type-title`, `type-finding`, `type-name`, `type-figure`, `type-column`, then `text-sm`, and `text-xs text-gray-600` for details. No other sizes.
 - **Colour:** `bg-white` for the sheet, `bg-band` for strips and hovered rows, `border-rule` for every line, `bg-brand-50` for what is chosen.
 
@@ -86,7 +86,10 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
   <!-- 2027-01-01: "untuk yang terfilter object/images harusnya terhighlight" -->
 - **Filters are on the left, Analytics on the right,** each behind a folded strip at its edge. Width, height, channels and file size are in Analytics only.
   <!-- 2027-01-01: "+ Add chart seharusnya bisa hilang, di adakan aja di rightside untuk buka analytics" -->
-- **What was filtered or selected can be annotated together as a set,** across tasks and jobs. A set is a temporary list. The annotations stay those of the jobs, and an image that is fixed stays in the set. It has a tab of its own, says that it is temporary and how long it is kept, and ends only when somebody confirms it. What a button did to something out of sight is told where the button was, with a way to go there and one to undo it.
+- **What was filtered or selected can be annotated together as a set,** across tasks and jobs. A set is a temporary list. The annotations stay those of the jobs, and an image that is fixed stays in the set. It has a tab of its own, says that it is temporary and how long it is kept, and ends only when somebody confirms it. Everybody in the project sees it and who made it, and only that person or a maintainer ends it. What a button did to something out of sight is told where the button was, with a way to go there and one to undo it.
+  How full the list is stands in it as a circle of ticks (`ProgressRing`) with the numbers beside it. It gets amber from 80%, red when it is full, and a word for both.
+  <!-- 2027-01-02: "biarkan 200, dan tunjukkan loadsnya (dalam circle load), maintainer bisa menghapus beberapa jika ingin, atau bisa di atur maxnya, kasih warning makin tinggi makin apa gitu" -->
+  <!-- 2027-01-02: "simpan set di server aja biar bisa dibagi ke tim" -->
   <!-- 2027-01-02: "add to the set apa artinya? kok kek ngg terjadi apa-apa?", then "bikin lah list sesi set anotasi temporary yang kebukan beserta bisa di archive/delete sesinya" -->
   <!-- 2027-01-02: "enable auto-process but i still like to confirm set is okay [...] it will open new tabs! and its clear like temporary sets!" -->
   <!-- 2027-01-01: "Harus ada temporary annotate page yang bisa nampung hasil filter, atau selected images/objects [...] meskipun beda task/jobs!" -->

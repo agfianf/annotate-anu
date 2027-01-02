@@ -68,7 +68,7 @@ export function ExploreToolbar({
           <div className="hidden items-center sm:flex">
             <GridSlider value={gridSize} onChange={onGridSizeChange} />
           </div>
-          {bar.set && <SetsButton set={bar.set} />}
+          {bar.sets && <SetsButton set={bar.sets} canAnnotate={!!bar.set} />}
           {!bar.objects && <HighlightButton {...highlight} levelsClassName="left-0 sm:left-auto sm:right-0" />}
           <Button variant="outline" size="sm" onClick={onExport} aria-label="Export" title="Export" className="w-9 px-0">
             <Download />

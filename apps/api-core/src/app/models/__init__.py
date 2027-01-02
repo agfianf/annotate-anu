@@ -25,6 +25,13 @@ from app.models.export import exports, saved_filters
 from app.models.history import annotation_events, version_snapshots
 from app.models.image import images
 from app.models.image_quality import image_quality_metrics, quality_jobs
+from app.models.image_set import (
+    image_set_additions,
+    image_set_images,
+    image_set_limits,
+    image_set_opened,
+    image_sets,
+)
 from app.models.job import jobs
 from app.models.object_measures import detection_measures, segmentation_measures
 from app.models.prediction import prediction_runs, predictions
@@ -48,6 +55,12 @@ __all__ = [
     "jobs",
     # Images
     "images",
+    # Temporary sets
+    "image_sets",
+    "image_set_additions",
+    "image_set_images",
+    "image_set_opened",
+    "image_set_limits",
     # Annotations
     "image_tags",
     "detections",

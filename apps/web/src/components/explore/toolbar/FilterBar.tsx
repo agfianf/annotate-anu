@@ -39,8 +39,10 @@ interface FilterBarProps {
   onClearSelection: () => void;
   /** Sends a model over the selected images, or over all that match. Only for those who may start one. */
   onAutoLabel?: () => void;
-  /** Opens what the filters found on the annotation page. Only for those who may annotate. */
+  /** To make sets and add to them, for those who may annotate. */
   set?: AnnotateSetActions;
+  /** To see the sets of the project, for everybody. */
+  sets?: AnnotateSetActions;
   onCopyViewLink: () => void;
   onRefresh: () => void;
   /** Without the title of the project, its tabs and the wide menu. */

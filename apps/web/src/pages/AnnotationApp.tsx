@@ -94,7 +94,7 @@ function AnnotationApp() {
     saveState, isOnline, pendingEdits, saveNow, discardUnsaved, autoSaveConfig, setAutoSaveConfig, canEdit,
   } = storage
 
-  const [selectedLabelId, setSelectedLabelId] = useNewShapeLabel(labels, storage.job ? String(storage.job.project_id) : storage.set.set?.projectId ?? DEFAULT_PROJECT_ID)
+  const [selectedLabelId, setSelectedLabelId] = useNewShapeLabel(labels, storage.job ? String(storage.job.project_id) : storage.set.projectId ?? DEFAULT_PROJECT_ID)
   const work = useJobWork(storage.job, saveNow, search.from === 'qc' ? search.session : undefined)
   // In a set each image has a job of its own, and the next one may be open again
   const isReadOnly = setId === null ? work.isReadOnly : currentImageId !== null && !canEdit(currentImageId)
@@ -319,7 +319,10 @@ function AnnotationApp() {
       next: () => {
         // There is no next one, so the work may be done
         if (index >= 0 && index === images.length - 1 && work.canFinish) void work.handIn(true)
-        else if (index >= 0 && index === images.length - 1 && setWork.set && setWork.set.archivedAt === undefined) setWork.askToFinish(true)
+        else if (index >= 0 && index === images.length - 1 && setWork.set && !setWork.isArchived) {
+          if (setWork.set.can_manage) setWork.askToFinish(true)
+          else toast(`That was the last image. ${setWork.set.made_by ?? 'Who made it'} or a maintainer can finish the set.`, { id: 'end-of-set' })
+        }
         else goTo(index + 1)
       },
       previous: () => goTo(index - 1),
@@ -362,7 +365,7 @@ function AnnotationApp() {
     : error ? (
       <CanvasMessage kind="error" title={jobId ? 'This job could not be opened' : setId ? 'This set could not be opened' : 'The images could not be opened'}>
         <p className="max-w-prose">{error}</p>
-        {setId && !storage.set.set ? backToExplore : <button onClick={() => void retry()} className={dialogButton.confirm}>Try again</button>}
+        {setId && storage.set.isGone ? backToExplore : <button onClick={() => void retry()} className={dialogButton.confirm}>Try again</button>}
       </CanvasMessage>
     ) : currentImageId ? null
       : setId ? <CanvasMessage kind="empty" title="The images of this set are not in the project any more">{backToExplore}</CanvasMessage>
@@ -378,7 +381,7 @@ function AnnotationApp() {
         } : undefined}
         set={setId ? {
           project: setWork.project, readme: setWork.readme, name: setWork.name, images: images.length, jobs: storage.set.jobs.size, leftOut: setWork.leftOut && leftOutWords(setWork.leftOut, setWork.gone), onBack: leaving.leave,
-          kept: setWork.set, onFinish: setWork.set && setWork.set.archivedAt === undefined && images.length > 0 ? () => setWork.askToFinish(false) : undefined,
+          kept: setWork.kept, isArchived: setWork.isArchived, onFinish: setWork.set?.can_manage && !setWork.isArchived && images.length > 0 ? () => setWork.askToFinish(false) : undefined,
         } : undefined}
         exportBlocked={loading ? 'Still loading' : images.length === 0 ? 'There are no images yet' : !isOnServer && store.all().length === 0 ? 'There are no annotations to export yet' : undefined}
         importBlocked={loading ? 'Still loading' : images.length === 0 ? 'Upload the images first' : undefined}
@@ -545,7 +548,7 @@ function AnnotationApp() {
       {dialog?.name === 'simplify' && (
         <Suspense fallback={null}>
           <SimplifyDialog
-            places={dialog.places} projectId={storage.job?.project_id ?? storage.set.set?.projectId} onClose={closeDialog} onUpdate={actions.updateAnywhere}
+            places={dialog.places} projectId={storage.job?.project_id ?? storage.set.set?.project_id} onClose={closeDialog} onUpdate={actions.updateAnywhere}
             prepare={saveNow} onChanged={ids => void suggestions.refresh(ids)}
           />
         </Suspense>
