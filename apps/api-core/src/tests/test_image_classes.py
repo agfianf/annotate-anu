@@ -259,6 +259,42 @@ async def test_who_may_say_what_an_image_is(client, db_engine):
     assert (await client.put(url, json=body, headers=job.user["headers"])).status_code == 409
 
 
+async def test_the_answer_names_the_model_that_was_accepted(client, db_engine):
+    """Not the surest one that said the same."""
+    job = Sorting(client, db_engine)
+    asked = {"question": str(job.question["id"])}
+    job.change(projects, job.team["project"]["id"], model_settings={MODEL: asked, "another": asked})
+    await job.says("ripe", 0.99)
+    found = (await job.says("ripe", 0.7, model="another"))["questions"][0]["suggestions"]
+    chosen = next(s for s in found if s["model_id"] == "another")
+    answer = (await job.decide(chosen, "accept"))[0]["answer"]
+    assert (answer["model_name"], answer["confidence"]) == ("Another", 0.7)
+    assert job.states() == ["accepted", "accepted"]
+
+
+async def test_a_tag_that_moved_away_is_no_longer_suggested(client, db_engine):
+    job = Sorting(client, db_engine)
+    other, _ = job.ask("size")
+    await job.says("ripe")
+    job.change(tags, job.tags["ripe"]["id"], category_id=other["id"])
+    assert (await job.shown())["suggestions"] == []
+
+
+async def test_a_member_limited_to_another_job_sees_and_says_nothing(client, db_engine):
+    job = Sorting(client, db_engine)
+    limited = job.world.user()
+    other = job.world.job(job.world.task(job.team["project"]))
+    job.world.member(job.team["project"], limited, allowed_job_ids=[other["id"]])
+    path = f"/api/v1/images/{job.images[0]['id']}/classes"
+    assert (await client.get(path, headers=limited["headers"])).status_code == 403
+    answer = await client.put(
+        f"{path}/{job.question['id']}",
+        json={"tag_id": str(job.tags["ripe"]["id"])},
+        headers=limited["headers"],
+    )
+    assert answer.status_code == 403
+
+
 async def test_a_deleted_tag_takes_its_suggestions_along_and_an_image_without_a_file_has_no_part(
     client, db_engine
 ):

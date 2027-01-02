@@ -454,7 +454,7 @@ async function run({ name, body, alone }, browser) {
   }
 }
 
-const chosen = Object.entries(tests).filter(([name]) => name.includes(only)).map(([name, body]) => ({ name, body, alone: name.startsWith('magic') }))
+const chosen = Object.entries(tests).filter(([name]) => name.includes(only)).map(([name, body]) => ({ name, body, alone: name.startsWith('magic') || name.includes('class of the image') }))
 const failed = await runAll(chosen, { workers: +arg('workers', '8'), launch, run })
 console.log(failed ? `${failed} of ${chosen.length} failed` : `all ${chosen.length} passed`)
 process.exit(failed ? 1 : 0)

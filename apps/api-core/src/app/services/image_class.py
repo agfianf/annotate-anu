@@ -58,7 +58,10 @@ class ImageClassService:
                 question["answer"] = answer
         for suggestion in await ImageClassRepository.open_suggestions(connection, *place):
             question = found.get(suggestion["category_id"])
-            if question and (question["answer"] or {}).get("tag_id") != suggestion["tag_id"]:
+            if not question or (question["answer"] or {}).get("tag_id") == suggestion["tag_id"]:
+                continue
+            # A tag can move to another category, and is no answer to this question then
+            if any(choice["id"] == suggestion["tag_id"] for choice in question["choices"]):
                 question["suggestions"].append(suggestion)
         return list(found.values())
 
@@ -76,8 +79,9 @@ class ImageClassService:
         category_id: UUID,
         tag_id: UUID | None,
         user_id: UUID,
+        accepted: UUID | None = None,
     ) -> list[dict]:
-        """Give the image a class by hand. Models that said the same were right, those that said something else were corrected."""
+        """Give the image a class by hand, or with the suggestion `accepted`. Models that said the same were right, those that said something else were corrected."""
         place = await ImageClassService._hold(connection, image)
         choices = await ImageClassRepository.choices(connection, place[0], category_id)
         if not choices:
@@ -95,7 +99,7 @@ class ImageClassService:
             wrong = [s["id"] for s in is_open if s["tag_id"] != tag_id]
             await ImageClassRepository.set_state(connection, right, "accepted", user_id)
             await ImageClassRepository.set_state(connection, wrong, "corrected", user_id)
-            agreed = right[0] if right else None
+            agreed = accepted or (right[0] if right else None)
         now = [
             answer["tag_id"]
             for answer in await ImageClassRepository.answers(connection, *place)
@@ -182,7 +186,12 @@ class ImageClassService:
         if action == "accept":
             # The same as choosing it by hand, which also settles what other models said
             return await ImageClassService.answer(
-                connection, image, suggestion["category_id"], suggestion["tag_id"], user_id
+                connection,
+                image,
+                suggestion["category_id"],
+                suggestion["tag_id"],
+                user_id,
+                accepted=suggestion_id,
             )
         await ImageClassRepository.set_state(connection, [suggestion_id], "rejected", user_id)
         return await ImageClassService.questions(connection, image)
