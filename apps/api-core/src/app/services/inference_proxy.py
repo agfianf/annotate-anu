@@ -1,11 +1,13 @@
 """Service for proxying inference requests to model backends."""
 
+import asyncio
 import json
 import time
 
 import httpx
+from pydantic import ValidationError
 
-from app.helpers.images import upright_size
+from app.helpers.images import upright_for_a_model, upright_size
 from app.helpers.logger import logger
 from app.schemas.inference.response import (
     ClassificationResponse,
@@ -16,6 +18,11 @@ from app.schemas.inference.response import (
 )
 from app.schemas.models.base import ModelBase
 from app.services.moondream_proxy import MoondreamProxyService, speaks_moondream
+from app.services.standard_model import (
+    ModelAnswerError,
+    StandardModelService,
+    speaks_standard,
+)
 from app.services.vision_llm import VisionLlmService, speaks_chat
 
 
@@ -28,7 +35,8 @@ class InferenceProxyService:
 
     This service routes inference requests to either:
     - The built-in SAM3 API (api-inference)
-    - External BYOM model endpoints
+    - Models that follow the standard of this app, through StandardModelService
+    - Other BYOM model endpoints, whose answers are mapped
     - Vision LLMs behind the chat completions format, through VisionLlmService
     - Moondream, which has an API of its own, through MoondreamProxyService
 
@@ -46,6 +54,7 @@ class InferenceProxyService:
         self.sam3_url = sam3_url.rstrip("/")
         self.timeout = 120.0  # 2 minutes for model inference
         self._client: httpx.AsyncClient | None = None
+        self.standard = StandardModelService(self._get_client)
         self.vision_llm = VisionLlmService(self._get_client)
         self.moondream = MoondreamProxyService(self._get_client)
 
@@ -275,6 +284,9 @@ class InferenceProxyService:
         if model.id == "sam3":
             raise UnsupportedByModelError("SAM3 does not support auto-detection")
 
+        if speaks_standard(model):
+            return await self.standard.find(model, image_bytes, threshold, class_filter)
+
         # Check if this is a mock detector or mock segmenter
         is_mock_detector = (
             model.id == "mock-detector" or model.endpoint_url == "internal://mock-detector"
@@ -349,6 +361,9 @@ class InferenceProxyService:
         """
         if model.id == "sam3":
             raise UnsupportedByModelError("SAM3 does not support classification")
+
+        if speaks_standard(model):
+            return await self.standard.classify(model, image_bytes, top_k)
 
         # Check if this is a mock classifier (built-in or registered)
         is_mock = (
@@ -495,8 +510,10 @@ class InferenceProxyService:
         )
 
     @staticmethod
-    def _refuse_vision_llm(model: ModelBase) -> None:
+    def _refuse_other_formats(model: ModelBase) -> None:
         """What is posted as a form means nothing to them, whatever their capabilities say."""
+        if speaks_standard(model):
+            raise UnsupportedByModelError(f"Model {model.name} does not take prompts")
         if speaks_chat(model):
             raise UnsupportedByModelError(
                 f"Model {model.name} is a vision LLM, which finds objects by name and answers questions only"
@@ -530,7 +547,8 @@ class InferenceProxyService:
         ClassificationResponse
             Classification result
         """
-        self._refuse_vision_llm(model)
+        self._refuse_other_formats(model)
+        image_bytes = await asyncio.to_thread(upright_for_a_model, image_bytes)
 
         # Get custom endpoint path from config
         classification_path = "/classify"
@@ -562,32 +580,36 @@ class InferenceProxyService:
         elapsed_ms = (time.time() - start_time) * 1000
         logger.info(f"BYOM classification completed in {elapsed_ms:.0f}ms")
 
-        result = response.json()
-        # Handle both wrapped and unwrapped responses
-        if "data" in result:
-            result = result["data"]
-
         return self._normalize_classification_response(
-            result, response_mapping, model.id, elapsed_ms
+            self._answer_of(model, response), response_mapping, model, elapsed_ms
         )
+
+    @staticmethod
+    def _answer_of(model: ModelBase, response: httpx.Response) -> dict | list:
+        """What a server answered, whether or not it is wrapped in `data`."""
+        try:
+            answer = response.json()
+        except ValueError:
+            raise ModelAnswerError(f"The answer of {model.name} is not JSON") from None
+        return answer["data"] if isinstance(answer, dict) and "data" in answer else answer
 
     def _normalize_classification_response(
         self,
-        data: dict,
+        data: dict | list,
         response_mapping: dict | None,
-        model_id: str,
+        model: ModelBase,
         elapsed_ms: float,
     ) -> ClassificationResponse:
-        """Normalize external classification response.
+        """The answer of a classifier that does not follow the standard.
 
         Parameters
         ----------
-        data : dict
+        data : dict | list
             Raw API response data
         response_mapping : dict | None
             Custom field mapping configuration
-        model_id : str
-            Model identifier
+        model : ModelBase
+            The model that answered
         elapsed_ms : float
             Processing time in milliseconds
 
@@ -595,45 +617,56 @@ class InferenceProxyService:
         -------
         ClassificationResponse
             Normalized classification response
+
+        Raises
+        ------
+        ModelAnswerError
+            If no label with a score can be found in it
         """
         mapping = response_mapping or {}
 
-        # Extract predicted class
-        predicted_class = (
-            self._get_nested_value(data, mapping.get("predicted_class_field", "predicted_class"))
-            or ""
-        )
+        def named(field: str, usual: str):
+            return self._get_nested_value(data, mapping.get(field, usual))
 
-        # Extract confidence
-        confidence = (
-            self._get_nested_value(data, mapping.get("confidence_field", "confidence")) or 0.0
-        )
+        def first(entry: dict, *names: str):
+            return next((entry[name] for name in names if entry.get(name) is not None), None)
 
-        # Extract top-k predictions
-        raw_predictions = (
-            self._get_nested_value(data, mapping.get("top_k_field", "top_k_predictions")) or []
+        # The model server answers with `predictions`
+        listed = named("top_k_field", "top_k_predictions") or self._get_nested_value(
+            data, "predictions"
         )
-
-        top_k_predictions = []
-        for p in raw_predictions:
-            if isinstance(p, dict):
-                class_name = p.get("class_name") or p.get("label") or p.get("class") or ""
-                probability = p.get("probability") or p.get("score") or p.get("confidence") or 0.0
-                top_k_predictions.append(
-                    ClassPrediction(class_name=class_name, probability=probability)
+        try:
+            top = [
+                ClassPrediction(class_name=name, probability=probability)
+                for entry in (listed if isinstance(listed, list) else [])
+                if isinstance(entry, dict)
+                and (name := first(entry, "class_name", "label", "class"))
+                and (probability := first(entry, "probability", "score", "confidence")) is not None
+            ]
+            top.sort(key=lambda entry: -entry.probability)
+            winner = named("predicted_class_field", "predicted_class") or (
+                top[0].class_name if top else None
+            )
+            confidence = named("confidence_field", "confidence")
+            if confidence is None:
+                confidence = next((it.probability for it in top if it.class_name == winner), None)
+            if not winner or confidence is None:
+                raise ModelAnswerError(
+                    f"There is no label with a score in the answer of {model.name}"
                 )
-
-        # Extract full probability distribution if available
-        class_probabilities = data.get("class_probabilities", {})
-
-        return ClassificationResponse(
-            predicted_class=predicted_class,
-            confidence=confidence,
-            top_k_predictions=top_k_predictions,
-            class_probabilities=class_probabilities,
-            processing_time_ms=elapsed_ms,
-            model_id=model_id,
-        )
+            return ClassificationResponse(
+                predicted_class=winner,
+                confidence=confidence,
+                top_k_predictions=top,
+                class_probabilities=self._get_nested_value(data, "class_probabilities") or {},
+                processing_time_ms=elapsed_ms,
+                model_id=model.id,
+            )
+        except ValidationError as error:
+            logger.warning(f"Answer of {model.name}: {error}")
+            raise ModelAnswerError(
+                f"The answer of {model.name} has a label that is no text or a score that is not between 0 and 1"
+            ) from None
 
     async def _sam3_text_prompt(
         self,
@@ -808,7 +841,8 @@ class InferenceProxyService:
         InferenceResponse
             Normalized response
         """
-        self._refuse_vision_llm(model)
+        self._refuse_other_formats(model)
+        image_bytes = await asyncio.to_thread(upright_for_a_model, image_bytes)
 
         # Get custom endpoint path from config, default to /inference
         inference_path = "/inference"
@@ -859,12 +893,7 @@ class InferenceProxyService:
         elapsed_ms = (time.time() - start_time) * 1000
         logger.info(f"BYOM {mode} inference completed in {elapsed_ms:.0f}ms")
 
-        result = response.json()
-        # Handle both wrapped and unwrapped responses
-        if isinstance(result, dict) and "data" in result:
-            result = result["data"]
-
-        return self._normalize_byom_response(result, response_mapping)
+        return self._normalize_byom_response(self._answer_of(model, response), response_mapping)
 
     def _normalize_sam3_response(self, data: dict) -> InferenceResponse:
         """Normalize SAM3 response to standard format.

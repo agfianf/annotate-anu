@@ -18,7 +18,7 @@ import { byomClient } from '../src/lib/byom-client'
 import { modelEndpointUrl, modelServerClient } from '../src/lib/model-server-client'
 import { qcClient, type QCItem, type QCStats, type ROITile } from '../src/lib/qc-client'
 import ModelConfigPage from '../src/pages/ModelConfigPage'
-import type { ModelUpdateRequest, RegisteredModel } from '../src/types/byom'
+import type { ModelRegistrationRequest, ModelUpdateRequest, RegisteredModel } from '../src/types/byom'
 import { assert, until } from './regression-tools'
 
 const auth = { user: { id: 'u', role: 'admin' }, isAuthenticated: true } as never
@@ -203,10 +203,20 @@ async function checkModelFiles(passed: string[]) {
   input.dispatchEvent(new Event('change', { bubbles: true }))
   await until(() => host.textContent!.includes('best is replaced'))
   const [id, update] = updates[0] ?? []
-  assert(id === 'm' && update?.capabilities?.classes?.join() === 'car,bus' && update.capabilities.output_types.includes('polygon'), 'The registered model takes over what the new file can do')
+  assert(id === 'm' && update?.endpoint_config?.api_format === 'standard', 'The server asks the new file what it can do')
   assert(update.description === 'Finds objects with their outline, 2 classes' && refreshed === 1, 'Its description and the list on the page follow')
   close()
   passed.push('replacing a model file updates the classes of the registered model')
+
+  const added: ModelRegistrationRequest[] = []
+  byomClient.registerModel = async (request) => { added.push(request); return model }
+  const unused = show(<ModelFiles registered={[]} onRegistered={() => {}} />)
+  await until(() => !!unused.host.querySelector('[aria-label="Use best for annotating"]'))
+  unused.host.querySelector<HTMLButtonElement>('[aria-label="Use best for annotating"]')!.click()
+  await until(() => added.length === 1)
+  assert(added[0].endpoint_config?.api_format === 'standard' && !added[0].endpoint_config.response_mapping && !added[0].capabilities, 'It is registered by the standard, and the server asks it for the rest')
+  unused.close()
+  passed.push('a model file is registered by the standard')
 
   const asAnnotator = { user: { id: 'v', role: 'annotator' }, isAuthenticated: true } as never
   byomClient.listModels = async () => ({ models: [model], total: 1 })

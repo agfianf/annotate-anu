@@ -1,6 +1,6 @@
-/** What a model or a YOLO file can do, in words and in the settings of the server. */
+/** What a model or a YOLO file can do, in words. */
 
-import type { ModelCapabilities, OutputType } from '@/types/byom'
+import type { ModelCapabilities } from '@/types/byom'
 
 /** What a file can do follows from the kind of network in it. */
 const TASKS: Record<string, string> = {
@@ -18,19 +18,6 @@ export const describeFile = (task: string, classes: string[]) => `${describeTask
 const writtenByApp = /\d+ classes\)?$/
 /** Written by this page, now or before, rather than by a person. */
 export const isOwnDescription = (description?: string | null) => !description || writtenByApp.test(description)
-
-export function capabilitiesOf(task: string, classes: string[]) {
-  const isClassifier = task === 'classify'
-  return {
-    supports_text_prompt: false,
-    supports_bbox_prompt: false,
-    supports_auto_detect: !isClassifier,
-    supports_class_filter: !isClassifier,
-    supports_classification: isClassifier,
-    output_types: (task === 'segment' || task === 'obb' ? ['polygon', 'bbox'] : ['bbox']) as OutputType[],
-    classes,
-  }
-}
 
 const ABILITIES: [keyof ModelCapabilities, string][] = [
   ['supports_auto_detect', 'finds objects by itself'],

@@ -20,11 +20,14 @@ import { cn } from '@/lib/utils'
 import type { RegisteredModel } from '@/types/byom'
 import { columns, lastCell, middleCell } from './columns'
 import { StateDot } from '@/components/ui/StateDot'
-import { capabilitiesOf, describeFile, describeTask, isOwnDescription } from './model-words'
+import { describeFile, describeTask, isOwnDescription } from './model-words'
 
 type FileInfo = Pick<ServerModel, 'name' | 'task' | 'classes'>
 
 const read = async ({ name, task, classes }: FileInfo) => (task && classes ? { task, classes } : modelServerClient.info(name))
+
+/** The server asks the file itself what it can do. */
+const STANDARD = { api_format: 'standard' } as const
 
 async function register(file: FileInfo): Promise<void> {
   const { name } = file
@@ -33,17 +36,7 @@ async function register(file: FileInfo): Promise<void> {
     name,
     endpoint_url: modelEndpointUrl(name),
     description: describeFile(info.task, info.classes),
-    capabilities: capabilitiesOf(info.task, info.classes),
-    endpoint_config: {
-      inference_path: '/inference',
-      response_mapping: {
-        boxes_field: 'boxes',
-        scores_field: 'scores',
-        masks_field: 'masks',
-        labels_field: 'labels',
-        num_objects_field: 'num_objects',
-      },
-    },
+    endpoint_config: STANDARD,
   })
 }
 
@@ -52,7 +45,7 @@ async function updateRegistered(models: RegisteredModel[], file: FileInfo): Prom
   const { task, classes } = await read(file)
   for (const model of models) {
     await byomClient.updateModel(model.id, {
-      capabilities: { ...model.capabilities, ...capabilitiesOf(task, classes) },
+      endpoint_config: STANDARD,
       ...(isOwnDescription(model.description) ? { description: describeFile(task, classes) } : {}),
     })
   }

@@ -56,10 +56,10 @@ def channels_of(img: Image.Image) -> int:
     return (1 if is_grey else 3) + img.has_transparency_data
 
 
-def upright_file(path: Path) -> bytes:
-    """The file as it is, or a copy with the picture turned when it is stored differently from how it is shown."""
+def upright_bytes(content: bytes) -> bytes:
+    """The picture as it is, or a copy that is turned when it is stored differently from how it is shown."""
     try:
-        with Image.open(path) as img:
+        with Image.open(BytesIO(content)) as img:
             if is_turned(img):
                 out = BytesIO()
                 options = {"quality": 95, "subsampling": 0} if img.format == "JPEG" else {}
@@ -67,7 +67,20 @@ def upright_file(path: Path) -> bytes:
                 return out.getvalue()
     except (OSError, ValueError, SyntaxError):
         pass  # not readable as a picture: hand it over unchanged
-    return path.read_bytes()
+    return content
+
+
+def upright_for_a_model(content: bytes) -> bytes:
+    """`upright_bytes` of a picture that somebody else has to read. One that is too large to be turned here goes to the model unchanged."""
+    try:
+        return upright_bytes(content)
+    except Image.DecompressionBombError:
+        return content
+
+
+def upright_file(path: Path) -> bytes:
+    """`upright_bytes` of a file."""
+    return upright_bytes(path.read_bytes())
 
 
 def is_picture(content: bytes, extension: str, allowed: set[str]) -> bool:

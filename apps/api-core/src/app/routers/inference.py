@@ -29,6 +29,7 @@ from app.services.builtin_models import builtin_model
 from app.services.inference_proxy import InferenceProxyService, UnsupportedByModelError
 from app.services.mock_classifier import mock_classifier
 from app.services.moondream_proxy import speaks_moondream
+from app.services.standard_model import ModelAnswerError
 from app.services.vision_llm import VisionLlmError
 
 router = APIRouter(
@@ -110,14 +111,14 @@ async def get_model_by_id(
 
 
 #: What a model can fail with that is worth telling the user
-MODEL_FAILURES = (httpx.HTTPError, UnsupportedByModelError, VisionLlmError)
+MODEL_FAILURES = (httpx.HTTPError, UnsupportedByModelError, VisionLlmError, ModelAnswerError)
 
 
 def model_failure(model: ModelBase, error: Exception) -> HTTPException:
     """What to answer when a model fails: which model and how, not where it runs."""
     if isinstance(error, UnsupportedByModelError):
         return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
-    if isinstance(error, VisionLlmError):
+    if isinstance(error, VisionLlmError | ModelAnswerError):
         return HTTPException(status_code=error.status_code, detail=str(error))
     logger.error(f"Model {model.name} failed: {error}")
     if isinstance(error, httpx.HTTPStatusError):

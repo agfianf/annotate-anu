@@ -767,7 +767,7 @@ def _skills(model: dict[str, Any]) -> list[Skill]:
 
 def _is_moondream(model: dict[str, Any]) -> bool:
     """Moondream has an API of its own (`detectProvider` in the web app goes by the same signs)."""
-    if model["api_format"] == "openai_chat":
+    if model["api_format"] in ("openai_chat", "standard"):
         return False
     own = ("query", "detect", "segment", "ocr", "caption", "point")
     can = model["capabilities"] or {}

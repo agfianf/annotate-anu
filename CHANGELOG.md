@@ -4,6 +4,25 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **A standard for registered models:** a server that answers at `/info` and `/predict` is registered with its address and token alone. It says itself what it finds, and the health check takes over new labels and versions. When an answer does not follow the standard, the message says what is wrong with it. The guide to your own models (`docs/development/byom-integration.md`) describes it. So far it is chosen through the API, with `"api_format": "standard"`.
+- **API:** admins can ask a model about itself (`POST /api/v1/models/look`) and let it answer for one picture (`POST /api/v1/models/try`) before it is registered.
+- **Auto-label** keeps with each run which version of the model made it, if the model says so.
+
+### Changed
+
+- **Photos on their side** are turned upright before any registered model gets them, so that the positions fit what you see. Auto-label did that already, the annotation page did not.
+- `.pt` files that you upload or replace are registered by the new standard. Those from before keep working.
+
+### Fixed
+
+- **Classifiers from a `.pt` file** answer with a class. Before, the app said "Classified as ''" with 0%. A classifier whose answer holds no class is now an error instead of an empty one.
+
+### Upgrading
+
+- There are no database migrations and no new settings. Rebuild `model-server` together with `api-core`: new `.pt` files need both.
+
 ## [0.15.0] - 2027-01-02
 
 ### Changed

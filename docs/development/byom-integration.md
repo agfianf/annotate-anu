@@ -12,6 +12,54 @@ The web UI uses the registry and sends all prompts through the inference proxy.
 
 Hosted and self-hosted vision LLMs that speak the OpenAI chat completions format need no server of yours and no response mapping: see [Vision LLMs](#vision-llms). Neither does Moondream, which has an API of its own: see [Moondream](#moondream). The next section is about models with an endpoint of their own.
 
+## The Standard
+
+The simplest way to add a model of your own is a server with two paths. Then an address, a token if it needs one and `"endpoint_config": {"api_format": "standard"}` are all it takes to register it: labels and abilities come from the model. The code of the contract is `apps/api-core/src/app/schemas/models/standard.py`, and `apps/model-server` is an example that follows it.
+
+`GET {address}/info` says what the model is. It is the health check too: answer 200 when this model can answer and 503 when it is not loaded.
+
+```json
+{
+  "name": "traffic",
+  "version": "7",
+  "kind": "objects",
+  "labels": ["car", "bus"],
+  "max_batch": 8,
+  "outlines": true,
+  "threshold": 0.25,
+  "weights_sha256": "9f2c...",
+  "input": { "color": "rgb", "size": [640, 640], "resize": "letterbox" }
+}
+```
+
+`name`, `kind` and `labels` are required. `kind` is `objects` for a model that finds things and `labels` for one that sorts whole pictures.
+
+`POST {address}/predict` takes a multipart form with one or more files called `image`, and for `objects` an optional `threshold` from 0 to 1. The answer has one entry for each picture, in the same order:
+
+```json
+{
+  "results": [
+    { "objects": [{ "label": "car", "score": 0.93, "box": [120, 80, 410, 300], "polygon": [[120, 90], [400, 80], [410, 300]] }] },
+    { "objects": [] },
+    { "error": "not a picture" }
+  ]
+}
+```
+
+- `box` is `[x1, y1, x2, y2]` in pixels of the picture that was sent. `polygon` is one outline in the same pixels and may be left out.
+- `label` is a name from `labels`, never a number.
+- A model of the kind `labels` answers `{"scores": {"ripe": 0.91, "unripe": 0.09}}` instead: every label, each from 0 to 1, together 1.
+- A picture that cannot be read gets an `error` in its place, with status 200. An error of the whole request has a real status and a sentence in `message`.
+- The same picture has to get the same answer alone and among others.
+
+Pictures arrive upright and in their original size. Everything a model was trained on is up to its server: the order of the colours, the size, the normalization and what is behind transparent parts. Open pictures the way the training code does. OpenCV gives blue, green, red, while Pillow gives red, green, blue, and a model that gets the wrong one still answers, only worse.
+
+The app sends one picture at a time for now.
+
+To see what a model says and answers before it is registered, an admin sends its address to `POST /api/v1/models/look`, and the same together with a picture to `POST /api/v1/models/try`.
+
+The rest of this page is about servers that do not follow the standard.
+
 ## Required Endpoint Behavior
 
 Your endpoint must accept an image and return a JSON payload that includes:
@@ -23,7 +71,7 @@ Your endpoint must accept an image and return a JSON payload that includes:
 
 If your response uses different field names, map them with `response_mapping`.
 
-The endpoint receives the image file as it was uploaded. Phones store many photos on their side with an EXIF note how to turn them; apply that note before running the model (`ImageOps.exif_transpose` in Pillow), because positions must refer to the picture as a browser shows it. SAM3 and model-server do this already.
+The endpoint receives the picture upright. Photos that phones store on their side are turned before they are sent, because positions must refer to the picture as a browser shows it.
 
 ## Register a Model
 

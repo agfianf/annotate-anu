@@ -17,6 +17,7 @@ test('other models are told apart as before', () => {
   assert.equal(detectProvider(model({ endpoint_url: 'https://api.moondream.ai/v1' })), 'moondream')
   assert.equal(detectProvider(model({ api_format: 'multipart', capabilities: { ...NOTHING, supports_detect: true } })), 'moondream')
   assert.equal(detectProvider(model({ api_format: 'multipart' })), 'byom')
+  assert.equal(detectProvider(model({ api_format: 'standard', endpoint_url: 'http://not-moondream:8000' })), 'byom')
   assert.equal(detectProvider(model({ capabilities: null })), 'byom')
 })
 

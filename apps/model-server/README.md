@@ -33,18 +33,19 @@ runtime injects the host driver.
 | POST | `/models/upload` | Upload a `.pt` (field `file`) |
 | DELETE | `/models/{name}` | Remove a `.pt` |
 | GET | `/models/{name}/health` | Per-model health (BYOM health check) |
-| GET | `/models/{name}/info` | Task and class names |
-| POST | `/models/{name}/inference` | Detection/segmentation (BYOM inference) |
-| POST | `/models/{name}/classify` | Classification, for `-cls` models |
+| GET | `/models/{name}/info` | What the model is: kind, labels, hash of the weights |
+| POST | `/models/{name}/predict` | 1 to 8 pictures, for every kind of model |
+| POST | `/models/{name}/inference` | Detection/segmentation, for models registered before the standard |
+| POST | `/models/{name}/classify` | Classification, for models registered before the standard |
 
 ## Registering by hand
 
 The panel in Model Configuration does this for you. To do it manually:
 
 - Endpoint URL: `http://localhost:8002/models/<name>`
-- Inference path: `/inference`
-- Health path: `/health`
-- Response mapping: `boxes`, `scores`, `masks`, `labels`, `num_objects`
+- `endpoint_config`: `{"api_format": "standard"}`
+
+`/info` and `/predict` follow the standard for registered models, which `docs/development/byom-integration.md` describes. Pictures of several sizes in one request are run apart, because Ultralytics pads a mixed batch in another way than a single picture.
 
 `/inference` accepts multipart `image` plus form fields `mode`, `threshold`,
 `class_filter` (JSON array or comma list) and `return_visualization`, and returns:

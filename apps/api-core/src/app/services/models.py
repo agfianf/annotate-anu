@@ -1,7 +1,11 @@
 """Service layer for model registry business logic."""
 
+import time
 from datetime import datetime, timezone
 
+import httpx
+from fastapi import HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.helpers.logger import logger
@@ -13,10 +17,35 @@ from app.schemas.models import (
     ModelCreatePayload,
     ModelUpdatePayload,
 )
-from app.schemas.models.payload import EndpointConfig
-from app.schemas.models.response import ModelHealthResponse, ModelResponse
+from app.schemas.models.payload import EndpointConfig, ModelTryPayload
+from app.schemas.models.response import ModelHealthResponse, ModelResponse, ModelTryResponse
+from app.schemas.models.standard import ModelInfo
 from app.services.health_checker import HealthChecker
+from app.services.inference_proxy import InferenceProxyService, UnsupportedByModelError
 from app.services.moondream_proxy import address, speaks_moondream
+from app.services.standard_model import ModelAnswerError, info_of, read_info, speaks_standard
+from app.services.vision_llm import VisionLlmError, speaks_chat
+
+#: A server may open its model only when it is asked about it
+FIRST_ANSWER_SECONDS = 60.0
+
+
+def _as_stored(info: ModelInfo, config: dict | None) -> dict:
+    """What is kept of a model that follows the standard. What it can do follows from what it says, so nobody has to fill it in."""
+    return {
+        "endpoint_config": (config or {}) | {"info": info.model_dump()},
+        "capabilities": info.capabilities().model_dump(),
+    }
+
+
+def _said_by(response: httpx.Response) -> str:
+    """The sentence in an error, wherever a server puts it."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    said = body.get("message") or body.get("detail") if isinstance(body, dict) else None
+    return said[:300] if isinstance(said, str) else ""
 
 
 class ModelService:
@@ -78,7 +107,9 @@ class ModelService:
             Public model response
         """
         api_format = (model.endpoint_config or {}).get("api_format", "multipart")
-        return ModelResponse(**model.model_dump(exclude={"auth_token"}), api_format=api_format)
+        return ModelResponse(
+            **model.model_dump(exclude={"auth_token"}), api_format=api_format, info=info_of(model)
+        )
 
     async def get_all(
         self, connection: AsyncConnection, include_inactive: bool = False
@@ -164,18 +195,23 @@ class ModelService:
         # Transform payload
         data = payload.transform()
 
-        # Check health
         endpoint_url = str(payload.endpoint_url)
-        is_healthy, _, _ = await self._ask_health(
-            # Not in the database yet, so it has no id and no dates
-            ModelBase.model_construct(**data | {"capabilities": payload.capabilities})
-        )
+        # Not in the database yet, so it has no id and no dates
+        asked = ModelBase.model_construct(**data | {"capabilities": payload.capabilities})
+        if speaks_standard(asked):
+            info = await self.look(endpoint_url, payload.auth_token)
+            data |= _as_stored(info, data["endpoint_config"])
+            is_healthy = True
+        else:
+            is_healthy, _, _ = await self._ask_health(asked)
 
         data["is_healthy"] = is_healthy
         data["last_health_check"] = datetime.now(timezone.utc)
 
         config = payload.endpoint_config
-        if payload.capabilities is None and config and config.api_format == "openai_chat":
+        if speaks_standard(asked):
+            pass  # It has just told them
+        elif payload.capabilities is None and config and config.api_format == "openai_chat":
             # Its API has no address that tells them, and every vision LLM can do these
             data["capabilities"] = ModelCapabilities(
                 supports_text_prompt=True, supports_query=True
@@ -231,6 +267,21 @@ class ModelService:
                 data["auth_token"] = None
                 token_removed = bool(stored.auth_token)
 
+        # A model that follows the standard says itself what it can do
+        if data.keys() & {"endpoint_url", "auth_token", "endpoint_config", "capabilities"}:
+            stored = await self.repo.get_by_id(connection, model_id)
+            changed = stored.model_copy(
+                update={
+                    key: data[key]
+                    for key in ("endpoint_url", "auth_token", "endpoint_config")
+                    if key in data
+                }
+            )
+            if speaks_standard(changed):
+                info = await self.look(changed.endpoint_url, changed.auth_token)
+                data |= _as_stored(info, changed.endpoint_config)
+                data |= {"is_healthy": True, "last_health_check": datetime.now(timezone.utc)}
+
         # Update in database
         model = await self.repo.update(connection, model_id, data)
 
@@ -264,6 +315,77 @@ class ModelService:
 
         return result
 
+    async def look(self, endpoint_url: str, auth_token: str | None) -> ModelInfo:
+        """What a model says about itself. Answers 422 with the reason when that gives nothing."""
+        try:
+            return await read_info(
+                self.health_checker._get_client(), endpoint_url, auth_token, FIRST_ANSWER_SECONDS
+            )
+        except ModelAnswerError as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+
+    async def try_out(
+        self,
+        proxy: InferenceProxyService,
+        payload: ModelTryPayload,
+        picture: bytes,
+        media_type: str,
+        threshold: float | None,
+        text_prompt: str,
+    ) -> ModelTryResponse:
+        """Ask a model about one picture before it is registered. Nothing is kept, and what goes wrong is part of the answer."""
+        data = payload.model_dump(exclude={"capabilities"})
+        model = ModelBase.model_construct(
+            **data, id="", description=None, capabilities=payload.capabilities
+        )
+        if speaks_standard(model):
+            try:
+                info = await self.look(model.endpoint_url, model.auth_token)
+            except HTTPException as error:
+                return ModelTryResponse(problem=error.detail, took_ms=0)
+            model.endpoint_config = _as_stored(info, model.endpoint_config)["endpoint_config"]
+            model.capabilities = info.capabilities()
+            threshold = info.threshold if threshold is None else threshold
+        can = model.capabilities or ModelCapabilities(supports_auto_detect=True)
+        finds_by_itself = can.supports_auto_detect and not speaks_chat(model)
+        sorts = can.supports_classification and not finds_by_itself
+        answer = ModelTryResponse(kind="labels" if sorts else "objects", took_ms=0)
+        file = (picture, f"picture.{media_type.rpartition('/')[2]}", media_type)
+        level = 0.5 if threshold is None else threshold
+        begun = time.monotonic()
+        try:
+            if speaks_moondream(model):
+                answer.problem = "Moondream can only be tried after it is registered"
+            elif sorts:
+                answer.classified = await proxy.classify(model, *file)
+            elif finds_by_itself:
+                answer.found = await proxy.auto_detect(model, *file, level, None, False)
+            elif not text_prompt.strip():
+                answer.problem = f"{model.name} finds what it is asked for. Say what to look for"
+            else:
+                answer.found = await proxy.text_prompt(
+                    model, *file, text_prompt, level, 0.5, 1.5, False
+                )
+        except (ModelAnswerError, UnsupportedByModelError, VisionLlmError) as error:
+            answer.problem = str(error)
+        except httpx.HTTPStatusError as error:
+            said = _said_by(error.response)
+            answer.problem = f"{model.name} answered with HTTP {error.response.status_code}" + (
+                f": {said}" if said else ""
+            )
+        except httpx.TimeoutException:
+            answer.problem = f"{model.name} took too long to answer"
+        except httpx.HTTPError as error:
+            logger.warning(f"Trying {model.endpoint_url} failed: {error}")
+            answer.problem = f"{model.name} could not be reached"
+        except ValidationError as error:
+            logger.warning(f"Trying {model.endpoint_url} gave something else: {error}")
+            answer.problem = (
+                f"The answer of {model.name} could not be read. Check the names of its fields"
+            )
+        answer.took_ms = (time.monotonic() - begun) * 1000
+        return answer
+
     async def _ask_health(self, model: ModelBase) -> tuple[bool, str, float | None]:
         """Whether a model answers, what it said and after how many milliseconds."""
         usual = EndpointConfig.model_fields["health_path"].default
@@ -274,6 +396,31 @@ class ModelService:
             ask_first = address(model, "models")
         return await self.health_checker.check_health(
             model.endpoint_url, model.auth_token, health_path=health_path, ask_first=ask_first
+        )
+
+    async def _ask_again(self, model: ModelBase) -> tuple[bool, str, float | None, dict]:
+        """The health of a model that follows the standard, and what to store if it now says something else about itself."""
+        begun = time.monotonic()
+        try:
+            info = await read_info(
+                self.health_checker._get_client(),
+                model.endpoint_url,
+                model.auth_token,
+                self.health_checker.timeout,
+            )
+        except ModelAnswerError as error:
+            return False, str(error), None, {}
+        took_ms = (time.monotonic() - begun) * 1000
+        before = info_of(model)
+        if before and before.kind != info.kind:
+            now = "finds objects" if info.kind == "objects" else "sorts whole images"
+            return False, f"It now {now}, so it has to be registered again", took_ms, {}
+        news = {} if info == before else _as_stored(info, model.endpoint_config)
+        return (
+            True,
+            "Healthy" + (f": version {info.version}" if info.version else ""),
+            took_ms,
+            news,
         )
 
     async def check_health(self, connection: AsyncConnection, model_id: str) -> ModelHealthResponse:
@@ -295,13 +442,23 @@ class ModelService:
         model = await self.repo.get_by_id(connection, model_id)
 
         # Perform health check
-        is_healthy, status_msg, response_time_ms = await self._ask_health(model)
+        news: dict = {}
+        if speaks_standard(model):
+            is_healthy, status_msg, response_time_ms, news = await self._ask_again(model)
+            now = await self.repo.get_by_id(connection, model_id)
+            if (now.endpoint_url, now.endpoint_config) != (
+                model.endpoint_url,
+                model.endpoint_config,
+            ):
+                news = {}  # An admin changed it while it was asked, and that counts
+        else:
+            is_healthy, status_msg, response_time_ms = await self._ask_health(model)
 
         # Update health status in database
         await self.repo.update(
             connection,
             model_id,
-            {"is_healthy": is_healthy, "last_health_check": datetime.now(timezone.utc)},
+            {"is_healthy": is_healthy, "last_health_check": datetime.now(timezone.utc)} | news,
         )
 
         # Committed first, or a reader in between would put the old row back in the cache

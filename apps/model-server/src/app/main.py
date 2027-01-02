@@ -1,14 +1,16 @@
 """Generic BYOM-compatible server for local Ultralytics/YOLO weights.
 
 Each .pt file in MODELS_DIR is served at /models/{name}, which is the URL to
-register in the app as a BYOM endpoint.
+register in the app as a BYOM endpoint. It follows the standard for registered models
+with /info and /predict. /inference and /classify are for models that were registered before.
 """
 
 import json
 import logging
 import os
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -26,6 +28,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(HTTPException)
+async def _http_error(_request: Request, exc: HTTPException):
+    """The standard has the sentence in `message`. `detail` is what api-core reads for the files."""
+    return JSONResponse({"detail": exc.detail, "message": exc.detail}, exc.status_code, exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def _wrong_field(_request: Request, exc: RequestValidationError):
+    first = exc.errors()[0]
+    sentence = f"{'.'.join(str(part) for part in first['loc'][1:])}: {first['msg']}"
+    return JSONResponse({"detail": sentence, "message": sentence}, 422)
 
 
 def _load_or_404(name: str) -> registry.LoadedModel:
@@ -120,7 +135,24 @@ async def model_health(name: str):
 @app.get("/models/{name}/info")
 async def model_info(name: str):
     loaded = _load_or_404(name)
-    return {"name": loaded.name, "task": loaded.task, "classes": loaded.class_names}
+    return {"task": loaded.task, "classes": loaded.class_names, **inference.describe(loaded)}
+
+
+@app.post("/models/{name}/predict")
+async def model_predict(
+    name: str,
+    image: list[UploadFile] = File(...),
+    threshold: float = Form(inference.THRESHOLD, ge=0, le=1),
+):
+    loaded = _load_or_404(name)
+    if len(image) > inference.MAX_BATCH:
+        raise HTTPException(status_code=413, detail=f"At most {inference.MAX_BATCH} pictures in one request")
+    contents = [await file.read() for file in image]
+    try:
+        return JSONResponse({"results": inference.predict(loaded, contents, threshold)})
+    except Exception as exc:
+        logger.exception("Prediction failed")
+        raise HTTPException(status_code=500, detail="The model failed on these pictures") from exc
 
 
 @app.post("/models/{name}/inference")
