@@ -15,6 +15,7 @@ const routes = (kind: KindId) => exchangesOf(kind, { address: '{address}', hasTo
 const COMMON_RULES = [
   'Positions are in pixels of the picture as it was received, from its top left corner, not of the model\'s input. Undo every resize and padding.',
   'Pictures are JPEG or PNG, arrive upright and without a note on how to turn them. Do not turn them.',
+  'They come in their original size. Accept at least 50 MB and 100 megapixels for one picture, and answer within 2 minutes.',
 ]
 
 const rulesOf = (kind: KindId): string[] => {
@@ -31,11 +32,12 @@ const rulesOf = (kind: KindId): string[] => {
     'Errors have a real HTTP status and {"error": {"message": "one sentence"}}.',
   ]
   return [
+    kind === 'classifier' ? '"kind" is always "labels" for a model of this kind.' : `"kind" is always "objects" for a model of this kind, and "outlines" is ${kind === 'segmenter'}.`,
     ...(kind === 'classifier' ? COMMON_RULES.slice(1) : COMMON_RULES),
-    '"image" can come several times in one request, from 1 to "max_batch", which /info may name and which is 1 otherwise. "results" has one entry for each picture, in the order received, also for a single picture.',
-    'A picture that cannot be read gets {"error": "short reason"} in its place. The others are still answered, with status 200.',
+    '"image" can come several times in one request, from 1 to "max_batch", which /info may name and which is 1 otherwise. Leave it at 1 if you are not sure. "results" has one entry for each picture, in the order received, also for a single picture.',
+    'A picture that cannot be read gets {"error": "short reason"} in its place. The others are still answered, with status 200, also when no picture could be read.',
     'A picture gets the same answer alone and among others, from the same code and the same weights.',
-    ...(kind === 'classifier' ? ['Apply softmax exactly once. Check whether the model does it already.'] : ['"threshold" is optional, from 0 to 1. Without it use the one of the model and name it in /info as "threshold".']),
+    ...(kind === 'classifier' ? ['Apply softmax exactly once. Check whether the model does it already.'] : ['"threshold" is optional, from 0 to 1. Objects with that score or a higher one are in the answer. Without it use the one of the model and name it in /info as "threshold".']),
     'GET /info answers 200 only when the model is loaded and can answer, and 503 until then. It may also name "weights_sha256", and "input" with how a picture is prepared, such as {"color": "rgb", "size": [640, 640], "resize": "letterbox"}.',
     'Errors of the whole request have a real HTTP status and {"message": "one sentence"}: 401 wrong token, 404 no such model, 413 too many or too large, 422 a field is wrong, 503 busy or loading, 500 the model failed.',
   ]
@@ -79,7 +81,7 @@ export function promptFor(kind: KindId, way: Way, example = ''): string {
     `# An endpoint for my model: ${nameOfKind(kind)}`,
     `I want to use my model in an annotation app. The app calls an address and expects the requests and answers below. ${what}`,
     way === 'build' ? (kind === 'visionLlm' ? 'If the weights run in vLLM or Ollama, use that instead of writing a server: they have this format already.' : BUILD_FIRST) : convertFirst(kind, example.trim()),
-    `## Then build these routes\n\n{address} is where this model is reached, such as ${EXAMPLE_ADDRESS[kind]}. With several models on one server, each has its own. If a token is required, read it from "Authorization: Bearer <token>".`,
+    `## Then build these routes\n\n{address} is where this model is reached, such as ${EXAMPLE_ADDRESS[kind]}. With several models on one server, each has its own. Ask me for the name of the model if you do not find it. If a token is required, every route reads it from "Authorization: Bearer <token>", although the commands below leave it out. Ask me whether one is.`,
     routes(kind),
     `## Rules\n\n${rulesOf(kind).map(rule => `- ${rule}`).join('\n')}`,
     `## Finally, test it and show me the results\n\n${[...testsOf(kind, way), 'Run each curl command above against the running server, with a real photo.'].map((test, i) => `${i + 1}. ${test}`).join('\n')}\n\nThen tell me the address to enter in the app. The server of the app must be able to reach it, so listen on 0.0.0.0 and not only on localhost.`,
