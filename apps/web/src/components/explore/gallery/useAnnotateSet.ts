@@ -4,11 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { addedWords, addressOfSet, shortened } from '@/lib/annotate-set';
+import { addedWords, addressOfSet, shortened, USUAL_SETS } from '@/lib/annotate-set';
 import { setsApi, type SetInfo, type SetRequest } from '@/lib/api-client';
 import { describeServiceError } from '@/lib/api-error';
 import { openSetTab } from '@/lib/set-tab';
-import { keepSetInfo, prefetchFirstOf, setsQuery, wantedSetQuery } from '@/lib/set-queries';
+import { keepSetInfo, keepSetLimit, prefetchFirstOf, setsQuery, wantedSetQuery } from '@/lib/set-queries';
 
 const NO_SETS: SetInfo[] = [];
 
@@ -99,6 +99,9 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
     /** Those that are not in the archive, the newest first. */
     working,
     archived: sets.filter(({ archived_at }) => archived_at !== null),
+    /** How many the project can have, with those in the archive. */
+    limit: data?.limit ?? USUAL_SETS,
+    canChangeLimit: data?.can_change_limit ?? false,
     busy,
     prepare,
     open,
@@ -145,9 +148,17 @@ export function useAnnotateSet({ projectId, wanted, buildShareUrl }: AnnotateSet
       const set = await asked(isArchived ? 'The set is not archived.' : 'The set is still in the archive.', () => setsApi.archive(projectId, setId, isArchived));
       if (set) keep(setId, set);
     },
-    remove: async (setId: string) => {
-      const isGone = await asked('The set is not deleted.', () => setsApi.delete(projectId, setId).then(() => true));
-      if (isGone) keep(setId, null);
+    /** All of them or none. */
+    remove: async (setIds: string[]) => {
+      const isGone = await asked(setIds.length === 1 ? 'The set is not deleted.' : 'None of the sets is deleted.', () => setsApi.deleteSeveral(projectId, setIds).then(() => true));
+      if (isGone) setIds.forEach((id) => keep(id, null));
+    },
+    /** False after saying what went wrong. */
+    setLimit: async (wantedLimit: number) => {
+      const limit = await asked('The limit stays as it was.', () => setsApi.setLimit(projectId, wantedLimit));
+      if (limit === null) return false;
+      keepSetLimit(queryClient, projectId, limit);
+      return true;
     },
   };
 }

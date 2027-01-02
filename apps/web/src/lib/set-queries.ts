@@ -68,6 +68,14 @@ export function keepSetInfo(client: QueryClient, projectId: string, setId: strin
   tellTabsOfSets()
 }
 
+/** What a maintainer chose, for the lists on screen and the other tabs. */
+export function keepSetLimit(client: QueryClient, projectId: string, limit: number): void {
+  const { queryKey } = setsQuery(projectId)
+  void client.cancelQueries({ queryKey })
+  client.setQueryData(queryKey, (old) => old && { ...old, limit })
+  tellTabsOfSets()
+}
+
 /** After a change in another tab. */
 export const outdateSetLists = (client: QueryClient): void => void client.invalidateQueries({ queryKey: [LIST] })
 

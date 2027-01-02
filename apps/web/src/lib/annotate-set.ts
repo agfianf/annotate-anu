@@ -11,6 +11,9 @@ import type { SetAdded, SetInfo } from './api-client.ts'
 export const MOST_IMAGES_IN_SET = 2000
 /** As many chosen boxes and polygons as it takes. */
 export const MOST_OBJECTS_IN_SET = 5000
+/** How many sets a project can have, with those in the archive, unless a maintainer chose another number, and the highest one to choose. */
+export const USUAL_SETS = 200
+export const MOST_SETS = 1000
 /** As long a name as the server takes. */
 const MOST_LETTERS = 2000
 

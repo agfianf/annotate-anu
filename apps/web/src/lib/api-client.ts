@@ -1178,6 +1178,14 @@ export interface ResolvedSet {
 }
 
 /** A temporary set that the project keeps, without its images. */
+export interface SetList {
+  /** The newest first, with those in the archive. */
+  sets: SetInfo[];
+  /** How many the project can have, with those in the archive. */
+  limit: number;
+  can_change_limit: boolean;
+}
+
 export interface SetInfo {
   id: string;
   project_id: number;
@@ -1224,8 +1232,8 @@ export interface SetAdded {
 
 /** Edits on the images of a set are saved in the job that the image is in, with `jobsApi.syncAnnotations`. */
 export const setsApi = {
-  async list(projectId: string): Promise<{ sets: SetInfo[]; limit: number }> {
-    const response = await apiClient.get<ApiResponse<{ sets: SetInfo[]; limit: number }>>(`/api/v1/projects/${projectId}/sets`);
+  async list(projectId: string): Promise<SetList> {
+    const response = await apiClient.get<ApiResponse<SetList>>(`/api/v1/projects/${projectId}/sets`);
     return response.data.data;
   },
 
@@ -1249,9 +1257,14 @@ export const setsApi = {
     return response.data.data;
   },
 
-  /** Only the list. Its images and their annotations stay. */
-  async delete(projectId: string, setId: string): Promise<void> {
-    await apiClient.delete(`/api/v1/projects/${projectId}/sets/${setId}`);
+  /** All of them or none. Only the lists: their images and annotations stay. */
+  async deleteSeveral(projectId: string, setIds: string[]): Promise<void> {
+    await apiClient.post(`/api/v1/projects/${projectId}/sets/delete`, { set_ids: setIds });
+  },
+
+  async setLimit(projectId: string, limit: number): Promise<number> {
+    const response = await apiClient.put<ApiResponse<{ limit: number }>>(`/api/v1/projects/${projectId}/sets/limit`, { limit });
+    return response.data.data.limit;
   },
 
   async add(projectId: string, setId: string, addition: { request: SetRequest; why: string }): Promise<SetAdded> {
