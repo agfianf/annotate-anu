@@ -14,6 +14,7 @@ import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { SearchField } from '@/components/ui/SearchField';
 import { Toolbar } from '@/components/ui/Toolbar';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { adminApi, type User } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { plural } from '@/lib/format';
@@ -22,6 +23,7 @@ import { usersQuery } from '@/lib/queries';
 const displayName = (user: User) => user.full_name || user.username;
 
 export default function AdminPage() {
+  usePageTitle('Users');
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
   const { data: users, error, isFetching, refetch } = useQuery(usersQuery);

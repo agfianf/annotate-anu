@@ -4,6 +4,7 @@ import { Link, useRouter, type ErrorComponentProps } from '@tanstack/react-route
 import { Loader2, Search } from '@/components/ui/icons';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 export function PageLoading() {
   return (
@@ -15,6 +16,7 @@ export function PageLoading() {
 }
 
 export function NotFoundPage() {
+  usePageTitle('Page not found');
   return (
     <main className="flex min-h-[70vh] items-center justify-center p-6">
       <EmptyState

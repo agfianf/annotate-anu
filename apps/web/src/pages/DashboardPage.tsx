@@ -17,6 +17,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWarmUp } from '@/hooks/useWarmUp';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { activityQuery, isWithoutActivity } from '@/lib/activity';
 import { longestFirst, waitingJobs, type MyWork } from '@/lib/my-work';
 import { projectOverviewQuery } from '@/lib/previews';
@@ -35,6 +36,7 @@ function planOf(work: MyWork) {
 }
 
 export default function DashboardPage() {
+  usePageTitle('Home');
   const { user } = useAuth();
   const [isCreating, setIsCreating] = useState(false);
 

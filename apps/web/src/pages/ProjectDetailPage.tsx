@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Suspense, type ReactNode } from 'react';
-import ProjectTabs, { type ProjectTabId } from '@/components/ProjectTabs';
+import ProjectTabs from '@/components/ProjectTabs';
 import { ConfigSkeleton } from '@/components/project-config/ConfigSkeleton';
 import { TableSkeleton } from '@/components/table/DataTable';
 import { BackLink } from '@/components/ui/BackLink';
@@ -13,8 +13,10 @@ import { PageBody, PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useExploreView } from '@/contexts/ExploreViewContext';
 import { useWarmExplore } from '@/hooks/useWarmUp';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import type { ProjectDetail } from '@/lib/api-client';
 import { formatDate, plural } from '@/lib/format';
+import { PROJECT_TABS, type ProjectTabId } from '@/lib/project-tabs';
 import { projectQuery } from '@/lib/queries';
 import { TasksSkeleton } from '@/components/tasks/TasksSkeleton';
 import { cn } from '@/lib/utils';
@@ -70,15 +72,16 @@ export default function ProjectDetailPage() {
   // Others who open the address of a form get the list
   const canManage = !project || project.user_role === 'owner' || project.user_role === 'maintainer';
   /** A page below a section, with a way back to it instead of the sections. */
-  const below: { tab: ProjectTabId; section: string; all: string; title: ReactNode; isWide?: boolean } | null =
+  const below: { tab: ProjectTabId; section: string; all: string; /** For the browser tab. */ name: string; title: ReactNode; isWide?: boolean } | null =
     activeTab === 'auto-label' && search.run === 'new' && canManage
-      ? { tab: 'auto-label', section: 'Auto-label', all: 'All runs', title: 'New run', isWide: true }
+      ? { tab: 'auto-label', section: 'Auto-label', all: 'All runs', name: 'New run', title: 'New run', isWide: true }
       : activeTab === 'versions' && search.version === 'new' && canManage
-        ? { tab: 'versions', section: 'Versions', all: 'All versions', title: <span className="block truncate">Create version <span id={PROJECT_TITLE_ID} /></span> }
+        ? { tab: 'versions', section: 'Versions', all: 'All versions', name: 'Create version', title: <span className="block truncate">Create version <span id={PROJECT_TITLE_ID} /></span> }
         : activeTab === 'versions' && search.version && search.from
-          ? { tab: 'versions', section: 'Versions', all: 'All versions', title: 'Compare', isWide: true }
+          ? { tab: 'versions', section: 'Versions', all: 'All versions', name: 'Compare versions', title: 'Compare', isWide: true }
           : null;
   const showHeader = !(isExplore && isFullView);
+  usePageTitle(below?.name ?? PROJECT_TABS.find(({ id }) => id === activeTab)?.label, project?.name);
 
   if (!project && error) {
     const status = (error as { response?: { status?: number } }).response?.status;

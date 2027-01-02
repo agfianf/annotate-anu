@@ -14,11 +14,13 @@ import { ErrorState } from '@/components/ui/PageState'
 import { PanelStrip } from '@/components/ui/Panel'
 import { useAuth } from '@/contexts/AuthContext'
 import { useModelRegistry } from '@/hooks/useModelRegistry'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { byomClient } from '@/lib/byom-client'
 import type { RegisteredModel } from '@/types/byom'
 
 export default function ModelConfigPage() {
+  usePageTitle('Models')
   // All projects share the models
   const isAdmin = useAuth().user?.role === 'admin'
   const { registeredModels, refreshModels, loading, error } = useModelRegistry()

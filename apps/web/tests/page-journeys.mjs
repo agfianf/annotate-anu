@@ -72,6 +72,30 @@ const ANNOTATOR = { as: 'annotator1@example.com' }
 const NOBODY = {}
 const EXPLORE = `${base}/dashboard/projects/1?tab=explore`
 
+check('a browser tab is named after its page', ADMIN, async page => {
+  const named = (pattern, what) => until(page, source => new RegExp(source).test(document.title), `The tab of ${what} has another name`, pattern)
+  await named('^Home$', 'Home')
+  for (const [path, title] of [['projects', 'Projects'], ['files', 'Files'], ['storage', 'Buckets'], ['qc', 'Quality'], ['models', 'Models'], ['admin', 'Users'], ['profile', 'Profile'], ['import-cvat', 'Import from CVAT']]) {
+    await page.goto(`${base}/dashboard/${path}`, { waitUntil: 'domcontentloaded' })
+    await named(`^${title}$`, title)
+  }
+  await page.goto(`${base}/dashboard/projects/1?tab=tasks`, { waitUntil: 'domcontentloaded' })
+  await named('^Tasks · .+', 'the tasks')
+  // Without loading the page again
+  await click(page, 'Versions')
+  await named('^Versions · .+', 'the versions')
+  await page.goto(`${base}/dashboard/projects/1/tasks/1`, { waitUntil: 'domcontentloaded' })
+  await named('^Jobs · .+', 'the jobs')
+  await page.goto(`${base}/annotation?jobId=1`, { waitUntil: 'domcontentloaded' })
+  await named('^Job 1 · .+', 'a job')
+  await page.goto(`${base}/annotation`, { waitUntil: 'domcontentloaded' })
+  await named('^Annotate$', 'the images of this browser')
+  await page.goto(`${base}/no-such-page`, { waitUntil: 'domcontentloaded' })
+  await named('^Page not found$', 'a wrong address')
+  await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' })
+  await named('^AnnotateANU$', 'the front page')
+})
+
 check('a new install leads from sign-in to the first account', NOBODY, async page => {
   await answer(page, { 'first-user-check': { status: 200, body: { success: true, message: 'ok', data: { is_first_user: true } } } })
   await page.goto(`${base}/login`)

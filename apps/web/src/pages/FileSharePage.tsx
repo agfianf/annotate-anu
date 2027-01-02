@@ -14,11 +14,13 @@ import { SearchField } from '@/components/ui/SearchField'
 import { Toolbar } from '@/components/ui/Toolbar'
 import { BreadcrumbNav, FileGallery, fileTreeKeys, FolderTree, isChosen, NewFolderModal, removeFromListings, SelectionBar, shareApi, UploadModal, useDirectoryContents, useFileSelectionStore, useSelectionActions } from '@/features/file-explorer'
 import { useSearchKey } from '@/hooks/useSearchKey'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export default function FileSharePage() {
+  usePageTitle('Files')
   const queryClient = useQueryClient()
   const { currentPath, selection, openFolder, clearSelection, forget } = useFileSelectionStore()
   const { choose, unchoose } = useSelectionActions()

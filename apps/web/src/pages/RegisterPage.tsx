@@ -8,6 +8,7 @@ import type { DetectionHandle } from '@/components/auth/Detection';
 import { Button } from '@/components/ui/button';
 import { PasswordField, TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { describeError } from '@/lib/api-error';
 import { isPasswordValid } from '@/lib/password';
 import { firstUserQuery } from '@/lib/queries';
@@ -36,6 +37,7 @@ function validate(values: Values): Partial<Values> {
 }
 
 export default function RegisterPage() {
+  usePageTitle('Create account');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { register } = useAuth();

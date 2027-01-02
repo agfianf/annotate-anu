@@ -3,18 +3,7 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { tabClass } from '@/components/ui/tab-class';
-
-export type ProjectTabId = 'readme' | 'tasks' | 'configuration' | 'versions' | 'explore' | 'auto-label';
-
-/** In the order of the work: what it is about, who does what, the images, the model, the result, and what it is made of. */
-const tabs: { id: ProjectTabId; label: string }[] = [
-  { id: 'readme', label: 'README' },
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'explore', label: 'Explore' },
-  { id: 'auto-label', label: 'Auto-label' },
-  { id: 'versions', label: 'Versions' },
-  { id: 'configuration', label: 'Configuration' },
-];
+import { PROJECT_TABS, type ProjectTabId } from '@/lib/project-tabs';
 
 interface ProjectTabsProps {
   projectId: string;
@@ -33,7 +22,7 @@ export default function ProjectTabs({ projectId, activeTab, onIntent }: ProjectT
 
   return (
     <nav aria-label="Project" className="flex h-full gap-5 overflow-x-auto [scrollbar-width:none] max-lg:h-9 [&::-webkit-scrollbar]:hidden">
-      {tabs.map(({ id, label }) => {
+      {PROJECT_TABS.map(({ id, label }) => {
         const isActive = activeTab === id;
         return (
           <Link

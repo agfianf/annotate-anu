@@ -23,6 +23,7 @@ import { Toolbar } from '@/components/ui/Toolbar';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSearchKey } from '@/hooks/useSearchKey';
 import { useWarmUp, WARM_ROWS } from '@/hooks/useWarmUp';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { projectsApi, type Project } from '@/lib/api-client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { projectOverviewQuery } from '@/lib/previews';
@@ -39,6 +40,7 @@ async function saveTags({ id, tags: before = [] }: Project, after: string[]) {
 }
 
 export default function ProjectsPage() {
+  usePageTitle('Projects');
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();

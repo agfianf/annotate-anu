@@ -15,6 +15,7 @@ import { Database, Plus, RefreshCw, Trash2 } from '@/components/ui/icons'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState } from '@/components/ui/PageState'
 import { PanelStrip, rowClass } from '@/components/ui/Panel'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { storageQuery } from '@/lib/queries'
 import { storageClient, type StorageConnection } from '@/lib/storage-client'
@@ -32,6 +33,7 @@ function Health({ connection, isChecking }: { connection: StorageConnection; isC
 }
 
 export default function StoragePage() {
+  usePageTitle('Buckets')
   const queryClient = useQueryClient()
   const { data: connections, error, isFetching, refetch } = useQuery(storageQuery)
   const [isAdding, setIsAdding] = useState(false)
