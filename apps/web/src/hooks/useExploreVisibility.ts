@@ -71,10 +71,11 @@ export interface VisibilityState {
 
 // Until version 2 this was the default. It was stored with every field, picked or not.
 const OLD_CHIP_COLOR = '#10b981';
-const VERSION = 2;
+// Until version 3 the file name was shown by default, and stored as shown in the same way. So it is hidden once, and whoever shows it again keeps it.
+const VERSION = 3;
 
 const defaultMetadataState: Record<MetadataFieldKey, MetadataFieldState> = {
-  filename: { visible: true, color: DEFAULT_CHIP_COLOR },
+  filename: { visible: false, color: DEFAULT_CHIP_COLOR },
   width: { visible: false, color: DEFAULT_CHIP_COLOR },
   height: { visible: false, color: DEFAULT_CHIP_COLOR },
   fileSize: { visible: false, color: DEFAULT_CHIP_COLOR },
@@ -159,6 +160,7 @@ function migrateMetadata(
     }
   }
 
+  if (version < 3) migrated.filename = { ...migrated.filename, visible: false };
   return migrated;
 }
 

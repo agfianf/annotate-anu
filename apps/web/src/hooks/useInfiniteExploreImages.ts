@@ -81,8 +81,8 @@ export function useInfiniteExploreImages({
   const pages = query.data?.pages;
   const images = useMemo(() => pages?.flatMap((page) => page.images) ?? [], [pages]);
 
-  // Get total from first page
-  const total = query.data?.pages[0]?.total ?? 0;
+  // The page that came last knows best
+  const total = query.data?.pages.at(-1)?.total ?? 0;
 
   return {
     images,

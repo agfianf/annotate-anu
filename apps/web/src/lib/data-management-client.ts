@@ -153,6 +153,8 @@ export interface ExploreResponse {
   page: number;
   page_size: number;
   filters_applied: Record<string, unknown>;
+  /** Set in the browser: all of its images were loaded already. */
+  is_repeat?: boolean;
 }
 
 export interface BboxPreview {
