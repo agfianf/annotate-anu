@@ -23,6 +23,7 @@ Things you cannot infer from the code:
 - **Postgres is used in every mode, including dev.** There is no SQLite path despite what older docs claim.
 - **The web app talks to both backends directly.** Annotation prompts go to SAM3 via `VITE_SAM3_API_URL`; everything else goes to api-core via `VITE_CORE_API_URL`. api-core has its own inference proxy, used for BYOM endpoints.
 - **`backend` and `model-server` are built from one file**, `apps/gpu.Dockerfile`, so that they share a 6 GB layer with PyTorch. Both apps must lock the same torch and CUDA packages, so after a change or a `uv lock --upgrade` in one, do the same in the other and run `make gpu-lock`. `make check-fast` checks it.
+- **Every checkout and worktree means the same dev stack.** The compose project is called `docker` everywhere, so `make docker-*` in a worktree replaces the containers of the others. Deployments (`tools/deployment.py`) have names of their own; after a change to it or to `docker-compose*.yml`, run `make test-deployment`. A new column with a secret or a state the worker resumes needs a line in `tools/deployment-clean-copy.sql`; a test checks it.
 - **GPU-first.** The dev compose reserves an nvidia device for `backend`. `SAM3_DEVICE=auto` falls back to CPU, which is very slow.
 
 ## Commands
@@ -41,6 +42,8 @@ make docker-logs service=backend     # backend | api-core | api-core-worker | mo
 make docker-restart service=frontend
 make docker-shell service=api-core
 make docker-clean                    # remove images of this project that a rebuild replaced
+make production-deploy version=1.2.3 # a release on a deployment with its own data (docker/README.md, "Deployments")
+make dev-deploy                      # the code of this folder on the deployment for trying things
 make frontend-clear-cache            # clear Vite cache and restart the frontend container
 ```
 

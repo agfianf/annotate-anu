@@ -6,6 +6,7 @@
 | `docker-compose.yml`, profile `prod` | `make docker-up-prod` | Same services, with the web app built and served by nginx on port 3000 |
 | `docker-compose.yml`, profile `mcp` | `make docker-up-mcp` | Adds the MCP server for AI agents to the running services |
 | `docker-compose.yml` without `backend` and `model-server` | `make docker-up-lite` | For work that needs no model: leaves the GPU alone. `make backend-run-mock` next to it answers with invented SAM3 results |
+| `docker-compose.deployment.yml` | `make production-deploy`, `make dev-deploy` | For a server that people work on: released versions with data of their own, next to a copy for trying things. See [Deployments](#deployments) |
 | `docker-compose.test.yml` | `make test-db-up` | A Postgres in memory for the tests, on 127.0.0.1:18715. Not part of the app |
 | `docker-compose.solo.yml` | `make docker-up-solo` | Early sketch: SAM3 and the web app only, no api-core, so sign-in and projects do not work |
 | `docker-compose.team.yml` | `make docker-up-team` | Unfinished plan with Traefik and MinIO. It does not start: it builds a `workers` folder that does not exist |
@@ -25,6 +26,59 @@
 | `redis` | none | |
 
 The services run from built images, so a code change needs `make docker-rebuild-service service=<name>`. For hot reload, copy the override example below and keep its source mounts.
+
+## Deployments
+
+`make docker-up` runs the code of the folder it is called in, and every copy of the code on the machine means the same containers and the same data. That is right for developing, but not where people work: a command in another folder, or a half-finished migration, reaches their data. `tools/deployment.py` runs the app as separate deployments instead. Each has its own version, database, files, keys, ports and network, and the images are built from git, so editing files changes nothing that runs.
+
+| Command | What it does |
+| --- | --- |
+| `make production-deploy version=1.2.3` | Builds the release while the old one runs, stops the app, backs up the database, updates it, starts the release and checks that every service answers. When the update fails, the database goes back and the old version starts again |
+| `make production-rollback` | Starts the version from before. The database stays, with the work since then |
+| `make production-backup` | The database and the images. Images that did not change take no extra room |
+| `make production-status` | What runs, how much is in it, and the newest backup |
+| `make dev-deploy` | Puts the code as it is in this folder, also what is not committed, on the deployment `dev` |
+| `make dev-refresh` | The same, and replaces its data with a copy of production |
+
+`tools/deployment.py --help` lists the rest. `<name> deploy --only-prepare` builds everything beforehand. `<name> rollback --restore-database` also puts the database back as it was before the deploy, for a migration that the old version cannot work with; what people did since then is only in the backup that it makes first.
+
+### Make one
+
+```bash
+tools/deployment.py production init
+```
+
+This makes `~/annotateanu-deployments/production`, outside of the repository; `ANU_DEPLOYMENTS` names another place. Look through these files in it, then deploy:
+
+- **`settings.env`:** the address, ports, label, services and where backups go. Each setting is explained there. Two deployments on one machine need different ports, and so does a stack of `make docker-up` next to them.
+- **`sam3.env`:** `HF_TOKEN`. The first start downloads the model, some 3 GB, which can take longer than the deploy waits. `ANU_HUGGINGFACE_VOLUME` in `settings.env` takes the cache of another stack instead, such as `docker_huggingface_cache`.
+- **`api-core.env`:** new keys, made by `init`. Keep a copy somewhere safe: without `SECRET_KEY` the stored S3 credentials cannot be read. Other settings of api-core can go here too.
+- **`compose.override.yml`:** only if you need it, for what is special about the machine, such as the GPU to use.
+
+For a deployment to try things in, set `ANU_PROTECTED=false`, `ANU_LABEL=DEV` and perhaps `ANU_SAM3_MOCK=true` in its `settings.env`. The label is shown with the version in the menu and in the browser tab, and a line across the top of every page. A protected deployment takes only tags on `main`, and no copy of other data once it runs.
+
+**A copy of data holds people.** `--copy-from` leaves out sign-ins, access tokens and the stored passwords of storage, models and CVAT, and stops work that was under way, so the copy cannot act for anybody. Names, email addresses, images and annotations are in it, and people sign in with the password they know.
+
+### Move a running stack into one
+
+1. `init` the deployment. Put the keys of the running stack in `api-core.env`, or stored credentials cannot be read and everybody has to sign in again. Choose free ports for the database, the API and SAM3, as the old stack still has its own.
+2. `tools/deployment.py production deploy 1.2.3 --only-prepare` builds it. Nothing changes yet. It has to be a release that has these deployments, so 0.14.0 or later.
+3. Stop everything of the old stack except `postgres`, so that no work is lost after the copy.
+4. `tools/deployment.py production deploy 1.2.3 --copy-from docker --keep-sign-ins`. `docker` is the project name of a stack from `make docker-up`. The old stack is only read.
+
+Models that people uploaded are the exception: the old stack has them in `apps/model-server/models`. Copy them with `docker cp apps/model-server/models/. annotateanu-production-model-server:/code/models/`.
+
+The old stack and its volumes stay as they are, so starting it again is the way back, without the work since the move. Delete it only when you are sure.
+
+### Backups every night
+
+One line for `crontab -e`, with the path of your copy of the code:
+
+```
+30 2 * * * /path/to/annotate-anu/tools/deployment.py production backup --files --nightly
+```
+
+Set `ANU_BACKUPS` to a folder on another disk. Nightly backups older than `ANU_KEEP_NIGHTLY_DAYS` are deleted, those before a deploy stay. A `.dump` is read with `pg_restore`.
 
 ## Images
 

@@ -4,6 +4,12 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Separate deployments on one machine:** `make production-deploy version=1.2.3` runs a release with its own data, keys and ports. It makes a backup, updates the database and checks that everything answers, and goes back by itself when the update fails. `make production-rollback` starts the version from before. `make dev-deploy` puts the code you work on in a second deployment beside it, which cannot reach the data of the first, and `make dev-refresh` gives that one a copy of the data without sign-ins and stored passwords. The section "Deployments" in `docker/README.md` says how to set them up and how to move a running stack.
+- **A label for a copy of the app:** with `VITE_DEPLOYMENT_LABEL=DEV` in the build of the web app, or `ANU_LABEL` in a deployment, the menu and the browser tab say DEV and a line runs across the top of every page.
+- **Ports of the compose file as settings:** `ANU_WEB_PORT`, `ANU_API_PORT`, `ANU_SAM3_PORT`, `ANU_MCP_PORT` and `ANU_POSTGRES_PORT`. Without them nothing changes.
+
 ## [0.13.0] - 2027-01-02
 
 ### Added
