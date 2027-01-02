@@ -8,12 +8,22 @@ import { useSets } from '@/hooks/useSets';
 import { setsQuery } from '@/lib/set-queries';
 import type { PanelProps } from '../panel';
 
-const HEIGHT = 'h-[22.5rem]';
+const HEIGHT = 'min-h-[22.5rem]';
 
 export function SetsPanel({ project }: PanelProps) {
   const query = useQuery(setsQuery(String(project.id)));
   const sets = useSets(String(project.id));
-  if (sets.isKnown) return <div className={`flex flex-col [--edge:--spacing(4)] sm:[--edge:--spacing(6)] ${sets.working.length + sets.archived.length > 0 ? HEIGHT : ''}`}><SetList sets={sets} onOpen={sets.open} /></div>;
+  if (sets.isKnown) {
+    const isEmpty = sets.working.length + sets.archived.length === 0;
+    return (
+      // As high as the panels beside it, and it scrolls. Its own height is the least it gets
+      <div className={`relative flex-1 [--edge:--spacing(4)] sm:[--edge:--spacing(6)] ${isEmpty ? '' : HEIGHT}`}>
+        <div className={`flex flex-col ${isEmpty ? '' : 'absolute inset-0'}`}>
+          <SetList sets={sets} onOpen={sets.open} />
+        </div>
+      </div>
+    );
+  }
   if (query.error) return <PanelError title="Could not load the temporary sets" query={query} />;
   return (
     <div role="status" aria-label="Loading" className={HEIGHT}>

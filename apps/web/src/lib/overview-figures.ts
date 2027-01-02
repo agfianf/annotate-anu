@@ -36,7 +36,7 @@ export function lookCaption(kind: LookKind, { shapes, value, detail, width, heig
   if (kind === 'bad_image') return detail ? (DETAILS[detail] ?? detail) : null
   const label = shapes[0]?.label_name
   const named = (words: string) => [label ?? 'No label', words].filter(Boolean).join(', ')
-  if (kind === 'twice') return [label ? `two ${label}` : 'two shapes', value !== null && `${share(value)} the same`].filter(Boolean).join(', ')
+  if (kind === 'twice') return [label ? `${label} twice` : 'The same shape twice', value !== null && `${share(value)} the same`].filter(Boolean).join(', ')
   if (kind === 'speck' && shapes[0] && width && height) {
     const [across, down] = [shapes[0].box[2] * width, shapes[0].box[3] * height].map((side) => Math.max(1, Math.round(side)))
     return named(`${across.toLocaleString()} × ${down.toLocaleString()} px`)

@@ -80,7 +80,7 @@ export function PeoplePanel({ project }: PanelProps) {
   }
   const top = Math.max(1, ...people.flatMap(({ days }) => days));
   const isQuiet = people.every(({ last_at, days }) => !last_at && days.every((count) => count === 0));
-  if (isQuiet) return <Found className={PADDED} detail="Everybody who annotates will be here, with what they did.">Nobody has annotated yet</Found>;
+  if (isQuiet) return <Found className={PADDED} detail="From now on everybody who annotates is here, with what they did.">Nobody has annotated lately</Found>;
   return (
     <div className="@container pt-4 sm:pt-5">
       <Found className="px-4 pb-1.5 sm:px-6" detail="Objects by day, and how many in the last 7 days.">{peopleFinding(people)}</Found>

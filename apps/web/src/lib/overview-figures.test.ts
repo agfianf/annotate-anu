@@ -9,9 +9,9 @@ const label = (name: string, objects: number): LabelFigure => ({ id: name, name,
 
 test('says what is wrong with a sample', () => {
   const car = [shape([0, 0, 0.006, 0.01])]
-  assert.equal(lookCaption('twice', sample({ shapes: [...car, ...car], value: 0.94 })), 'two Car, 94% the same')
-  assert.equal(lookCaption('twice', sample({ shapes: [...car, ...car], value: 0.999 })), 'two Car, 99% the same')
-  assert.equal(lookCaption('twice', sample({ shapes: [shape([0, 0, 1, 1], null)], value: 1 })), 'two shapes, 100% the same')
+  assert.equal(lookCaption('twice', sample({ shapes: [...car, ...car], value: 0.94 })), 'Car twice, 94% the same')
+  assert.equal(lookCaption('twice', sample({ shapes: [...car, ...car], value: 0.999 })), 'Car twice, 99% the same')
+  assert.equal(lookCaption('twice', sample({ shapes: [shape([0, 0, 1, 1], null)], value: 1 })), 'The same shape twice, 100% the same')
   assert.equal(lookCaption('large', sample({ shapes: car, value: 52.3 })), 'Car, 52 times the usual')
   assert.equal(lookCaption('large', sample({ shapes: car, value: 6.44 })), 'Car, 6.4 times the usual')
   assert.equal(lookCaption('speck', sample({ shapes: car, value: 0.004 })), 'Car, 6 × 5 px')
