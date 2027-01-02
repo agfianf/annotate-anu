@@ -4,6 +4,8 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-02
+
 ### Added
 
 - **Overview of a project:** a project opens on a new first section. It greets you by name, says what matters most to your role, such as a job that came back or jobs that wait for your review, and has one button for it. Below is a board of panels with the state of every job, the latest jobs, the history, who is working, the pace and when all images are annotated, versions, labels, sizes, places, light, sharpness, tags and the temporary sets.
@@ -431,7 +433,8 @@ Also check these if they apply to you:
 - **Model address:** changing the address of a registered model through the API removes its stored token, unless the request brings a new one. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 - **Custom YOLO classes:** `.pt` files with custom classes are refused. `ULTRALYTICS_SAFE_LOAD=0` on the model server allows them. ([#19](https://github.com/agfianf/annotate-anu/pull/19))
 
-[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/agfianf/annotate-anu/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/agfianf/annotate-anu/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/agfianf/annotate-anu/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/agfianf/annotate-anu/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/agfianf/annotate-anu/compare/v0.9.0...v0.10.0
