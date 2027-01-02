@@ -84,31 +84,40 @@ class AnnotationWriteRepository:
     @staticmethod
     async def update_many(
         connection, kind: str, image_id: UUID, changes: dict[UUID, dict]
-    ) -> list[dict]:
-        """Write these values to the annotations with these IDs, in one statement for all that change the same columns. Returns the rows found on the image, in no particular order."""
+    ) -> tuple[list[dict], int]:
+        """Write these values to the annotations with these IDs, in one statement for all that change the same columns. Returns the rows found on the image, in no particular order, and how many of them were different before: a save that is sent again changes nothing."""
         table = TABLES[kind]
+        old = table.alias("old")
         now = {"updated_at": datetime.now(timezone.utc)} if "updated_at" in table.c else {}
         alike: dict[tuple[str, ...], list[tuple]] = {}
         for item_id, data in changes.items():
             data = with_box(kind, data)
             names = tuple(sorted(data))
             alike.setdefault(names, []).append((item_id, *(data[name] for name in names)))
-        updated = []
+        updated, different = [], 0
         for names, rows in alike.items():
             # A statement takes at most 32,767 parameters
             for start in range(0, len(rows), 500):
                 new = values(
                     *(column(name, table.c[name].type) for name in ("id", *names)), name="new"
                 ).data(rows[start : start + 500])
+                # A column that is NULL in every row counts as text without the cast
+                written = {name: cast(new.c[name], table.c[name].type) for name in names}
+                is_different = or_(
+                    *(old.c[name].is_distinct_from(value) for name, value in written.items())
+                )
                 result = await connection.execute(
                     update(table)
-                    .where(table.c.id == new.c.id, table.c.image_id == image_id)
-                    # A column that is NULL in every row counts as text without the cast
-                    .values({name: cast(new.c[name], table.c[name].type) for name in names} | now)
-                    .returning(table)
+                    .where(
+                        table.c.id == new.c.id, table.c.image_id == image_id, old.c.id == table.c.id
+                    )
+                    .values(written | now)
+                    .returning(table, is_different.label("is_different"))
                 )
-                updated.extend(dict(row) for row in result.mappings())
-        return updated
+                for row in map(dict, result.mappings()):
+                    different += row.pop("is_different")
+                    updated.append(row)
+        return updated, different
 
     @staticmethod
     async def delete_many(connection, kind: str, image_id: UUID, ids: list[UUID]) -> int:

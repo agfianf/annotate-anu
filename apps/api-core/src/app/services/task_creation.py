@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.repositories.history import HistoryRepository
 from app.repositories.image import ImageRepository
 from app.repositories.job import JobRepository
 from app.repositories.project_image import ProjectImageRepository
@@ -16,6 +17,7 @@ from app.repositories.task import TaskRepository
 from app.schemas.data_management import TaskCreateWithFilePaths
 from app.schemas.task import TaskCreateWithMockImages
 from app.services.filesystem import FileSystemService
+from app.services.history import record
 from app.services.thumbnail import ThumbnailService
 
 #: Image headers read at the same time
@@ -58,7 +60,7 @@ class TaskCreationService:
                 "checksum_sha256": checksum,
             }
 
-        return await TaskCreationService._write(connection, project["id"], payload, described, row)
+        return await TaskCreationService._write(connection, project, payload, described, row)
 
     @staticmethod
     async def with_file_paths(
@@ -91,9 +93,7 @@ class TaskCreationService:
                 "shared_image_id": image["id"],
             }
 
-        task, jobs = await TaskCreationService._write(
-            connection, project["id"], payload, found, row
-        )
+        task, jobs = await TaskCreationService._write(connection, project, payload, found, row)
         return task, jobs, len(found), failed
 
     @staticmethod
@@ -142,12 +142,12 @@ class TaskCreationService:
 
     @staticmethod
     async def _write(
-        connection: AsyncConnection, project_id: int, payload, images: list, row
+        connection: AsyncConnection, project: dict, payload, images: list, row
     ) -> tuple[dict, list[dict]]:
-        """Store the task, its jobs and their images; `row(task_id, job_id, image)` describes one image."""
+        """Store the task, its jobs and their images; `row(task_id, job_id, image)` describes one image. All of it is one entry in the history."""
         task = await TaskRepository.create(
             connection,
-            project_id,
+            project["id"],
             {
                 "name": payload.name,
                 "description": payload.description,
@@ -175,4 +175,17 @@ class TaskCreationService:
             for at, image in enumerate(islice(remaining, job["total_images"]))
         ]
         await ImageRepository.insert_many(connection, rows)
+        await record(
+            connection,
+            project["id"],
+            project["_user_id"],
+            "task",
+            "created",
+            task=task,
+            detail={
+                "count": len(images),
+                "jobs": len(jobs),
+                "to": await HistoryRepository.name_of(connection, payload.assignee_id),
+            },
+        )
         return task, jobs

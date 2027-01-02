@@ -1,5 +1,6 @@
 """Suggestions of models: taking them in, deciding about them, and keeping track of what became of them."""
 
+from collections import Counter
 from pathlib import Path
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from app.schemas.prediction import (
     PredictionDecision,
     PredictionsCreate,
 )
+from app.services.history import record_work
 from app.services.roi_crop import roi_crop_service
 
 #: Boxes that overlap this much mark the same object. The web app compares in the same way (`lib/annotation-dedup.ts`).
@@ -202,8 +204,11 @@ class PredictionService:
         decided = await PredictionRepository.decide(connection, job["id"], state, user_id, **which)
         image_ids = list(set(decided.values()))
         if decided and state == "accepted":
-            await PredictionRepository.make_labels(connection, list(decided), user_id)
+            made = await PredictionRepository.make_labels(connection, list(decided), user_id)
             await AnnotationService.refresh_status(connection, job["id"], image_ids)
+            await record_work(
+                connection, job["_project"]["id"], user_id, {job["id"]: Counter(created=made)}
+            )
         return {"ids": list(decided), "image_ids": image_ids}
 
     @staticmethod
@@ -215,10 +220,13 @@ class PredictionService:
 
         found = await PredictionRepository.by_ids(connection, ids)
         await ImageRepository.lock_many(connection, {row["image_id"] for row in found})
-        opened = await PredictionRepository.take_back(connection, job["id"], ids, user_id)
+        opened, deleted = await PredictionRepository.take_back(connection, job["id"], ids, user_id)
         image_ids = list(set(opened.values()))
         if opened:
             await AnnotationService.refresh_status(connection, job["id"], image_ids)
+            await record_work(
+                connection, job["_project"]["id"], user_id, {job["id"]: Counter(deleted=deleted)}
+            )
         return {"ids": list(opened), "image_ids": image_ids}
 
     @staticmethod

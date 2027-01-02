@@ -68,12 +68,6 @@ ENDPOINTS = [
     ("PATCH", "/members/{member}", {"role": "viewer"}, "owner"),
     ("DELETE", "/members/{member}", None, "owner"),
     ("GET", "/activity", None, "viewer"),
-    (
-        "POST",
-        "/activity",
-        {"entity_type": "task", "entity_id": str(uuid.uuid4()), "action": "created"},
-        "annotator",
-    ),
 ]
 
 
@@ -479,100 +473,36 @@ async def test_member_of_another_project_is_not_found(api, world, method):
 # ---------------------------------------------------------------------------
 # Activity
 # ---------------------------------------------------------------------------
-async def test_log_and_list_activity(api, world):
+async def test_list_activity(api, world):
+    """What is written itself, in the order of time. `test_history.py` has what is written when."""
     team = world.team()
-    url = f"/api/v1/projects/{team['project']['id']}/activity"
-    entity = str(uuid.uuid4())
-    annotator = team["annotator"]
+    url = f"/api/v1/projects/{team['project']['id']}"
+    maintainer = team["maintainer"]
+    for name in ("a", "b", "c"):
+        await api.post(f"{url}/tasks", json={"name": name}, headers=maintainer["headers"])
 
-    logged = (
-        await api.post(
-            url,
-            json={
-                "entity_type": "job",
-                "entity_id": entity,
-                "entity_name": "Job #1",
-                "action": "status_changed",
-                "previous_data": {"status": "a"},
-                "new_data": {"status": "b"},
-            },
-            headers=annotator["headers"],
-        )
-    ).json()
-
-    assert (logged["message"], logged["status_code"]) == ("Activity logged successfully", 201)
-    entry = logged["data"]
+    headers = team["viewer"]["headers"]
+    listed = (await api.get(f"{url}/activity", headers=headers)).json()
+    assert listed["message"] == "Found 3 of 3 activity entries"
+    assert listed["meta"] == {"total": 3, "limit": 100, "offset": 0}
+    entry = listed["data"][0]
     assert entry == {
         "id": entry["id"],
         "project_id": team["project"]["id"],
-        "entity_type": "job",
-        "entity_id": entity,
-        "entity_name": "Job #1",
-        "action": "status_changed",
-        "actor_id": str(annotator["id"]),
-        "actor_name": annotator["full_name"],
-        "previous_data": {"status": "a"},
-        "new_data": {"status": "b"},
+        "entity_type": "task",
+        "entity_id": None,
+        "entity_name": "c",
+        "action": "created",
+        "actor_id": str(maintainer["id"]),
+        "actor_name": maintainer["full_name"],
+        "previous_data": None,
+        "new_data": None,
         "created_at": entry["created_at"],
     }
-    listed = (await api.get(url, headers=team["viewer"]["headers"])).json()
-    assert listed["message"] == "Found 1 of 1 activity entries"
-    assert listed["data"] == [entry]
-    assert listed["meta"] == {"total": 1, "limit": 100, "offset": 0}
-
-
-async def test_actor_without_a_full_name_is_logged_by_username(api, world):
-    admin = world.user("admin", full_name="")
-    project = world.project(admin)
-    response = await api.post(
-        f"/api/v1/projects/{project['id']}/activity",
-        json={"entity_type": "task", "entity_id": str(uuid.uuid4()), "action": "created"},
-        headers=admin["headers"],
-    )
-    assert response.json()["data"]["actor_name"] == admin["username"]
-
-
-async def test_activity_paging_and_the_cap_of_365(api, world):
-    team = world.team()
-    project = team["project"]
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    for i in range(366):
-        world.insert(
-            project_activity,
-            project_id=project["id"],
-            entity_type="task",
-            entity_id=uuid.uuid4(),
-            entity_name=str(i),
-            action="created",
-            created_at=start + timedelta(minutes=i),
-        )
-    other = world.project(team["owner"])
-    world.insert(
-        project_activity,
-        project_id=other["id"],
-        entity_type="task",
-        entity_id=uuid.uuid4(),
-        action="created",
-        created_at=start,
-    )
-    url = f"/api/v1/projects/{project['id']}/activity"
-    headers = team["owner"]["headers"]
-
-    page = (await api.get(url, params={"limit": 2, "offset": 1}, headers=headers)).json()
-    assert [a["entity_name"] for a in page["data"]] == ["364", "363"]
-    assert page["message"] == "Found 2 of 366 activity entries"
-    assert page["meta"] == {"total": 366, "limit": 2, "offset": 1}
-    assert (await api.get(url, params={"limit": 366}, headers=headers)).status_code == 422
-
-    await api.post(
-        url,
-        json={"entity_type": "task", "entity_id": str(uuid.uuid4()), "action": "deleted"},
-        headers=headers,
-    )
-    kept = world.rows(project_activity, project_activity.c.project_id == project["id"])
-    assert len(kept) == 365
-    assert {"0", "1"}.isdisjoint(row["entity_name"] for row in kept)
-    assert world.count(project_activity, project_activity.c.project_id == other["id"]) == 1
+    page = await api.get(f"{url}/activity", params={"limit": 1, "offset": 1}, headers=headers)
+    assert [row["entity_name"] for row in page.json()["data"]] == ["b"]
+    too_many = await api.get(f"{url}/activity", params={"limit": 366}, headers=headers)
+    assert too_many.status_code == 422
 
 
 @pytest.mark.parametrize("who,status_code", [("maintainer", 403), ("owner", 403), ("admin", 200)])

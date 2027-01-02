@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import Pool
 
 from app.integrations.cvat_api import CvatApi, CvatError, server_address, together
+from app.models.activity import annotation_work, project_activity
 from app.models.annotation import detections, image_tags, segmentations
 from app.models.cvat_import import cvat_import_projects, cvat_imports
 from app.models.image import images
@@ -344,6 +345,11 @@ async def test_an_import_brings_pictures_and_labels(api, admin, bob, engine, cva
     assert len(await rows(engine, select(image_tags))) == 1
     work = {row["status"]: row["assignee_id"] for row in await rows(engine, select(jobs))}
     assert work == {"in_progress": bob["id"], "completed": None, "pending": None}
+    (entry,) = await rows(engine, select(project_activity))
+    assert (entry["entity_type"], entry["action"]) == ("import", "completed")
+    assert (entry["entity_name"], entry["actor_id"]) == (project["name"], admin["id"])
+    assert entry["new_data"] == {"count": len(found), "jobs": 3}
+    assert await rows(engine, select(annotation_work)) == []
 
     again = await start(api, admin, is_check=False)
     data = await finish(api, admin, engine, cvat, tmp_path, again["id"])

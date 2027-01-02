@@ -3,14 +3,18 @@
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.dependencies.auth import get_admin_user, get_current_active_user
 from app.dependencies.database import TransactionConn
 from app.dependencies.previews import PreviewIds, PreviewLimit
 from app.dependencies.rbac import JobPermission, TaskPermission, allows_job, require_open
 from app.helpers.response_api import JsonResponse
+from app.models.job import jobs as jobs_table
+from app.repositories.history import HistoryRepository
 from app.repositories.job import JobRepository
 from app.repositories.project import ProjectMemberRepository
+from app.repositories.task import TaskRepository
 from app.schemas.annotation import ImageAnnotationsResponse, ImagesAnnotationsRequest
 from app.schemas.auth import UserBase
 from app.schemas.job import (
@@ -25,11 +29,20 @@ from app.schemas.job import (
 from app.schemas.job_sync import JobSyncRequest
 from app.schemas.preview import PreviewPicture
 from app.services.annotation import AnnotationService
+from app.services.history import record, record_job_change
 from app.services.my_work import list_my_work
 from app.services.preview import list_previews
 from app.tasks.object_crop import prepare_when_done
 
 router = APIRouter(prefix="/api/v1", tags=["Jobs"])
+
+
+async def _held(connection: AsyncConnection, job_id: int) -> dict:
+    """The job as it is now, which nobody else can change until this request is over. So a button pressed twice changes it once."""
+    job = await HistoryRepository.before(connection, jobs_table, job_id)
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+    return job
 
 
 @router.get("/tasks/{task_id}/jobs", response_model=JsonResponse[list[JobResponse], None])
@@ -55,10 +68,21 @@ async def list_jobs(
 async def create_job(
     payload: JobCreate,
     task: Annotated[dict, Depends(TaskPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Create a new job. Requires maintainer role."""
     job = await JobRepository.create(connection, task["id"], payload.model_dump())
+    await record(
+        connection,
+        task["project_id"],
+        current_user.id,
+        "job",
+        "created",
+        task=task,
+        job=job,
+        detail={"to": await HistoryRepository.name_of(connection, job["assignee_id"])},
+    )
     return JsonResponse(
         data=JobResponse(**job),
         message="Job created successfully",
@@ -69,6 +93,7 @@ async def create_job(
 @router.post("/tasks/{task_id}/jobs/bulk", response_model=JsonResponse[list[JobResponse], None])
 async def create_jobs_bulk(
     task: Annotated[dict, Depends(TaskPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
     count: int = 1,
 ):
@@ -81,6 +106,15 @@ async def create_jobs_bulk(
 
     jobs = await JobRepository.create_bulk(
         connection, [{"task_id": task["id"], "sequence_number": i} for i in range(count)]
+    )
+    await record(
+        connection,
+        task["project_id"],
+        current_user.id,
+        "job",
+        "created",
+        task=task,
+        detail={"count": count},
     )
     return JsonResponse(
         data=[JobResponse(**j) for j in jobs],
@@ -127,7 +161,6 @@ async def get_job(
 ):
     """Get job details with image count and project labels for annotation mode."""
     from app.repositories.project import LabelRepository, ProjectRepository
-    from app.repositories.task import TaskRepository
     from app.schemas.project import LabelResponse
 
     # Get image count
@@ -168,6 +201,7 @@ async def get_job(
 async def update_job(
     payload: JobUpdate,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
     background: BackgroundTasks,
 ):
@@ -180,8 +214,10 @@ async def update_job(
             status_code=status.HTTP_200_OK,
         )
 
+    before = await _held(connection, job["id"])
     updated = await JobRepository.update(connection, job["id"], update_data)
-    if updated["status"] != job["status"]:
+    await record_job_change(connection, current_user.id, job["_task"], before, updated)
+    if updated["status"] != before["status"]:
         prepare_when_done(background, updated)
     return JsonResponse(
         data=JobResponse(**updated),
@@ -197,11 +233,10 @@ async def archive_job(
     connection: TransactionConn,
 ):
     """Archive a job. Requires admin role."""
-    job = await JobRepository.get_by_id(connection, job_id)
-    if not job:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
-
+    job = await _held(connection, job_id)
+    task = await TaskRepository.get_by_id(connection, job["task_id"])
     updated = await JobRepository.update(connection, job_id, {"is_archived": True})
+    await record_job_change(connection, current_user.id, task, job, updated)
     return JsonResponse(
         data=JobResponse(**updated),
         message="Job archived successfully",
@@ -216,11 +251,10 @@ async def unarchive_job(
     connection: TransactionConn,
 ):
     """Unarchive a job. Requires admin role."""
-    job = await JobRepository.get_by_id(connection, job_id)
-    if not job:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
-
+    job = await _held(connection, job_id)
+    task = await TaskRepository.get_by_id(connection, job["task_id"])
     updated = await JobRepository.update(connection, job_id, {"is_archived": False})
+    await record_job_change(connection, current_user.id, task, job, updated)
     return JsonResponse(
         data=JobResponse(**updated),
         message="Job unarchived successfully",
@@ -235,16 +269,17 @@ async def delete_job(
     connection: TransactionConn,
 ):
     """Delete a job. Requires admin role and archived status."""
-    job = await JobRepository.get_by_id(connection, job_id)
-    if not job:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
-
+    job = await _held(connection, job_id)
+    task = await TaskRepository.get_by_id(connection, job["task_id"])
     if not job["is_archived"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Job must be archived before deletion"
         )
 
     await JobRepository.delete(connection, job_id)
+    await record(
+        connection, task["project_id"], current_user.id, "job", "deleted", task=task, job=job
+    )
     return JsonResponse(
         data={"deleted": True},
         message="Job deleted successfully",
@@ -258,16 +293,19 @@ async def delete_job(
 @router.post("/jobs/{job_id}/start", response_model=JsonResponse[JobResponse, None])
 async def start_job(
     job: Annotated[dict, Depends(JobPermission("annotator"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """Start working on a job, or take up one that a reviewer returned. Requires annotator role."""
-    if job["status"] not in ["pending", "assigned", "rejected"]:
+    before = await _held(connection, job["id"])
+    if before["status"] not in ["pending", "assigned", "rejected"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot start job with status '{job['status']}'",
+            detail=f"Cannot start job with status '{before['status']}'",
         )
 
     updated = await JobRepository.start_work(connection, job["id"])
+    await record_job_change(connection, current_user.id, job["_task"], before, updated)
     return JsonResponse(
         data=JobResponse(**updated),
         message="Job started",
@@ -278,17 +316,20 @@ async def start_job(
 @router.post("/jobs/{job_id}/complete", response_model=JsonResponse[JobResponse, None])
 async def complete_job(
     job: Annotated[dict, Depends(JobPermission("annotator"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
     background: BackgroundTasks,
 ):
     """Mark job as completed. Requires annotator role."""
-    if job["status"] != "in_progress":
+    before = await _held(connection, job["id"])
+    if before["status"] != "in_progress":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot complete job with status '{job['status']}'",
+            detail=f"Cannot complete job with status '{before['status']}'",
         )
 
     updated = await JobRepository.complete_work(connection, job["id"])
+    await record_job_change(connection, current_user.id, job["_task"], before, updated)
     prepare_when_done(background, updated)
     return JsonResponse(
         data=JobResponse(**updated),
@@ -305,14 +346,15 @@ async def approve_job(
     connection: TransactionConn,
 ):
     """Approve or reject a job. Requires maintainer role."""
+    before = await _held(connection, job["id"])
     # An approval given by mistake can be taken back
     decidable = (
         ["completed", "review"] if payload.is_approved else ["completed", "review", "approved"]
     )
-    if job["status"] not in decidable:
+    if before["status"] not in decidable:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot approve/reject job with status '{job['status']}'",
+            detail=f"Cannot approve/reject job with status '{before['status']}'",
         )
 
     updated = await JobRepository.approve(
@@ -322,6 +364,7 @@ async def approve_job(
         is_approved=payload.is_approved,
         rejection_reason=payload.rejection_reason,
     )
+    await record_job_change(connection, current_user.id, job["_task"], before, updated)
 
     action = "approved" if payload.is_approved else "rejected"
     return JsonResponse(
@@ -340,6 +383,7 @@ async def approve_job(
 async def assign_job(
     payload: JobAssign,
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """
@@ -349,8 +393,6 @@ async def assign_job(
     Updates status from 'pending' to 'assigned'.
     """
     # Get task to find project_id
-    from app.repositories.task import TaskRepository
-
     task = await TaskRepository.get_by_id(connection, job["task_id"])
     if not task:
         raise HTTPException(
@@ -380,12 +422,14 @@ async def assign_job(
             detail="Assignee must be a project member",
         )
 
+    before = await _held(connection, job["id"])
     updated = await JobRepository.assign(connection, job["id"], payload.assignee_id)
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to assign job",
         )
+    await record_job_change(connection, current_user.id, task, before, updated)
 
     return JsonResponse(
         data=JobResponse(**updated),
@@ -397,6 +441,7 @@ async def assign_job(
 @router.post("/jobs/{job_id}/unassign", response_model=JsonResponse[JobResponse, None])
 async def unassign_job(
     job: Annotated[dict, Depends(JobPermission("maintainer"))],
+    current_user: Annotated[UserBase, Depends(get_current_active_user)],
     connection: TransactionConn,
 ):
     """
@@ -405,10 +450,11 @@ async def unassign_job(
     Reverts status from 'assigned' back to 'pending'.
     Cannot unassign if job is already in_progress or beyond.
     """
-    if job["status"] not in ["pending", "assigned"]:
+    before = await _held(connection, job["id"])
+    if before["status"] not in ["pending", "assigned"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot unassign job with status '{job['status']}'. Only 'pending' or 'assigned' jobs can be unassigned.",
+            detail=f"Cannot unassign job with status '{before['status']}'. Only 'pending' or 'assigned' jobs can be unassigned.",
         )
 
     updated = await JobRepository.unassign(connection, job["id"])
@@ -417,6 +463,7 @@ async def unassign_job(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to unassign job",
         )
+    await record_job_change(connection, current_user.id, job["_task"], before, updated)
 
     return JsonResponse(
         data=JobResponse(**updated),

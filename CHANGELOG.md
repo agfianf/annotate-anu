@@ -4,9 +4,30 @@ What changes in AnnotateANU for the people who use it or run it. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Overview of a project:** a project opens on a new first section. It greets you by name, says what matters most to your role, such as a job that came back or jobs that wait for your review, and has one button for it. Below is a board of panels with the state of every job, the latest jobs, the history, who is working, the pace and when all images are annotated, versions, labels, sizes, places, light, sharpness, tags and the temporary sets.
+- **Your own board:** choose *Edit* to add panels, drag them, change their width or take them off. Everybody changes only their own. Maintainers can save a board as the start for all annotators, maintainers or viewers, and a board that somebody changed stays as it is. There are panels for the README, a private note that nobody else can read, and a filter from Explore.
+- **Needs a look:** the overview finds objects that are drawn twice, that are far larger or smaller than others of their label, or that a model was not sure of and nobody confirmed, and images that are bad or were finished without an object. It shows samples, and opens all of them in Explore or as a temporary set to fix. Annotators see what is in their own jobs.
+- **README and last job at the side:** two buttons on the overview open them without leaving it. Looking at a job does not start it.
+- **Explore, *Save filter*** keeps the filters that are on under a name, for everybody in the project. Maintainers can delete saved filters on the overview.
+- **History of a project:** from now on the server records who did what: tasks and jobs that are added, assigned, sent, approved or returned, labels, images, temporary sets, versions, members and imports, and how many annotations each person made, changed and deleted in a job. Nothing from before is filled in, except exports, which were recorded already. The overview of a project shows it.
+- **API:** `GET /api/v1/projects/{id}/history` reads it, the latest first. Members who are limited to some tasks or jobs get what is about those, and only maintainers see how much somebody else annotated.
+- **API:** below `/api/v1/projects/{id}`: `GET`, `PUT` and `DELETE /board`, `GET` and `PUT /note`, and `GET /overview/jobs`, `/people`, `/objects-by-day`, `/pace`, `/look`, `/look/{kind}`, `/objects` and `/versions`.
+
 ### Changed
 
 - **Temporary sets, choosing several:** each set that you may delete has its checkbox all the time, and the heads of the open sets and of the archive choose everything below them. What is chosen can be archived, brought back or deleted at once. *Delete whole archive* stands where the archive begins, or *Delete all of yours* when some of it is of other people. The list stays open afterwards. This takes the place of the link *Delete several*.
+- **The README** keeps its section, but a project no longer opens on it.
+
+### Removed
+
+- **API:** `POST /api/v1/projects/{id}/activity`. With it an annotator could write anything into the history; now only the server writes it.
+
+### Upgrading
+
+- There are two database migrations, `f7a8b9c0d1e2` and `a8b9c0d1e2f3`. They add three columns and five tables. Run `alembic upgrade head` in `apps/api-core/src` before the new `api-core` and its worker start, because saving annotations writes to one of these tables.
+- Restart the worker (`api-core-worker`) too. It looks for what is probably wrong in a project, and without the restart *Needs a look* stays at *Looking*.
 
 ## [0.12.0] - 2027-01-02
 

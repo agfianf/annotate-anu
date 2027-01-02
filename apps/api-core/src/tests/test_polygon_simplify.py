@@ -215,6 +215,9 @@ async def test_a_part_that_is_sent_again_changes_nothing_more(client, world):
         "image_ids": set(run["image_ids"]),
     }
     assert (again["polygons"], world.points()) == (3, points)
+    annotator = world.people["annotator"]
+    assert world.work_of(annotator, world.job_1) == (0, 2, 0)
+    assert world.work_of(annotator, world.job_2) == (0, 1, 0)
     await world.ask(client, "/undo", run_id=run["run_id"])
     assert world.points() == [4, 200, 200, 200]
 

@@ -350,6 +350,14 @@ class ProjectImageRepository:
         return (await connection.execute(stmt)).rowcount
 
     @staticmethod
+    async def projects_with(connection: AsyncConnection, shared_image_id: UUID) -> list[int]:
+        """The projects that have this image in their pool."""
+        stmt = select(project_images.c.project_id).where(
+            project_images.c.shared_image_id == shared_image_id
+        )
+        return list((await connection.scalars(stmt.order_by(project_images.c.project_id))).all())
+
+    @staticmethod
     async def first_not_in_pool(
         connection: AsyncConnection, project_id: int, shared_image_ids: list[UUID]
     ) -> UUID | None:

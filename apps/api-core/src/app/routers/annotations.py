@@ -61,7 +61,7 @@ async def create_tag(
     tag = (await AnnotationService.create_many(connection, image, "tags", [payload.model_dump()]))[
         0
     ]
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data=ImageTagResponse(**tag),
         message="Tag created",
@@ -78,7 +78,7 @@ async def create_tags_bulk(
     """Bulk create image tags."""
     items = [t.model_dump() for t in payload.tags]
     created = await AnnotationService.create_many(connection, image, "tags", items)
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data=[ImageTagResponse(**t) for t in created],
         message=f"Created {len(created)} tag(s)",
@@ -94,7 +94,7 @@ async def delete_tags_bulk(
 ):
     """Bulk delete image tags."""
     count = await AnnotationService.delete_many(connection, image, "tags", payload.ids)
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data={"deleted": count}, message=f"Deleted {count} tag(s)", status_code=status.HTTP_200_OK
     )
@@ -108,7 +108,7 @@ async def delete_tag(
 ):
     """Delete an image tag."""
     await AnnotationService.delete_many(connection, image, "tags", [tag_id])
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data={"deleted": True}, message="Tag deleted", status_code=status.HTTP_200_OK
     )
@@ -127,7 +127,7 @@ async def create_detection(
     det = (
         await AnnotationService.create_many(connection, image, "detections", [payload.model_dump()])
     )[0]
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data=DetectionResponse(**det),
         message="Detection created",
@@ -144,7 +144,7 @@ async def create_detections_bulk(
     """Bulk create detections."""
     items = [d.model_dump() for d in payload.detections]
     created = await AnnotationService.create_many(connection, image, "detections", items)
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data=[DetectionResponse(**d) for d in created],
         message=f"Created {len(created)} detection(s)",
@@ -164,8 +164,7 @@ async def update_detection(
         connection, image, "detections", detection_id, payload.model_dump(exclude_unset=True)
     )
 
-    # Sync status
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
 
     return JsonResponse(
         data=DetectionResponse(**updated),
@@ -182,7 +181,7 @@ async def delete_detections_bulk(
 ):
     """Bulk delete detections."""
     count = await AnnotationService.delete_many(connection, image, "detections", payload.ids)
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data={"deleted": count},
         message=f"Deleted {count} detection(s)",
@@ -198,7 +197,7 @@ async def delete_detection(
 ):
     """Delete a detection."""
     await AnnotationService.delete_many(connection, image, "detections", [detection_id])
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data={"deleted": True}, message="Detection deleted", status_code=status.HTTP_200_OK
     )
@@ -219,7 +218,7 @@ async def create_segmentation(
             connection, image, "segmentations", [payload.model_dump()]
         )
     )[0]
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data=SegmentationResponse(**seg),
         message="Segmentation created",
@@ -236,7 +235,7 @@ async def create_segmentations_bulk(
     """Bulk create segmentations."""
     items = [s.model_dump() for s in payload.segmentations]
     created = await AnnotationService.create_many(connection, image, "segmentations", items)
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data=[SegmentationResponse(**s) for s in created],
         message=f"Created {len(created)} segmentation(s)",
@@ -256,8 +255,7 @@ async def update_segmentation(
         connection, image, "segmentations", seg_id, payload.model_dump(exclude_unset=True)
     )
 
-    # Sync status
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
 
     return JsonResponse(
         data=SegmentationResponse(**updated),
@@ -274,7 +272,7 @@ async def delete_segmentation(
 ):
     """Delete a segmentation."""
     await AnnotationService.delete_many(connection, image, "segmentations", [seg_id])
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data={"deleted": True}, message="Segmentation deleted", status_code=status.HTTP_200_OK
     )
@@ -293,7 +291,7 @@ async def create_keypoints(
     kp = (
         await AnnotationService.create_many(connection, image, "keypoints", [payload.model_dump()])
     )[0]
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data=KeypointResponse(**kp),
         message="Keypoints created",
@@ -313,8 +311,7 @@ async def update_keypoints(
         connection, image, "keypoints", kp_id, payload.model_dump(exclude_unset=True)
     )
 
-    # Sync status
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
 
     return JsonResponse(
         data=KeypointResponse(**updated),
@@ -331,7 +328,7 @@ async def delete_keypoints(
 ):
     """Delete keypoints."""
     await AnnotationService.delete_many(connection, image, "keypoints", [kp_id])
-    await AnnotationService.refresh_status(connection, image["job_id"], [image["id"]])
+    await AnnotationService.finish(connection, image)
     return JsonResponse(
         data={"deleted": True}, message="Keypoints deleted", status_code=status.HTTP_200_OK
     )

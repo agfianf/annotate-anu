@@ -896,6 +896,7 @@ async def test_roi_sync_relabels_and_keeps_the_original_label(api, world):
     # Applying twice changes nothing further
     again = await api.post(url(session, "/sync"), json={}, headers=headers)
     assert again.json()["data"]["applied"] == {"mode": "roi", "tagged": 3, "relabelled": 0}
+    assert world.work_of(data["owner"], data["job"]) == (0, 2, 0)
     assert world.row(segmentations, wrong["id"])["qc_original_label_id"] == label["id"]
 
 

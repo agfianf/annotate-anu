@@ -99,9 +99,9 @@ class StoredImageSetRepository:
     async def makers(
         connection: AsyncConnection, project_id: int, set_ids: Collection[UUID]
     ) -> dict[UUID, dict]:
-        """Who made those of these sets that are in the project. Nobody else can change them until this transaction ends."""
+        """The names of those of these sets that are in the project, and who made them. Nobody else can change them until this transaction ends."""
         stmt = (
-            select(image_sets.c.id, image_sets.c.created_by)
+            select(image_sets.c.id, image_sets.c.name, image_sets.c.created_by)
             .where(image_sets.c.project_id == project_id, among(image_sets.c.id, set_ids))
             .order_by(image_sets.c.id)
             .with_for_update()

@@ -27,7 +27,6 @@ from app.models.data_management import (
 from app.models.image import images
 from app.models.project import labels, projects
 from app.models.user import users
-from app.repositories.activity import ProjectActivityRepository
 from app.repositories.annotation_write import CREATE_KEY
 from app.repositories.annotation_write import TABLES as ANNOTATION_TABLES
 from app.repositories.export import ExportRepository
@@ -42,6 +41,7 @@ from app.schemas.export import (
     FilterSnapshot,
     ModeOptions,
 )
+from app.services.history import record
 from app.services.task_queue import commit_and_queue
 
 logger = logging.getLogger(__name__)
@@ -428,28 +428,21 @@ class ExportService:
             user_id=user_id,
         )
 
-        # Log activity for export creation. In a savepoint: a statement that fails outside one aborts the transaction, and committing that throws the export away without an error.
-        try:
-            async with connection.begin_nested():
-                await ProjectActivityRepository.create(
-                    connection,
-                    project_id=project_id,
-                    actor_id=user_id,
-                    actor_name=None,  # Will be populated by router
-                    data={
-                        "entity_type": "export",
-                        "entity_id": export_data["id"],
-                        "entity_name": name,
-                        "action": "created",
-                        "new_data": {
-                            "mode": export_config.export_mode.value,
-                            "format": export_config.output_format.value,
-                            "version": version_number,
-                        },
-                    },
-                )
-        except Exception as e:
-            logger.warning(f"Failed to log export activity: {e}")
+        # Before it is queued, which ends the transaction
+        await record(
+            connection,
+            project_id,
+            user_id,
+            "export",
+            "created",
+            entity_id=export_data["id"],
+            name=name,
+            detail={
+                "mode": export_config.export_mode.value,
+                "format": export_config.output_format.value,
+                "version": version_number,
+            },
+        )
 
         # Imported here to avoid a circular import
         from app.tasks.export import generate_export_task
