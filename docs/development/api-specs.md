@@ -67,6 +67,19 @@ A program sends such a token as `Authorization: Bearer anu_pat_...`, in place of
 - `GET /projects/{project_id}/history` (who did what, the latest first; work on annotations is one entry for a person, a job and a day. `kind` is `work` for tasks and jobs, `annotations`, or `data` for the rest; `mine`, `limit` 1 to 100, `time_zone`, and `before` with the `next` of the page before)
 - `GET /projects/{project_id}/activity` (the same entries as they are stored, without work on annotations)
 
+- `GET /projects/{project_id}/board` (the panels of the caller's overview; `panels` is null while neither they nor a maintainer saved any, and `is_own` tells their own from the start of their role)
+- `PUT /projects/{project_id}/board` (`save_for` is `me`, or for maintainers `annotators`, `maintainers`, `viewers` or `everybody`, which changes the start of these roles and no board of anybody's own)
+- `DELETE /projects/{project_id}/board` (back to the start of the role)
+- `GET` and `PUT /projects/{project_id}/note` (a note that only the caller can read, not even an admin)
+- `GET /projects/{project_id}/overview/jobs` (every job by task, who worked on it last, and how far it is)
+- `GET /projects/{project_id}/overview/people` (who is working, and their objects by day; for maintainers)
+- `GET /projects/{project_id}/overview/objects-by-day` (objects made on each day, by the caller and by everybody together; `days` and `time_zone`)
+- `GET /projects/{project_id}/overview/pace` (annotated images by week)
+- `GET /projects/{project_id}/overview/look` (what is probably wrong, with samples; starts a new look in the background when the annotations changed since the last one)
+- `GET /projects/{project_id}/overview/look/{kind}` (all images of one kind: `twice`, `large`, `speck`, `unsure`, `empty` or `bad_image`)
+- `GET /projects/{project_id}/overview/objects` (objects of each label, their usual size, how many on an image and where)
+- `GET /projects/{project_id}/overview/versions` (the latest versions, and what changed since the last one)
+
 ### Quality Review
 
 - `GET /qc/sessions` (with `total_items` in images and, for reviews of crops, `total_crops`)

@@ -53,7 +53,7 @@ A chart of numbers in Explore has counts at the side, real values below, a range
 10. **Lists and forms stop at 1440 px, in the middle, title included.** Pages of images fill the window. The menu can always collapse.
     Why: in a very wide row the name, the status and the buttons are too far apart to follow.
     <!-- 2026-12-26: approved by the owner -->
-11. **Home and the list of projects never show photos of a project, only its abstract picture.** A task may show one photo.
+11. **Home and the list of projects never show photos of a project, only its abstract picture.** A task may show one photo, and the overview inside a project shows photos where somebody has to look at them: the latest jobs and what needs a look.
     Why: the photos filled the screen and looked bad in the menu.
     <!-- 2026-12-25: the owner chose small cards without photos -->
 
@@ -68,6 +68,19 @@ Use these before you write your own. They are in `apps/web/src/components/ui/` u
 - **State:** `StatusDot` for tasks and jobs, `StateDot` for anything else, such as a bucket or a run. `ProgressBar` and `ProgressLine` draw ticks, and `ProgressRing` does for something that has a limit. `EmptyState`, `ErrorState`.
 - **Type:** `type-title`, `type-finding`, `type-name`, `type-figure`, `type-column`, then `text-sm`, and `text-xs text-gray-600` for details. No other sizes.
 - **Colour:** `bg-white` for the sheet, `bg-band` for strips and hovered rows, `border-rule` for every line, `bg-brand-50` for what is chosen.
+
+## The overview of a project
+
+- **It greets by first name, says the one thing that matters to this role, and has one black button for it.** A maintainer hears about reviews, an annotator about their own jobs.
+  <!-- 2027-01-02: "please reconsider the role and hame, give some like `Hi <name>!`" -->
+- **It is a board of one's own that starts full.** Each role has a start, people add the panels they need, and a board that somebody changed is never changed by others.
+  <!-- 2027-01-02: "i like C! but by default is by A that can add own panel/charts/informations that they need" -->
+- **A panel has a strip with its name and at most one link, then a finding in a full sentence, then the chart or list.** Panels in a row end at the same height and share their lines. A list that is longer scrolls inside its panel.
+- **What is probably wrong is shown, not only counted:** samples with the shape drawn on them, and a button that opens all of them to fix.
+  <!-- 2027-01-02: "show sneakpeak/sample image that not good in statistics?" -->
+- **Looking changes nothing.** The README and a job open at the side, and a job that was looked at is not started.
+  <!-- 2027-01-02: "button to sneakpeak last task/jobs!" -->
+- **How much one person did is for maintainers and that person.** Others read that somebody annotated, without a number.
 
 ## The annotation page
 

@@ -25,6 +25,7 @@ flowchart TB
   features --> f2["features/explore-gallery.md"]
   features --> f3["features/export-workflow.md"]
   features --> f4["features/quality-metrics-workflow.md"]
+  features --> f5["features/project-overview.md"]
 
   architecture --> a1["architecture/README.md"]
   architecture --> a2["architecture/annotation-sync.md"]
@@ -52,6 +53,7 @@ Diagram source: `docs/development/docs-navigation.mmd`.
       <p>How core features behave and how to use them.</p>
       <ul>
         <li><a href="features/data-management.md">Data management and tasks</a></li>
+        <li><a href="features/project-overview.md">Overview of a project</a></li>
         <li><a href="features/explore-gallery.md">Explore gallery and filters</a></li>
         <li><a href="features/export-workflow.md">Export workflow</a></li>
         <li><a href="features/quality-metrics-workflow.md">Quality metrics workflow</a></li>
