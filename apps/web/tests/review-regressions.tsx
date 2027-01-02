@@ -23,7 +23,7 @@ const auth = { user: { id: 'u', role: 'admin' }, isAuthenticated: true } as neve
 const stats: QCStats = { by_verdict: {}, reviewed: 0, settled: 0, disputed: 0, avg_agreement: 1 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
 
-function show(children: ReactNode, value = auth) {
+export function show(children: ReactNode, value = auth) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   const rootRoute = createRootRoute({ component: () => <>{children}<Toaster /></> })

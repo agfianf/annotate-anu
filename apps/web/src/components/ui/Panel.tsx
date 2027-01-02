@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 interface PanelProps {
@@ -29,8 +29,8 @@ export function Panel({ title, id, end, isPadded, className, children }: PanelPr
 }
 
 /** The strip by itself, for a row of tabs or the names of columns. */
-export function PanelStrip({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('flex h-10 items-center gap-5 border-b border-rule bg-band px-4 sm:px-6', className)}>{children}</div>
+export function PanelStrip({ children, className, ...props }: ComponentProps<'div'>) {
+  return <div {...props} className={cn('flex h-10 shrink-0 items-center gap-5 border-b border-rule bg-band px-4 sm:px-6', className)}>{children}</div>
 }
 
 /** A row in a list of a panel. 16 px between its parts, and a line below it that the last one leaves out. */

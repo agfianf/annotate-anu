@@ -58,6 +58,7 @@ const isFilled = title => {
 }
 /** The image itself instead of the small picture that stands in for it. */
 const isSharp = () => document.querySelector('canvas') !== null && !document.body.innerText.includes('Loading image')
+const hasBoard = () => !!document.querySelector('main section[data-panel]')
 const hasLink = start => [...document.querySelectorAll('main a')].some(link => link.getAttribute('href').startsWith(start))
 
 async function journey() {
@@ -104,7 +105,8 @@ async function journey() {
       await step(`menu: ${name}`, menu(`/dashboard/${path}`), isFilled, name)
     }
     await step('menu: Projects again', menu('/dashboard/projects'), isFilled, 'Projects')
-    await step('project: tasks', press('main a[href="/dashboard/projects/1"]'), hasLink, '/dashboard/projects/1/tasks/')
+    await step('project: overview', press('main a[href="/dashboard/projects/1"]'), hasBoard)
+    await step('tab: tasks', press('nav[aria-label="Project"] a[href*="tab=tasks"]'), hasLink, '/dashboard/projects/1/tasks/')
     await step('task: jobs', press('main a[href="/dashboard/projects/1/tasks/1"]'), hasLink, '/annotation?jobId=')
     await step('job: canvas', press('main a[href^="/annotation?jobId="]'), isDrawn)
     await step('job: sharp image after that', async () => {}, isSharp)
