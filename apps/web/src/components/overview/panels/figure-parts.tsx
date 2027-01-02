@@ -36,7 +36,7 @@ export function Figure<Data>({ query, what, height, children }: FigureProps<Data
         {data !== undefined ? (
           children(data)
         ) : error ? (
-          <Nothing title="This is about the whole project">You were given only some of its tasks, so it is not shown to you.</Nothing>
+          <WholeProject />
         ) : (
           <div role="status" aria-label="Loading">
             <div className="skeleton mb-4 h-6 w-72 max-w-full" />
@@ -56,6 +56,9 @@ export const Nothing = ({ title, children, action }: { title: string; children?:
     {action && <p className="mt-3 text-sm font-medium text-brand-700">{action}</p>}
   </>
 );
+
+/** For a member who was given only some tasks. */
+export const WholeProject = () => <Nothing title="This is about the whole project">You were given only some of its tasks, so it is not shown to you.</Nothing>;
 
 /** To Explore with one of its boards of charts open. */
 export const ChartsLink = ({ projectId, board, children }: { projectId: number; board: PanelType; children: ReactNode }) => (
